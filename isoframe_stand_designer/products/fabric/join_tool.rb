@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Fabric Join (v0.1.97) — pick mating ends after dialog chooses type/variant.
+# Fabric Join (v0.1.98) — pick mating ends after dialog chooses type/variant.
 # Types: Internal 90 / Straight 180 / External 270 (+ optional quadrant connector).
 
 module ISOframe
@@ -127,7 +127,7 @@ module ISOframe
           def type_label
             case @join_type
             when Fabric::Constants::JOIN_TYPE_STRAIGHT_180 then 'Straight 180°'
-            when Fabric::Constants::JOIN_TYPE_EXTERNAL_270 then 'External 270°'
+            when Fabric::Constants::JOIN_TYPE_EXTERNAL_270 then 'External 90°'
             else 'Internal 90°'
             end
           end

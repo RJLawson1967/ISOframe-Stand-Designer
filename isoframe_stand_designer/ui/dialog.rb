@@ -21,6 +21,7 @@
 # v0.1.95: Join snaps 90/180/270 only (rotate-and-snap; same square post).
 # v0.1.96: Join type dialog + plan-matched 90/180/270 geometry.
 # v0.1.97: External 270 quadrant variant + Height/Width callback aliases.
+# v0.1.98: Join geometry remapped to Richard v2 references.
 
 module ISOframe
   module StandDesigner
@@ -45,7 +46,7 @@ module ISOframe
       def build_dialog
         dlg = UI::HtmlDialog.new(
           dialog_title: 'ISOframe Stand Designer',
-          preferences_key: 'ISOframeStandDesignerDialog_v0197',
+          preferences_key: 'ISOframeStandDesignerDialog_v0198',
           scrollable: true,
           resizable: true,
           width: 300,

@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Procedural Fabric wall (v0.1.97) — 37mm Al frame + 12.5mm round braces, fabric cover.
+# Procedural Fabric wall (v0.1.98) — 37mm Al frame + 12.5mm round braces, fabric cover.
 # Join types match plan PNGs (90 internal / 180 straight / 270 external); RH never mirror.
 
 module ISOframe
@@ -173,7 +173,7 @@ module ISOframe
             defn
           end
 
-          # External 270 optional connector: quadrant profile with two 37mm legs.
+          # External 90 optional connector: quadrant profile with two 37mm legs.
           # Local plan: corner at (0,0), radial edges along +X/+Y length=POST,
           # quarter-arc from (POST,0) to (0,POST), extruded to tip height.
           def join_quadrant_definition!(model, tip_mm)
