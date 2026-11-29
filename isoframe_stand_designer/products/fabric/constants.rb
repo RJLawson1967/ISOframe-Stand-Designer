@@ -1,6 +1,6 @@
 # frozen_string_literal: true
-# Fabric product sizes (v0.1.94). Isolated from Wave Constants::HEIGHTS_MM / bay.
-# Join: graphics inside corner; RH only (180° yaw OK; never mirror).
+# Fabric product sizes (v0.1.95). Isolated from Wave Constants::HEIGHTS_MM / bay.
+# Join snaps 90 / 180 / 270 only; same 37mm post; RH never mirror.
 
 module ISOframe
   module StandDesigner
@@ -9,6 +9,8 @@ module ISOframe
         module Constants
           POST_MM = 37.0
           HALF_POST_MM = POST_MM / 2.0
+          # Plan join angles (CCW from into-A at the mating tip). No in-between.
+          JOIN_ANGLES_DEG = [90, 180, 270].freeze
           # Graphic fabric sheet thickness (mm) on the Al posts (front).
           GRAPHIC_THICKNESS_MM = 3.0
           GRAPHIC_FRONT_CLEARANCE_MM = 1.0
@@ -43,8 +45,8 @@ module ISOframe
           DEFAULT_HEIGHT = 'midi'
           HEIGHT_SNAP_ORDER = %w[midi maxi super_maxi ultra_maxi].freeze
 
-          DEFN_PREFIX = 'ISOframe Fabric Wall v94'
-          JOIN_DEFN_PREFIX = 'ISOframe Fabric Join Post v94'
+          DEFN_PREFIX = 'ISOframe Fabric Wall v95'
+          JOIN_DEFN_PREFIX = 'ISOframe Fabric Join Post v95'
           INSTANCE_NAME = 'ISOframe Fabric Wall'
           JOIN_INSTANCE_NAME = 'ISOframe Fabric Join'
           GROUP_POST = 'FabricPost'

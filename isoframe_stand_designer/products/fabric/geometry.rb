@@ -1,6 +1,6 @@
 # frozen_string_literal: true
-# Procedural Fabric wall (v0.1.94) — 37mm Al frame + 12.5mm round braces, fabric cover.
-# Join: ends + graphics inside corner; RH only (180° yaw if needed — never mirror).
+# Procedural Fabric wall (v0.1.95) — 37mm Al frame + 12.5mm round braces, fabric cover.
+# Join snaps 90/180/270 only (same 37mm post); RH rotate+translate — never mirror.
 
 module ISOframe
   module StandDesigner
@@ -208,13 +208,122 @@ module ISOframe
             [xb, yb, zb]
           end
 
-          # If B's graphic faces out of the corner, yaw 180° about its vertical
-          # plan centre so fabric faces into the corner. Rotation only (det +1) —
-          # never scale −1 / mirror the Al frame.
-          def ensure_graphic_faces_into_corner!(wall_b, into_a)
-            return false unless wall_b && wall_b.valid? && into_a
+          # Snap raw plan degrees to nearest of {90, 180, 270}. No in-between.
+          def snap_join_angle_deg(raw_deg)
+            a = raw_deg.to_f % 360.0
+            a += 360.0 if a < 0.0
+            best = C::JOIN_ANGLES_DEG.first
+            best_d = 1.0e12
+            C::JOIN_ANGLES_DEG.each do |cand|
+              d = (a - cand).abs
+              d = [d, 360.0 - d].min
+              if d < best_d
+                best_d = d
+                best = cand
+              end
+            end
+            best
+          end
+
+          # CCW plan degrees of to_vec relative to from_vec (0..360).
+          def plan_angle_ccw_deg(from_vec, to_vec)
+            ang_from = Math.atan2(from_vec.y, from_vec.x)
+            ang_to = Math.atan2(to_vec.y, to_vec.x)
+            deg = (ang_to - ang_from) * 180.0 / Math::PI
+            deg %= 360.0
+            deg += 360.0 if deg < 0.0
+            deg
+          end
+
+          # Rotate unit plan vector CCW by angle_deg.
+          def rotate_plan_vec(vec, angle_deg)
+            rad = angle_deg.to_f * Math::PI / 180.0
+            c = Math.cos(rad)
+            s = Math.sin(rad)
+            Geom::Vector3d.new(
+              vec.x * c - vec.y * s,
+              vec.x * s + vec.y * c,
+              0.0
+            )
+          end
+
+          # Mating frame at A's tip: tip, outward, into_a, ya, xa (unit plan).
+          def join_frame_at_end(wall_a, end_a)
+            end_a = end_a.to_sym == :left ? :left : :right
+            tip = tip_world_for_end(wall_a, end_a)
+            z = Floorspace.module_base_z(wall_a.model)
+            tip = Geom::Point3d.new(tip.x, tip.y, z)
+            xa = wall_a.transformation.xaxis
+            ya = wall_a.transformation.yaxis
+            begin
+              xa.length = 1.0
+              ya.length = 1.0
+            rescue StandardError
+              xa = Geom::Vector3d.new(-1, 0, 0)
+              ya = Geom::Vector3d.new(0, -1, 0)
+            end
+            if end_a == :right
+              outward = Geom::Vector3d.new(-xa.x, -xa.y, 0)
+              into_a = Geom::Vector3d.new(xa.x, xa.y, 0)
+            else
+              outward = Geom::Vector3d.new(xa.x, xa.y, 0)
+              into_a = Geom::Vector3d.new(-xa.x, -xa.y, 0)
+            end
+            {
+              tip: tip,
+              z: z,
+              xa: xa,
+              ya: ya,
+              outward: outward,
+              into_a: into_a,
+              end_a: end_a
+            }
+          end
+
+          # Nearest snap angle from cursor/world point relative to A's mating tip.
+          def join_angle_from_point(wall_a, end_a, point)
+            frame = join_frame_at_end(wall_a, end_a)
+            to = Geom::Vector3d.new(
+              point.x - frame[:tip].x,
+              point.y - frame[:tip].y,
+              0.0
+            )
+            if to.length < 1.0e-6
+              return 90
+            end
+            raw = plan_angle_ccw_deg(frame[:into_a], to)
+            snap_join_angle_deg(raw)
+          rescue StandardError
+            90
+          end
+
+          # Infer snap angle from wall_b's current pose relative to A's tip.
+          def join_angle_from_wall_b(wall_a, wall_b, end_a)
+            frame = join_frame_at_end(wall_a, end_a)
+            mid = wall_b.transformation.origin
+            join_angle_from_point(wall_a, end_a, mid)
+          end
+
+          # Target graphic direction (plan) for each snap angle.
+          # 90 internal → into corner; 180 straight → same as A's front;
+          # 270 external → away from re-entrant (outside of stand).
+          def graphic_target_for_angle(frame, angle_deg)
+            case snap_join_angle_deg(angle_deg)
+            when 90
+              frame[:into_a]
+            when 180
+              frame[:ya]
+            else # 270
+              Geom::Vector3d.new(-frame[:into_a].x, -frame[:into_a].y, 0)
+            end
+          end
+
+          # Yaw 180° about vertical plan centre if graphic faces away from target.
+          # Rotation only (det +1) — never scale −1 / mirror the Al frame.
+          def ensure_graphic_faces_direction!(wall_b, target_dir)
+            return false unless wall_b && wall_b.valid? && target_dir
             yb = wall_b.transformation.yaxis
-            dot = yb.x * into_a.x + yb.y * into_a.y
+            dot = yb.x * target_dir.x + yb.y * target_dir.y
             return false if dot >= 0.0
 
             left = viewer_left_tip_world(wall_b)
@@ -234,83 +343,86 @@ module ISOframe
             Constraints.snap_floor_sitting_to_floor!(wall_b)
             true
           rescue StandardError => e
-            puts "[ISOframe][Fabric] graphic-inside yaw failed: #{e.message}"
+            puts "[ISOframe][Fabric] graphic yaw failed: #{e.message}"
             false
           end
 
-          # Snap wall_b to wall_a at 90° with a 37mm join post in the OUTER corner pocket.
-          # end_a / end_b = :left | :right (viewer ends that mate).
-          # Graphics always inside the corner (plan). NEVER mirror — RH + optional 180° yaw.
-          def join_walls_at_right_angle!(wall_a, wall_b, end_a: :right, end_b: :right)
-            return false unless wall_a && wall_a.valid? && wall_b && wall_b.valid?
-            return false if wall_a.entityID == wall_b.entityID
+          def ensure_graphic_faces_into_corner!(wall_b, into_a)
+            ensure_graphic_faces_direction!(wall_b, into_a)
+          end
+
+          # Pose wall_b at snapped angle without creating the join post (preview).
+          # Returns join_centre Point3d or nil.
+          def pose_wall_for_join_angle!(wall_a, wall_b, angle_deg, end_a: :right, end_b: :right)
+            return nil unless wall_a && wall_a.valid? && wall_b && wall_b.valid?
+            return nil if wall_a.entityID == wall_b.entityID
+            angle = snap_join_angle_deg(angle_deg)
             end_a = end_a.to_sym == :left ? :left : :right
             end_b = end_b.to_sym == :left ? :left : :right
-            model = wall_a.model
-            ha = wall_height_key(wall_a)
-            hb = wall_height_key(wall_b)
-            tip_h = [post_tip_mm(ha), post_tip_mm(hb)].min
-            wb = wall_local_width_mm(wall_b)
+            frame = join_frame_at_end(wall_a, end_a)
             half = C::HALF_POST_MM
+            wb = wall_local_width_mm(wall_b)
 
-            tip = tip_world_for_end(wall_a, end_a)
-            z = Floorspace.module_base_z(model)
-            tip = Geom::Point3d.new(tip.x, tip.y, z)
-
-            xa = wall_a.transformation.xaxis
-            ya = wall_a.transformation.yaxis
+            along = rotate_plan_vec(frame[:into_a], angle)
             begin
-              xa.length = 1.0
-              ya.length = 1.0
+              along.length = 1.0
             rescue StandardError
-              xa = Geom::Vector3d.new(-1, 0, 0)
-              ya = Geom::Vector3d.new(0, -1, 0)
+              along = Geom::Vector3d.new(frame[:ya].x, frame[:ya].y, 0)
             end
 
-            # Outward past the chosen end; into_a toward A's body (corner inside).
-            if end_a == :right
-              outward = Geom::Vector3d.new(-xa.x, -xa.y, 0)
-              into_a = Geom::Vector3d.new(xa.x, xa.y, 0)
-            else
-              outward = Geom::Vector3d.new(xa.x, xa.y, 0)
-              into_a = Geom::Vector3d.new(-xa.x, -xa.y, 0)
-            end
-
-            # Outer-corner pocket past A's end, SAME Y span as posts.
+            # Post pocket: past A's end along outward, same Y span as posts.
             join_centre = Geom::Point3d.new(
-              tip.x + outward.x * half.mm,
-              tip.y + outward.y * half.mm,
-              z
+              frame[:tip].x + frame[:outward].x * half.mm,
+              frame[:tip].y + frame[:outward].y * half.mm,
+              frame[:z]
             )
 
-            # B runs along A's graphic front (+ya). RH axes only — never LH/mirror.
-            xb, yb, zb = rh_wall_axes_along(ya)
-            return false unless right_handed_axes?(xb, yb, zb)
+            xb, yb, zb = rh_wall_axes_along(along)
+            return nil unless right_handed_axes?(xb, yb, zb)
 
             join_b_face = Geom::Point3d.new(
               join_centre.x + xb.x * half.mm,
               join_centre.y + xb.y * half.mm,
-              z
+              frame[:z]
             )
-
-            # Mate chosen end of B; body extends along +xb. Wall A is never moved.
-            if end_b == :right
-              origin_b = join_b_face
-            else
-              origin_b = Geom::Point3d.new(
-                join_b_face.x - xb.x * wb.mm,
-                join_b_face.y - xb.y * wb.mm,
-                z
-              )
-            end
+            origin_b = if end_b == :right
+                         join_b_face
+                       else
+                         Geom::Point3d.new(
+                           join_b_face.x - xb.x * wb.mm,
+                           join_b_face.y - xb.y * wb.mm,
+                           frame[:z]
+                         )
+                       end
             wall_b.transformation = Geom::Transformation.new(xb, yb, zb, origin_b)
             Constraints.snap_floor_sitting_to_floor!(wall_b)
-            # Group-select / some end combos leave graphic facing out — fix with
-            # RH 180° yaw about vertical centre (no mirror).
-            ensure_graphic_faces_into_corner!(wall_b, into_a)
+            ensure_graphic_faces_direction!(
+              wall_b,
+              graphic_target_for_angle(frame, angle)
+            )
+            join_centre
+          end
 
+          # Commit join at snapped angle with 37mm square post. Wall A fixed.
+          def join_walls_at_angle!(wall_a, wall_b, angle_deg: 90, end_a: :right, end_b: :right)
+            return false unless wall_a && wall_a.valid? && wall_b && wall_b.valid?
+            return false if wall_a.entityID == wall_b.entityID
+            angle = snap_join_angle_deg(angle_deg)
+            end_a = end_a.to_sym == :left ? :left : :right
+            end_b = end_b.to_sym == :left ? :left : :right
+            frame = join_frame_at_end(wall_a, end_a)
+            join_centre = pose_wall_for_join_angle!(
+              wall_a, wall_b, angle, end_a: end_a, end_b: end_b
+            )
+            return false unless join_centre
+
+            model = wall_a.model
+            ha = wall_height_key(wall_a)
+            hb = wall_height_key(wall_b)
+            tip_h = [post_tip_mm(ha), post_tip_mm(hb)].min
+            zb = Geom::Vector3d.new(0, 0, 1)
             defn = join_post_definition!(model, tip_h)
-            tr_j = Geom::Transformation.new(xa, ya, zb, join_centre)
+            tr_j = Geom::Transformation.new(frame[:xa], frame[:ya], zb, join_centre)
             join = model.active_entities.add_instance(defn, tr_j)
             join.name = C::JOIN_INSTANCE_NAME
             Attributes.set_many(join, {
@@ -325,6 +437,13 @@ module ISOframe
             Constraints.mark_floor_slide!(join)
             Constraints.snap_floor_sitting_to_floor!(join)
             join
+          end
+
+          # Back-compat: internal 90° corner.
+          def join_walls_at_right_angle!(wall_a, wall_b, end_a: :right, end_b: :right)
+            join_walls_at_angle!(
+              wall_a, wall_b, angle_deg: 90, end_a: end_a, end_b: end_b
+            )
           end
 
           def definition_name(width_mm, height_key)
