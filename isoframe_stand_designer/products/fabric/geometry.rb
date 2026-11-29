@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Procedural Fabric wall (v0.1.98) — 37mm Al frame + 12.5mm round braces, fabric cover.
+# Procedural Fabric wall (v0.1.99) — 37mm Al frame + 12.5mm round braces, fabric cover.
 # Join types match plan PNGs (90 internal / 180 straight / 270 external); RH never mirror.
 
 module ISOframe
@@ -244,6 +244,21 @@ module ISOframe
             [xb, yb, zb]
           end
 
+          # Choose RH wall axes for the requested run direction, then optionally
+          # yaw 180° (by flipping X/Y together) so fabric faces target_dir.
+          # This preserves handedness (det +1) and avoids post-placement spin
+          # that can pull the mated end off the connector face.
+          def rh_wall_axes_for_graphic(along_vec, target_dir = nil)
+            xb, yb, zb = rh_wall_axes_along(along_vec)
+            return [xb, yb, zb] unless target_dir
+            dot = yb.x * target_dir.x + yb.y * target_dir.y
+            if dot < 0.0
+              xb = Geom::Vector3d.new(-xb.x, -xb.y, 0)
+              yb = Geom::Vector3d.new(-yb.x, -yb.y, 0)
+            end
+            [xb, yb, zb]
+          end
+
           # Normalize dialog / API join type symbols.
           def normalize_join_type(raw)
             case raw.to_s.strip.downcase.tr(' ', '_')
@@ -386,7 +401,7 @@ module ISOframe
               frame[:z]
             )
 
-            xb, yb, zb = rh_wall_axes_along(along)
+            xb, yb, zb = rh_wall_axes_for_graphic(along, graphic_target)
             return nil unless right_handed_axes?(xb, yb, zb)
 
             join_b_face = Geom::Point3d.new(
@@ -405,7 +420,6 @@ module ISOframe
                        end
             wall_b.transformation = Geom::Transformation.new(xb, yb, zb, origin_b)
             Constraints.snap_floor_sitting_to_floor!(wall_b)
-            ensure_graphic_faces_direction!(wall_b, graphic_target)
             join_centre
           end
 
