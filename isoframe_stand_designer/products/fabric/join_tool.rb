@@ -1,14 +1,17 @@
 # frozen_string_literal: true
-# Fabric Join (v0.1.96) — pick mating ends after dialog chooses join type.
-# Types: Internal 90 / Straight 180 / External 270 (plans). RH never mirror.
+# Fabric Join (v0.1.97) — pick mating ends after dialog chooses type/variant.
+# Types: Internal 90 / Straight 180 / External 270 (+ optional quadrant connector).
 
 module ISOframe
   module StandDesigner
     module Products
       module Fabric
         class JoinTool
-          def initialize(join_type: Fabric::Constants::JOIN_TYPE_INTERNAL_90, preset_walls: nil)
+          def initialize(join_type: Fabric::Constants::JOIN_TYPE_INTERNAL_90,
+                         join_variant: Fabric::Constants::JOIN_VARIANT_SQUARE_POST,
+                         preset_walls: nil)
             @join_type = Fabric::Geometry.normalize_join_type(join_type)
+            @join_variant = Fabric::Geometry.normalize_join_variant(join_variant)
             @preset_walls = preset_walls
           end
 
@@ -164,6 +167,7 @@ module ISOframe
               join = Fabric::Geometry.join_walls_at_type!(
                 @wall_a, @wall_b,
                 join_type: @join_type,
+                join_variant: @join_variant,
                 end_a: @end_a,
                 end_b: @end_b
               )
@@ -176,8 +180,14 @@ module ISOframe
               model.selection.add(@wall_a)
               model.selection.add(@wall_b)
               model.selection.add(join)
+              vtxt = if @join_type == Fabric::Constants::JOIN_TYPE_EXTERNAL_270 &&
+                        @join_variant == Fabric::Constants::JOIN_VARIANT_QUADRANT
+                       'quadrant profile'
+                     else
+                       'square post'
+                     end
               Sketchup.status_text =
-                "Fabric Join: #{type_label} placed (37 mm post; no mirror)."
+                "Fabric Join: #{type_label} placed (#{vtxt}; no mirror)."
               model.commit_operation
               @wall_a = nil
               @end_a = nil

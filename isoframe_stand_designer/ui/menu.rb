@@ -58,7 +58,7 @@ module ISOframe
       def install_fabric_submenu!(menu)
         fabric = menu.add_submenu(Products.label_for('fabric'))
         fabric.add_item('Place Fabric Midi (900×2270)') { Products::Fabric.run_place_midi! }
-        fabric.add_item('Frame Size…') { Products::Fabric.run_frame_size! }
+        fabric.add_item('Height / Width…') { Products::Fabric.run_frame_size! }
         fabric.add_item('Join…') { Products::Fabric.run_join! }
       end
 
