@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Procedural Fabric wall (v0.1.99) — 37mm Al frame + 12.5mm round braces, fabric cover.
+# Procedural Fabric wall (v0.1.100) — 37mm Al frame + 12.5mm round braces, fabric cover.
 # Join types match plan PNGs (90 internal / 180 straight / 270 external); RH never mirror.
 
 module ISOframe
@@ -374,9 +374,10 @@ module ISOframe
           end
 
           # Pose wall_b for a join type (no post). Returns join_centre or nil.
-          # Post centre = tip + outward×half (same Y span as posts) for all three
-          # live plans: Al butts post faces; outers flush; fabric on walls only
-          # (gap at post on 180; wrap meet at post outer corner on 90/270).
+          # Post centre = tip + outward×half. Mate face always uses original
+          # `along` (into wall B from post) so a graphic-facing axis flip cannot
+          # pull B over the connector. Fabric stays frame-sized; connector stays
+          # visible (gap at post on 180; flats only on quadrant).
           def pose_wall_for_join_type!(wall_a, wall_b, join_type, end_a: :right, end_b: :right)
             return nil unless wall_a && wall_a.valid? && wall_b && wall_b.valid?
             return nil if wall_a.entityID == wall_b.entityID
@@ -404,20 +405,44 @@ module ISOframe
             xb, yb, zb = rh_wall_axes_for_graphic(along, graphic_target)
             return nil unless right_handed_axes?(xb, yb, zb)
 
-            join_b_face = Geom::Point3d.new(
-              join_centre.x + xb.x * half.mm,
-              join_centre.y + xb.y * half.mm,
+            # Mate against the post face in the ORIGINAL along direction — never
+            # the possibly-flipped xb (that buried the connector under fabric).
+            mate_face = Geom::Point3d.new(
+              join_centre.x + along.x * half.mm,
+              join_centre.y + along.y * half.mm,
               frame[:z]
             )
             origin_b = if end_b == :right
-                         join_b_face
+                         mate_face
                        else
                          Geom::Point3d.new(
-                           join_b_face.x - xb.x * wb.mm,
-                           join_b_face.y - xb.y * wb.mm,
+                           mate_face.x - xb.x * wb.mm,
+                           mate_face.y - xb.y * wb.mm,
                            frame[:z]
                          )
                        end
+
+            # If graphic flip reversed xb, selected-end placement can put the
+            # body through the post. Keep graphic axes; swap which local end
+            # sits on mate_face so the body stays on the +along side.
+            mid = Geom::Point3d.new(
+              origin_b.x + xb.x * (wb.mm * 0.5),
+              origin_b.y + xb.y * (wb.mm * 0.5),
+              frame[:z]
+            )
+            side = (mid.x - mate_face.x) * along.x + (mid.y - mate_face.y) * along.y
+            if side < 0.0
+              origin_b = if end_b == :right
+                           Geom::Point3d.new(
+                             mate_face.x - xb.x * wb.mm,
+                             mate_face.y - xb.y * wb.mm,
+                             frame[:z]
+                           )
+                         else
+                           mate_face
+                         end
+            end
+
             wall_b.transformation = Geom::Transformation.new(xb, yb, zb, origin_b)
             Constraints.snap_floor_sitting_to_floor!(wall_b)
             join_centre
@@ -449,15 +474,17 @@ module ISOframe
                             variant == C::JOIN_VARIANT_QUADRANT)
             if use_quadrant
               defn = join_quadrant_definition!(model, tip_h)
-              # External 270 outside corner where graphics meet:
-              # corner = square post's outside vertex: outward + (-ya).
+              # Interior corner where wall-facing flats meet (same as square
+              # post corner toward A and toward B). Legs run along those flats
+              # toward the exterior so the quarter-arc stays fully visible.
+              half_mm = C::HALF_POST_MM.mm
               corner = Geom::Point3d.new(
-                join_centre.x + frame[:outward].x * C::HALF_POST_MM.mm - frame[:ya].x * C::HALF_POST_MM.mm,
-                join_centre.y + frame[:outward].y * C::HALF_POST_MM.mm - frame[:ya].y * C::HALF_POST_MM.mm,
+                frame[:tip].x - frame[:ya].x * half_mm,
+                frame[:tip].y - frame[:ya].y * half_mm,
                 join_centre.z
               )
-              xq = Geom::Vector3d.new(-frame[:outward].x, -frame[:outward].y, 0) # toward A butt
-              yq = Geom::Vector3d.new(frame[:ya].x, frame[:ya].y, 0)             # toward B butt
+              xq = Geom::Vector3d.new(frame[:ya].x, frame[:ya].y, 0)             # along A's end → exterior
+              yq = Geom::Vector3d.new(frame[:outward].x, frame[:outward].y, 0)   # along B's end → exterior
               tr_j = Geom::Transformation.new(xq, yq, zb, corner)
             else
               defn = join_post_definition!(model, tip_h)

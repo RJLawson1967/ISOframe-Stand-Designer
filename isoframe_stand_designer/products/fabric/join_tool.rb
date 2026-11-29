@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Fabric Join (v0.1.99) — pick mating ends after dialog chooses type/variant.
+# Fabric Join (v0.1.100) — pick mating ends after dialog chooses type/variant.
 # Types: Internal 90 / Straight 180 / External 270 (+ optional quadrant connector).
 
 module ISOframe
