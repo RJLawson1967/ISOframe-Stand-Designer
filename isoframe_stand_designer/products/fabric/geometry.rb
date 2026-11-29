@@ -1,6 +1,6 @@
 # frozen_string_literal: true
-# Procedural Fabric wall (v0.1.95) — 37mm Al frame + 12.5mm round braces, fabric cover.
-# Join snaps 90/180/270 only (same 37mm post); RH rotate+translate — never mirror.
+# Procedural Fabric wall (v0.1.96) — 37mm Al frame + 12.5mm round braces, fabric cover.
+# Join types match plan PNGs (90 internal / 180 straight / 270 external); RH never mirror.
 
 module ISOframe
   module StandDesigner
@@ -208,43 +208,20 @@ module ISOframe
             [xb, yb, zb]
           end
 
-          # Snap raw plan degrees to nearest of {90, 180, 270}. No in-between.
-          def snap_join_angle_deg(raw_deg)
-            a = raw_deg.to_f % 360.0
-            a += 360.0 if a < 0.0
-            best = C::JOIN_ANGLES_DEG.first
-            best_d = 1.0e12
-            C::JOIN_ANGLES_DEG.each do |cand|
-              d = (a - cand).abs
-              d = [d, 360.0 - d].min
-              if d < best_d
-                best_d = d
-                best = cand
-              end
+          # Normalize dialog / API join type symbols.
+          def normalize_join_type(raw)
+            case raw.to_s.strip.downcase.tr(' ', '_')
+            when 'internal_90', '90', 'internal', 'internal90'
+              C::JOIN_TYPE_INTERNAL_90
+            when 'straight_180', '180', 'straight', 'straight180'
+              C::JOIN_TYPE_STRAIGHT_180
+            when 'external_270', '270', 'external', 'external270'
+              C::JOIN_TYPE_EXTERNAL_270
+            when 'fabric_external', 'fabricexternal'
+              C::JOIN_TYPE_FABRIC_EXTERNAL
+            else
+              C::JOIN_TYPE_INTERNAL_90
             end
-            best
-          end
-
-          # CCW plan degrees of to_vec relative to from_vec (0..360).
-          def plan_angle_ccw_deg(from_vec, to_vec)
-            ang_from = Math.atan2(from_vec.y, from_vec.x)
-            ang_to = Math.atan2(to_vec.y, to_vec.x)
-            deg = (ang_to - ang_from) * 180.0 / Math::PI
-            deg %= 360.0
-            deg += 360.0 if deg < 0.0
-            deg
-          end
-
-          # Rotate unit plan vector CCW by angle_deg.
-          def rotate_plan_vec(vec, angle_deg)
-            rad = angle_deg.to_f * Math::PI / 180.0
-            c = Math.cos(rad)
-            s = Math.sin(rad)
-            Geom::Vector3d.new(
-              vec.x * c - vec.y * s,
-              vec.x * s + vec.y * c,
-              0.0
-            )
           end
 
           # Mating frame at A's tip: tip, outward, into_a, ya, xa (unit plan).
@@ -280,41 +257,26 @@ module ISOframe
             }
           end
 
-          # Nearest snap angle from cursor/world point relative to A's mating tip.
-          def join_angle_from_point(wall_a, end_a, point)
-            frame = join_frame_at_end(wall_a, end_a)
-            to = Geom::Vector3d.new(
-              point.x - frame[:tip].x,
-              point.y - frame[:tip].y,
-              0.0
-            )
-            if to.length < 1.0e-6
-              return 90
-            end
-            raw = plan_angle_ccw_deg(frame[:into_a], to)
-            snap_join_angle_deg(raw)
-          rescue StandardError
-            90
-          end
-
-          # Infer snap angle from wall_b's current pose relative to A's tip.
-          def join_angle_from_wall_b(wall_a, wall_b, end_a)
-            frame = join_frame_at_end(wall_a, end_a)
-            mid = wall_b.transformation.origin
-            join_angle_from_point(wall_a, end_a, mid)
-          end
-
-          # Target graphic direction (plan) for each snap angle.
-          # 90 internal → into corner; 180 straight → same as A's front;
-          # 270 external → away from re-entrant (outside of stand).
-          def graphic_target_for_angle(frame, angle_deg)
-            case snap_join_angle_deg(angle_deg)
-            when 90
-              frame[:into_a]
-            when 180
-              frame[:ya]
-            else # 270
-              Geom::Vector3d.new(-frame[:into_a].x, -frame[:into_a].y, 0)
+          # Plan dirs for each live join type (matches media/fabric/join-*-plan.png).
+          # Returns [along_b, graphic_target_b] unit-ish vectors.
+          def join_type_dirs(frame, join_type)
+            ya = frame[:ya]
+            into_a = frame[:into_a]
+            outward = frame[:outward]
+            case normalize_join_type(join_type)
+            when C::JOIN_TYPE_STRAIGHT_180
+              # Collinear: B continues past post; both graphics on +ya (same side).
+              [outward, ya]
+            when C::JOIN_TYPE_EXTERNAL_270
+              # External: B along −ya; post in re-entrant; graphics on outside
+              # (A +ya + B outward wrap exterior corner of post).
+              [
+                Geom::Vector3d.new(-ya.x, -ya.y, 0),
+                outward
+              ]
+            else
+              # Internal 90: B along +ya; post outer corner; graphics inside (into_a).
+              [ya, into_a]
             end
           end
 
@@ -351,26 +313,28 @@ module ISOframe
             ensure_graphic_faces_direction!(wall_b, into_a)
           end
 
-          # Pose wall_b at snapped angle without creating the join post (preview).
-          # Returns join_centre Point3d or nil.
-          def pose_wall_for_join_angle!(wall_a, wall_b, angle_deg, end_a: :right, end_b: :right)
+          # Pose wall_b for a join type (no post). Returns join_centre or nil.
+          # Post centre = tip + outward×half (same Y span as posts) for all three
+          # live plans: Al butts post faces; outers flush; fabric on walls only
+          # (gap at post on 180; wrap meet at post outer corner on 90/270).
+          def pose_wall_for_join_type!(wall_a, wall_b, join_type, end_a: :right, end_b: :right)
             return nil unless wall_a && wall_a.valid? && wall_b && wall_b.valid?
             return nil if wall_a.entityID == wall_b.entityID
-            angle = snap_join_angle_deg(angle_deg)
+            type = normalize_join_type(join_type)
+            return nil if type == C::JOIN_TYPE_FABRIC_EXTERNAL
+
             end_a = end_a.to_sym == :left ? :left : :right
             end_b = end_b.to_sym == :left ? :left : :right
             frame = join_frame_at_end(wall_a, end_a)
             half = C::HALF_POST_MM
             wb = wall_local_width_mm(wall_b)
-
-            along = rotate_plan_vec(frame[:into_a], angle)
+            along, graphic_target = join_type_dirs(frame, type)
             begin
               along.length = 1.0
             rescue StandardError
               along = Geom::Vector3d.new(frame[:ya].x, frame[:ya].y, 0)
             end
 
-            # Post pocket: past A's end along outward, same Y span as posts.
             join_centre = Geom::Point3d.new(
               frame[:tip].x + frame[:outward].x * half.mm,
               frame[:tip].y + frame[:outward].y * half.mm,
@@ -396,23 +360,22 @@ module ISOframe
                        end
             wall_b.transformation = Geom::Transformation.new(xb, yb, zb, origin_b)
             Constraints.snap_floor_sitting_to_floor!(wall_b)
-            ensure_graphic_faces_direction!(
-              wall_b,
-              graphic_target_for_angle(frame, angle)
-            )
+            ensure_graphic_faces_direction!(wall_b, graphic_target)
             join_centre
           end
 
-          # Commit join at snapped angle with 37mm square post. Wall A fixed.
-          def join_walls_at_angle!(wall_a, wall_b, angle_deg: 90, end_a: :right, end_b: :right)
+          # Commit join of chosen type with 37mm square post. Wall A fixed.
+          def join_walls_at_type!(wall_a, wall_b, join_type: C::JOIN_TYPE_INTERNAL_90,
+                                  end_a: :right, end_b: :right)
+            type = normalize_join_type(join_type)
+            return false if type == C::JOIN_TYPE_FABRIC_EXTERNAL
             return false unless wall_a && wall_a.valid? && wall_b && wall_b.valid?
             return false if wall_a.entityID == wall_b.entityID
-            angle = snap_join_angle_deg(angle_deg)
             end_a = end_a.to_sym == :left ? :left : :right
             end_b = end_b.to_sym == :left ? :left : :right
             frame = join_frame_at_end(wall_a, end_a)
-            join_centre = pose_wall_for_join_angle!(
-              wall_a, wall_b, angle, end_a: end_a, end_b: end_b
+            join_centre = pose_wall_for_join_type!(
+              wall_a, wall_b, type, end_a: end_a, end_b: end_b
             )
             return false unless join_centre
 
@@ -439,11 +402,41 @@ module ISOframe
             join
           end
 
-          # Back-compat: internal 90° corner.
-          def join_walls_at_right_angle!(wall_a, wall_b, end_a: :right, end_b: :right)
-            join_walls_at_angle!(
-              wall_a, wall_b, angle_deg: 90, end_a: end_a, end_b: end_b
+          # Back-compat wrappers.
+          def join_walls_at_angle!(wall_a, wall_b, angle_deg: 90, end_a: :right, end_b: :right)
+            type = case angle_deg.to_i
+                   when 180 then C::JOIN_TYPE_STRAIGHT_180
+                   when 270 then C::JOIN_TYPE_EXTERNAL_270
+                   else C::JOIN_TYPE_INTERNAL_90
+                   end
+            join_walls_at_type!(
+              wall_a, wall_b, join_type: type, end_a: end_a, end_b: end_b
             )
+          end
+
+          def join_walls_at_right_angle!(wall_a, wall_b, end_a: :right, end_b: :right)
+            join_walls_at_type!(
+              wall_a, wall_b,
+              join_type: C::JOIN_TYPE_INTERNAL_90,
+              end_a: end_a, end_b: end_b
+            )
+          end
+
+          # Kept for older tests: snap raw deg to nearest live angle.
+          def snap_join_angle_deg(raw_deg)
+            a = raw_deg.to_f % 360.0
+            a += 360.0 if a < 0.0
+            best = 90
+            best_d = 1.0e12
+            C::JOIN_ANGLES_DEG.each do |cand|
+              d = (a - cand).abs
+              d = [d, 360.0 - d].min
+              if d < best_d
+                best_d = d
+                best = cand
+              end
+            end
+            best
           end
 
           def definition_name(width_mm, height_key)
