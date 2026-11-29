@@ -1,6 +1,6 @@
 # frozen_string_literal: true
-# Fabric Join (v0.1.93) — click near the mating end of each wall (left or right).
-# Snap at 90° with 37mm outer-corner join post. Never mirrors/reflects either wall.
+# Fabric Join (v0.1.94) — click near the mating end of each wall (left or right).
+# Snap at 90°; graphics inside corner; RH only (optional 180° yaw — never mirror).
 
 module ISOframe
   module StandDesigner

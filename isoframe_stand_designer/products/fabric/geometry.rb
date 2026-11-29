@@ -1,6 +1,6 @@
 # frozen_string_literal: true
-# Procedural Fabric wall (v0.1.93) — 37mm Al frame + 12.5mm round braces, fabric cover.
-# Join: left/right end selection; never mirror/reflect either wall (RH only).
+# Procedural Fabric wall (v0.1.94) — 37mm Al frame + 12.5mm round braces, fabric cover.
+# Join: ends + graphics inside corner; RH only (180° yaw if needed — never mirror).
 
 module ISOframe
   module StandDesigner
@@ -116,6 +116,25 @@ module ISOframe
             :right
           end
 
+          # Closest tip-pair between two walls — used by group-select Join.
+          def best_mating_ends(wall_a, wall_b)
+            best = [:right, :right]
+            best_d = 1.0e12
+            %i[left right].each do |ea|
+              pa = tip_world_for_end(wall_a, ea)
+              %i[left right].each do |eb|
+                d = pa.distance(tip_world_for_end(wall_b, eb))
+                if d < best_d
+                  best_d = d
+                  best = [ea, eb]
+                end
+              end
+            end
+            best
+          rescue StandardError
+            [:right, :right]
+          end
+
           # After rebuild to a new width: keep viewer-LEFT (starter side) fixed in
           # world; shift instance so added length appears on viewer-RIGHT.
           def shift_for_widen_right!(wall, old_width_mm, new_width_mm)
@@ -189,9 +208,39 @@ module ISOframe
             [xb, yb, zb]
           end
 
+          # If B's graphic faces out of the corner, yaw 180° about its vertical
+          # plan centre so fabric faces into the corner. Rotation only (det +1) —
+          # never scale −1 / mirror the Al frame.
+          def ensure_graphic_faces_into_corner!(wall_b, into_a)
+            return false unless wall_b && wall_b.valid? && into_a
+            yb = wall_b.transformation.yaxis
+            dot = yb.x * into_a.x + yb.y * into_a.y
+            return false if dot >= 0.0
+
+            left = viewer_left_tip_world(wall_b)
+            right = viewer_right_tip_world(wall_b)
+            cz = wall_b.transformation.origin.z
+            centre = Geom::Point3d.new(
+              (left.x + right.x) * 0.5,
+              (left.y + right.y) * 0.5,
+              cz
+            )
+            rot = Geom::Transformation.rotation(
+              centre,
+              Geom::Vector3d.new(0, 0, 1),
+              Math::PI
+            )
+            wall_b.transform!(rot)
+            Constraints.snap_floor_sitting_to_floor!(wall_b)
+            true
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] graphic-inside yaw failed: #{e.message}"
+            false
+          end
+
           # Snap wall_b to wall_a at 90° with a 37mm join post in the OUTER corner pocket.
-          # end_a / end_b = :left | :right (viewer ends that mate). L flips via end choice only.
-          # NEVER mirror/reflect either wall — B always gets a right-handed transform.
+          # end_a / end_b = :left | :right (viewer ends that mate).
+          # Graphics always inside the corner (plan). NEVER mirror — RH + optional 180° yaw.
           def join_walls_at_right_angle!(wall_a, wall_b, end_a: :right, end_b: :right)
             return false unless wall_a && wall_a.valid? && wall_b && wall_b.valid?
             return false if wall_a.entityID == wall_b.entityID
@@ -218,11 +267,13 @@ module ISOframe
               ya = Geom::Vector3d.new(0, -1, 0)
             end
 
-            # Outward past the chosen end (away from A's body).
+            # Outward past the chosen end; into_a toward A's body (corner inside).
             if end_a == :right
               outward = Geom::Vector3d.new(-xa.x, -xa.y, 0)
+              into_a = Geom::Vector3d.new(xa.x, xa.y, 0)
             else
               outward = Geom::Vector3d.new(xa.x, xa.y, 0)
+              into_a = Geom::Vector3d.new(-xa.x, -xa.y, 0)
             end
 
             # Outer-corner pocket past A's end, SAME Y span as posts.
@@ -233,11 +284,9 @@ module ISOframe
             )
 
             # B runs along A's graphic front (+ya). RH axes only — never LH/mirror.
-            # (v0.1.92 set yb = into_a which made det < 0 and reflected the frame.)
             xb, yb, zb = rh_wall_axes_along(ya)
             return false unless right_handed_axes?(xb, yb, zb)
 
-            # Face of join toward B (+xb / +ya).
             join_b_face = Geom::Point3d.new(
               join_centre.x + xb.x * half.mm,
               join_centre.y + xb.y * half.mm,
@@ -256,6 +305,9 @@ module ISOframe
             end
             wall_b.transformation = Geom::Transformation.new(xb, yb, zb, origin_b)
             Constraints.snap_floor_sitting_to_floor!(wall_b)
+            # Group-select / some end combos leave graphic facing out — fix with
+            # RH 180° yaw about vertical centre (no mirror).
+            ensure_graphic_faces_into_corner!(wall_b, into_a)
 
             defn = join_post_definition!(model, tip_h)
             tr_j = Geom::Transformation.new(xa, ya, zb, join_centre)
