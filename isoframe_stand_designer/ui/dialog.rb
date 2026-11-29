@@ -17,6 +17,7 @@
 # v0.1.91: Outer-corner join per plan; starter packs viewer-left.
 # v0.1.92: Join chooses left/right mating ends (L flips either way).
 # v0.1.93: Join never mirrors/reflects walls (RH axes only).
+# v0.1.94: Group-select Join keeps graphics inside (RH 180° yaw if needed).
 
 module ISOframe
   module StandDesigner
@@ -41,7 +42,7 @@ module ISOframe
       def build_dialog
         dlg = UI::HtmlDialog.new(
           dialog_title: 'ISOframe Stand Designer',
-          preferences_key: 'ISOframeStandDesignerDialog_v0193',
+          preferences_key: 'ISOframeStandDesignerDialog_v0194',
           scrollable: true,
           resizable: true,
           width: 300,

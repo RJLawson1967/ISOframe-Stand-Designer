@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Fabric product (v0.1.93) — place Midi, Frame Size (grows right), Join 90° no-mirror.
+# Fabric product (v0.1.94) — place Midi, Frame Size (grows right), Join 90°.
 # Fabric covers entire Al frame; all geometry above floorspace top.
 # Firewall: no Wave flex / Geometry rebuild. Floorspace is shared UI only.
 
@@ -40,14 +40,19 @@ module ISOframe
             model = Sketchup.active_model
             model.start_operation('Fabric Join 90°', true)
             begin
-              join = Geometry.join_walls_at_right_angle!(walls[0], walls[1])
+              # Group-select: mate nearest tip pair; join ensures graphics inside
+              # via RH 180° yaw when needed (never mirrors the moving wall).
+              end_a, end_b = Geometry.best_mating_ends(walls[0], walls[1])
+              join = Geometry.join_walls_at_right_angle!(
+                walls[0], walls[1], end_a: end_a, end_b: end_b
+              )
               raise 'Join failed' unless join
               model.selection.clear
               model.selection.add(walls[0])
               model.selection.add(walls[1])
               model.selection.add(join)
               Sketchup.status_text =
-                'Fabric Join: walls snapped at 90° with 37 mm join post.'
+                'Fabric Join: walls snapped at 90° — graphics inside, no mirror.'
               model.commit_operation
             rescue StandardError => e
               model.abort_operation
