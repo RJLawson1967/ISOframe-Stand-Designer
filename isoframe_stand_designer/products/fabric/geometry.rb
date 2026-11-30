@@ -1,9 +1,10 @@
 # frozen_string_literal: true
-# Procedural Fabric wall (v0.1.102) — 37mm Al frame + 12.5mm round braces, fabric cover.
+# Procedural Fabric wall (v0.1.103) — 37mm Al frame + 12.5mm round braces, fabric cover.
 # Join types match plan PNGs (90 internal / 180 straight / 270 external); RH never mirror.
 # Straight 180: Static wall fixed; Dynamic butts opposite face of one 37mm join post.
 # Connector lifecycle: one join instance per junction — re-join / Internal↔External /
 # square↔quadrant replaces the existing connector; height = min of the two walls.
+# Live height: Frame Size / Height Width resizes linked square/quadrant to min tip.
 
 module ISOframe
   module StandDesigner
@@ -393,6 +394,162 @@ module ISOframe
             post_tip_mm(ha) <= post_tip_mm(hb) ? ha : hb
           end
 
+          def persistent_id_str(ent)
+            return '' unless ent && ent.valid?
+            if ent.respond_to?(:persistent_id)
+              ent.persistent_id.to_s
+            else
+              ent.entityID.to_s
+            end
+          rescue StandardError
+            ent.respond_to?(:entityID) ? ent.entityID.to_s : ''
+          end
+
+          def find_fabric_wall_by_pid(model, pid_str)
+            return nil if model.nil? || pid_str.nil? || pid_str.to_s.empty?
+            want = pid_str.to_s
+            model.active_entities.grep(Sketchup::ComponentInstance).each do |ent|
+              next unless ent && ent.valid?
+              type = Attributes.get(
+                ent, ::ISOframe::StandDesigner::Constants::KEY_TYPE
+              ).to_s
+              next unless type == ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_WALL
+              return ent if persistent_id_str(ent) == want
+            end
+            nil
+          rescue StandardError
+            nil
+          end
+
+          def fabric_join_kind(join)
+            kind = Attributes.get(join, C::KEY_JOIN_KIND, '').to_s
+            return C::JOIN_VARIANT_QUADRANT if kind == C::JOIN_VARIANT_QUADRANT.to_s ||
+                                              kind == 'quadrant_profile'
+            return C::JOIN_VARIANT_SQUARE_POST if kind == C::JOIN_VARIANT_SQUARE_POST.to_s ||
+                                                 kind == 'square_post'
+            name = join.definition.name.to_s
+            return C::JOIN_VARIANT_QUADRANT if name.include?('Quadrant')
+            C::JOIN_VARIANT_SQUARE_POST
+          end
+
+          def plan_distance(a, b)
+            Math.hypot(a.x - b.x, a.y - b.y)
+          end
+
+          # Joins linked by stored wall PID or sitting near either tip of wall.
+          def fabric_joins_for_wall(wall)
+            return [] unless wall && wall.valid?
+            model = wall.model
+            pid = persistent_id_str(wall)
+            tips = [viewer_left_tip_world(wall), viewer_right_tip_world(wall)]
+            r = (C::POST_MM * 1.5).mm
+            out = []
+            model.active_entities.grep(Sketchup::ComponentInstance).each do |ent|
+              next unless ent && ent.valid?
+              type = Attributes.get(
+                ent, ::ISOframe::StandDesigner::Constants::KEY_TYPE
+              ).to_s
+              next unless type == ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_JOIN
+              a_pid = Attributes.get(ent, C::KEY_JOIN_WALL_A_PID, '').to_s
+              b_pid = Attributes.get(ent, C::KEY_JOIN_WALL_B_PID, '').to_s
+              if !pid.empty? && (a_pid == pid || b_pid == pid)
+                out << ent
+                next
+              end
+              origin = ent.transformation.origin
+              near = tips.any? { |t| plan_distance(origin, t) <= r }
+              out << ent if near
+            end
+            out.uniq
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] fabric_joins_for_wall failed: #{e.message}"
+            []
+          end
+
+          # Resolve the other wall(s) at a join (stored PIDs, else proximity).
+          def partner_walls_for_join(join, known_wall = nil)
+            return [] unless join && join.valid?
+            model = join.model
+            walls = []
+            [C::KEY_JOIN_WALL_A_PID, C::KEY_JOIN_WALL_B_PID].each do |key|
+              w = find_fabric_wall_by_pid(model, Attributes.get(join, key, ''))
+              walls << w if w && w.valid?
+            end
+            if walls.size < 2
+              origin = join.transformation.origin
+              r = (C::POST_MM * 2.0).mm
+              model.active_entities.grep(Sketchup::ComponentInstance).each do |ent|
+                next unless ent && ent.valid?
+                type = Attributes.get(
+                  ent, ::ISOframe::StandDesigner::Constants::KEY_TYPE
+                ).to_s
+                next unless type == ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_WALL
+                next if known_wall && ent.entityID == known_wall.entityID && walls.include?(known_wall)
+                left = viewer_left_tip_world(ent)
+                right = viewer_right_tip_world(ent)
+                next unless plan_distance(origin, left) <= r || plan_distance(origin, right) <= r
+                walls << ent unless walls.any? { |w| w.entityID == ent.entityID }
+              end
+            end
+            walls.uniq
+          rescue StandardError
+            []
+          end
+
+          # Swap join definition to tip height for min_key; keep transform / kind.
+          def resize_fabric_join_height!(join, min_key)
+            return false unless join && join.valid?
+            key = min_key.to_s
+            key = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(key)
+            tip_h = post_tip_mm(key)
+            model = join.model
+            kind = fabric_join_kind(join)
+            defn = if kind == C::JOIN_VARIANT_QUADRANT
+                     join_quadrant_definition!(model, tip_h)
+                   else
+                     join_post_definition!(model, tip_h)
+                   end
+            join.definition = defn
+            Attributes.set(
+              join, ::ISOframe::StandDesigner::Constants::KEY_HEIGHT, key
+            )
+            Attributes.set(join, C::KEY_JOIN_KIND, kind.to_s)
+            Constraints.snap_floor_sitting_to_floor!(join)
+            true
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] resize_fabric_join_height! failed: #{e.message}"
+            false
+          end
+
+          # After Frame Size / Height Width: every join on this wall → min tip.
+          def sync_joins_for_wall_height!(wall)
+            return 0 unless wall && wall.valid?
+            n = 0
+            fabric_joins_for_wall(wall).each do |join|
+              partners = partner_walls_for_join(join, wall)
+              partners << wall unless partners.any? { |w| w.entityID == wall.entityID }
+              next if partners.empty?
+              if partners.size >= 2
+                min_key = join_min_height_key(partners[0], partners[1])
+              else
+                min_key = wall_height_key(partners[0])
+              end
+              cur = Attributes.get(
+                join, ::ISOframe::StandDesigner::Constants::KEY_HEIGHT, ''
+              ).to_s
+              # Always resize so definition tip matches even if KEY_HEIGHT was stale.
+              want_tip = post_tip_mm(min_key).round
+              def_name = join.definition.name.to_s
+              already = (cur == min_key.to_s && def_name =~ /h#{want_tip}\b/)
+              next if already
+              n += 1 if resize_fabric_join_height!(join, min_key)
+            end
+            n
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] sync_joins_for_wall_height! failed: #{e.message}"
+            0
+          end
+
           # Origin so one local tip sits on mate_face and body mid is on +outward.
           # Prefers end_dynamic when that candidate is on the outward side.
           def origin_for_straight_opposite_face(mate_face, xb, width_len, outward, end_dynamic)
@@ -671,13 +828,17 @@ module ISOframe
             end
             join = model.active_entities.add_instance(defn, tr_j)
             join.name = C::JOIN_INSTANCE_NAME
+            join_kind = use_quadrant ? C::JOIN_VARIANT_QUADRANT : C::JOIN_VARIANT_SQUARE_POST
             Attributes.set_many(join, {
               ::ISOframe::StandDesigner::Constants::KEY_RANGE =>
                 ::ISOframe::StandDesigner::Constants::RANGE_FABRIC,
               ::ISOframe::StandDesigner::Constants::KEY_TYPE =>
                 ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_JOIN,
               ::ISOframe::StandDesigner::Constants::KEY_HEIGHT => min_key.to_s,
-              ::ISOframe::StandDesigner::Constants::KEY_FLOOR_SLIDE => '1'
+              ::ISOframe::StandDesigner::Constants::KEY_FLOOR_SLIDE => '1',
+              C::KEY_JOIN_WALL_A_PID => persistent_id_str(wall_a),
+              C::KEY_JOIN_WALL_B_PID => persistent_id_str(wall_b),
+              C::KEY_JOIN_KIND => join_kind.to_s
             })
             Constraints.mark_floor_slide!(join)
             Constraints.snap_floor_sitting_to_floor!(join)

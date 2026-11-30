@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Fabric Join (v0.1.102) — pick mating ends after dialog chooses type/variant.
+# Fabric Join (v0.1.103) — pick mating ends after dialog chooses type/variant.
 # Types: Internal 90 / Straight 180 / External 270 (+ optional quadrant connector).
 # Static wall = first pick (fixed). Dynamic wall = second pick (moves).
 
