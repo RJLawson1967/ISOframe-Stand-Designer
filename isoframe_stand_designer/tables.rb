@@ -76,6 +76,7 @@
 # Semi / Square). Code-side Platinum paint disabled. Pose + artwork locks unchanged.
 # v0.1.109: scope attach bake to the loaded SKP + kind (no cross-button steal);
 # refresh Platinum table SKPs from Richard store files.
+# v0.1.110: Keyboard/Semi/Square use *_Grey.skp (Platinum/grey tops).
 
 module ISOframe
   module StandDesigner
@@ -91,9 +92,9 @@ module ISOframe
           label: 'Keyboard Table',
           short_label: 'Keyboard',
           straight_only: true,
-          # v0.1.108: Platinum tops baked in Keyboard_Extension_Module.skp.
-          skp_file: 'Keyboard_Extension_Module.skp',
-          defn_name: 'ISOframe Table Keyboard SKP v109',
+          # v0.1.110: Platinum/grey tops in Keyboard_Extension_Module_Grey.skp.
+          skp_file: 'Keyboard_Extension_Module_Grey.skp',
+          defn_name: 'ISOframe Table Keyboard SKP v110',
           instance_name: 'ISOframe Keyboard Table',
           graphic_group: 'TableGraphicHint'
         },
@@ -102,8 +103,8 @@ module ISOframe
           label: 'Semi-circular table attachment',
           short_label: 'Semi',
           straight_only: true,
-          skp_file: 'Semi-circular_Table_Attachment.skp',
-          defn_name: 'ISOframe Table Semi-circular SKP v109',
+          skp_file: 'Semi-circular_Table_Attachment_Grey.skp',
+          defn_name: 'ISOframe Table Semi-circular SKP v110',
           instance_name: 'ISOframe Semi-circular Table',
           graphic_group: 'TableGraphicHint'
         },
@@ -112,8 +113,8 @@ module ISOframe
           label: 'Square Table attachment',
           short_label: 'Square',
           straight_only: true,
-          skp_file: 'Square_Table_Attachment.skp',
-          defn_name: 'ISOframe Table Square SKP v109',
+          skp_file: 'Square_Table_Attachment_Grey.skp',
+          defn_name: 'ISOframe Table Square SKP v110',
           instance_name: 'ISOframe Square Table',
           graphic_group: 'TableGraphicHint'
         }
@@ -166,7 +167,7 @@ module ISOframe
       # Attribute on synthetic zero-thickness panels (v0.1.56 mistake) for purge.
       KEY_SYNTHETIC_TABLE_GRAPHIC = 'isoframe_synthetic_table_graphic'
 
-      SKP_KEYBOARD = 'Keyboard_Extension_Module.skp'
+      SKP_KEYBOARD = 'Keyboard_Extension_Module_Grey.skp'
       # Attachment assembly names across Keyboard / Semi-circular / Square SKPs:
       #   "Keyboard Attachment wrap" / "keyboard attachment"
       #   "Semicircle Attachment Wrap" / "Semicircle table attachment"
@@ -942,7 +943,8 @@ module ISOframe
           n =~ /Semi-?circular_Table_Attachment/i ||
           n =~ /semi.?circular.?table.?attachment/i ||
           n =~ /Square_Table_Attachment/i ||
-          n =~ /square.?table.?attachment/i
+          n =~ /square.?table.?attachment/i ||
+          n =~ /_Grey/i
       end
 
       INSTANCED_WRAP_NAME = 'ISOframe Graphic Keyboard Wrap'
