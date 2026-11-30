@@ -1,6 +1,7 @@
 # frozen_string_literal: true
-# Fabric product sizes (v0.1.103). Isolated from Wave Constants::HEIGHTS_MM / bay.
+# Fabric product sizes (v0.1.104). Isolated from Wave Constants::HEIGHTS_MM / bay.
 # Join types: Internal 90 / Straight 180 / External 270 (plans); RH never mirror.
+# Internal/External 90 locked. Straight: one post; erase strays on both tips.
 
 module ISOframe
   module StandDesigner
@@ -57,8 +58,8 @@ module ISOframe
           DEFAULT_HEIGHT = 'midi'
           HEIGHT_SNAP_ORDER = %w[midi maxi super_maxi ultra_maxi].freeze
 
-          DEFN_PREFIX = 'ISOframe Fabric Wall v103'
-          JOIN_DEFN_PREFIX = 'ISOframe Fabric Join Post v103'
+          DEFN_PREFIX = 'ISOframe Fabric Wall v104'
+          JOIN_DEFN_PREFIX = 'ISOframe Fabric Join Post v104'
           INSTANCE_NAME = 'ISOframe Fabric Wall'
           JOIN_INSTANCE_NAME = 'ISOframe Fabric Join'
           # Join ↔ wall links (persistent_id strings) for live height sync.

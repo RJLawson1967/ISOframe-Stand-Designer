@@ -1,9 +1,9 @@
 # frozen_string_literal: true
-# Procedural Fabric wall (v0.1.103) — 37mm Al frame + 12.5mm round braces, fabric cover.
+# Procedural Fabric wall (v0.1.104) — 37mm Al frame + 12.5mm round braces, fabric cover.
 # Join types match plan PNGs (90 internal / 180 straight / 270 external); RH never mirror.
-# Straight 180: Static wall fixed; Dynamic butts opposite face of one 37mm join post.
-# Connector lifecycle: one join instance per junction — re-join / Internal↔External /
-# square↔quadrant replaces the existing connector; height = min of the two walls.
+# Straight 180: Static fixed; Dynamic butts opposite face of ONE 37mm post; erase
+# stray connectors near BOTH tips of both walls (fixes ~900mm second-post bug).
+# Internal/External 90 pose geometry locked. Connector height = min of two walls.
 # Live height: Frame Size / Height Width resizes linked square/quadrant to min tip.
 
 module ISOframe
@@ -384,6 +384,42 @@ module ISOframe
             total
           rescue StandardError => e
             puts "[ISOframe][Fabric] replace_fabric_joins_at_junction! failed: #{e.message}"
+            0
+          end
+
+          # Straight 180: erase ALL Fabric joins tied to either wall (by PID) and
+          # any join near either tip of either wall. Catches a stray connector
+          # left on the far Midi tip (~900 mm from the real junction).
+          def erase_straight_join_strays!(model, wall_a, wall_b, *extra_points)
+            return 0 unless model
+            total = 0
+            pids = [persistent_id_str(wall_a), persistent_id_str(wall_b)].reject(&:empty?)
+            model.active_entities.grep(Sketchup::ComponentInstance).to_a.each do |ent|
+              next unless ent && ent.valid?
+              type = Attributes.get(
+                ent, ::ISOframe::StandDesigner::Constants::KEY_TYPE
+              ).to_s
+              next unless type == ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_JOIN
+              a_pid = Attributes.get(ent, C::KEY_JOIN_WALL_A_PID, '').to_s
+              b_pid = Attributes.get(ent, C::KEY_JOIN_WALL_B_PID, '').to_s
+              linked = pids.any? { |p| p == a_pid || p == b_pid }
+              next unless linked
+              ent.erase!
+              total += 1
+            end
+            tips = []
+            [wall_a, wall_b].each do |w|
+              next unless w && w.valid?
+              tips << viewer_left_tip_world(w)
+              tips << viewer_right_tip_world(w)
+            end
+            tips.concat(extra_points.compact)
+            tips.uniq.each do |pt|
+              total += erase_fabric_joins_near!(model, pt, radius_mm: C::POST_MM * 1.5)
+            end
+            total
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] erase_straight_join_strays! failed: #{e.message}"
             0
           end
 
@@ -786,13 +822,20 @@ module ISOframe
             return false if wall_a.entityID == wall_b.entityID
             end_a = end_a.to_sym == :left ? :left : :right
             end_b = end_b.to_sym == :left ? :left : :right
+            model = wall_a.model
+
+            # Straight: clear strays on BOTH tips of both walls BEFORE pose so a
+            # leftover connector at the far ~900 mm tip cannot survive.
+            if type == C::JOIN_TYPE_STRAIGHT_180
+              erase_straight_join_strays!(model, wall_a, wall_b)
+            end
+
             frame = join_frame_at_end(wall_a, end_a)
             join_centre = pose_wall_for_join_type!(
               wall_a, wall_b, type, end_a: end_a, end_b: end_b
             )
             return false unless join_centre
 
-            model = wall_a.model
             # Connector lifecycle only — pose/geometry for Internal & External 90
             # stays locked. Always replace any prior square/quadrant at this
             # junction (Internal↔External, square↔quadrant, or re-join).
@@ -802,9 +845,22 @@ module ISOframe
               frame[:tip].y - frame[:ya].y * half_mm,
               join_centre.z
             )
-            replace_fabric_joins_at_junction!(
-              model, frame[:tip], join_centre, quadrant_corner
-            )
+            if type == C::JOIN_TYPE_STRAIGHT_180
+              # After Dynamic moved: clear again at all tips + join centre, then
+              # place exactly one opposite-face post.
+              opposite = Geom::Point3d.new(
+                frame[:tip].x + frame[:outward].x * C::POST_MM.mm,
+                frame[:tip].y + frame[:outward].y * C::POST_MM.mm,
+                join_centre.z
+              )
+              erase_straight_join_strays!(
+                model, wall_a, wall_b, join_centre, opposite, frame[:tip]
+              )
+            else
+              replace_fabric_joins_at_junction!(
+                model, frame[:tip], join_centre, quadrant_corner
+              )
+            end
 
             # Connecting post/quadrant tip height = min of the two walls.
             min_key = join_min_height_key(wall_a, wall_b)

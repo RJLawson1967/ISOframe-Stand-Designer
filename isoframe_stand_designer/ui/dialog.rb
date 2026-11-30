@@ -25,6 +25,7 @@
 # v0.1.101: Straight 180 Static/Dynamic opposite-face; one join post.
 # v0.1.102: Replace connector on re-join; min-height tip; no stacked posts.
 # v0.1.103: Live join height sync on Frame Size / Height Width.
+# v0.1.104: Straight 180 — one post; erase strays on both tips (~900mm bug).
 
 module ISOframe
   module StandDesigner
