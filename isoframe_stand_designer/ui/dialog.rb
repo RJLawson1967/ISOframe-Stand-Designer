@@ -23,6 +23,7 @@
 # v0.1.97: External 270 quadrant variant + Height/Width callback aliases.
 # v0.1.100: Keep fabric off join connectors; quadrant flats only.
 # v0.1.101: Straight 180 Static/Dynamic opposite-face; one join post.
+# v0.1.102: Replace connector on re-join; min-height tip; no stacked posts.
 
 module ISOframe
   module StandDesigner
