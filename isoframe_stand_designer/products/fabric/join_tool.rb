@@ -1,6 +1,7 @@
 # frozen_string_literal: true
-# Fabric Join (v0.1.100) — pick mating ends after dialog chooses type/variant.
+# Fabric Join (v0.1.101) — pick mating ends after dialog chooses type/variant.
 # Types: Internal 90 / Straight 180 / External 270 (+ optional quadrant connector).
+# Static wall = first pick (fixed). Dynamic wall = second pick (moves).
 
 module ISOframe
   module StandDesigner
@@ -153,10 +154,10 @@ module ISOframe
             if @wall_a && @wall_a.valid?
               side = @end_a == :left ? 'LEFT' : 'RIGHT'
               Sketchup.status_text =
-                "Fabric Join (#{label}): fixed #{side} — click LEFT/RIGHT end of moving wall. Esc cancels."
+                "Fabric Join (#{label}): Static #{side} — click LEFT/RIGHT end of Dynamic wall. Esc cancels."
             else
               Sketchup.status_text =
-                "Fabric Join (#{label}): click near LEFT/RIGHT end of the fixed wall."
+                "Fabric Join (#{label}): click near LEFT/RIGHT end of the Static wall."
             end
           end
 
@@ -187,7 +188,7 @@ module ISOframe
                        'square post'
                      end
               Sketchup.status_text =
-                "Fabric Join: #{type_label} placed (#{vtxt}; no mirror)."
+                "Fabric Join: #{type_label} placed (Static fixed, Dynamic moved; #{vtxt}; no mirror)."
               model.commit_operation
               @wall_a = nil
               @end_a = nil

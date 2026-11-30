@@ -22,6 +22,7 @@
 # v0.1.96: Join type dialog + plan-matched 90/180/270 geometry.
 # v0.1.97: External 270 quadrant variant + Height/Width callback aliases.
 # v0.1.100: Keep fabric off join connectors; quadrant flats only.
+# v0.1.101: Straight 180 Static/Dynamic opposite-face; one join post.
 
 module ISOframe
   module StandDesigner

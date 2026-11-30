@@ -1,6 +1,7 @@
 # frozen_string_literal: true
-# Procedural Fabric wall (v0.1.100) — 37mm Al frame + 12.5mm round braces, fabric cover.
+# Procedural Fabric wall (v0.1.101) — 37mm Al frame + 12.5mm round braces, fabric cover.
 # Join types match plan PNGs (90 internal / 180 straight / 270 external); RH never mirror.
+# Straight 180: Static wall fixed; Dynamic butts opposite face of one 37mm join post.
 
 module ISOframe
   module StandDesigner
@@ -319,13 +320,15 @@ module ISOframe
 
           # Plan dirs for each live join type (matches media/fabric/join-*-plan.png).
           # Returns [along_b, graphic_target_b] unit-ish vectors.
+          # Straight 180 uses pose_straight_180_dynamic! (not these dirs) so Dynamic
+          # always butts the opposite face of the single post from Static.
           def join_type_dirs(frame, join_type)
             ya = frame[:ya]
             into_a = frame[:into_a]
             outward = frame[:outward]
             case normalize_join_type(join_type)
             when C::JOIN_TYPE_STRAIGHT_180
-              # Collinear: B continues past post; both graphics on +ya (same side).
+              # Collinear: Dynamic continues past post; both graphics on +ya.
               [outward, ya]
             when C::JOIN_TYPE_EXTERNAL_270
               # External: B along −ya; post in re-entrant; graphics on outside
@@ -338,6 +341,139 @@ module ISOframe
               # Internal 90: B along +ya; post outer corner; graphics inside (into_a).
               [ya, into_a]
             end
+          end
+
+          # Erase existing Fabric join instances near a world point (plan XY).
+          # Used by Straight 180 so a junction never keeps a second connecting post.
+          def erase_fabric_joins_near!(model, centre, radius_mm: C::POST_MM * 1.25)
+            return 0 unless model && centre
+            r = radius_mm.to_f.mm
+            removed = 0
+            model.active_entities.grep(Sketchup::ComponentInstance).to_a.each do |ent|
+              next unless ent && ent.valid?
+              type = Attributes.get(
+                ent, ::ISOframe::StandDesigner::Constants::KEY_TYPE
+              ).to_s
+              next unless type == ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_JOIN
+              origin = ent.transformation.origin
+              dx = origin.x - centre.x
+              dy = origin.y - centre.y
+              next if Math.sqrt(dx * dx + dy * dy) > r
+              ent.erase!
+              removed += 1
+            end
+            removed
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] erase_fabric_joins_near! failed: #{e.message}"
+            0
+          end
+
+          # Origin so one local tip sits on mate_face and body mid is on +outward.
+          # Prefers end_dynamic when that candidate is on the outward side.
+          def origin_for_straight_opposite_face(mate_face, xb, width_len, outward, end_dynamic)
+            z = mate_face.z
+            origin_right = Geom::Point3d.new(mate_face.x, mate_face.y, z)
+            mid_right = Geom::Point3d.new(
+              origin_right.x + xb.x * (width_len * 0.5),
+              origin_right.y + xb.y * (width_len * 0.5),
+              z
+            )
+            side_right = (mid_right.x - mate_face.x) * outward.x +
+                         (mid_right.y - mate_face.y) * outward.y
+
+            origin_left = Geom::Point3d.new(
+              mate_face.x - xb.x * width_len,
+              mate_face.y - xb.y * width_len,
+              z
+            )
+            mid_left = Geom::Point3d.new(
+              origin_left.x + xb.x * (width_len * 0.5),
+              origin_left.y + xb.y * (width_len * 0.5),
+              z
+            )
+            side_left = (mid_left.x - mate_face.x) * outward.x +
+                        (mid_left.y - mate_face.y) * outward.y
+
+            prefer_right = end_dynamic.to_sym != :left
+            if prefer_right
+              return origin_right if side_right >= 0.0
+              return origin_left if side_left >= 0.0
+              origin_right
+            else
+              return origin_left if side_left >= 0.0
+              return origin_right if side_right >= 0.0
+              origin_left
+            end
+          end
+
+          # Straight 180 only: Static stays; Dynamic translates/rotates (RH) so its
+          # mating tip butts the OPPOSITE face of one 37mm post from Static's tip.
+          # Fabric size unchanged; graphic same side (+ya); never mirror.
+          def pose_straight_180_dynamic!(static_wall, dynamic_wall,
+                                         end_static: :right, end_dynamic: :right)
+            return nil unless static_wall && static_wall.valid?
+            return nil unless dynamic_wall && dynamic_wall.valid?
+            return nil if static_wall.entityID == dynamic_wall.entityID
+
+            end_static = end_static.to_sym == :left ? :left : :right
+            end_dynamic = end_dynamic.to_sym == :left ? :left : :right
+            frame = join_frame_at_end(static_wall, end_static)
+            outward = Geom::Vector3d.new(frame[:outward].x, frame[:outward].y, 0)
+            ya = Geom::Vector3d.new(frame[:ya].x, frame[:ya].y, 0)
+            begin
+              outward.length = 1.0
+              ya.length = 1.0
+            rescue StandardError
+              outward = Geom::Vector3d.new(1, 0, 0)
+              ya = Geom::Vector3d.new(0, -1, 0)
+            end
+
+            half = C::HALF_POST_MM
+            post = C::POST_MM
+            wb = wall_local_width_mm(dynamic_wall)
+            tip = frame[:tip]
+            z = frame[:z]
+
+            # Single post centre just past Static tip; Static butts the near face.
+            join_centre = Geom::Point3d.new(
+              tip.x + outward.x * half.mm,
+              tip.y + outward.y * half.mm,
+              z
+            )
+            # Dynamic butts the opposite face of that same post.
+            opposite_face = Geom::Point3d.new(
+              tip.x + outward.x * post.mm,
+              tip.y + outward.y * post.mm,
+              z
+            )
+
+            xb, yb, zb = rh_wall_axes_for_graphic(outward, ya)
+            return nil unless right_handed_axes?(xb, yb, zb)
+
+            origin_b = origin_for_straight_opposite_face(
+              opposite_face, xb, wb.mm, outward, end_dynamic
+            )
+            dynamic_wall.transformation = Geom::Transformation.new(
+              xb, yb, zb, origin_b
+            )
+            Constraints.snap_floor_sitting_to_floor!(dynamic_wall)
+
+            # Nudge if mating tip drifted off the opposite face (Z snap only).
+            left = viewer_left_tip_world(dynamic_wall)
+            right = viewer_right_tip_world(dynamic_wall)
+            d_left = Math.hypot(left.x - opposite_face.x, left.y - opposite_face.y)
+            d_right = Math.hypot(right.x - opposite_face.x, right.y - opposite_face.y)
+            mate_tip = d_left <= d_right ? left : right
+            dx = opposite_face.x - mate_tip.x
+            dy = opposite_face.y - mate_tip.y
+            if Math.hypot(dx, dy) > 0.5.mm
+              dynamic_wall.transform!(
+                Geom::Transformation.translation(Geom::Vector3d.new(dx, dy, 0))
+              )
+              Constraints.snap_floor_sitting_to_floor!(dynamic_wall)
+            end
+
+            join_centre
           end
 
           # Yaw 180° about vertical plan centre if graphic faces away from target.
@@ -373,11 +509,11 @@ module ISOframe
             ensure_graphic_faces_direction!(wall_b, into_a)
           end
 
-          # Pose wall_b for a join type (no post). Returns join_centre or nil.
-          # Post centre = tip + outward×half. Mate face always uses original
-          # `along` (into wall B from post) so a graphic-facing axis flip cannot
-          # pull B over the connector. Fabric stays frame-sized; connector stays
-          # visible (gap at post on 180; flats only on quadrant).
+          # Pose Dynamic wall for a join type (no post). Returns join_centre or nil.
+          # Static = wall_a (fixed). Dynamic = wall_b (moves).
+          # Straight 180 → pose_straight_180_dynamic! (opposite-face rule).
+          # Internal / External 90 paths unchanged: mate face from original `along`
+          # so graphic flip cannot bury the connector under fabric.
           def pose_wall_for_join_type!(wall_a, wall_b, join_type, end_a: :right, end_b: :right)
             return nil unless wall_a && wall_a.valid? && wall_b && wall_b.valid?
             return nil if wall_a.entityID == wall_b.entityID
@@ -386,6 +522,14 @@ module ISOframe
 
             end_a = end_a.to_sym == :left ? :left : :right
             end_b = end_b.to_sym == :left ? :left : :right
+
+            # Straight-only path — do not share Internal/External mate logic.
+            if type == C::JOIN_TYPE_STRAIGHT_180
+              return pose_straight_180_dynamic!(
+                wall_a, wall_b, end_static: end_a, end_dynamic: end_b
+              )
+            end
+
             frame = join_frame_at_end(wall_a, end_a)
             half = C::HALF_POST_MM
             wb = wall_local_width_mm(wall_b)
@@ -448,7 +592,8 @@ module ISOframe
             join_centre
           end
 
-          # Commit join of chosen type with 37mm square post. Wall A fixed.
+          # Commit join of chosen type with 37mm square post.
+          # Static = wall_a (fixed). Dynamic = wall_b (posed). One join instance.
           def join_walls_at_type!(wall_a, wall_b, join_type: C::JOIN_TYPE_INTERNAL_90,
                                   end_a: :right, end_b: :right,
                                   join_variant: C::JOIN_VARIANT_SQUARE_POST)
@@ -466,6 +611,11 @@ module ISOframe
             return false unless join_centre
 
             model = wall_a.model
+            # Straight 180: never leave a second connecting post at this junction.
+            if type == C::JOIN_TYPE_STRAIGHT_180
+              erase_fabric_joins_near!(model, join_centre)
+            end
+
             ha = wall_height_key(wall_a)
             hb = wall_height_key(wall_b)
             tip_h = [post_tip_mm(ha), post_tip_mm(hb)].min
