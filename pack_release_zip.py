@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Build a Mac Archive Utility–safe plugin zip into Project store docs/.
 
-Default is lean (~30MB): omits unused non-Grey duplicate table SKPs that the
-plugin no longer loads (Keyboard/Semi/Square use *_Grey.skp only). Pass
---full to include those duplicates.
+Default is lean (~30MB). Banned non-Grey table SKPs are never shipped
+(even with --full). Pass --full only to include other optional duplicates
+such as Keyboard_with_Extension.skp.
 """
 from __future__ import annotations
 
@@ -17,13 +17,16 @@ STORE_DOCS = "/cursor/stores/bc-3ae81b15-724f-450e-96bc-6cb720e54955/docs"
 SKIP_DIR_NAMES = {".git", "__pycache__", ".DS_Store", "_stage"}
 SKIP_FILE_SUFFIXES = (".pyc", ".pyo", ".DS_Store")
 
-# Unused at runtime since v0.1.110 (Grey SKPs + Platinum paint). Omitting keeps
-# release zips under ~30MB for reliable download.
-LEAN_OMIT_MODELS = {
+# Permanently banned — deleted from models/ in v0.1.112; never ship again.
+NEVER_SHIP_MODELS = {
     "Keyboard_Extension_Module.skp",
-    "Keyboard_with_Extension.skp",
     "Semi-circular_Table_Attachment.skp",
     "Square_Table_Attachment.skp",
+}
+
+# Optional lean omit (still in repo but unused at runtime for Wave tables).
+LEAN_OMIT_MODELS = {
+    "Keyboard_with_Extension.skp",
 }
 
 
@@ -32,6 +35,8 @@ def should_skip(path: str, lean: bool) -> bool:
     if base in SKIP_DIR_NAMES or base.startswith("._"):
         return True
     if base.endswith(SKIP_FILE_SUFFIXES):
+        return True
+    if base in NEVER_SHIP_MODELS:
         return True
     if lean and base in LEAN_OMIT_MODELS:
         return True
@@ -73,7 +78,7 @@ def md5_file(path: str) -> str:
 
 def main() -> int:
     lean = "--full" not in sys.argv
-    version = "0.1.111"
+    version = "0.1.112"
     suffix = "" if lean else "-full"
     zip_name = f"isoframe-sketchup-plugins-v{version}{suffix}.zip"
     out_path = os.path.join(STORE_DOCS, zip_name)
@@ -85,6 +90,18 @@ def main() -> int:
     plugin_dir = os.path.join(ROOT, "isoframe_stand_designer")
     if not os.path.isfile(loader) or not os.path.isdir(plugin_dir):
         print("FAIL: plugin sources missing", file=sys.stderr)
+        return 1
+
+    # Hard fail if banned non-Grey files reappear in models/
+    models_dir = os.path.join(plugin_dir, "models")
+    present_banned = sorted(
+        n for n in NEVER_SHIP_MODELS if os.path.isfile(os.path.join(models_dir, n))
+    )
+    if present_banned:
+        print(
+            f"FAIL: banned non-Grey SKPs still in models/: {present_banned}",
+            file=sys.stderr,
+        )
         return 1
 
     with zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_DEFLATED, allowZip64=True) as zf:
@@ -118,6 +135,15 @@ def main() -> int:
     missing = [r for r in required if r not in names]
     if missing:
         print(f"FAIL: zip missing entries: {missing}", file=sys.stderr)
+        return 1
+
+    banned_in_zip = [
+        f"isoframe_stand_designer/models/{n}"
+        for n in NEVER_SHIP_MODELS
+        if f"isoframe_stand_designer/models/{n}" in names
+    ]
+    if banned_in_zip:
+        print(f"FAIL: zip contains banned SKPs: {banned_in_zip}", file=sys.stderr)
         return 1
 
     if lean:

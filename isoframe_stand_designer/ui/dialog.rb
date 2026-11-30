@@ -28,6 +28,7 @@
 # v0.1.104: Straight 180 — one post; erase strays on both tips (~900mm bug).
 # v0.1.105: Rear Graphic button; brace Z from floor; joins locked.
 # v0.1.111: robust models/ SKP resolve; Grey tables + Platinum top paint.
+# v0.1.112: drop non-Grey Keyboard/Semi/Square SKPs — Grey only in models/.
 # Freestanding counters stay Wave-only (Fabric tab has no counter actions).
 
 module ISOframe
