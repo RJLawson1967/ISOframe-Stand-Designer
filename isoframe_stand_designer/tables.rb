@@ -74,6 +74,8 @@
 # v0.1.107: code-side Platinum paint (ISD-43) — superseded by v0.1.108 SKPs.
 # v0.1.108: Platinum tops baked into Richard SKPs (Keyboard_Extension_Module /
 # Semi / Square). Code-side Platinum paint disabled. Pose + artwork locks unchanged.
+# v0.1.109: scope attach bake to the loaded SKP + kind (no cross-button steal);
+# refresh Platinum table SKPs from Richard store files.
 
 module ISOframe
   module StandDesigner
@@ -91,7 +93,7 @@ module ISOframe
           straight_only: true,
           # v0.1.108: Platinum tops baked in Keyboard_Extension_Module.skp.
           skp_file: 'Keyboard_Extension_Module.skp',
-          defn_name: 'ISOframe Table Keyboard SKP v108',
+          defn_name: 'ISOframe Table Keyboard SKP v109',
           instance_name: 'ISOframe Keyboard Table',
           graphic_group: 'TableGraphicHint'
         },
@@ -101,7 +103,7 @@ module ISOframe
           short_label: 'Semi',
           straight_only: true,
           skp_file: 'Semi-circular_Table_Attachment.skp',
-          defn_name: 'ISOframe Table Semi-circular SKP v108',
+          defn_name: 'ISOframe Table Semi-circular SKP v109',
           instance_name: 'ISOframe Semi-circular Table',
           graphic_group: 'TableGraphicHint'
         },
@@ -111,7 +113,7 @@ module ISOframe
           short_label: 'Square',
           straight_only: true,
           skp_file: 'Square_Table_Attachment.skp',
-          defn_name: 'ISOframe Table Square SKP v108',
+          defn_name: 'ISOframe Table Square SKP v109',
           instance_name: 'ISOframe Square Table',
           graphic_group: 'TableGraphicHint'
         }
@@ -537,7 +539,9 @@ module ISOframe
         raise "Missing bundled SKP: #{File.basename(path)}" unless File.file?(path)
 
         root = ensure_skp_imported!(model, path)
-        kb_src, kb_inst, how = resolve_keyboard_source(model, root)
+        kb_src, kb_inst, how = resolve_keyboard_source(
+          model, root, kind: entry[:kind]
+        )
         unless kb_src || kb_inst
           sample = sample_skp_def_names(model)
           raise "SKP has no table attachment definition/instance " \
@@ -606,41 +610,146 @@ module ISOframe
         )
       end
 
-      # Prefer: (1) ComponentDefinition matching wrap/attach names,
-      # (2) ComponentInstance/Group named "keyboard attachment" in the SKP,
-      # (3) definition of that instance.
-      # Returns [defn_or_nil, instance_or_group_or_nil, how_string]
-      def resolve_keyboard_source(model, root)
-        # 1) Definition by broadened name (wrap / table attachment / …).
-        wrap = find_definition_by_name(model, KB_WRAP_RE)
-        return [wrap, nil, "def:#{wrap.name}"] if wrap
-
-        by_def = find_definition_by_name(model, KB_DEF_RE)
-        # Prefer wrap-like over tiny part defs (base/lip/top).
-        if by_def && !part_only_definition?(by_def)
-          return [by_def, nil, "def:#{by_def.name}"]
+      # Kind-scoped patterns so Semi never steals Keyboard wrap (and vice versa).
+      def kind_wrap_re(kind)
+        case kind.to_s
+        when 'semi_circular'
+          /semicircle\s*attachment\s*wrap|semi[-\s]*circular.*attachment\s*wrap/ix
+        when 'square'
+          /square\s*attachment\s*wrap/ix
+        else
+          /keyboard\s*attachment\s*wrap/ix
         end
+      end
 
-        # 2) Instance / group named keyboard attachment inside loaded SKP.
-        ent = find_keyboard_entity(root)
-        if ent.nil?
-          model.definitions.each do |d|
-            next if d.image?
-            ent = find_keyboard_entity_in_entities(d.entities, 0)
-            break if ent
+      def kind_def_re(kind)
+        case kind.to_s
+        when 'semi_circular'
+          /semicircle.*attach|semi[-\s]*circle.*attach/ix
+        when 'square'
+          /square.*attach|attach.*square/ix
+        else
+          /keyboard.*attach|attach.*keyboard/ix
+        end
+      end
+
+      def kind_instance_re(kind)
+        case kind.to_s
+        when 'semi_circular'
+          /semicircle\s*(table\s*)?attachment|semi[-\s]*circular\s*(table\s*)?attachment/ix
+        when 'square'
+          /square\s*(table\s*)?attach/ix
+        else
+          /keyboard\s*(table\s*)?attachment/ix
+        end
+      end
+
+      def kind_matches_name?(kind, name)
+        n = name.to_s
+        return false if n.strip.empty?
+        n =~ kind_wrap_re(kind) || n =~ kind_def_re(kind) || n =~ kind_instance_re(kind)
+      end
+
+      # Collect ComponentDefinitions reachable from the loaded SKP root only.
+      def definitions_reachable_from(root)
+        out = {}
+        visit = lambda do |node, depth|
+          return if node.nil? || depth > 12
+          if node.is_a?(Sketchup::ComponentDefinition)
+            return if out[node.object_id]
+            out[node.object_id] = node
+            ents = node.entities
+          elsif node.is_a?(Sketchup::Group)
+            ents = node.entities
+          elsif node.is_a?(Sketchup::ComponentInstance)
+            visit.call(node.definition, depth + 1)
+            return
+          else
+            return
+          end
+          return unless ents
+          ents.each do |e|
+            if e.is_a?(Sketchup::ComponentInstance)
+              visit.call(e.definition, depth + 1)
+            elsif e.is_a?(Sketchup::Group)
+              visit.call(e, depth + 1)
+            end
           end
         end
+        visit.call(root, 0)
+        out.values
+      rescue StandardError
+        root && root.valid? ? [root] : []
+      end
 
+      # Prefer: (1) ComponentDefinition matching THIS kind's wrap/attach names
+      # inside the loaded SKP root, (2) instance/group in that root, (3) never
+      # steal another button's already-imported wrap from the whole model.
+      # Returns [defn_or_nil, instance_or_group_or_nil, how_string]
+      def resolve_keyboard_source(model, root, kind: 'keyboard')
+        kind = kind.to_s
+        kind = 'keyboard' if kind.empty?
+        wrap_re = kind_wrap_re(kind)
+        def_re = kind_def_re(kind)
+        inst_re = kind_instance_re(kind)
+        pool = definitions_reachable_from(root)
+
+        # 1) Kind-specific wrap/def inside the loaded SKP only.
+        wrap = pool.find { |d| d && d.valid? && d.name.to_s =~ wrap_re }
+        return [wrap, nil, "def:#{wrap.name}"] if wrap
+
+        by_def = pool.find do |d|
+          next false unless d && d.valid?
+          next false unless d.name.to_s =~ def_re
+          !part_only_definition?(d)
+        end
+        return [by_def, nil, "def:#{by_def.name}"] if by_def
+
+        # 2) Instance / group named for THIS kind inside loaded SKP root.
+        ent = find_kind_entity_in_entities(root && root.entities, 0, kind)
         if ent.is_a?(Sketchup::ComponentInstance)
           return [ent.definition, ent, "inst:#{ent.name}/#{ent.definition.name}"]
         elsif ent.is_a?(Sketchup::Group)
           return [nil, ent, "group:#{ent.name}"]
         end
 
-        # 3) Last: any KB_DEF_RE def even if part-like (better than nothing).
-        return [by_def, nil, "def-fallback:#{by_def.name}"] if by_def
+        # 3) Last: any kind-matching def in the SKP pool (even part-like).
+        fallback = pool.find { |d| d && d.valid? && kind_matches_name?(kind, d.name) }
+        return [fallback, nil, "def-fallback:#{fallback.name}"] if fallback
+
+        # 4) Do NOT scan the whole model for generic KB_WRAP_RE (that stole
+        # Keyboard geometry onto Semi/Square). Only root itself as last resort.
+        return [root, nil, "root:#{root.name}"] if root && root.valid? && root.entities.size > 0
 
         [nil, nil, 'none']
+      end
+
+      def find_kind_entity_in_entities(entities, depth, kind)
+        return nil if entities.nil? || depth > 6
+        wrap_re = kind_wrap_re(kind)
+        def_re = kind_def_re(kind)
+        inst_re = kind_instance_re(kind)
+        entities.each do |e|
+          if e.is_a?(Sketchup::ComponentInstance)
+            iname = e.name.to_s
+            dname = e.definition.name.to_s
+            if iname =~ inst_re || dname =~ wrap_re || dname =~ def_re
+              return e unless part_only_definition?(e.definition)
+            end
+          elsif e.is_a?(Sketchup::Group)
+            return e if e.name.to_s =~ inst_re || e.name.to_s =~ wrap_re
+          end
+        end
+        entities.grep(Sketchup::Group).each do |g|
+          found = find_kind_entity_in_entities(g.entities, depth + 1, kind)
+          return found if found
+        end
+        entities.grep(Sketchup::ComponentInstance).each do |ci|
+          next if wave_definition_name?(ci.definition.name.to_s)
+          found = find_kind_entity_in_entities(ci.definition.entities, depth + 1, kind)
+          return found if found
+        end
+        nil
       end
 
       def part_only_definition?(defn)
