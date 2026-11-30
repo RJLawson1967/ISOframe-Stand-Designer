@@ -26,6 +26,7 @@
 # v0.1.102: Replace connector on re-join; min-height tip; no stacked posts.
 # v0.1.103: Live join height sync on Frame Size / Height Width.
 # v0.1.104: Straight 180 — one post; erase strays on both tips (~900mm bug).
+# v0.1.105: Rear Graphic button; brace Z from floor; joins locked.
 
 module ISOframe
   module StandDesigner
@@ -103,6 +104,7 @@ module ISOframe
         bind.call('run_fabric_height_width') { Products::Fabric.run_frame_size! }
         bind.call('run_fabric_height') { Products::Fabric.run_frame_size! }
         bind.call('run_fabric_join') { Products::Fabric.run_join! }
+        bind.call('run_fabric_rear_graphic') { Products::Fabric.run_rear_graphic! }
       end
     end
   end

@@ -1,7 +1,8 @@
 # frozen_string_literal: true
-# Fabric Frame Size dialog (v0.1.103) — select Fabric wall → set height + width.
+# Fabric Frame Size dialog (v0.1.105) — select Fabric wall → set height + width.
 # Starter packs viewer-LEFT; widen grows graphic-front RIGHT.
 # After height change, linked join posts/quadrants resize to min of the two walls.
+# Rebuild uses current BRACE_Z_MM; restores rear graphic if flagged.
 
 module ISOframe
   module StandDesigner
@@ -83,6 +84,12 @@ module ISOframe
               )
               # Extensions add to the RIGHT (front view); starter stays left-anchored.
               Fabric::Geometry.shift_for_widen_right!(wall, old_width, width)
+              # Rebuild clears entities — restore optional rear sheet if flagged.
+              if Fabric::Geometry.rear_graphic_enabled?(wall)
+                Fabric::Geometry.ensure_rear_graphic_on_definition!(
+                  wall.definition, width, height
+                )
+              end
               Constraints.mark_floor_slide!(wall)
               Constraints.snap_floor_sitting_to_floor!(wall)
               # Live connector height: square/quadrant → min tip of the two walls.

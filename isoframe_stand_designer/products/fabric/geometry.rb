@@ -1,10 +1,8 @@
 # frozen_string_literal: true
-# Procedural Fabric wall (v0.1.104) — 37mm Al frame + 12.5mm round braces, fabric cover.
+# Procedural Fabric wall (v0.1.105) — 37mm Al frame + 12.5mm round braces, fabric cover.
 # Join types match plan PNGs (90 internal / 180 straight / 270 external); RH never mirror.
-# Straight 180: Static fixed; Dynamic butts opposite face of ONE 37mm post; erase
-# stray connectors near BOTH tips of both walls (fixes ~900mm second-post bug).
-# Internal/External 90 pose geometry locked. Connector height = min of two walls.
-# Live height: Frame Size / Height Width resizes linked square/quadrant to min tip.
+# ALL Fabric joins locked — do not change join/geometry/connector paths.
+# v0.1.105: optional rear graphic (same size as front); brace Z from floor updated.
 
 module ISOframe
   module StandDesigner
@@ -1139,6 +1137,80 @@ module ISOframe
             )
           rescue StandardError => e
             puts "[ISOframe][Fabric] add_graphic_panel! failed: #{e.message}"
+          end
+
+          # Rear sheet: same X/Z span as front; on the −Y (back) face of the posts.
+          def add_rear_graphic_panel!(ents, x0, x1, z_bot, z_top, name = C::GROUP_GRAPHIC_REAR)
+            return if x1 <= x0 || z_top <= z_bot
+            y_inner = -(C::HALF_POST_MM.mm + C::GRAPHIC_FRONT_CLEARANCE_MM.mm)
+            y_outer = y_inner - C::GRAPHIC_THICKNESS_MM.mm
+            add_box!(
+              ents,
+              Geom::Point3d.new(x0, y_outer, z_bot),
+              Geom::Point3d.new(x1, y_inner, z_top),
+              Sketchup::Color.new(*C::GRAPHIC_RGB),
+              name
+            )
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] add_rear_graphic_panel! failed: #{e.message}"
+          end
+
+          def remove_named_groups!(ents, name)
+            return unless ents
+            ents.grep(Sketchup::Group).to_a.each do |g|
+              next unless g && g.valid?
+              g.erase! if g.name.to_s == name.to_s
+            end
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] remove_named_groups! failed: #{e.message}"
+          end
+
+          def rear_graphic_enabled?(wall)
+            return false unless wall && wall.valid?
+            v = Attributes.get(wall, C::KEY_FABRIC_REAR_GRAPHIC, '').to_s
+            v == '1' || v.downcase == 'true'
+          end
+
+          def ensure_rear_graphic_on_definition!(defn, width_mm, height_key)
+            return false unless defn && defn.valid?
+            width = snap_width_mm(width_mm)
+            hkey = height_key.to_s
+            hkey = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(hkey)
+            z_bot = C::GRAPHIC_Z_BOT_MM.mm
+            z_top = height_mm(hkey).mm
+            remove_named_groups!(defn.entities, C::GROUP_GRAPHIC_REAR)
+            add_rear_graphic_panel!(
+              defn.entities, 0.0, width.mm, z_bot, z_top, C::GROUP_GRAPHIC_REAR
+            )
+            true
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] ensure_rear_graphic_on_definition! failed: #{e.message}"
+            false
+          end
+
+          # Select wall → add/replace one rear graphic (same size as front). Front unchanged.
+          def place_rear_graphic!(wall)
+            return false unless wall && wall.valid?
+            wall.make_unique if wall.respond_to?(:make_unique)
+            width = wall_local_width_mm(wall)
+            hkey = wall_height_key(wall)
+            ok = ensure_rear_graphic_on_definition!(wall.definition, width, hkey)
+            return false unless ok
+            Attributes.set(wall, C::KEY_FABRIC_REAR_GRAPHIC, '1')
+            Attributes.set(
+              wall,
+              ::ISOframe::StandDesigner::Constants::KEY_TYPE,
+              ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_WALL
+            )
+            Attributes.set(
+              wall,
+              ::ISOframe::StandDesigner::Constants::KEY_RANGE,
+              ::ISOframe::StandDesigner::Constants::RANGE_FABRIC
+            )
+            true
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] place_rear_graphic! failed: #{e.message}"
+            false
           end
 
           def add_box!(ents, pmin, pmax, color, name)

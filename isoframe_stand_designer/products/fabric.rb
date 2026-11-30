@@ -1,7 +1,8 @@
 # frozen_string_literal: true
-# Fabric product (v0.1.104) — place Midi, Frame Size, Join type+variant dialog.
+# Fabric product (v0.1.105) — place Midi, Frame Size, Join, Rear Graphic.
 # Fabric covers entire Al frame; all geometry above floorspace top.
 # Firewall: no Wave flex / Geometry rebuild. Floorspace is shared UI only.
+# ALL Fabric joins locked.
 
 module ISOframe
   module StandDesigner
@@ -114,6 +115,40 @@ module ISOframe
             JoinTool.new(join_type: join_type, join_variant: join_variant)
           )
           true
+        end
+
+        # Select a Fabric wall → place one rear graphic (same size as front).
+        def run_rear_graphic!
+          return unless License.require_active!
+          model = Sketchup.active_model
+          walls = FrameSize.fabric_walls_in_selection(model)
+          if walls.empty?
+            UI.messagebox(
+              'Select a Fabric wall, then click Rear Graphic.'
+            )
+            return false
+          end
+          wall = walls.first
+          model.start_operation('Fabric Rear Graphic', true)
+          begin
+            unless Geometry.place_rear_graphic!(wall)
+              model.abort_operation
+              UI.messagebox('Fabric Rear Graphic failed.')
+              return false
+            end
+            model.selection.clear
+            model.selection.add(wall)
+            w = Geometry.wall_local_width_mm(wall).to_i
+            h = FrameSize.label_for_height(Geometry.wall_height_key(wall))
+            Sketchup.status_text =
+              "Fabric Rear Graphic → same size as front (#{h} × #{w} mm)"
+            model.commit_operation
+            true
+          rescue StandardError => e
+            model.abort_operation
+            UI.messagebox("Fabric Rear Graphic failed:\n#{e.message}")
+            false
+          end
         end
       end
     end
