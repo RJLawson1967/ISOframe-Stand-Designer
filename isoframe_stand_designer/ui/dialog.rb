@@ -27,7 +27,7 @@
 # v0.1.103: Live join height sync on Frame Size / Height Width.
 # v0.1.104: Straight 180 — one post; erase strays on both tips (~900mm bug).
 # v0.1.105: Rear Graphic button; brace Z from floor; joins locked.
-# v0.1.107: first-join fix; rear back-face; soft quadrant edges.
+# v0.1.108: Wave table/counter rows; freestanding counters; Platinum SKPs.
 
 module ISOframe
   module StandDesigner
@@ -95,6 +95,10 @@ module ISOframe
         bind.call('run_table_semi_circular') { Products::Wave.run_table_semi_circular! }
         bind.call('run_table_square') { Products::Wave.run_table_square! }
         bind.call('run_counter_oval') { Products::Wave.run_counter_oval! }
+        bind.call('run_counter_kidney') { Products::Wave.run_counter_kidney! }
+        bind.call('run_counter_large_circular') { Products::Wave.run_counter_large_circular! }
+        bind.call('run_counter_large_rectangular') { Products::Wave.run_counter_large_rectangular! }
+        bind.call('run_counter_small_rectangular') { Products::Wave.run_counter_small_rectangular! }
         bind.call('run_screen_small') { Products::Wave.run_screen_small! }
         bind.call('run_screen_large') { Products::Wave.run_screen_large! }
 

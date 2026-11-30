@@ -57,6 +57,22 @@ module ISOframe
           Counters.place_selected!('oval')
         end
 
+        def run_counter_kidney!
+          Counters.place_selected!('kidney')
+        end
+
+        def run_counter_large_circular!
+          Counters.place_selected!('large_circular')
+        end
+
+        def run_counter_large_rectangular!
+          Counters.place_selected!('large_rectangular')
+        end
+
+        def run_counter_small_rectangular!
+          Counters.place_selected!('small_rectangular')
+        end
+
         def run_screen_small!
           Tools::AddScreen.toggle_selected!('small')
         end

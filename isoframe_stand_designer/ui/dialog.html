@@ -61,6 +61,11 @@
       width: auto;
       margin: 0;
     }
+    /* Short Wave accessory labels — keep panel width stable. */
+    .row.compact button.action {
+      font-size: 10px;
+      padding: 6px 4px;
+    }
     .hint { font-size: 11px; color: #666; margin: 8px 0 0; line-height: 1.35; max-width: 24em; }
     .shell {
       font-size: 12px;
@@ -124,22 +129,30 @@
       <button type="button" class="action" onclick="isoRun('run_light_left')">Add Light Left</button>
       <button type="button" class="action" onclick="isoRun('run_light_right')">Add Light Right</button>
     </div>
-    <button type="button" class="action" onclick="isoRun('run_table_keyboard')">Keyboard Table</button>
-    <button type="button" class="action" onclick="isoRun('run_table_semi_circular')">Semi-circular table attachment</button>
-    <button type="button" class="action" onclick="isoRun('run_table_square')">Square Table attachment</button>
-    <button type="button" class="action" onclick="isoRun('run_counter_oval')">Oval Counter</button>
+    <div class="row compact">
+      <button type="button" class="action" onclick="isoRun('run_table_keyboard')">Keyboard</button>
+      <button type="button" class="action" onclick="isoRun('run_table_semi_circular')">Semi</button>
+      <button type="button" class="action" onclick="isoRun('run_table_square')">Square</button>
+    </div>
+    <div class="row compact">
+      <button type="button" class="action" onclick="isoRun('run_counter_oval')">Oval</button>
+      <button type="button" class="action" onclick="isoRun('run_counter_kidney')">Kidney</button>
+      <button type="button" class="action" onclick="isoRun('run_counter_large_circular')">Lg Circ</button>
+      <button type="button" class="action" onclick="isoRun('run_counter_large_rectangular')">Lg Rect</button>
+      <button type="button" class="action" onclick="isoRun('run_counter_small_rectangular')">Sm Rect</button>
+    </div>
     <div class="row">
       <button type="button" class="action" onclick="isoRun('run_screen_small')">Media Screen Small</button>
       <button type="button" class="action" onclick="isoRun('run_screen_large')">Media Screen Large</button>
     </div>
     <p class="hint">
       Floorspace first, then place a Wave starter. Place Extension grows to the
-      right. Add Artwork paints the blue-frame selection (wall, table, or Oval
-      Counter wrap). Add Light Left/Right toggles the SKP LED flood on that post
-      top. Table buttons attach Richard’s SKP desk to a straight bay. Oval Counter
-      is freestanding — click the floor to place; it slides on the floor (Z locked).
-      Media Screen Small/Large toggles Richard’s SKP on a straight bay (centre
-      1500 mm up, 50 mm in front of the graphic; Flex-link stays).
+      right. Add Artwork paints the blue-frame selection (wall, table, or counter
+      wrap). Add Light Left/Right toggles the SKP LED flood on that post top.
+      Row 1: table attachments on a straight bay. Row 2: freestanding counters —
+      click the floor to place; they slide on the floor (Z locked). Media Screen
+      Small/Large toggles Richard’s SKP on a straight bay (centre 1500 mm up,
+      50 mm in front of the graphic; Flex-link stays).
     </p>
   </div>
 
