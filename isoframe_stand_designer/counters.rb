@@ -15,6 +15,7 @@
 # stay hard-edged; lights stay soft.
 # v0.1.108: Platinum baked into Oval SKP; add Kidney / Lg Circular / Lg Rect /
 # Sm Rect freestanding counters (Wave panel only; same place/soft/floor/artwork).
+# v0.1.109: bake source scoped to the loaded SKP + kind (no cross-button steal).
 
 module ISOframe
   module StandDesigner
@@ -27,7 +28,7 @@ module ISOframe
           label: 'Oval Counter',
           short_label: 'Oval',
           skp_file: 'Oval_Counter.skp',
-          defn_name: 'ISOframe Counter Oval v108',
+          defn_name: 'ISOframe Counter Oval v109',
           instance_name: 'ISOframe Oval Counter'
         },
         'kidney' => {
@@ -35,7 +36,7 @@ module ISOframe
           label: 'Kidney Counter',
           short_label: 'Kidney',
           skp_file: 'Kidney_Counter_w_o_shelf.skp',
-          defn_name: 'ISOframe Counter Kidney v108',
+          defn_name: 'ISOframe Counter Kidney v109',
           instance_name: 'ISOframe Kidney Counter'
         },
         'large_circular' => {
@@ -43,7 +44,7 @@ module ISOframe
           label: 'Large Circular Table',
           short_label: 'Lg Circ',
           skp_file: 'Large_Circular_Table_w_o_shelf.skp',
-          defn_name: 'ISOframe Counter Lg Circular v108',
+          defn_name: 'ISOframe Counter Lg Circular v109',
           instance_name: 'ISOframe Large Circular Table'
         },
         'large_rectangular' => {
@@ -51,7 +52,7 @@ module ISOframe
           label: 'Large Rectangular Table',
           short_label: 'Lg Rect',
           skp_file: 'Large_Rectangular_Table_w_o_shelf.skp',
-          defn_name: 'ISOframe Counter Lg Rectangular v108',
+          defn_name: 'ISOframe Counter Lg Rectangular v109',
           instance_name: 'ISOframe Large Rectangular Table'
         },
         'small_rectangular' => {
@@ -59,7 +60,7 @@ module ISOframe
           label: 'Small Rectangular Table',
           short_label: 'Sm Rect',
           skp_file: 'Small_Rectangular_Table_w_o_shelf.skp',
-          defn_name: 'ISOframe Counter Sm Rectangular v108',
+          defn_name: 'ISOframe Counter Sm Rectangular v109',
           instance_name: 'ISOframe Small Rectangular Table'
         }
       }.freeze
@@ -145,7 +146,7 @@ module ISOframe
         root = model.definitions.load(path)
         raise "Failed to load #{File.basename(path)}" unless root
 
-        src = pick_counter_source(model, root)
+        src = pick_counter_source(model, root, kind: kind, skp_file: entry[:skp_file])
         raise "No counter geometry in #{File.basename(path)}" unless src
 
         defn = existing || model.definitions.add(defn_name)
@@ -155,9 +156,9 @@ module ISOframe
         inst = defn.entities.add_instance(src, local)
         inst.name = entry[:instance_name] if inst.respond_to?(:name=)
         Geometry.soften_definition_edges!(defn)
-        puts "[ISOframe] Counter bake kind=#{kind} src=#{src.name.inspect} " \
-             "upright_x=#{OVAL_UPRIGHT_ROT_X_DEG}° soft_edges=true " \
-             "entities=#{defn.entities.size}"
+        puts "[ISOframe] Counter bake kind=#{kind} skp=#{entry[:skp_file]} " \
+             "src=#{src.name.inspect} upright_x=#{OVAL_UPRIGHT_ROT_X_DEG}° " \
+             "soft_edges=true entities=#{defn.entities.size}"
         defn
       end
 
@@ -192,9 +193,68 @@ module ISOframe
         sit * rot
       end
 
-      def pick_counter_source(model, root)
+      # Kind keywords so Oval never steals Kidney geometry (and vice versa).
+      def kind_name_re(kind)
+        case kind.to_s
+        when 'kidney'
+          /kidney/i
+        when 'large_circular'
+          /large\s*circular|circular\s*table|lg\s*circ/i
+        when 'large_rectangular'
+          /large\s*rectangular|lg\s*rect/i
+        when 'small_rectangular'
+          /small\s*rectangular|sm\s*rect/i
+        else
+          /oval|ellipse/i
+        end
+      end
+
+      # Collect ComponentDefinitions reachable from the loaded SKP root only.
+      def definitions_reachable_from(root)
+        out = {}
+        visit = lambda do |node, depth|
+          return if node.nil? || depth > 12
+          if node.is_a?(Sketchup::ComponentDefinition)
+            return if out[node.object_id]
+            out[node.object_id] = node
+            ents = node.entities
+          elsif node.is_a?(Sketchup::Group)
+            ents = node.entities
+          elsif node.is_a?(Sketchup::ComponentInstance)
+            visit.call(node.definition, depth + 1)
+            return
+          else
+            return
+          end
+          return unless ents
+          ents.each do |e|
+            if e.is_a?(Sketchup::ComponentInstance)
+              visit.call(e.definition, depth + 1)
+            elsif e.is_a?(Sketchup::Group)
+              visit.call(e, depth + 1)
+            end
+          end
+        end
+        visit.call(root, 0)
+        out.values
+      rescue StandardError
+        root && root.valid? ? [root] : []
+      end
+
+      # Score only defs inside the loaded SKP. Prefer names matching this kind /
+      # skp filename so buttons cannot cross-wire after another counter is placed.
+      def pick_counter_source(model, root, kind: 'oval', skp_file: nil)
+        kind = kind.to_s
+        kind = 'oval' if kind.empty?
+        kind_re = kind_name_re(kind)
+        stem = File.basename(skp_file.to_s, '.*')
+        stem_re = stem.empty? ? nil : Regexp.new(Regexp.escape(stem).gsub(/[\s_\-]+/, '[\\s_\\-]*'), 'i')
+
+        pool = definitions_reachable_from(root)
+        pool = [root] if pool.empty? && root && root.valid?
+
         scored = []
-        model.definitions.each do |d|
+        pool.each do |d|
           next unless d && d.valid?
           next if d.respond_to?(:image?) && d.image?
           n = d.name.to_s
@@ -207,9 +267,17 @@ module ISOframe
           end
           next if faces < 8
           score = 0.0
+          score += 120.0 if n =~ kind_re
+          score += 100.0 if stem_re && n =~ stem_re
           score += 80.0 if n =~ COUNTER_NAME_RE
           score += 40.0 if n =~ /\.stl/i
           score += 20.0 if n =~ /counter|ellipse|oval|freestanding|kidney|circular|rectangular|table/i
+          # Penalize names that clearly belong to a different counter kind.
+          other_hit = %w[oval kidney large_circular large_rectangular small_rectangular].any? do |k|
+            next false if k == kind
+            n =~ kind_name_re(k)
+          end
+          score -= 150.0 if other_hit
           score += [faces, 5000].min * 0.01
           begin
             bb = d.bounds
@@ -217,10 +285,9 @@ module ISOframe
               dx = (bb.max.x - bb.min.x).abs / 1.mm
               dy = (bb.max.y - bb.min.y).abs / 1.mm
               dz = (bb.max.z - bb.min.z).abs / 1.mm
-              # Typical counter: low height relative to plan, not a tiny part.
               score += 25.0 if dz.between?(600.0, 1600.0) && [dx, dy].min >= 400.0
-              score -= 50.0 if dz > 2200.0 # full-height wall / figure
-              score -= 40.0 if dx > 4000.0 || dy > 4000.0 # floorspace slab
+              score -= 50.0 if dz > 2200.0
+              score -= 40.0 if dx > 4000.0 || dy > 4000.0
             end
           rescue StandardError
             nil
@@ -233,7 +300,8 @@ module ISOframe
           return nil
         end
         best = scored.first[1]
-        puts "[ISOframe] Counter source def=#{best.name.inspect} score=#{scored.first[0].round(1)}"
+        puts "[ISOframe] Counter source kind=#{kind} def=#{best.name.inspect} " \
+             "score=#{scored.first[0].round(1)} pool=#{pool.size}"
         best
       end
 
