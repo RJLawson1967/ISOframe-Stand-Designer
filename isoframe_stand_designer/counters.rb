@@ -16,6 +16,8 @@
 # v0.1.108: Platinum baked into Oval SKP; add Kidney / Lg Circular / Lg Rect /
 # Sm Rect freestanding counters (Wave panel only; same place/soft/floor/artwork).
 # v0.1.109: bake source scoped to the loaded SKP + kind (no cross-button steal).
+# v0.1.110: Kidney/Lg Circ/Lg Rect/Sm Rect same Oval upright bake (+90° X,
+# feet Z=0); never bake SKP root/floorspace (that left counters + floor at 90°).
 
 module ISOframe
   module StandDesigner
@@ -28,44 +30,51 @@ module ISOframe
           label: 'Oval Counter',
           short_label: 'Oval',
           skp_file: 'Oval_Counter.skp',
+          # Oval bake LOCKED (same +90° X upright) — unchanged in v0.1.110.
           defn_name: 'ISOframe Counter Oval v109',
-          instance_name: 'ISOframe Oval Counter'
+          instance_name: 'ISOframe Oval Counter',
+          upright_rot_x_deg: 90.0
         },
         'kidney' => {
           kind: 'kidney',
           label: 'Kidney Counter',
           short_label: 'Kidney',
           skp_file: 'Kidney_Counter_w_o_shelf.skp',
-          defn_name: 'ISOframe Counter Kidney v109',
-          instance_name: 'ISOframe Kidney Counter'
+          defn_name: 'ISOframe Counter Kidney v110',
+          instance_name: 'ISOframe Kidney Counter',
+          upright_rot_x_deg: 90.0
         },
         'large_circular' => {
           kind: 'large_circular',
           label: 'Large Circular Table',
           short_label: 'Lg Circ',
           skp_file: 'Large_Circular_Table_w_o_shelf.skp',
-          defn_name: 'ISOframe Counter Lg Circular v109',
-          instance_name: 'ISOframe Large Circular Table'
+          defn_name: 'ISOframe Counter Lg Circular v110',
+          instance_name: 'ISOframe Large Circular Table',
+          upright_rot_x_deg: 90.0
         },
         'large_rectangular' => {
           kind: 'large_rectangular',
           label: 'Large Rectangular Table',
           short_label: 'Lg Rect',
           skp_file: 'Large_Rectangular_Table_w_o_shelf.skp',
-          defn_name: 'ISOframe Counter Lg Rectangular v109',
-          instance_name: 'ISOframe Large Rectangular Table'
+          defn_name: 'ISOframe Counter Lg Rectangular v110',
+          instance_name: 'ISOframe Large Rectangular Table',
+          upright_rot_x_deg: 90.0
         },
         'small_rectangular' => {
           kind: 'small_rectangular',
           label: 'Small Rectangular Table',
           short_label: 'Sm Rect',
           skp_file: 'Small_Rectangular_Table_w_o_shelf.skp',
-          defn_name: 'ISOframe Counter Sm Rectangular v109',
-          instance_name: 'ISOframe Small Rectangular Table'
+          defn_name: 'ISOframe Counter Sm Rectangular v110',
+          instance_name: 'ISOframe Small Rectangular Table',
+          upright_rot_x_deg: 90.0
         }
       }.freeze
 
-      # LOCKED v0.1.73 — STL Y-up → SketchUp Z-up. Do not change unless Richard asks.
+      # LOCKED v0.1.73 — STL Y-up → SketchUp Z-up (Oval). Same bake for the four
+      # freestanding counters (v0.1.110). Do not change Oval unless Richard asks.
       # +90° about +X maps source +Y → world +Z (feet toward −Z / floor).
       OVAL_UPRIGHT_ROT_X_DEG = 90.0
 
@@ -152,22 +161,31 @@ module ISOframe
         defn = existing || model.definitions.add(defn_name)
         defn.entities.clear! if defn.entities.size > 0
 
-        local = upright_sit_transform(src, kind)
+        rot_x = upright_rot_x_deg_for(entry)
+        local = upright_sit_transform(src, kind, rot_x_deg: rot_x)
         inst = defn.entities.add_instance(src, local)
         inst.name = entry[:instance_name] if inst.respond_to?(:name=)
         Geometry.soften_definition_edges!(defn)
         puts "[ISOframe] Counter bake kind=#{kind} skp=#{entry[:skp_file]} " \
-             "src=#{src.name.inspect} upright_x=#{OVAL_UPRIGHT_ROT_X_DEG}° " \
+             "src=#{src.name.inspect} upright_x=#{rot_x}° " \
              "soft_edges=true entities=#{defn.entities.size}"
         defn
       end
 
+      def upright_rot_x_deg_for(entry)
+        v = entry && entry[:upright_rot_x_deg]
+        return v.to_f if v
+        OVAL_UPRIGHT_ROT_X_DEG
+      end
+
       # Rotate source upright, then translate so feet (min Z) sit on Z=0.
-      def upright_sit_transform(src, kind = 'oval')
+      # Same Oval bake (+90° about +X) for Kidney / Lg Circ / Lg Rect / Sm Rect.
+      def upright_sit_transform(src, kind = 'oval', rot_x_deg: OVAL_UPRIGHT_ROT_X_DEG)
+        rot_x = rot_x_deg.nil? ? OVAL_UPRIGHT_ROT_X_DEG : rot_x_deg.to_f
         origin = Geom::Point3d.new(0, 0, 0)
         x_axis = Geom::Vector3d.new(1, 0, 0)
         rot = Geom::Transformation.rotation(
-          origin, x_axis, OVAL_UPRIGHT_ROT_X_DEG * Math::PI / 180.0
+          origin, x_axis, rot_x * Math::PI / 180.0
         )
         bb = src.bounds
         if bb.nil? || bb.empty?
@@ -188,9 +206,27 @@ module ISOframe
         zs = corners.map { |p| p.transform(rot).z }
         dz = -zs.min
         sit = Geom::Transformation.translation(Geom::Vector3d.new(0, 0, dz))
-        puts "[ISOframe] Counter upright kind=#{kind} rotX=#{OVAL_UPRIGHT_ROT_X_DEG}° " \
+        puts "[ISOframe] Counter upright kind=#{kind} rotX=#{rot_x}° " \
              "sit_z_mm=#{(dz / 1.mm).round(1)}"
         sit * rot
+      end
+
+      def skip_named?(name)
+        name.to_s =~ SKIP_NAME_RE
+      end
+
+      # True when a def's direct children include floorspace / Wave / Sree.
+      def definition_has_scene_clutter?(defn)
+        return false unless defn && defn.valid?
+        defn.entities.each do |e|
+          next unless e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)
+          label = e.name.to_s
+          label = "#{label} #{e.definition.name}" if e.respond_to?(:definition)
+          return true if skip_named?(label)
+        end
+        false
+      rescue StandardError
+        false
       end
 
       # Kind keywords so Oval never steals Kidney geometry (and vice versa).
@@ -243,6 +279,8 @@ module ISOframe
 
       # Score only defs inside the loaded SKP. Prefer names matching this kind /
       # skp filename so buttons cannot cross-wire after another counter is placed.
+      # Never pick the SKP root / floorspace scene (v0.1.110 — that baked a second
+      # floor at 90° with Kidney/Lg Circ/Lg Rect/Sm Rect).
       def pick_counter_source(model, root, kind: 'oval', skp_file: nil)
         kind = kind.to_s
         kind = 'oval' if kind.empty?
@@ -258,7 +296,11 @@ module ISOframe
           next unless d && d.valid?
           next if d.respond_to?(:image?) && d.image?
           n = d.name.to_s
-          next if n =~ SKIP_NAME_RE
+          next if skip_named?(n)
+          # Skip defs that embed floorspace / Wave / Sree (scene roots).
+          next if definition_has_scene_clutter?(d)
+          # Never bake the outer SKP root — it is the scene, not the counter.
+          next if root && d.object_id == root.object_id
           faces = 0
           begin
             faces = count_faces_deep(d.entities, 0)
@@ -296,13 +338,40 @@ module ISOframe
         end
         scored.sort_by! { |s, _| -s }
         if scored.empty?
-          return root if root && root.valid?
+          # Last resort: best direct child instance def under root (no floorspace).
+          child = pick_counter_child_under_root(root, kind)
+          return child if child
+          puts "[ISOframe] Counter source kind=#{kind}: no mesh (refusing scene root)"
           return nil
         end
         best = scored.first[1]
         puts "[ISOframe] Counter source kind=#{kind} def=#{best.name.inspect} " \
-             "score=#{scored.first[0].round(1)} pool=#{pool.size}"
+             "score=#{scored.first[0].round(1)} pool=#{pool.size} upright=+90°X"
         best
+      end
+
+      def pick_counter_child_under_root(root, kind)
+        return nil unless root && root.valid?
+        kind_re = kind_name_re(kind)
+        best = nil
+        best_score = -1.0
+        root.entities.each do |e|
+          next unless e.is_a?(Sketchup::ComponentInstance)
+          label = "#{e.name} #{e.definition.name}"
+          next if skip_named?(label)
+          next if definition_has_scene_clutter?(e.definition)
+          faces = count_faces_deep(e.definition.entities, 0)
+          next if faces < 8
+          score = faces * 0.01
+          score += 50.0 if label =~ kind_re || label =~ COUNTER_NAME_RE
+          if score > best_score
+            best_score = score
+            best = e.definition
+          end
+        end
+        best
+      rescue StandardError
+        nil
       end
 
       def count_faces_deep(entities, depth)

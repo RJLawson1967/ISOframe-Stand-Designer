@@ -27,7 +27,7 @@
 # v0.1.103: Live join height sync on Frame Size / Height Width.
 # v0.1.104: Straight 180 — one post; erase strays on both tips (~900mm bug).
 # v0.1.105: Rear Graphic button; brace Z from floor; joins locked.
-# v0.1.109: Wave SKP mapping scoped per button; Platinum table SKPs refreshed.
+# v0.1.110: Grey table SKPs; Kidney/Lg Circ/Lg Rect/Sm Rect Oval upright bake.
 # Freestanding counters stay Wave-only (Fabric tab has no counter actions).
 
 module ISOframe
