@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Fabric product (v0.1.103) — place Midi, Frame Size, Join type+variant dialog.
+# Fabric product (v0.1.104) — place Midi, Frame Size, Join type+variant dialog.
 # Fabric covers entire Al frame; all geometry above floorspace top.
 # Firewall: no Wave flex / Geometry rebuild. Floorspace is shared UI only.
 
