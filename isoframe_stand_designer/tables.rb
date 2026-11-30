@@ -79,6 +79,7 @@
 # v0.1.110: Keyboard/Semi/Square use *_Grey.skp (Platinum/grey tops).
 # v0.1.111: robust models/ resolve; paint tabletop Platinum (Grey SKPs may be
 # byte-identical white meshes — code paint restores grey/Platinum tops).
+# v0.1.112: non-Grey Keyboard/Semi/Square SKPs deleted — Grey only forever.
 
 module ISOframe
   module StandDesigner
@@ -103,8 +104,9 @@ module ISOframe
           short_label: 'Keyboard',
           straight_only: true,
           # v0.1.110+: *_Grey.skp only (+ Platinum top paint in v0.1.111).
+          # v0.1.112: non-Grey duplicates removed from models/ permanently.
           skp_file: 'Keyboard_Extension_Module_Grey.skp',
-          defn_name: 'ISOframe Table Keyboard SKP v111',
+          defn_name: 'ISOframe Table Keyboard SKP v112',
           instance_name: 'ISOframe Keyboard Table',
           graphic_group: 'TableGraphicHint'
         },
@@ -114,7 +116,7 @@ module ISOframe
           short_label: 'Semi',
           straight_only: true,
           skp_file: 'Semi-circular_Table_Attachment_Grey.skp',
-          defn_name: 'ISOframe Table Semi-circular SKP v111',
+          defn_name: 'ISOframe Table Semi-circular SKP v112',
           instance_name: 'ISOframe Semi-circular Table',
           graphic_group: 'TableGraphicHint'
         },
@@ -124,7 +126,7 @@ module ISOframe
           short_label: 'Square',
           straight_only: true,
           skp_file: 'Square_Table_Attachment_Grey.skp',
-          defn_name: 'ISOframe Table Square SKP v111',
+          defn_name: 'ISOframe Table Square SKP v112',
           instance_name: 'ISOframe Square Table',
           graphic_group: 'TableGraphicHint'
         }
