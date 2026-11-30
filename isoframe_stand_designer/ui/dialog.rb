@@ -19,6 +19,7 @@
 # v0.1.93: Join never mirrors/reflects walls (RH axes only).
 # v0.1.94: Group-select Join keeps graphics inside (RH 180° yaw if needed).
 # v0.1.95: Join snaps 90/180/270 only (rotate-and-snap; same square post).
+# v0.1.96: Join type dialog + plan-matched 90/180/270 geometry.
 
 module ISOframe
   module StandDesigner
@@ -43,7 +44,7 @@ module ISOframe
       def build_dialog
         dlg = UI::HtmlDialog.new(
           dialog_title: 'ISOframe Stand Designer',
-          preferences_key: 'ISOframeStandDesignerDialog_v0195',
+          preferences_key: 'ISOframeStandDesignerDialog_v0196',
           scrollable: true,
           resizable: true,
           width: 300,

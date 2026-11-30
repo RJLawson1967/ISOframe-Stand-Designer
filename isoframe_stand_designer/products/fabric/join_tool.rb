@@ -1,14 +1,14 @@
 # frozen_string_literal: true
-# Fabric Join (v0.1.95) — fixed wall + rotating wall snaps to 90 / 180 / 270 only.
-# Same 37mm square post. RH rotate+translate only — never mirror.
+# Fabric Join (v0.1.96) — pick mating ends after dialog chooses join type.
+# Types: Internal 90 / Straight 180 / External 270 (plans). RH never mirror.
 
 module ISOframe
   module StandDesigner
     module Products
       module Fabric
         class JoinTool
-          # Optional preload for group-select: [wall_a, wall_b]
-          def initialize(preset_walls = nil)
+          def initialize(join_type: Fabric::Constants::JOIN_TYPE_INTERNAL_90, preset_walls: nil)
+            @join_type = Fabric::Geometry.normalize_join_type(join_type)
             @preset_walls = preset_walls
           end
 
@@ -20,16 +20,11 @@ module ISOframe
             @end_b = nil
             @hover_end = nil
             @hover_wall = nil
-            @phase = :pick_a # :pick_a | :pick_b | :rotate
-            @angle_deg = 90
-            @orig_b_tr = nil
-            @preview_centre = nil
             try_preload_from_selection!
             update_status
           end
 
           def deactivate(view)
-            restore_wall_b_if_preview!
             view.invalidate
           end
 
@@ -39,57 +34,59 @@ module ISOframe
           end
 
           def onCancel(_reason, view)
-            restore_wall_b_if_preview!
             @wall_a = nil
             @end_a = nil
             @wall_b = nil
             @end_b = nil
-            @phase = :pick_a
-            @angle_deg = 90
-            @preview_centre = nil
             update_status
             view.invalidate
           end
 
           def onMouseMove(_flags, x, y, view)
             @ip.pick(view, x, y)
-            if @phase == :rotate && @wall_a && @wall_a.valid? && @wall_b && @wall_b.valid?
-              update_rotate_preview!
-            else
-              wall = pick_fabric_wall(view, x, y)
-              @hover_wall = wall
-              @hover_end = if wall && wall.valid? && @ip.valid?
-                             Fabric::Geometry.nearest_end_at_point(wall, @ip.position)
-                           end
-            end
+            wall = pick_fabric_wall(view, x, y)
+            @hover_wall = wall
+            @hover_end = if wall && wall.valid? && @ip.valid?
+                           Fabric::Geometry.nearest_end_at_point(wall, @ip.position)
+                         end
             update_status
             view.invalidate
           end
 
           def onLButtonDown(_flags, x, y, view)
             @ip.pick(view, x, y)
-            case @phase
-            when :pick_a
-              pick_wall_a!(view, x, y)
-            when :pick_b
-              pick_wall_b!(view, x, y)
-            when :rotate
-              commit_join!
+            wall = pick_fabric_wall(view, x, y) || selected_fabric_wall
+            unless wall && wall.valid?
+              UI.messagebox('Fabric Join: click near the left or right end of a Fabric wall.')
+              return
             end
+            point = @ip.valid? ? @ip.position : wall.transformation.origin
+            which = Fabric::Geometry.nearest_end_at_point(wall, point)
+
+            if @wall_a.nil? || !@wall_a.valid?
+              @wall_a = wall
+              @end_a = which
+              update_status
+              view.invalidate
+              return
+            end
+            if wall.entityID == @wall_a.entityID
+              @end_a = which
+              update_status
+              view.invalidate
+              return
+            end
+            @wall_b = wall
+            @end_b = which
+            finish_join!
             view.invalidate
           end
 
           def draw(view)
-            if @wall_a && @wall_a.valid?
-              draw_wall_ends(view, @wall_a, @end_a, true)
-            end
-            if @phase != :rotate && @hover_wall && @hover_wall.valid? &&
+            draw_wall_ends(view, @wall_a, @end_a, true) if @wall_a && @wall_a.valid?
+            if @hover_wall && @hover_wall.valid? &&
                (@wall_a.nil? || @hover_wall.entityID != @wall_a.entityID)
               draw_wall_ends(view, @hover_wall, @hover_end, false)
-            end
-            if @phase == :rotate && @preview_centre
-              draw_join_preview(view, @preview_centre)
-              draw_angle_label(view)
             end
             return unless @ip && @ip.valid?
             view.draw_points([@ip.position], 8, 2, 'red')
@@ -99,11 +96,7 @@ module ISOframe
             bb = Geom::BoundingBox.new
             bb.add(@ip.position) if @ip && @ip.valid?
             add_wall_tips_to_bb!(bb, @wall_a)
-            add_wall_tips_to_bb!(bb, @wall_b)
             add_wall_tips_to_bb!(bb, @hover_wall)
-            if @preview_centre
-              bb.add(@preview_centre)
-            end
             bb
           end
 
@@ -123,111 +116,16 @@ module ISOframe
             @wall_b = b
             @end_a = end_a
             @end_b = end_b
-            @orig_b_tr = b.transformation
-            @phase = :rotate
-            @angle_deg = Fabric::Geometry.join_angle_from_wall_b(a, b, end_a)
-            update_rotate_preview!
-          rescue StandardError
-            @phase = :pick_a
-          end
-
-          def pick_wall_a!(view, x, y)
-            wall = pick_fabric_wall(view, x, y) || selected_fabric_wall
-            unless wall && wall.valid?
-              UI.messagebox('Fabric Join: click near the left or right end of the fixed wall.')
-              return
-            end
-            point = @ip.valid? ? @ip.position : wall.transformation.origin
-            @wall_a = wall
-            @end_a = Fabric::Geometry.nearest_end_at_point(wall, point)
-            @phase = :pick_b
-            update_status
-          end
-
-          def pick_wall_b!(view, x, y)
-            wall = pick_fabric_wall(view, x, y) || selected_fabric_wall
-            unless wall && wall.valid?
-              UI.messagebox('Fabric Join: click near the left or right end of the moving wall.')
-              return
-            end
-            if wall.entityID == @wall_a.entityID
-              @end_a = Fabric::Geometry.nearest_end_at_point(
-                wall,
-                @ip.valid? ? @ip.position : wall.transformation.origin
-              )
-              update_status
-              return
-            end
-            point = @ip.valid? ? @ip.position : wall.transformation.origin
-            @wall_b = wall
-            @end_b = Fabric::Geometry.nearest_end_at_point(wall, point)
-            @orig_b_tr = wall.transformation
-            @phase = :rotate
-            @angle_deg = Fabric::Geometry.join_angle_from_point(@wall_a, @end_a, point)
-            update_rotate_preview!
-            update_status
-          end
-
-          def update_rotate_preview!
-            return unless @wall_a && @wall_a.valid? && @wall_b && @wall_b.valid?
-            pt = if @ip && @ip.valid?
-                   @ip.position
-                 else
-                   @wall_b.transformation.origin
-                 end
-            @angle_deg = Fabric::Geometry.join_angle_from_point(@wall_a, @end_a, pt)
-            @preview_centre = Fabric::Geometry.pose_wall_for_join_angle!(
-              @wall_a, @wall_b, @angle_deg, end_a: @end_a, end_b: @end_b
-            )
-          rescue StandardError => e
-            puts "[ISOframe][Fabric] join preview failed: #{e.message}"
-          end
-
-          def restore_wall_b_if_preview!
-            return unless @orig_b_tr && @wall_b && @wall_b.valid?
-            @wall_b.transformation = @orig_b_tr
-            Constraints.snap_floor_sitting_to_floor!(@wall_b)
+            finish_join!
           rescue StandardError
             nil
-          ensure
-            @orig_b_tr = nil
-            @preview_centre = nil
           end
 
-          def commit_join!
-            return unless @wall_a && @wall_a.valid? && @wall_b && @wall_b.valid?
-            # Preview already posed B; restore then commit in one operation.
-            angle = @angle_deg
-            end_a = @end_a
-            end_b = @end_b
-            wall_a = @wall_a
-            wall_b = @wall_b
-            restore_wall_b_if_preview!
-            model = Sketchup.active_model
-            model.start_operation("Fabric Join #{angle}°", true)
-            begin
-              join = Fabric::Geometry.join_walls_at_angle!(
-                wall_a, wall_b, angle_deg: angle, end_a: end_a, end_b: end_b
-              )
-              unless join
-                model.abort_operation
-                UI.messagebox('Fabric Join failed.')
-                return
-              end
-              model.selection.clear
-              model.selection.add(wall_a)
-              model.selection.add(wall_b)
-              model.selection.add(join)
-              Sketchup.status_text =
-                "Fabric Join: snapped to #{angle}° (37 mm post; no mirror)."
-              model.commit_operation
-              @wall_a = nil
-              @wall_b = nil
-              @phase = :pick_a
-              Sketchup.active_model.select_tool(nil)
-            rescue StandardError => e
-              model.abort_operation
-              UI.messagebox("Fabric Join failed:\n#{e.message}")
+          def type_label
+            case @join_type
+            when Fabric::Constants::JOIN_TYPE_STRAIGHT_180 then 'Straight 180°'
+            when Fabric::Constants::JOIN_TYPE_EXTERNAL_270 then 'External 270°'
+            else 'Internal 90°'
             end
           end
 
@@ -241,35 +139,6 @@ module ISOframe
             view.draw_points([tip], 14, 2, 'orange')
           end
 
-          def draw_join_preview(view, centre)
-            half = Fabric::Constants::HALF_POST_MM.mm
-            # Axis-aligned guide square in plan at join centre (approximate).
-            pts = [
-              Geom::Point3d.new(centre.x - half, centre.y - half, centre.z),
-              Geom::Point3d.new(centre.x + half, centre.y - half, centre.z),
-              Geom::Point3d.new(centre.x + half, centre.y + half, centre.z),
-              Geom::Point3d.new(centre.x - half, centre.y + half, centre.z)
-            ]
-            view.drawing_color = 'red'
-            view.draw(GL_LINE_LOOP, pts)
-            view.draw_points([centre], 10, 2, 'red')
-          rescue StandardError
-            nil
-          end
-
-          def draw_angle_label(view)
-            return unless @ip && @ip.valid?
-            label = case @angle_deg
-                    when 90 then '90° internal'
-                    when 180 then '180° straight'
-                    when 270 then '270° external'
-                    else "#{@angle_deg}°"
-                    end
-            view.draw_text(@ip.position, " Snap #{label}")
-          rescue StandardError
-            nil
-          end
-
           def add_wall_tips_to_bb!(bb, wall)
             return unless wall && wall.valid?
             bb.add(Fabric::Geometry.viewer_left_tip_world(wall))
@@ -277,23 +146,47 @@ module ISOframe
           end
 
           def update_status
-            case @phase
-            when :pick_a
-              Sketchup.status_text =
-                'Fabric Join: click near LEFT/RIGHT end of the FIXED wall.'
-            when :pick_b
+            label = type_label
+            if @wall_a && @wall_a.valid?
               side = @end_a == :left ? 'LEFT' : 'RIGHT'
               Sketchup.status_text =
-                "Fabric Join: fixed #{side} locked — click near LEFT/RIGHT end of the MOVING wall."
-            when :rotate
-              label = case @angle_deg
-                      when 90 then '90° internal'
-                      when 180 then '180° straight'
-                      when 270 then '270° external'
-                      else "#{@angle_deg}°"
-                      end
+                "Fabric Join (#{label}): fixed #{side} — click LEFT/RIGHT end of moving wall. Esc cancels."
+            else
               Sketchup.status_text =
-                "Fabric Join: move mouse to snap #{label} — click to place. Esc cancels. (only 90/180/270)"
+                "Fabric Join (#{label}): click near LEFT/RIGHT end of the fixed wall."
+            end
+          end
+
+          def finish_join!
+            model = Sketchup.active_model
+            model.start_operation("Fabric Join #{type_label}", true)
+            begin
+              join = Fabric::Geometry.join_walls_at_type!(
+                @wall_a, @wall_b,
+                join_type: @join_type,
+                end_a: @end_a,
+                end_b: @end_b
+              )
+              unless join
+                model.abort_operation
+                UI.messagebox('Fabric Join failed.')
+                return
+              end
+              model.selection.clear
+              model.selection.add(@wall_a)
+              model.selection.add(@wall_b)
+              model.selection.add(join)
+              Sketchup.status_text =
+                "Fabric Join: #{type_label} placed (37 mm post; no mirror)."
+              model.commit_operation
+              @wall_a = nil
+              @end_a = nil
+              @wall_b = nil
+              @end_b = nil
+              Sketchup.active_model.select_tool(nil)
+            rescue StandardError => e
+              model.abort_operation
+              UI.messagebox("Fabric Join failed:\n#{e.message}")
             end
           end
 
