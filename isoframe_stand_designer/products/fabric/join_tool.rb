@@ -1,7 +1,8 @@
 # frozen_string_literal: true
-# Fabric Join (v0.1.106) — pick mating ends after dialog chooses type/variant.
-# Types: Internal 90 / Straight 180 / External 270 (+ optional quadrant connector).
+# Fabric Join (v0.1.107) — pick mating ends after dialog chooses type/variant.
+# Types: Internal 90 / Straight 180 / External 270 (+ optional soft quadrant).
 # Static wall = first pick (fixed). Dynamic wall = second pick (moves).
+# First-attempt: defer preload finish until tool is fully active.
 
 module ISOframe
   module StandDesigner
@@ -24,6 +25,7 @@ module ISOframe
             @end_b = nil
             @hover_end = nil
             @hover_wall = nil
+            @join_retried = false
             try_preload_from_selection!
             update_status
           end
@@ -120,7 +122,12 @@ module ISOframe
             @wall_b = b
             @end_a = end_a
             @end_b = end_b
-            finish_join!
+            # Defer finish_join until tool is fully active — start_operation during
+            # activate is a common first-attempt fail (second click then works).
+            UI.start_timer(0.0, false) do
+              next unless @wall_a && @wall_a.valid? && @wall_b && @wall_b.valid?
+              finish_join!
+            end
           rescue StandardError
             nil
           end
@@ -181,8 +188,26 @@ module ISOframe
               )
               unless join && join.respond_to?(:valid?) && join.valid?
                 model.abort_operation
-                UI.messagebox('Fabric Join failed.')
-                return
+                # One silent retry — covers residual first-attempt races.
+                unless @join_retried
+                  @join_retried = true
+                  model.start_operation("Fabric Join #{type_label}", true)
+                  join = Fabric::Geometry.join_walls_at_type!(
+                    @wall_a, @wall_b,
+                    join_type: @join_type,
+                    join_variant: @join_variant,
+                    end_a: @end_a,
+                    end_b: @end_b
+                  )
+                  unless join && join.respond_to?(:valid?) && join.valid?
+                    model.abort_operation
+                    UI.messagebox('Fabric Join failed.')
+                    return
+                  end
+                else
+                  UI.messagebox('Fabric Join failed.')
+                  return
+                end
               end
               model.selection.clear
               model.selection.add(@wall_a) if @wall_a && @wall_a.valid?
@@ -190,7 +215,7 @@ module ISOframe
               model.selection.add(join) if join && join.valid?
               vtxt = if @join_type == Fabric::Constants::JOIN_TYPE_EXTERNAL_270 &&
                         @join_variant == Fabric::Constants::JOIN_VARIANT_QUADRANT
-                       'quadrant profile'
+                       'quadrant profile (soft edges)'
                      else
                        'square post'
                      end
@@ -201,6 +226,7 @@ module ISOframe
               @end_a = nil
               @wall_b = nil
               @end_b = nil
+              @join_retried = false
               Sketchup.active_model.select_tool(nil)
             rescue StandardError => e
               begin
@@ -233,9 +259,9 @@ module ISOframe
             ph.count.times do |i|
               path = ph.path_at(i)
               next unless path
-              path.reverse_each do |e|
-                if fabric_wall?(e)
-                  best = e
+              path.reverse_each do |ent|
+                if fabric_wall?(ent)
+                  best = ent
                   break
                 end
               end

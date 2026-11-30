@@ -27,7 +27,7 @@
 # v0.1.103: Live join height sync on Frame Size / Height Width.
 # v0.1.104: Straight 180 — one post; erase strays on both tips (~900mm bug).
 # v0.1.105: Rear Graphic button; brace Z from floor; joins locked.
-# v0.1.106: Rear Graphic toggle; join deleted-Entity harden.
+# v0.1.107: first-join fix; rear back-face; soft quadrant edges.
 
 module ISOframe
   module StandDesigner

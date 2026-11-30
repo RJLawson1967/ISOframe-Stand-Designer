@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Fabric product (v0.1.106) — place Midi, Frame Size, Join, Rear Graphic toggle.
+# Fabric product (v0.1.107) — place Midi, Frame Size, Join, Rear Graphic toggle.
 # Fabric covers entire Al frame; all geometry above floorspace top.
 # Firewall: no Wave flex / Geometry rebuild. Floorspace is shared UI only.
 # Join geometry locked; join lifecycle validates entities after erase.

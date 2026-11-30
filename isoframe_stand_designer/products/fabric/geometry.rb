@@ -1,8 +1,8 @@
 # frozen_string_literal: true
-# Procedural Fabric wall (v0.1.106) — 37mm Al frame + 12.5mm round braces, fabric cover.
+# Procedural Fabric wall (v0.1.107) — 37mm Al frame + 12.5mm round braces, fabric cover.
 # Join types match plan PNGs (90 internal / 180 straight / 270 external); RH never mirror.
-# Join geometry locked — lifecycle only: validate entities after erase (no deleted-Entity crash).
-# v0.1.105: rear graphic + brace Z. v0.1.106: rear toggle; join stale-ref harden.
+# Join geometry locked — lifecycle only: pose-before-erase; soft quadrant edges.
+# v0.1.107: first-join path; rear back-face from front; SoftQuadrant soft/hide edges.
 
 module ISOframe
   module StandDesigner
@@ -178,10 +178,11 @@ module ISOframe
           # External 90 optional connector: quadrant profile with two 37mm legs.
           # Local plan: corner at (0,0), radial edges along +X/+Y length=POST,
           # quarter-arc from (POST,0) to (0,POST), extruded to tip height.
+          # Soft/smooth/hide edges (same pattern as lights / Oval Counter).
           def join_quadrant_definition!(model, tip_mm)
             tip = tip_mm.to_f
             tip = 100.0 if tip < 100.0
-            name = "#{C::JOIN_DEFN_PREFIX} Quadrant h#{tip.round}"
+            name = "#{C::JOIN_DEFN_PREFIX} SoftQuadrant h#{tip.round}"
             defn = model.definitions[name]
             if defn.nil? || defn.image?
               defn = model.definitions.add(name)
@@ -205,6 +206,7 @@ module ISOframe
               f.material = color
               f.back_material = color
             end
+            ::ISOframe::StandDesigner::Geometry.soften_definition_edges!(defn)
             defn
           rescue StandardError => e
             puts "[ISOframe][Fabric] join_quadrant_definition! failed: #{e.message}"
@@ -856,7 +858,8 @@ module ISOframe
 
           # Commit join of chosen type with 37mm square post.
           # Static = wall_a (fixed). Dynamic = wall_b (posed). One join instance.
-          # Geometry locked — validate entities after every erase (no deleted-Entity).
+          # Geometry locked — pose FIRST, then erase using Point3d snapshots only
+          # (erase-before-pose / stale refs caused first-attempt join fail).
           def join_walls_at_type!(wall_a, wall_b, join_type: C::JOIN_TYPE_INTERNAL_90,
                                   end_a: :right, end_b: :right,
                                   join_variant: C::JOIN_VARIANT_SQUARE_POST)
@@ -870,37 +873,38 @@ module ISOframe
             model = wall_a.model
 
             begin
-              # Straight: clear strays on BOTH tips of both walls BEFORE pose so a
-              # leftover connector at the far ~900 mm tip cannot survive.
-              if type == C::JOIN_TYPE_STRAIGHT_180
-                erase_straight_join_strays!(model, wall_a, wall_b)
-              end
-              return false unless entity_alive?(wall_a) && entity_alive?(wall_b)
-
+              # Snapshot Static tip/axes as pure Point3d/Vector3d BEFORE pose/erase.
               frame = snapshot_join_frame(join_frame_at_end(wall_a, end_a))
               return false unless frame
+              half_mm = C::HALF_POST_MM.mm
+              tip = frame[:tip]
+              quadrant_corner = Geom::Point3d.new(
+                tip.x - frame[:ya].x * half_mm,
+                tip.y - frame[:ya].y * half_mm,
+                tip.z
+              )
+              opposite = Geom::Point3d.new(
+                tip.x + frame[:outward].x * C::POST_MM.mm,
+                tip.y + frame[:outward].y * C::POST_MM.mm,
+                tip.z
+              )
 
+              # Pose Dynamic first — never erase before pose (first-attempt path).
               join_centre = pose_wall_for_join_type!(
                 wall_a, wall_b, type, end_a: end_a, end_b: end_b
               )
               return false unless join_centre
               return false unless entity_alive?(wall_a) && entity_alive?(wall_b)
-
-              # Re-snapshot tip after pose (Static tip unchanged; axes copied).
-              half_mm = C::HALF_POST_MM.mm
-              tip = frame[:tip]
-              join_centre = Geom::Point3d.new(join_centre.x, join_centre.y, join_centre.z)
-              quadrant_corner = Geom::Point3d.new(
-                tip.x - frame[:ya].x * half_mm,
-                tip.y - frame[:ya].y * half_mm,
-                join_centre.z
+              join_centre = Geom::Point3d.new(
+                join_centre.x, join_centre.y, join_centre.z
               )
+
+              # Re-read Static axes after pose for placement (live, not stale).
+              place = snapshot_join_frame(join_frame_at_end(wall_a, end_a))
+              place ||= frame
+
+              # Erase AFTER pose, using Point3d snapshots only (no live tip refs).
               if type == C::JOIN_TYPE_STRAIGHT_180
-                opposite = Geom::Point3d.new(
-                  tip.x + frame[:outward].x * C::POST_MM.mm,
-                  tip.y + frame[:outward].y * C::POST_MM.mm,
-                  join_centre.z
-                )
                 erase_straight_join_strays!(
                   model, wall_a, wall_b, join_centre, opposite, tip
                 )
@@ -919,13 +923,13 @@ module ISOframe
               if use_quadrant
                 defn = join_quadrant_definition!(model, tip_h)
                 # Placement math locked — only lifecycle/validation above.
-                xq = Geom::Vector3d.new(frame[:ya].x, frame[:ya].y, 0)
-                yq = Geom::Vector3d.new(frame[:outward].x, frame[:outward].y, 0)
+                xq = Geom::Vector3d.new(place[:ya].x, place[:ya].y, 0)
+                yq = Geom::Vector3d.new(place[:outward].x, place[:outward].y, 0)
                 tr_j = Geom::Transformation.new(xq, yq, zb, quadrant_corner)
               else
                 defn = join_post_definition!(model, tip_h)
                 tr_j = Geom::Transformation.new(
-                  frame[:xa], frame[:ya], zb, join_centre
+                  place[:xa], place[:ya], zb, join_centre
                 )
               end
               join = model.active_entities.add_instance(defn, tr_j)
@@ -1198,7 +1202,7 @@ module ISOframe
             puts "[ISOframe][Fabric] add_graphic_panel! failed: #{e.message}"
           end
 
-          # Rear sheet: same X/Z span as front; on the −Y (back) face of the posts.
+          # Rear sheet fallback: same X/Z span as front; on local −Y back face.
           def add_rear_graphic_panel!(ents, x0, x1, z_bot, z_top, name = C::GROUP_GRAPHIC_REAR)
             return if x1 <= x0 || z_top <= z_bot
             y_inner = -(C::HALF_POST_MM.mm + C::GRAPHIC_FRONT_CLEARANCE_MM.mm)
@@ -1230,6 +1234,36 @@ module ISOframe
             v == '1' || v.downcase == 'true'
           end
 
+          # Find front graphic group in definition entities (local +Y face).
+          def find_front_graphic_group(defn)
+            return nil unless defn && defn.valid?
+            defn.entities.grep(Sketchup::Group).find do |g|
+              g && g.valid? && g.name.to_s == C::GROUP_GRAPHIC.to_s
+            end
+          rescue StandardError
+            nil
+          end
+
+          # Place rear as exact Y-mirror of front bounds across local XZ (Y=0).
+          # Forces rear onto wall back face every time (fixes intermittent 90°).
+          def add_rear_from_front_bounds!(ents, front)
+            return false unless ents && front && front.valid?
+            bb = front.bounds
+            return false if bb.empty?
+            # Mirror Y: front [ymin,ymax] → rear [-ymax,-ymin] (back face).
+            add_box!(
+              ents,
+              Geom::Point3d.new(bb.min.x, -bb.max.y, bb.min.z),
+              Geom::Point3d.new(bb.max.x, -bb.min.y, bb.max.z),
+              Sketchup::Color.new(*C::GRAPHIC_RGB),
+              C::GROUP_GRAPHIC_REAR
+            )
+            true
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] add_rear_from_front_bounds! failed: #{e.message}"
+            false
+          end
+
           def ensure_rear_graphic_on_definition!(defn, width_mm, height_key)
             return false unless defn && defn.valid?
             width = snap_width_mm(width_mm)
@@ -1238,9 +1272,17 @@ module ISOframe
             z_bot = C::GRAPHIC_Z_BOT_MM.mm
             z_top = height_mm(hkey).mm
             remove_named_groups!(defn.entities, C::GROUP_GRAPHIC_REAR)
-            add_rear_graphic_panel!(
-              defn.entities, 0.0, width.mm, z_bot, z_top, C::GROUP_GRAPHIC_REAR
-            )
+            front = find_front_graphic_group(defn)
+            ok = if front
+                   add_rear_from_front_bounds!(defn.entities, front)
+                 else
+                   false
+                 end
+            unless ok
+              add_rear_graphic_panel!(
+                defn.entities, 0.0, width.mm, z_bot, z_top, C::GROUP_GRAPHIC_REAR
+              )
+            end
             true
           rescue StandardError => e
             puts "[ISOframe][Fabric] ensure_rear_graphic_on_definition! failed: #{e.message}"
@@ -1251,9 +1293,12 @@ module ISOframe
           def place_rear_graphic!(wall)
             return false unless wall && wall.valid?
             wall.make_unique if wall.respond_to?(:make_unique)
+            # Re-fetch definition after make_unique (shared-def race → wrong axes).
+            defn = wall.definition
+            return false unless defn && defn.valid?
             width = wall_local_width_mm(wall)
             hkey = wall_height_key(wall)
-            ok = ensure_rear_graphic_on_definition!(wall.definition, width, hkey)
+            ok = ensure_rear_graphic_on_definition!(defn, width, hkey)
             return false unless ok
             Attributes.set(wall, C::KEY_FABRIC_REAR_GRAPHIC, '1')
             Attributes.set(
@@ -1276,7 +1321,9 @@ module ISOframe
           def remove_rear_graphic!(wall)
             return false unless wall && wall.valid?
             wall.make_unique if wall.respond_to?(:make_unique)
-            remove_named_groups!(wall.definition.entities, C::GROUP_GRAPHIC_REAR)
+            defn = wall.definition
+            return false unless defn && defn.valid?
+            remove_named_groups!(defn.entities, C::GROUP_GRAPHIC_REAR)
             Attributes.set(wall, C::KEY_FABRIC_REAR_GRAPHIC, '0')
             true
           rescue StandardError => e
