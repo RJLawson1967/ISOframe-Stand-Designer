@@ -20,6 +20,7 @@
 # v0.1.94: Group-select Join keeps graphics inside (RH 180° yaw if needed).
 # v0.1.95: Join snaps 90/180/270 only (rotate-and-snap; same square post).
 # v0.1.96: Join type dialog + plan-matched 90/180/270 geometry.
+# v0.1.97: External 270 quadrant variant + Height/Width callback aliases.
 
 module ISOframe
   module StandDesigner
@@ -44,7 +45,7 @@ module ISOframe
       def build_dialog
         dlg = UI::HtmlDialog.new(
           dialog_title: 'ISOframe Stand Designer',
-          preferences_key: 'ISOframeStandDesignerDialog_v0196',
+          preferences_key: 'ISOframeStandDesignerDialog_v0197',
           scrollable: true,
           resizable: true,
           width: 300,
@@ -93,6 +94,9 @@ module ISOframe
         # Fabric tab — Products::Fabric only (no Wave flex / no Edge Snap).
         bind.call('run_fabric_place') { Products::Fabric.run_place_midi! }
         bind.call('run_fabric_frame_size') { Products::Fabric.run_frame_size! }
+        # Back-compat with older panel builds/users labeling this Height/Width.
+        bind.call('run_fabric_height_width') { Products::Fabric.run_frame_size! }
+        bind.call('run_fabric_height') { Products::Fabric.run_frame_size! }
         bind.call('run_fabric_join') { Products::Fabric.run_join! }
       end
     end

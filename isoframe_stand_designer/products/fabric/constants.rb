@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Fabric product sizes (v0.1.96). Isolated from Wave Constants::HEIGHTS_MM / bay.
+# Fabric product sizes (v0.1.97). Isolated from Wave Constants::HEIGHTS_MM / bay.
 # Join types: Internal 90 / Straight 180 / External 270 (plans); RH never mirror.
 
 module ISOframe
@@ -14,6 +14,8 @@ module ISOframe
           JOIN_TYPE_STRAIGHT_180 = :straight_180
           JOIN_TYPE_EXTERNAL_270 = :external_270
           JOIN_TYPE_FABRIC_EXTERNAL = :fabric_external
+          JOIN_VARIANT_SQUARE_POST = :square_post
+          JOIN_VARIANT_QUADRANT = :quadrant_profile
           JOIN_TYPES_LIVE = [
             JOIN_TYPE_INTERNAL_90,
             JOIN_TYPE_STRAIGHT_180,
@@ -55,8 +57,8 @@ module ISOframe
           DEFAULT_HEIGHT = 'midi'
           HEIGHT_SNAP_ORDER = %w[midi maxi super_maxi ultra_maxi].freeze
 
-          DEFN_PREFIX = 'ISOframe Fabric Wall v96'
-          JOIN_DEFN_PREFIX = 'ISOframe Fabric Join Post v96'
+          DEFN_PREFIX = 'ISOframe Fabric Wall v97'
+          JOIN_DEFN_PREFIX = 'ISOframe Fabric Join Post v97'
           INSTANCE_NAME = 'ISOframe Fabric Wall'
           JOIN_INSTANCE_NAME = 'ISOframe Fabric Join'
           GROUP_POST = 'FabricPost'

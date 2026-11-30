@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Procedural Fabric wall (v0.1.96) — 37mm Al frame + 12.5mm round braces, fabric cover.
+# Procedural Fabric wall (v0.1.97) — 37mm Al frame + 12.5mm round braces, fabric cover.
 # Join types match plan PNGs (90 internal / 180 straight / 270 external); RH never mirror.
 
 module ISOframe
@@ -173,6 +173,42 @@ module ISOframe
             defn
           end
 
+          # External 270 optional connector: quadrant profile with two 37mm legs.
+          # Local plan: corner at (0,0), radial edges along +X/+Y length=POST,
+          # quarter-arc from (POST,0) to (0,POST), extruded to tip height.
+          def join_quadrant_definition!(model, tip_mm)
+            tip = tip_mm.to_f
+            tip = 100.0 if tip < 100.0
+            name = "#{C::JOIN_DEFN_PREFIX} Quadrant h#{tip.round}"
+            defn = model.definitions[name]
+            if defn.nil? || defn.image?
+              defn = model.definitions.add(name)
+            end
+            defn.entities.clear! if defn.entities.size > 0
+            post = C::POST_MM.mm
+            segs = 20
+            pts = [Geom::Point3d.new(0, 0, 0), Geom::Point3d.new(post, 0, 0)]
+            (1...segs).each do |i|
+              ang = (Math::PI / 2.0) * (i.to_f / segs.to_f)
+              x = post * Math.cos(ang)
+              y = post * Math.sin(ang)
+              pts << Geom::Point3d.new(x, y, 0)
+            end
+            pts << Geom::Point3d.new(0, post, 0)
+            face = defn.entities.add_face(pts)
+            face.reverse! if face && face.normal.z < 0
+            face.pushpull(tip.mm) if face
+            color = Sketchup::Color.new(*C::POST_RGB)
+            defn.entities.grep(Sketchup::Face).each do |f|
+              f.material = color
+              f.back_material = color
+            end
+            defn
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] join_quadrant_definition! failed: #{e.message}"
+            join_post_definition!(model, tip_mm)
+          end
+
           # True when the 3×3 of (xaxis,yaxis,zaxis) is right-handed (det > 0).
           def right_handed_axes?(xaxis, yaxis, zaxis)
             # det = x · (y × z) with column axes — use x · (y × z) wait: det[x y z] = x·(y×z)
@@ -221,6 +257,15 @@ module ISOframe
               C::JOIN_TYPE_FABRIC_EXTERNAL
             else
               C::JOIN_TYPE_INTERNAL_90
+            end
+          end
+
+          def normalize_join_variant(raw)
+            case raw.to_s.strip.downcase.tr(' ', '_')
+            when 'quadrant', 'quadrant_profile', 'external_quadrant'
+              C::JOIN_VARIANT_QUADRANT
+            else
+              C::JOIN_VARIANT_SQUARE_POST
             end
           end
 
@@ -366,8 +411,10 @@ module ISOframe
 
           # Commit join of chosen type with 37mm square post. Wall A fixed.
           def join_walls_at_type!(wall_a, wall_b, join_type: C::JOIN_TYPE_INTERNAL_90,
-                                  end_a: :right, end_b: :right)
+                                  end_a: :right, end_b: :right,
+                                  join_variant: C::JOIN_VARIANT_SQUARE_POST)
             type = normalize_join_type(join_type)
+            variant = normalize_join_variant(join_variant)
             return false if type == C::JOIN_TYPE_FABRIC_EXTERNAL
             return false unless wall_a && wall_a.valid? && wall_b && wall_b.valid?
             return false if wall_a.entityID == wall_b.entityID
@@ -384,8 +431,24 @@ module ISOframe
             hb = wall_height_key(wall_b)
             tip_h = [post_tip_mm(ha), post_tip_mm(hb)].min
             zb = Geom::Vector3d.new(0, 0, 1)
-            defn = join_post_definition!(model, tip_h)
-            tr_j = Geom::Transformation.new(frame[:xa], frame[:ya], zb, join_centre)
+            use_quadrant = (type == C::JOIN_TYPE_EXTERNAL_270 &&
+                            variant == C::JOIN_VARIANT_QUADRANT)
+            if use_quadrant
+              defn = join_quadrant_definition!(model, tip_h)
+              # External 270 outside corner where graphics meet:
+              # corner = square post's outside vertex: outward + (-ya).
+              corner = Geom::Point3d.new(
+                join_centre.x + frame[:outward].x * C::HALF_POST_MM.mm - frame[:ya].x * C::HALF_POST_MM.mm,
+                join_centre.y + frame[:outward].y * C::HALF_POST_MM.mm - frame[:ya].y * C::HALF_POST_MM.mm,
+                join_centre.z
+              )
+              xq = Geom::Vector3d.new(-frame[:outward].x, -frame[:outward].y, 0) # toward A butt
+              yq = Geom::Vector3d.new(frame[:ya].x, frame[:ya].y, 0)             # toward B butt
+              tr_j = Geom::Transformation.new(xq, yq, zb, corner)
+            else
+              defn = join_post_definition!(model, tip_h)
+              tr_j = Geom::Transformation.new(frame[:xa], frame[:ya], zb, join_centre)
+            end
             join = model.active_entities.add_instance(defn, tr_j)
             join.name = C::JOIN_INSTANCE_NAME
             Attributes.set_many(join, {
