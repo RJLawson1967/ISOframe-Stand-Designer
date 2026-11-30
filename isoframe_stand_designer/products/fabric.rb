@@ -1,8 +1,8 @@
 # frozen_string_literal: true
-# Fabric product (v0.1.105) — place Midi, Frame Size, Join, Rear Graphic.
+# Fabric product (v0.1.106) — place Midi, Frame Size, Join, Rear Graphic toggle.
 # Fabric covers entire Al frame; all geometry above floorspace top.
 # Firewall: no Wave flex / Geometry rebuild. Floorspace is shared UI only.
-# ALL Fabric joins locked.
+# Join geometry locked; join lifecycle validates entities after erase.
 
 module ISOframe
   module StandDesigner
@@ -117,7 +117,7 @@ module ISOframe
           true
         end
 
-        # Select a Fabric wall → place one rear graphic (same size as front).
+        # Select a Fabric wall → toggle rear graphic (add if absent, remove if present).
         def run_rear_graphic!
           return unless License.require_active!
           model = Sketchup.active_model
@@ -129,19 +129,26 @@ module ISOframe
             return false
           end
           wall = walls.first
-          model.start_operation('Fabric Rear Graphic', true)
+          removing = Geometry.rear_graphic_enabled?(wall)
+          model.start_operation(
+            removing ? 'Fabric Remove Rear Graphic' : 'Fabric Rear Graphic',
+            true
+          )
           begin
-            unless Geometry.place_rear_graphic!(wall)
+            unless Geometry.toggle_rear_graphic!(wall)
               model.abort_operation
               UI.messagebox('Fabric Rear Graphic failed.')
               return false
             end
             model.selection.clear
-            model.selection.add(wall)
+            model.selection.add(wall) if wall.valid?
             w = Geometry.wall_local_width_mm(wall).to_i
             h = FrameSize.label_for_height(Geometry.wall_height_key(wall))
-            Sketchup.status_text =
-              "Fabric Rear Graphic → same size as front (#{h} × #{w} mm)"
+            Sketchup.status_text = if removing
+                                     "Fabric Rear Graphic removed (#{h} × #{w} mm)"
+                                   else
+                                     "Fabric Rear Graphic → same size as front (#{h} × #{w} mm)"
+                                   end
             model.commit_operation
             true
           rescue StandardError => e

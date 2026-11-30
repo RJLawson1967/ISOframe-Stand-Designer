@@ -9,7 +9,7 @@ require 'extensions.rb'
 module ISOframe
   module StandDesigner
     EXTENSION_NAME = 'ISOframe Stand Designer'
-    EXTENSION_VERSION = '0.1.105'
+    EXTENSION_VERSION = '0.1.106'
 
     unless file_loaded?(__FILE__)
       ex = SketchupExtension.new(

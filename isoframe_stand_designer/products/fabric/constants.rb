@@ -1,8 +1,8 @@
 # frozen_string_literal: true
-# Fabric product sizes (v0.1.105). Isolated from Wave Constants::HEIGHTS_MM / bay.
+# Fabric product sizes (v0.1.106). Isolated from Wave Constants::HEIGHTS_MM / bay.
 # Join types: Internal 90 / Straight 180 / External 270 (plans); RH never mirror.
-# ALL Fabric joins locked — do not change join/geometry/connector code.
-# v0.1.105: rear graphic button; brace Z from floor updated.
+# Join geometry locked — lifecycle may validate/erase only.
+# v0.1.105 braces; v0.1.106 rear toggle + join deleted-Entity harden.
 
 module ISOframe
   module StandDesigner
@@ -60,8 +60,8 @@ module ISOframe
           DEFAULT_HEIGHT = 'midi'
           HEIGHT_SNAP_ORDER = %w[midi maxi super_maxi ultra_maxi].freeze
 
-          DEFN_PREFIX = 'ISOframe Fabric Wall v105'
-          # Join defs frozen with joins lock (v0.1.104 tip-stray fix was last join change).
+          DEFN_PREFIX = 'ISOframe Fabric Wall v106'
+          # Join defs frozen (geometry locked).
           JOIN_DEFN_PREFIX = 'ISOframe Fabric Join Post v104'
           INSTANCE_NAME = 'ISOframe Fabric Wall'
           JOIN_INSTANCE_NAME = 'ISOframe Fabric Join'
