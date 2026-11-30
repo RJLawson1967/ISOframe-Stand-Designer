@@ -100,8 +100,8 @@ module ISOframe
           return existing
         end
 
-        path = MeshImport.model_path(SKP_FLOOD)
-        unless File.file?(path)
+        path = MeshImport.find_model_file(SKP_FLOOD)
+        unless path && File.file?(path)
           return legacy_obj_definition!(model)
         end
 

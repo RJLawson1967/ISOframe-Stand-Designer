@@ -40,7 +40,7 @@ module ISOframe
           label: 'Kidney Counter',
           short_label: 'Kidney',
           skp_file: 'Kidney_Counter_w_o_shelf.skp',
-          defn_name: 'ISOframe Counter Kidney v110',
+          defn_name: 'ISOframe Counter Kidney v111',
           instance_name: 'ISOframe Kidney Counter',
           upright_rot_x_deg: 90.0
         },
@@ -49,7 +49,7 @@ module ISOframe
           label: 'Large Circular Table',
           short_label: 'Lg Circ',
           skp_file: 'Large_Circular_Table_w_o_shelf.skp',
-          defn_name: 'ISOframe Counter Lg Circular v110',
+          defn_name: 'ISOframe Counter Lg Circular v111',
           instance_name: 'ISOframe Large Circular Table',
           upright_rot_x_deg: 90.0
         },
@@ -58,7 +58,7 @@ module ISOframe
           label: 'Large Rectangular Table',
           short_label: 'Lg Rect',
           skp_file: 'Large_Rectangular_Table_w_o_shelf.skp',
-          defn_name: 'ISOframe Counter Lg Rectangular v110',
+          defn_name: 'ISOframe Counter Lg Rectangular v111',
           instance_name: 'ISOframe Large Rectangular Table',
           upright_rot_x_deg: 90.0
         },
@@ -67,7 +67,7 @@ module ISOframe
           label: 'Small Rectangular Table',
           short_label: 'Sm Rect',
           skp_file: 'Small_Rectangular_Table_w_o_shelf.skp',
-          defn_name: 'ISOframe Counter Sm Rectangular v110',
+          defn_name: 'ISOframe Counter Sm Rectangular v111',
           instance_name: 'ISOframe Small Rectangular Table',
           upright_rot_x_deg: 90.0
         }
@@ -149,8 +149,7 @@ module ISOframe
           return existing
         end
 
-        path = MeshImport.model_path(entry[:skp_file])
-        raise "Missing bundled SKP: #{File.basename(path)}" unless File.file?(path)
+        path = MeshImport.model_path!(entry[:skp_file])
 
         root = model.definitions.load(path)
         raise "Failed to load #{File.basename(path)}" unless root
