@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Fabric product (v0.1.97) — place Midi, Frame Size, Join type+variant dialog.
+# Fabric product (v0.1.98) — place Midi, Frame Size, Join type+variant dialog.
 # Fabric covers entire Al frame; all geometry above floorspace top.
 # Firewall: no Wave flex / Geometry rebuild. Floorspace is shared UI only.
 
@@ -14,7 +14,7 @@ module ISOframe
         JOIN_TYPE_LABELS = [
           ['internal_90', 'Internal 90°'],
           ['straight_180', 'Straight 180°'],
-          ['external_270', 'External 270°'],
+          ['external_270', 'External 90°'],
           ['fabric_external', 'Fabric External (coming soon)']
         ].freeze
         EXTERNAL_VARIANT_LABELS = [
@@ -52,7 +52,7 @@ module ISOframe
 
         # Dialog → join config.
         # Default: Internal 90° + square post.
-        # External 270 additionally asks connector variant (square/quadrant).
+        # External 90 additionally asks connector variant (square/quadrant).
         # Fabric External is placeholder only.
         def prompt_join_config!
           labels = JOIN_TYPE_LABELS.map { |_, lab| lab }
@@ -71,10 +71,10 @@ module ISOframe
           if join_type == Constants::JOIN_TYPE_EXTERNAL_270
             v_labels = EXTERNAL_VARIANT_LABELS.map { |_, lab| lab }
             v_in = UI.inputbox(
-              ['External 270 connector'],
+              ['External 90 connector'],
               [v_labels.first],
               [v_labels.join('|')],
-              'Fabric Join — External 270 Variant'
+              'Fabric Join — External 90 Variant'
             )
             return nil unless v_in && v_in[0]
             v_pair = EXTERNAL_VARIANT_LABELS.find { |_, lab| lab == v_in[0].to_s }
