@@ -1,8 +1,8 @@
 # frozen_string_literal: true
-# Procedural Fabric wall (v0.1.105) — 37mm Al frame + 12.5mm round braces, fabric cover.
+# Procedural Fabric wall (v0.1.106) — 37mm Al frame + 12.5mm round braces, fabric cover.
 # Join types match plan PNGs (90 internal / 180 straight / 270 external); RH never mirror.
-# ALL Fabric joins locked — do not change join/geometry/connector paths.
-# v0.1.105: optional rear graphic (same size as front); brace Z from floor updated.
+# Join geometry locked — lifecycle only: validate entities after erase (no deleted-Entity crash).
+# v0.1.105: rear graphic + brace Z. v0.1.106: rear toggle; join stale-ref harden.
 
 module ISOframe
   module StandDesigner
@@ -353,17 +353,23 @@ module ISOframe
             r = radius_mm.to_f.mm
             removed = 0
             model.active_entities.grep(Sketchup::ComponentInstance).to_a.each do |ent|
-              next unless ent && ent.valid?
-              type = Attributes.get(
-                ent, ::ISOframe::StandDesigner::Constants::KEY_TYPE
-              ).to_s
-              next unless type == ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_JOIN
-              origin = ent.transformation.origin
-              dx = origin.x - centre.x
-              dy = origin.y - centre.y
-              next if Math.sqrt(dx * dx + dy * dy) > r
-              ent.erase!
-              removed += 1
+              begin
+                next unless ent && ent.valid?
+                type = Attributes.get(
+                  ent, ::ISOframe::StandDesigner::Constants::KEY_TYPE
+                ).to_s
+                next unless type == ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_JOIN
+                next unless ent.valid?
+                origin = ent.transformation.origin
+                dx = origin.x - centre.x
+                dy = origin.y - centre.y
+                next if Math.sqrt(dx * dx + dy * dy) > r
+                next unless ent.valid?
+                ent.erase!
+                removed += 1
+              rescue StandardError
+                next
+              end
             end
             removed
           rescue StandardError => e
@@ -376,7 +382,7 @@ module ISOframe
           def replace_fabric_joins_at_junction!(model, *points)
             return 0 unless model
             total = 0
-            points.compact.uniq.each do |pt|
+            points.compact.each do |pt|
               total += erase_fabric_joins_near!(model, pt)
             end
             total
@@ -391,34 +397,74 @@ module ISOframe
           def erase_straight_join_strays!(model, wall_a, wall_b, *extra_points)
             return 0 unless model
             total = 0
-            pids = [persistent_id_str(wall_a), persistent_id_str(wall_b)].reject(&:empty?)
+            pids = []
+            begin
+              pids << persistent_id_str(wall_a) if wall_a && wall_a.valid?
+              pids << persistent_id_str(wall_b) if wall_b && wall_b.valid?
+            rescue StandardError
+              pids = []
+            end
+            pids = pids.reject(&:empty?)
             model.active_entities.grep(Sketchup::ComponentInstance).to_a.each do |ent|
-              next unless ent && ent.valid?
-              type = Attributes.get(
-                ent, ::ISOframe::StandDesigner::Constants::KEY_TYPE
-              ).to_s
-              next unless type == ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_JOIN
-              a_pid = Attributes.get(ent, C::KEY_JOIN_WALL_A_PID, '').to_s
-              b_pid = Attributes.get(ent, C::KEY_JOIN_WALL_B_PID, '').to_s
-              linked = pids.any? { |p| p == a_pid || p == b_pid }
-              next unless linked
-              ent.erase!
-              total += 1
+              begin
+                next unless ent && ent.valid?
+                type = Attributes.get(
+                  ent, ::ISOframe::StandDesigner::Constants::KEY_TYPE
+                ).to_s
+                next unless type == ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_JOIN
+                a_pid = Attributes.get(ent, C::KEY_JOIN_WALL_A_PID, '').to_s
+                b_pid = Attributes.get(ent, C::KEY_JOIN_WALL_B_PID, '').to_s
+                linked = pids.any? { |p| p == a_pid || p == b_pid }
+                next unless linked
+                next unless ent.valid?
+                ent.erase!
+                total += 1
+              rescue StandardError
+                next
+              end
             end
             tips = []
             [wall_a, wall_b].each do |w|
-              next unless w && w.valid?
-              tips << viewer_left_tip_world(w)
-              tips << viewer_right_tip_world(w)
+              begin
+                next unless w && w.valid?
+                tips << viewer_left_tip_world(w)
+                tips << viewer_right_tip_world(w)
+              rescue StandardError
+                next
+              end
             end
             tips.concat(extra_points.compact)
-            tips.uniq.each do |pt|
+            tips.each do |pt|
               total += erase_fabric_joins_near!(model, pt, radius_mm: C::POST_MM * 1.5)
             end
             total
           rescue StandardError => e
             puts "[ISOframe][Fabric] erase_straight_join_strays! failed: #{e.message}"
             0
+          end
+
+          def entity_alive?(ent)
+            ent && ent.respond_to?(:valid?) && ent.valid?
+          rescue StandardError
+            false
+          end
+
+          # Snapshot plan tip + axes so later erase cannot leave live SU refs.
+          def snapshot_join_frame(frame)
+            return nil unless frame && frame[:tip]
+            tip = frame[:tip]
+            xa = frame[:xa]
+            ya = frame[:ya]
+            outward = frame[:outward]
+            {
+              tip: Geom::Point3d.new(tip.x, tip.y, tip.z),
+              z: tip.z,
+              xa: Geom::Vector3d.new(xa.x, xa.y, 0),
+              ya: Geom::Vector3d.new(ya.x, ya.y, 0),
+              outward: Geom::Vector3d.new(outward.x, outward.y, 0)
+            }
+          rescue StandardError
+            nil
           end
 
           # Shorter wall's height key — connector tip always = min of the two walls.
@@ -810,93 +856,106 @@ module ISOframe
 
           # Commit join of chosen type with 37mm square post.
           # Static = wall_a (fixed). Dynamic = wall_b (posed). One join instance.
+          # Geometry locked — validate entities after every erase (no deleted-Entity).
           def join_walls_at_type!(wall_a, wall_b, join_type: C::JOIN_TYPE_INTERNAL_90,
                                   end_a: :right, end_b: :right,
                                   join_variant: C::JOIN_VARIANT_SQUARE_POST)
             type = normalize_join_type(join_type)
             variant = normalize_join_variant(join_variant)
             return false if type == C::JOIN_TYPE_FABRIC_EXTERNAL
-            return false unless wall_a && wall_a.valid? && wall_b && wall_b.valid?
+            return false unless entity_alive?(wall_a) && entity_alive?(wall_b)
             return false if wall_a.entityID == wall_b.entityID
             end_a = end_a.to_sym == :left ? :left : :right
             end_b = end_b.to_sym == :left ? :left : :right
             model = wall_a.model
 
-            # Straight: clear strays on BOTH tips of both walls BEFORE pose so a
-            # leftover connector at the far ~900 mm tip cannot survive.
-            if type == C::JOIN_TYPE_STRAIGHT_180
-              erase_straight_join_strays!(model, wall_a, wall_b)
-            end
+            begin
+              # Straight: clear strays on BOTH tips of both walls BEFORE pose so a
+              # leftover connector at the far ~900 mm tip cannot survive.
+              if type == C::JOIN_TYPE_STRAIGHT_180
+                erase_straight_join_strays!(model, wall_a, wall_b)
+              end
+              return false unless entity_alive?(wall_a) && entity_alive?(wall_b)
 
-            frame = join_frame_at_end(wall_a, end_a)
-            join_centre = pose_wall_for_join_type!(
-              wall_a, wall_b, type, end_a: end_a, end_b: end_b
-            )
-            return false unless join_centre
+              frame = snapshot_join_frame(join_frame_at_end(wall_a, end_a))
+              return false unless frame
 
-            # Connector lifecycle only — pose/geometry for Internal & External 90
-            # stays locked. Always replace any prior square/quadrant at this
-            # junction (Internal↔External, square↔quadrant, or re-join).
-            half_mm = C::HALF_POST_MM.mm
-            quadrant_corner = Geom::Point3d.new(
-              frame[:tip].x - frame[:ya].x * half_mm,
-              frame[:tip].y - frame[:ya].y * half_mm,
-              join_centre.z
-            )
-            if type == C::JOIN_TYPE_STRAIGHT_180
-              # After Dynamic moved: clear again at all tips + join centre, then
-              # place exactly one opposite-face post.
-              opposite = Geom::Point3d.new(
-                frame[:tip].x + frame[:outward].x * C::POST_MM.mm,
-                frame[:tip].y + frame[:outward].y * C::POST_MM.mm,
+              join_centre = pose_wall_for_join_type!(
+                wall_a, wall_b, type, end_a: end_a, end_b: end_b
+              )
+              return false unless join_centre
+              return false unless entity_alive?(wall_a) && entity_alive?(wall_b)
+
+              # Re-snapshot tip after pose (Static tip unchanged; axes copied).
+              half_mm = C::HALF_POST_MM.mm
+              tip = frame[:tip]
+              join_centre = Geom::Point3d.new(join_centre.x, join_centre.y, join_centre.z)
+              quadrant_corner = Geom::Point3d.new(
+                tip.x - frame[:ya].x * half_mm,
+                tip.y - frame[:ya].y * half_mm,
                 join_centre.z
               )
-              erase_straight_join_strays!(
-                model, wall_a, wall_b, join_centre, opposite, frame[:tip]
-              )
-            else
-              replace_fabric_joins_at_junction!(
-                model, frame[:tip], join_centre, quadrant_corner
-              )
-            end
+              if type == C::JOIN_TYPE_STRAIGHT_180
+                opposite = Geom::Point3d.new(
+                  tip.x + frame[:outward].x * C::POST_MM.mm,
+                  tip.y + frame[:outward].y * C::POST_MM.mm,
+                  join_centre.z
+                )
+                erase_straight_join_strays!(
+                  model, wall_a, wall_b, join_centre, opposite, tip
+                )
+              else
+                replace_fabric_joins_at_junction!(
+                  model, tip, join_centre, quadrant_corner
+                )
+              end
+              return false unless entity_alive?(wall_a) && entity_alive?(wall_b)
 
-            # Connecting post/quadrant tip height = min of the two walls.
-            min_key = join_min_height_key(wall_a, wall_b)
-            tip_h = post_tip_mm(min_key)
-            zb = Geom::Vector3d.new(0, 0, 1)
-            use_quadrant = (type == C::JOIN_TYPE_EXTERNAL_270 &&
-                            variant == C::JOIN_VARIANT_QUADRANT)
-            if use_quadrant
-              defn = join_quadrant_definition!(model, tip_h)
-              # Interior corner where wall-facing flats meet (same as square
-              # post corner toward A and toward B). Legs run along those flats
-              # toward the exterior so the quarter-arc stays fully visible.
-              # (Placement math locked — only lifecycle/height changed above.)
-              corner = quadrant_corner
-              xq = Geom::Vector3d.new(frame[:ya].x, frame[:ya].y, 0)             # along A's end → exterior
-              yq = Geom::Vector3d.new(frame[:outward].x, frame[:outward].y, 0)   # along B's end → exterior
-              tr_j = Geom::Transformation.new(xq, yq, zb, corner)
-            else
-              defn = join_post_definition!(model, tip_h)
-              tr_j = Geom::Transformation.new(frame[:xa], frame[:ya], zb, join_centre)
+              min_key = join_min_height_key(wall_a, wall_b)
+              tip_h = post_tip_mm(min_key)
+              zb = Geom::Vector3d.new(0, 0, 1)
+              use_quadrant = (type == C::JOIN_TYPE_EXTERNAL_270 &&
+                              variant == C::JOIN_VARIANT_QUADRANT)
+              if use_quadrant
+                defn = join_quadrant_definition!(model, tip_h)
+                # Placement math locked — only lifecycle/validation above.
+                xq = Geom::Vector3d.new(frame[:ya].x, frame[:ya].y, 0)
+                yq = Geom::Vector3d.new(frame[:outward].x, frame[:outward].y, 0)
+                tr_j = Geom::Transformation.new(xq, yq, zb, quadrant_corner)
+              else
+                defn = join_post_definition!(model, tip_h)
+                tr_j = Geom::Transformation.new(
+                  frame[:xa], frame[:ya], zb, join_centre
+                )
+              end
+              join = model.active_entities.add_instance(defn, tr_j)
+              return false unless entity_alive?(join)
+              join.name = C::JOIN_INSTANCE_NAME
+              join_kind = use_quadrant ? C::JOIN_VARIANT_QUADRANT : C::JOIN_VARIANT_SQUARE_POST
+              pid_a = entity_alive?(wall_a) ? persistent_id_str(wall_a) : ''
+              pid_b = entity_alive?(wall_b) ? persistent_id_str(wall_b) : ''
+              Attributes.set_many(join, {
+                ::ISOframe::StandDesigner::Constants::KEY_RANGE =>
+                  ::ISOframe::StandDesigner::Constants::RANGE_FABRIC,
+                ::ISOframe::StandDesigner::Constants::KEY_TYPE =>
+                  ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_JOIN,
+                ::ISOframe::StandDesigner::Constants::KEY_HEIGHT => min_key.to_s,
+                ::ISOframe::StandDesigner::Constants::KEY_FLOOR_SLIDE => '1',
+                C::KEY_JOIN_WALL_A_PID => pid_a,
+                C::KEY_JOIN_WALL_B_PID => pid_b,
+                C::KEY_JOIN_KIND => join_kind.to_s
+              })
+              begin
+                Constraints.mark_floor_slide!(join) if entity_alive?(join)
+                Constraints.snap_floor_sitting_to_floor!(join) if entity_alive?(join)
+              rescue StandardError
+                nil
+              end
+              entity_alive?(join) ? join : false
+            rescue StandardError => e
+              puts "[ISOframe][Fabric] join_walls_at_type! failed: #{e.message}"
+              false
             end
-            join = model.active_entities.add_instance(defn, tr_j)
-            join.name = C::JOIN_INSTANCE_NAME
-            join_kind = use_quadrant ? C::JOIN_VARIANT_QUADRANT : C::JOIN_VARIANT_SQUARE_POST
-            Attributes.set_many(join, {
-              ::ISOframe::StandDesigner::Constants::KEY_RANGE =>
-                ::ISOframe::StandDesigner::Constants::RANGE_FABRIC,
-              ::ISOframe::StandDesigner::Constants::KEY_TYPE =>
-                ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_JOIN,
-              ::ISOframe::StandDesigner::Constants::KEY_HEIGHT => min_key.to_s,
-              ::ISOframe::StandDesigner::Constants::KEY_FLOOR_SLIDE => '1',
-              C::KEY_JOIN_WALL_A_PID => persistent_id_str(wall_a),
-              C::KEY_JOIN_WALL_B_PID => persistent_id_str(wall_b),
-              C::KEY_JOIN_KIND => join_kind.to_s
-            })
-            Constraints.mark_floor_slide!(join)
-            Constraints.snap_floor_sitting_to_floor!(join)
-            join
           end
 
           # Back-compat wrappers.
@@ -1211,6 +1270,28 @@ module ISOframe
           rescue StandardError => e
             puts "[ISOframe][Fabric] place_rear_graphic! failed: #{e.message}"
             false
+          end
+
+          # Remove rear sheet and clear flag (toggle off).
+          def remove_rear_graphic!(wall)
+            return false unless wall && wall.valid?
+            wall.make_unique if wall.respond_to?(:make_unique)
+            remove_named_groups!(wall.definition.entities, C::GROUP_GRAPHIC_REAR)
+            Attributes.set(wall, C::KEY_FABRIC_REAR_GRAPHIC, '0')
+            true
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] remove_rear_graphic! failed: #{e.message}"
+            false
+          end
+
+          # Toggle: has rear → remove; else → place same-size rear.
+          def toggle_rear_graphic!(wall)
+            return false unless wall && wall.valid?
+            if rear_graphic_enabled?(wall)
+              remove_rear_graphic!(wall)
+            else
+              place_rear_graphic!(wall)
+            end
           end
 
           def add_box!(ents, pmin, pmax, color, name)

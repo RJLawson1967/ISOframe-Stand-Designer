@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Fabric Join (v0.1.104) — pick mating ends after dialog chooses type/variant.
+# Fabric Join (v0.1.106) — pick mating ends after dialog chooses type/variant.
 # Types: Internal 90 / Straight 180 / External 270 (+ optional quadrant connector).
 # Static wall = first pick (fixed). Dynamic wall = second pick (moves).
 
@@ -163,6 +163,13 @@ module ISOframe
 
           def finish_join!
             model = Sketchup.active_model
+            unless @wall_a && @wall_a.valid? && @wall_b && @wall_b.valid?
+              UI.messagebox('Fabric Join failed: wall selection is no longer valid.')
+              @wall_a = @wall_b = nil
+              @end_a = @end_b = nil
+              update_status
+              return
+            end
             model.start_operation("Fabric Join #{type_label}", true)
             begin
               join = Fabric::Geometry.join_walls_at_type!(
@@ -172,15 +179,15 @@ module ISOframe
                 end_a: @end_a,
                 end_b: @end_b
               )
-              unless join
+              unless join && join.respond_to?(:valid?) && join.valid?
                 model.abort_operation
                 UI.messagebox('Fabric Join failed.')
                 return
               end
               model.selection.clear
-              model.selection.add(@wall_a)
-              model.selection.add(@wall_b)
-              model.selection.add(join)
+              model.selection.add(@wall_a) if @wall_a && @wall_a.valid?
+              model.selection.add(@wall_b) if @wall_b && @wall_b.valid?
+              model.selection.add(join) if join && join.valid?
               vtxt = if @join_type == Fabric::Constants::JOIN_TYPE_EXTERNAL_270 &&
                         @join_variant == Fabric::Constants::JOIN_VARIANT_QUADRANT
                        'quadrant profile'
@@ -196,8 +203,14 @@ module ISOframe
               @end_b = nil
               Sketchup.active_model.select_tool(nil)
             rescue StandardError => e
-              model.abort_operation
-              UI.messagebox("Fabric Join failed:\n#{e.message}")
+              begin
+                model.abort_operation
+              rescue StandardError
+                nil
+              end
+              msg = e.message.to_s
+              msg = 'wall or connector was deleted during join — try again' if msg =~ /deleted Entity/i
+              UI.messagebox("Fabric Join failed:\n#{msg}")
             end
           end
 
