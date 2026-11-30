@@ -230,11 +230,10 @@ module ISOframe
         end
 
         skp_name = entry[:skp_file].to_s
-        path = MeshImport.model_path(skp_name)
-        raise "Missing bundled SKP: #{skp_name}" unless File.file?(path)
+        path = MeshImport.model_path!(skp_name)
         # Guard: Large must never resolve to the small file (and vice versa).
         bas = File.basename(path)
-        raise "Screen SKP path mismatch: expected #{skp_name}, got #{bas}" unless bas == skp_name
+        raise "Screen SKP path mismatch: expected #{skp_name}, got #{bas}" unless bas.casecmp(skp_name).zero?
 
         root = model.definitions.load(path)
         raise "Failed to load #{skp_name}" unless root

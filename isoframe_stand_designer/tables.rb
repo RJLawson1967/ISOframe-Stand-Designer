@@ -77,6 +77,8 @@
 # v0.1.109: scope attach bake to the loaded SKP + kind (no cross-button steal);
 # refresh Platinum table SKPs from Richard store files.
 # v0.1.110: Keyboard/Semi/Square use *_Grey.skp (Platinum/grey tops).
+# v0.1.111: robust models/ resolve; paint tabletop Platinum (Grey SKPs may be
+# byte-identical white meshes — code paint restores grey/Platinum tops).
 
 module ISOframe
   module StandDesigner
@@ -85,6 +87,14 @@ module ISOframe
 
       # Near-horizontal = countertop slab face (apron exclude threshold).
       TABLETOP_NORMAL_Z = 0.85
+      PLATINUM_MATERIAL_NAME = 'Platinum'
+      PLATINUM_FALLBACK_RGB = [180, 180, 182].freeze
+      PLATINUM_SKM_DIRS = [
+        'Materials/Colors',
+        'Materials/Metal',
+        'Materials/Metals',
+        'Materials/Basic Colors'
+      ].freeze
 
       REGISTRY = {
         'keyboard' => {
@@ -92,9 +102,9 @@ module ISOframe
           label: 'Keyboard Table',
           short_label: 'Keyboard',
           straight_only: true,
-          # v0.1.110: Platinum/grey tops in Keyboard_Extension_Module_Grey.skp.
+          # v0.1.110+: *_Grey.skp only (+ Platinum top paint in v0.1.111).
           skp_file: 'Keyboard_Extension_Module_Grey.skp',
-          defn_name: 'ISOframe Table Keyboard SKP v110',
+          defn_name: 'ISOframe Table Keyboard SKP v111',
           instance_name: 'ISOframe Keyboard Table',
           graphic_group: 'TableGraphicHint'
         },
@@ -104,7 +114,7 @@ module ISOframe
           short_label: 'Semi',
           straight_only: true,
           skp_file: 'Semi-circular_Table_Attachment_Grey.skp',
-          defn_name: 'ISOframe Table Semi-circular SKP v110',
+          defn_name: 'ISOframe Table Semi-circular SKP v111',
           instance_name: 'ISOframe Semi-circular Table',
           graphic_group: 'TableGraphicHint'
         },
@@ -114,7 +124,7 @@ module ISOframe
           short_label: 'Square',
           straight_only: true,
           skp_file: 'Square_Table_Attachment_Grey.skp',
-          defn_name: 'ISOframe Table Square SKP v110',
+          defn_name: 'ISOframe Table Square SKP v111',
           instance_name: 'ISOframe Square Table',
           graphic_group: 'TableGraphicHint'
         }
@@ -532,12 +542,12 @@ module ISOframe
         defn_name = entry[:defn_name].to_s
         existing = model.definitions[defn_name]
         if existing && !existing.image? && existing.entities.size > 0
+          paint_tabletop_platinum!(existing)
           return existing
         end
 
         skp_name = entry[:skp_file] || SKP_KEYBOARD
-        path = MeshImport.model_path(skp_name)
-        raise "Missing bundled SKP: #{File.basename(path)}" unless File.file?(path)
+        path = MeshImport.model_path!(skp_name)
 
         root = ensure_skp_imported!(model, path)
         kb_src, kb_inst, how = resolve_keyboard_source(
@@ -600,8 +610,141 @@ module ISOframe
         # Pose on nested attachment instance; placement keeps Wave-local XY offset
         # (LOCKED v0.1.56) relative to the host — shared by Keyboard/Semi/Square.
         cache_attach_local!(model, placement_offset_transform)
-        # v0.1.108: Platinum tops are baked into the SKP — no code-side paint.
+        # v0.1.111: Grey SKPs may still be white meshes — paint countertop Platinum.
+        paint_tabletop_platinum!(defn)
         defn
+      end
+
+      # --- Platinum countertop (v0.1.107 / restored v0.1.111 for Grey SKPs) ---
+
+      def ensure_platinum_material!(model)
+        return nil unless model
+        mat = model.materials[PLATINUM_MATERIAL_NAME]
+        return mat if mat
+
+        PLATINUM_SKM_DIRS.each do |dir|
+          path = begin
+            Sketchup.find_support_file('Platinum.skm', dir)
+          rescue StandardError
+            nil
+          end
+          next unless path && File.file?(path)
+          begin
+            loaded = model.materials.load(path)
+            return loaded if loaded
+            mat = model.materials[PLATINUM_MATERIAL_NAME]
+            return mat if mat
+          rescue StandardError => e
+            puts "[ISOframe] Platinum.skm load failed (#{dir}): #{e.message}"
+          end
+        end
+
+        mat = model.materials.add(PLATINUM_MATERIAL_NAME)
+        mat.color = Sketchup::Color.new(*PLATINUM_FALLBACK_RGB)
+        mat
+      rescue StandardError => e
+        puts "[ISOframe] ensure_platinum_material! failed: #{e.message}"
+        nil
+      end
+
+      def paint_tabletop_platinum!(defn)
+        return false unless defn && defn.valid?
+        mat = ensure_platinum_material!(defn.model)
+        return false unless mat
+
+        faces = select_tabletop_faces(defn)
+        painted = 0
+        faces.each do |f|
+          next unless f && f.valid?
+          f.material = mat
+          f.back_material = mat
+          painted += 1
+        end
+        puts "[ISOframe] Platinum tabletop faces=#{painted}"
+        painted > 0
+      rescue StandardError => e
+        puts "[ISOframe] paint_tabletop_platinum! failed: #{e.message}"
+        false
+      end
+
+      def select_tabletop_faces(defn)
+        faces = []
+        target, _tr = resolve_tabletop_target_with_transform(defn)
+        if target && target.valid?
+          gather_container_faces!(target, faces, 0)
+          return faces.uniq
+        end
+
+        samples = []
+        gather_tabletop_face_samples!(defn.entities, samples, 0, identity_transform, '')
+        band = tabletop_z_band_mm(defn, samples)
+        samples.each do |s|
+          next unless s[:nz].to_f.abs >= TABLETOP_NORMAL_Z
+          if band
+            zs = Array(s[:points_root]).map { |p| p.z.to_f / 1.mm }
+            next if zs.empty?
+            midz = (zs.min + zs.max) * 0.5
+            next unless midz >= band[:z_min].to_f - 1.0 && midz <= band[:z_max].to_f + 1.0
+          end
+          faces << s[:face] if s[:face]
+        end
+        faces.uniq
+      rescue StandardError => e
+        puts "[ISOframe] select_tabletop_faces failed: #{e.message}"
+        []
+      end
+
+      def resolve_tabletop_target_with_transform(defn)
+        id = identity_transform
+        top = find_keyboard_top_with_transform(defn.entities, 0, id)
+        return top if top && top[0]
+        geo = find_tabletop_like_container(defn)
+        return geo if geo && geo[0]
+        [nil, nil]
+      end
+
+      def gather_container_faces!(entity, out, depth)
+        return if depth > 8 || entity.nil?
+        ents = entities_of(entity)
+        return if ents.nil?
+        ents.each do |e|
+          next unless e && e.valid?
+          if e.is_a?(Sketchup::Face)
+            out << e
+          elsif e.is_a?(Sketchup::Group)
+            gather_container_faces!(e, out, depth + 1)
+          elsif e.is_a?(Sketchup::ComponentInstance)
+            gather_container_faces!(e.definition, out, depth + 1)
+          end
+        end
+      end
+
+      def gather_tabletop_face_samples!(entities, out, depth, tr, parent_key)
+        return if entities.nil? || depth > 8
+        entities.each do |e|
+          next unless e && e.valid?
+          if e.is_a?(Sketchup::Face)
+            next if parent_key.to_s =~ /keyboard\s*lip|apron|beam|post|foot|base/i
+            n = transform_as_normal(e.normal, tr)
+            out << {
+              face: e,
+              nx: n.x.to_f, ny: n.y.to_f, nz: n.z.to_f,
+              points_root: e.outer_loop.vertices.map { |v| tr * v.position }
+            }
+          elsif e.is_a?(Sketchup::Group)
+            key = "#{parent_key} #{e.name}"
+            next if key =~ /beam|post|foot|37\s*mm|keyboard\s*lip/i
+            gather_tabletop_face_samples!(
+              e.entities, out, depth + 1, tr * e.transformation, key
+            )
+          elsif e.is_a?(Sketchup::ComponentInstance)
+            key = "#{parent_key} #{e.name} #{e.definition.name}"
+            next if key =~ /beam|post|foot|37\s*mm|keyboard\s*lip/i
+            gather_tabletop_face_samples!(
+              e.definition.entities, out, depth + 1, tr * e.transformation, key
+            )
+          end
+        end
       end
 
       # Wave-local translation: +X = viewer left from front, −Y = closer to module.
