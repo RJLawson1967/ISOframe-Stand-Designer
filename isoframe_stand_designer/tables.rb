@@ -84,6 +84,11 @@
 # (purge stale white caches); make_unique nested; Platinum paint tops only.
 # v0.1.114: do NOT purge_unused / delete defs mid-Place (deleted ComponentDefinition).
 # v0.1.115: cache one bake def per kind (no disk reload every click); paint tops.
+# v0.1.116: ROOT CAUSE — Place was slow because attach! rebuilt the whole Wave
+# host + reapplied wallpaper every click (screens do not). Counters are fast
+# because they only add_instance a cached def. Fix: screen-style attach (unique
+# + erase flexibeam only). Grey SKPs ship Material4 RGB(178,179,179) but tops
+# often stay on white Layer_Layer0 — paint upward top faces with that grey.
 
 module ISOframe
   module StandDesigner
@@ -92,15 +97,12 @@ module ISOframe
 
       # Near-horizontal = countertop slab face (apron exclude threshold).
       TABLETOP_NORMAL_Z = 0.85
-      # Dedicated name — avoid clashing with a white/stock "Platinum" material.
-      PLATINUM_MATERIAL_NAME = 'ISOframe Platinum'
-      PLATINUM_FALLBACK_RGB = [168, 168, 172].freeze
-      PLATINUM_SKM_DIRS = [
-        'Materials/Colors',
-        'Materials/Metal',
-        'Materials/Metals',
-        'Materials/Basic Colors'
-      ].freeze
+      # Match Material4 / Material1 grey from Richard's *_Grey.skp files.
+      TABLE_GREY_MATERIAL_NAME = 'ISOframe Table Grey'
+      TABLE_GREY_RGB = [178, 179, 179].freeze
+      # Keep old constant aliases used by paint helpers.
+      PLATINUM_MATERIAL_NAME = TABLE_GREY_MATERIAL_NAME
+      PLATINUM_FALLBACK_RGB = TABLE_GREY_RGB
 
       REGISTRY = {
         'keyboard' => {
@@ -108,11 +110,9 @@ module ISOframe
           label: 'Keyboard Table',
           short_label: 'Keyboard',
           straight_only: true,
-          # v0.1.110+: *_Grey.skp only (+ Platinum top paint in v0.1.111).
-          # v0.1.112: non-Grey duplicates removed from models/ permanently.
-          # v0.1.115: cached bake def per kind (reload only if missing/invalid).
+          # v0.1.110+: *_Grey.skp only. v0.1.116: screen-style Place + grey tops.
           skp_file: 'Keyboard_Extension_Module_Grey.skp',
-          defn_name: 'ISOframe Table Keyboard SKP v115',
+          defn_name: 'ISOframe Table Keyboard SKP v116',
           instance_name: 'ISOframe Keyboard Table',
           graphic_group: 'TableGraphicHint'
         },
@@ -122,7 +122,7 @@ module ISOframe
           short_label: 'Semi',
           straight_only: true,
           skp_file: 'Semi-circular_Table_Attachment_Grey.skp',
-          defn_name: 'ISOframe Table Semi-circular SKP v115',
+          defn_name: 'ISOframe Table Semi-circular SKP v116',
           instance_name: 'ISOframe Semi-circular Table',
           graphic_group: 'TableGraphicHint'
         },
@@ -132,7 +132,7 @@ module ISOframe
           short_label: 'Square',
           straight_only: true,
           skp_file: 'Square_Table_Attachment_Grey.skp',
-          defn_name: 'ISOframe Table Square SKP v115',
+          defn_name: 'ISOframe Table Square SKP v116',
           instance_name: 'ISOframe Square Table',
           graphic_group: 'TableGraphicHint'
         }
@@ -363,23 +363,30 @@ module ISOframe
         raise ArgumentError, "Unknown table type: #{type_key}" unless entry
         raise 'Tables only attach to straight modules' unless straight?(inst)
 
+        t0 = Time.now
         # Drop any prior sibling table for this host.
         erase_table_instances_for_host!(inst)
 
         Attributes.set(inst, Constants::KEY_TABLE_TYPE, type_key)
         Attributes.set(inst, Constants::KEY_FLEX, 0.0)
 
-        # Ensure host is unique + straight, Flex-link removed.
+        # v0.1.116 ROOT CAUSE FIX (speed): do NOT rebuild the Wave host or
+        # reapply wallpaper here. That path cost ~20s/click. Media screens
+        # already place with add_instance only. We only make the host unique
+        # so erase_flexi_beam! cannot mutate the shared Place template.
         type = Attributes.get(inst, Constants::KEY_TYPE)
         height_key = Attributes.get(inst, Constants::KEY_HEIGHT, Constants::DEFAULT_HEIGHT)
         Geometry.force_unique_definition!(inst, type, height_key)
-        Geometry.rebuild_definition!(inst.definition, type, height_key, 0.0)
         Geometry.erase_flexi_beam!(inst.definition)
-        Lights.sync!(inst) if defined?(Lights)
-        Artwork.reapply_after_rebuild!(inst) if defined?(Artwork)
+        t1 = Time.now
 
         place_table_instance!(inst, entry)
+        t2 = Time.now
         Constraints.ensure_module_on_floor!(inst)
+        puts format(
+          '[ISOframe] Table attach timings kind=%s unique+beam=%.3fs place=%.3fs total=%.3fs',
+          type_key, t1 - t0, t2 - t1, Time.now - t0
+        )
         inst
       end
 
@@ -451,9 +458,10 @@ module ISOframe
         inst.name = entry[:instance_name]
         Attributes.set(inst, Constants::KEY_TABLE_KIND, type_key.to_s)
         Attributes.set(inst, Constants::KEY_TABLE_HOST, mid.to_s)
-        # Paint only if bake was not yet stamped (first build); cache hits skip.
+        # Grey paint happens once at bake; re-check stamp after instance.
         if inst && inst.valid? && !table_platinum_painted?(inst.definition)
-          paint_tabletop_platinum!(inst.definition)
+          ok = paint_tabletop_platinum!(inst.definition)
+          warn_if_no_tabletop_paint!(entry, ok)
         end
         # Carry any prior table artwork path from host → new sibling.
         prior = Attributes.get(host, Constants::KEY_TABLE_ARTWORK_PATH, '').to_s
@@ -552,24 +560,29 @@ module ISOframe
 
       # --- SKP load / attach transform --------------------------------------
 
-      KEY_PLATINUM_PAINTED = 'isoframe_table_platinum_v115'
+      KEY_PLATINUM_PAINTED = 'isoframe_table_grey_v116'
 
-      # Freestanding-style cache: reuse bake def per kind; load SKP only once.
+      # Freestanding/counter-style cache: reuse bake def per kind; load SKP once.
       def keyboard_definition!(model, entry)
         defn_name = entry[:defn_name].to_s
         existing = model.definitions[defn_name]
         if existing && existing.valid? && !existing.image? && existing.entities.size > 0
           puts "[ISOframe] Table bake cache hit kind=#{entry[:kind]} def=#{defn_name}"
-          paint_tabletop_platinum!(existing) unless table_platinum_painted?(existing)
+          unless table_platinum_painted?(existing)
+            ok = paint_tabletop_platinum!(existing)
+            warn_if_no_tabletop_paint!(entry, ok)
+          end
           return existing
         end
 
+        t0 = Time.now
         # v0.1.114: NEVER purge_unused mid-Place — deletes nested Grey SKP defs.
         skp_name = entry[:skp_file] || SKP_KEYBOARD
         path = MeshImport.model_path!(skp_name)
 
         root = ensure_skp_imported!(model, path)
         root = reload_skp_if_invalid!(model, path, root)
+        t_load = Time.now
         kb_src, kb_inst, how = resolve_keyboard_source(
           model, root, kind: entry[:kind]
         )
@@ -614,6 +627,7 @@ module ISOframe
           raise "Table SKP definition lost during bake setup" unless kb_src && kb_src.valid?
         end
 
+        # Counter-style: nest the loaded SKP definition (materials preserved).
         attach_label = entry[:instance_name].to_s.empty? ? 'ISOframe Table Attachment' : entry[:instance_name].to_s
         if kb_src && kb_src.valid?
           wrap_inst = defn.entities.add_instance(kb_src, local)
@@ -634,19 +648,25 @@ module ISOframe
           puts "[ISOframe] Table parts bake count=#{baked}"
         end
         raise 'Baked table definition is empty' if defn.entities.size == 0
+        t_nest = Time.now
 
+        # make_unique so grey paint edits the nested copy, not a shared import.
         uniquify_nested_table_instances!(defn)
         defn = live_table_definition!(model, defn_name, defn)
+        t_unique = Time.now
 
         purge_synthetic_table_graphic_panels!(defn)
         mark_table_graphic_targets!(defn)
         dump = dump_baked_entity_names(defn.entities, 0)
         puts "[ISOframe] Table bake entities: #{dump}"
-        lip = find_keyboard_lip_entity(defn.entities, 0)
-        puts "[ISOframe] Table lip after bake=" \
-             "#{lip ? "#{lip.class} name=#{lip.name} def=#{lip.respond_to?(:definition) ? lip.definition.name : '-'}" : 'NONE'}"
         cache_attach_local!(model, placement_offset_transform)
-        paint_tabletop_platinum!(defn)
+        ok = paint_tabletop_platinum!(defn)
+        warn_if_no_tabletop_paint!(entry, ok)
+        t_paint = Time.now
+        puts format(
+          '[ISOframe] Table bake timings kind=%s load=%.3fs nest=%.3fs unique=%.3fs paint=%.3fs total=%.3fs',
+          entry[:kind], t_load - t0, t_nest - t_load, t_unique - t_nest, t_paint - t_unique, t_paint - t0
+        )
         live_table_definition!(model, defn_name, defn)
       end
 
@@ -655,6 +675,19 @@ module ISOframe
         Attributes.get(defn, KEY_PLATINUM_PAINTED, '').to_s == '1'
       rescue StandardError
         false
+      end
+
+      def warn_if_no_tabletop_paint!(entry, ok)
+        return if ok
+        label = entry && entry[:label] ? entry[:label] : 'Table'
+        msg = "#{label}: no tabletop faces found to paint grey. " \
+              'Ruby Console has timings/face counts — please send that output.'
+        puts "[ISOframe] #{msg}"
+        begin
+          UI.messagebox(msg)
+        rescue StandardError
+          nil
+        end
       end
 
       def live_table_definition!(model, defn_name, maybe_defn = nil)
@@ -702,26 +735,39 @@ module ISOframe
         puts "[ISOframe] uniquify_nested_table_instances! failed: #{e.message}"
       end
 
-      # --- Platinum countertop (v0.1.107 / restored v0.1.111; hardened v0.1.115) ---
+      # --- Tabletop grey (Material4 RGB from *_Grey.skp; hardened v0.1.116) ---
 
       def ensure_platinum_material!(model)
         return nil unless model
-        mat = model.materials[PLATINUM_MATERIAL_NAME]
-        unless mat
-          # Prefer our own named material with an explicit grey — Grey SKP meshes
-          # are often pure white; stock "Platinum.skm" can also read as white.
+        # Prefer the grey already imported from *_Grey.skp (Material4 / Material1).
+        %w[Material4 Material1].each do |name|
+          m = model.materials[name]
+          next unless m
           begin
-            mat = model.materials.add(PLATINUM_MATERIAL_NAME)
+            c = m.color
+            if c && c.red.to_i.between?(150, 200) && c.green.to_i.between?(150, 200)
+              puts "[ISOframe] Using SKP grey material #{name} rgb=#{[c.red, c.green, c.blue].inspect}"
+              return m
+            end
           rescue StandardError
-            mat = model.materials[PLATINUM_MATERIAL_NAME]
+            nil
+          end
+        end
+
+        mat = model.materials[TABLE_GREY_MATERIAL_NAME]
+        unless mat
+          begin
+            mat = model.materials.add(TABLE_GREY_MATERIAL_NAME)
+          rescue StandardError
+            mat = model.materials[TABLE_GREY_MATERIAL_NAME]
           end
         end
         return nil unless mat
         begin
-          mat.color = Sketchup::Color.new(*PLATINUM_FALLBACK_RGB)
+          mat.color = Sketchup::Color.new(*TABLE_GREY_RGB)
           mat.alpha = 1.0 if mat.respond_to?(:alpha=)
         rescue StandardError => e
-          puts "[ISOframe] Platinum color set failed: #{e.message}"
+          puts "[ISOframe] Table grey color set failed: #{e.message}"
         end
         mat
       rescue StandardError => e
@@ -734,11 +780,23 @@ module ISOframe
         mat = ensure_platinum_material!(defn.model)
         return false unless mat
 
+        samples = []
+        gather_tabletop_face_samples!(defn.entities, samples, 0, identity_transform, '')
+        enrich_sample_z_mm!(samples) if samples.any?
+        puts "[ISOframe] Tabletop sample faces=#{samples.size} " \
+             "upward=#{samples.count { |s| s[:nz].to_f.abs >= 0.70 }}"
+
         faces = select_tabletop_faces(defn)
+        strategy = 'band/named'
         if faces.empty?
-          # Last resort: every near-horizontal face in the bake (still no posts).
-          faces = select_all_upward_faces(defn)
+          faces = select_white_upward_faces(defn, samples)
+          strategy = 'white+upward'
         end
+        if faces.empty?
+          faces = select_all_upward_faces(defn)
+          strategy = 'all-upward'
+        end
+
         painted = 0
         verified = 0
         faces.each do |f|
@@ -747,7 +805,7 @@ module ISOframe
           f.back_material = mat
           painted += 1
           begin
-            verified += 1 if f.material && f.material == mat
+            verified += 1 if f.material && (f.material == mat || f.material.name.to_s == mat.name.to_s)
           rescue StandardError
             nil
           end
@@ -759,8 +817,8 @@ module ISOframe
             nil
           end
         end
-        puts "[ISOframe] Platinum tabletop faces=#{painted} verified=#{verified} " \
-             "mat=#{mat.name} rgb=#{PLATINUM_FALLBACK_RGB.inspect}"
+        puts "[ISOframe] Table grey paint strategy=#{strategy} faces=#{painted} " \
+             "verified=#{verified} mat=#{mat.name} rgb=#{TABLE_GREY_RGB.inspect}"
         painted > 0
       rescue StandardError => e
         puts "[ISOframe] paint_tabletop_platinum! failed: #{e.message}"
@@ -771,21 +829,19 @@ module ISOframe
       def select_tabletop_faces(defn)
         samples = []
         gather_tabletop_face_samples!(defn.entities, samples, 0, identity_transform, '')
-        enrich_sample_z_mm!(samples) if samples.any? && samples[0] && !samples[0].key?(:z_max_mm)
+        enrich_sample_z_mm!(samples) if samples.any?
 
-        nz_min = 0.70 # slightly looser than apron filter so tops always hit
+        nz_min = 0.70
 
-        # Named / geometric top container → near-horizontal faces (+ all faces if none).
         target, tr = resolve_tabletop_target_with_transform(defn)
         if target && target.valid?
           scoped = []
           gather_tabletop_face_samples!(
             entities_of(target), scoped, 0, tr || identity_transform, 'top'
           )
-          enrich_sample_z_mm!(scoped) if scoped.any? && scoped[0] && !scoped[0].key?(:z_max_mm)
+          enrich_sample_z_mm!(scoped) if scoped.any?
           tops = scoped.select { |s| s[:nz].to_f.abs >= nz_min }.map { |s| s[:face] }
           return tops.uniq if tops.any?
-          # Container found but normals odd — paint all faces in the top container.
           all = []
           gather_container_faces!(target, all, 0)
           return all.uniq if all.any?
@@ -818,10 +874,45 @@ module ISOframe
       def select_all_upward_faces(defn)
         samples = []
         gather_tabletop_face_samples!(defn.entities, samples, 0, identity_transform, '')
-        enrich_sample_z_mm!(samples) if samples.any? && samples[0] && !samples[0].key?(:z_max_mm)
+        enrich_sample_z_mm!(samples) if samples.any?
         samples.select { |s| s[:nz].to_f.abs >= 0.70 }.map { |s| s[:face] }.compact.uniq
       rescue StandardError
         []
+      end
+
+      # Tops in *_Grey.skp often keep white Layer_Layer0 while Material4 greys the frame.
+      def select_white_upward_faces(defn, samples = nil)
+        samples ||= begin
+          s = []
+          gather_tabletop_face_samples!(defn.entities, s, 0, identity_transform, '')
+          enrich_sample_z_mm!(s) if s.any?
+          s
+        end
+        return [] if samples.empty?
+        zmax = samples.map { |s| s[:z_max_mm].to_f }.max
+        cutoff = zmax - (TABLETOP_THICKNESS_MM + 8.0)
+        samples.select do |s|
+          next false unless s[:nz].to_f.abs >= 0.70
+          next false unless s[:z_max_mm].to_f >= cutoff
+          face_mostly_white?(s[:face])
+        end.map { |s| s[:face] }.compact.uniq
+      rescue StandardError
+        []
+      end
+
+      def face_mostly_white?(face)
+        return false unless face && face.valid?
+        mat = face.material || face.back_material
+        return true if mat.nil? # default / layer white
+        begin
+          c = mat.color
+          return true if c && c.red.to_i >= 245 && c.green.to_i >= 245 && c.blue.to_i >= 245
+          n = mat.name.to_s
+          return true if n =~ /layer_layer0|\A\*\z/i
+        rescue StandardError
+          nil
+        end
+        false
       end
       def resolve_tabletop_target_with_transform(defn)
         id = identity_transform
