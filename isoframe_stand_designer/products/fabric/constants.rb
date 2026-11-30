@@ -1,7 +1,8 @@
 # frozen_string_literal: true
-# Fabric product sizes (v0.1.104). Isolated from Wave Constants::HEIGHTS_MM / bay.
+# Fabric product sizes (v0.1.105). Isolated from Wave Constants::HEIGHTS_MM / bay.
 # Join types: Internal 90 / Straight 180 / External 270 (plans); RH never mirror.
-# Internal/External 90 locked. Straight: one post; erase strays on both tips.
+# ALL Fabric joins locked — do not change join/geometry/connector code.
+# v0.1.105: rear graphic button; brace Z from floor updated.
 
 module ISOframe
   module StandDesigner
@@ -35,13 +36,14 @@ module ISOframe
           # Round Al bracing between posts (diameter mm). Length = bay outer − POST.
           BRACE_DIAMETER_MM = 12.5
           BRACE_SEGMENTS = 20
-          # Brace centre-line Z (mm AFF / local) by height class.
-          # Super-Maxi: three braces (v0.1.86). Ultra-Maxi: four (adds 2200).
+          # Brace centre-line Z (mm from floor / local Z) — 12.5 mm round Al.
+          # v0.1.105: Midi 900/1370; Maxi 900/1570; Super-Maxi 900/2100 (two);
+          # Ultra-Maxi 900/1900/2570 (three).
           BRACE_Z_MM = {
-            'midi' => [950.0, 1400.0].freeze,
-            'maxi' => [950.0, 1600.0].freeze,
-            'super_maxi' => [950.0, 1600.0, 2200.0].freeze,
-            'ultra_maxi' => [950.0, 1600.0, 2200.0, 3000.0].freeze
+            'midi' => [900.0, 1370.0].freeze,
+            'maxi' => [900.0, 1570.0].freeze,
+            'super_maxi' => [900.0, 2100.0].freeze,
+            'ultra_maxi' => [900.0, 1900.0, 2570.0].freeze
           }.freeze
 
           STARTER_WIDTH_MM = 900.0
@@ -58,7 +60,8 @@ module ISOframe
           DEFAULT_HEIGHT = 'midi'
           HEIGHT_SNAP_ORDER = %w[midi maxi super_maxi ultra_maxi].freeze
 
-          DEFN_PREFIX = 'ISOframe Fabric Wall v104'
+          DEFN_PREFIX = 'ISOframe Fabric Wall v105'
+          # Join defs frozen with joins lock (v0.1.104 tip-stray fix was last join change).
           JOIN_DEFN_PREFIX = 'ISOframe Fabric Join Post v104'
           INSTANCE_NAME = 'ISOframe Fabric Wall'
           JOIN_INSTANCE_NAME = 'ISOframe Fabric Join'
@@ -67,8 +70,11 @@ module ISOframe
           KEY_JOIN_WALL_B_PID = 'fabric_join_wall_b_pid'
           # 'square_post' | 'quadrant_profile'
           KEY_JOIN_KIND = 'fabric_join_kind'
+          # Instance flag: rear fabric sheet present (same size as front).
+          KEY_FABRIC_REAR_GRAPHIC = 'fabric_rear_graphic'
           GROUP_POST = 'FabricPost'
           GROUP_GRAPHIC = 'FabricGraphic'
+          GROUP_GRAPHIC_REAR = 'FabricGraphicRear'
           GROUP_RAIL_TOP = 'FabricRailTop'
           GROUP_RAIL_BOT = 'FabricRailBot'
           GROUP_BRACE = 'FabricBrace'

@@ -60,6 +60,7 @@ module ISOframe
         fabric.add_item('Place Fabric Midi (900×2270)') { Products::Fabric.run_place_midi! }
         fabric.add_item('Height / Width…') { Products::Fabric.run_frame_size! }
         fabric.add_item('Join…') { Products::Fabric.run_join! }
+        fabric.add_item('Rear Graphic') { Products::Fabric.run_rear_graphic! }
       end
 
       def install_shell_submenu!(menu, id, mod)
