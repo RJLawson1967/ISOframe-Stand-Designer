@@ -71,51 +71,47 @@
 # under Add Artwork; freestanding Oval Counter is separate (see counters.rb).
 # v0.1.74: soft/smooth/hide edges on table bake (+ wrap SKP when apply instances).
 # v0.1.79: edges ON again — no soften on table/wrap bake (lights keep soft edges).
-# v0.1.107: Place paints countertop faces only with SketchUp Platinum (ISD-43);
-# leave apron/frame. Pose + artwork locks unchanged.
+# v0.1.107: code-side Platinum paint (ISD-43) — superseded by v0.1.108 SKPs.
+# v0.1.108: Platinum tops baked into Richard SKPs (Keyboard_Extension_Module /
+# Semi / Square). Code-side Platinum paint disabled. Pose + artwork locks unchanged.
 
 module ISOframe
   module StandDesigner
     module Tables
       module_function
 
-      PLATINUM_MATERIAL_NAME = 'Platinum'
-      PLATINUM_FALLBACK_RGB = [229, 228, 226].freeze
-      PLATINUM_SKM_DIRS = [
-        'Materials/Colors',
-        'Materials/Metal',
-        'Materials/Metals',
-        'Materials/Basic Colors'
-      ].freeze
-      # Near-horizontal = countertop slab face (same threshold as apron exclude).
+      # Near-horizontal = countertop slab face (apron exclude threshold).
       TABLETOP_NORMAL_Z = 0.85
 
       REGISTRY = {
         'keyboard' => {
           kind: 'keyboard',
           label: 'Keyboard Table',
+          short_label: 'Keyboard',
           straight_only: true,
-          skp_file: 'Keyboard_with_Extension.skp',
-          # Fresh name so dealers re-bake with Platinum tops (ISD-43 / v0.1.107).
-          defn_name: 'ISOframe Table Keyboard SKP v107',
+          # v0.1.108: Platinum tops baked in Keyboard_Extension_Module.skp.
+          skp_file: 'Keyboard_Extension_Module.skp',
+          defn_name: 'ISOframe Table Keyboard SKP v108',
           instance_name: 'ISOframe Keyboard Table',
           graphic_group: 'TableGraphicHint'
         },
         'semi_circular' => {
           kind: 'semi_circular',
           label: 'Semi-circular table attachment',
+          short_label: 'Semi',
           straight_only: true,
           skp_file: 'Semi-circular_Table_Attachment.skp',
-          defn_name: 'ISOframe Table Semi-circular SKP v107',
+          defn_name: 'ISOframe Table Semi-circular SKP v108',
           instance_name: 'ISOframe Semi-circular Table',
           graphic_group: 'TableGraphicHint'
         },
         'square' => {
           kind: 'square',
           label: 'Square Table attachment',
+          short_label: 'Square',
           straight_only: true,
           skp_file: 'Square_Table_Attachment.skp',
-          defn_name: 'ISOframe Table Square SKP v107',
+          defn_name: 'ISOframe Table Square SKP v108',
           instance_name: 'ISOframe Square Table',
           graphic_group: 'TableGraphicHint'
         }
@@ -168,7 +164,7 @@ module ISOframe
       # Attribute on synthetic zero-thickness panels (v0.1.56 mistake) for purge.
       KEY_SYNTHETIC_TABLE_GRAPHIC = 'isoframe_synthetic_table_graphic'
 
-      SKP_KEYBOARD = 'Keyboard_with_Extension.skp'
+      SKP_KEYBOARD = 'Keyboard_Extension_Module.skp'
       # Attachment assembly names across Keyboard / Semi-circular / Square SKPs:
       #   "Keyboard Attachment wrap" / "keyboard attachment"
       #   "Semicircle Attachment Wrap" / "Semicircle table attachment"
@@ -533,7 +529,6 @@ module ISOframe
         defn_name = entry[:defn_name].to_s
         existing = model.definitions[defn_name]
         if existing && !existing.image? && existing.entities.size > 0
-          paint_tabletop_platinum!(existing)
           return existing
         end
 
@@ -600,148 +595,8 @@ module ISOframe
         # Pose on nested attachment instance; placement keeps Wave-local XY offset
         # (LOCKED v0.1.56) relative to the host — shared by Keyboard/Semi/Square.
         cache_attach_local!(model, placement_offset_transform)
-        # ISD-43: countertop faces → Platinum; apron/frame untouched.
-        paint_tabletop_platinum!(defn)
+        # v0.1.108: Platinum tops are baked into the SKP — no code-side paint.
         defn
-      end
-
-      # --- Platinum countertop (ISD-43 / v0.1.107) ----------------------------
-
-      # Prefer materials['Platinum']; else load Platinum.skm from the standard
-      # library; else add a named Platinum colour fallback.
-      def ensure_platinum_material!(model)
-        return nil unless model
-        mat = model.materials[PLATINUM_MATERIAL_NAME]
-        return mat if mat
-
-        PLATINUM_SKM_DIRS.each do |dir|
-          path = begin
-            Sketchup.find_support_file('Platinum.skm', dir)
-          rescue StandardError
-            nil
-          end
-          next unless path && File.file?(path)
-          begin
-            loaded = model.materials.load(path)
-            return loaded if loaded
-            mat = model.materials[PLATINUM_MATERIAL_NAME]
-            return mat if mat
-          rescue StandardError => e
-            puts "[ISOframe] Platinum.skm load failed (#{dir}): #{e.message}"
-          end
-        end
-
-        mat = model.materials.add(PLATINUM_MATERIAL_NAME)
-        mat.color = Sketchup::Color.new(*PLATINUM_FALLBACK_RGB)
-        mat
-      rescue StandardError => e
-        puts "[ISOframe] ensure_platinum_material! failed: #{e.message}"
-        nil
-      end
-
-      # Paint countertop faces only (named top / tabletop-like container, or
-      # near-horizontal faces in the top Z band). Leave apron + frame alone.
-      def paint_tabletop_platinum!(defn)
-        return false unless defn && defn.valid?
-        mat = ensure_platinum_material!(defn.model)
-        return false unless mat
-
-        faces = select_tabletop_faces(defn)
-        painted = 0
-        faces.each do |f|
-          next unless f && f.valid?
-          f.material = mat
-          f.back_material = mat
-          painted += 1
-        end
-        puts "[ISOframe] Platinum tabletop faces=#{painted}"
-        painted > 0
-      rescue StandardError => e
-        puts "[ISOframe] paint_tabletop_platinum! failed: #{e.message}"
-        false
-      end
-
-      def select_tabletop_faces(defn)
-        faces = []
-        target, _tr = resolve_tabletop_target_with_transform(defn)
-        if target && target.valid?
-          gather_container_faces!(target, faces, 0)
-          return faces.uniq
-        end
-
-        # Geometric fallback: near-horizontal faces in the highest tabletop band.
-        samples = []
-        gather_tabletop_face_samples!(defn.entities, samples, 0, identity_transform, '')
-        band = tabletop_z_band_mm(defn, samples)
-        samples.each do |s|
-          next unless s[:nz].to_f.abs >= TABLETOP_NORMAL_Z
-          if band
-            zs = Array(s[:points_root]).map { |p| p.z.to_f / 1.mm }
-            next if zs.empty?
-            midz = (zs.min + zs.max) * 0.5
-            next unless midz >= band[:z_min].to_f - 1.0 && midz <= band[:z_max].to_f + 1.0
-          end
-          faces << s[:face] if s[:face]
-        end
-        faces.uniq
-      rescue StandardError => e
-        puts "[ISOframe] select_tabletop_faces failed: #{e.message}"
-        []
-      end
-
-      def resolve_tabletop_target_with_transform(defn)
-        id = identity_transform
-        top = find_keyboard_top_with_transform(defn.entities, 0, id)
-        return top if top && top[0]
-        geo = find_tabletop_like_container(defn)
-        return geo if geo && geo[0]
-        [nil, nil]
-      end
-
-      def gather_container_faces!(entity, out, depth)
-        return if depth > 8 || entity.nil?
-        ents = entities_of(entity)
-        return if ents.nil?
-        ents.each do |e|
-          next unless e && e.valid?
-          if e.is_a?(Sketchup::Face)
-            out << e
-          elsif e.is_a?(Sketchup::Group)
-            gather_container_faces!(e, out, depth + 1)
-          elsif e.is_a?(Sketchup::ComponentInstance)
-            gather_container_faces!(e.definition, out, depth + 1)
-          end
-        end
-      end
-
-      # Walk bake collecting face samples; skip beams/posts/frame/apron lip paths
-      # so geometric Platinum fallback cannot paint the apron.
-      def gather_tabletop_face_samples!(entities, out, depth, tr, parent_key)
-        return if entities.nil? || depth > 8
-        entities.each do |e|
-          next unless e && e.valid?
-          if e.is_a?(Sketchup::Face)
-            next if parent_key.to_s =~ /keyboard\s*lip|apron|beam|post|foot|base/i
-            n = transform_as_normal(e.normal, tr)
-            out << {
-              face: e,
-              nx: n.x.to_f, ny: n.y.to_f, nz: n.z.to_f,
-              points_root: e.outer_loop.vertices.map { |v| tr * v.position }
-            }
-          elsif e.is_a?(Sketchup::Group)
-            key = "#{parent_key} #{e.name}"
-            next if key =~ /beam|post|foot|37\s*mm|keyboard\s*lip/i
-            gather_tabletop_face_samples!(
-              e.entities, out, depth + 1, tr * e.transformation, key
-            )
-          elsif e.is_a?(Sketchup::ComponentInstance)
-            key = "#{parent_key} #{e.name} #{e.definition.name}"
-            next if key =~ /beam|post|foot|37\s*mm|keyboard\s*lip/i
-            gather_tabletop_face_samples!(
-              e.definition.entities, out, depth + 1, tr * e.transformation, key
-            )
-          end
-        end
       end
 
       # Wave-local translation: +X = viewer left from front, −Y = closer to module.

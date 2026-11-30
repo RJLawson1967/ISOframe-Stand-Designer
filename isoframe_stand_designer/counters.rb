@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Freestanding counters (Oval first). Place anywhere on the floor — NOT attached
+# Freestanding counters (Wave only). Place anywhere on the floor — NOT attached
 # to Wave starter/extension, no flexilink delete, no host-follow.
 #
 # v0.1.72: Oval Counter from Oval_Counter.skp (full wraparound graphic body).
@@ -13,6 +13,8 @@
 # v0.1.79: edges ON again (no soften on counter bake) — lights keep soft edges.
 # v0.1.80: Oval Counter soft+smooth+hide again (counter only). Tables/screens
 # stay hard-edged; lights stay soft.
+# v0.1.108: Platinum baked into Oval SKP; add Kidney / Lg Circular / Lg Rect /
+# Sm Rect freestanding counters (Wave panel only; same place/soft/floor/artwork).
 
 module ISOframe
   module StandDesigner
@@ -23,10 +25,42 @@ module ISOframe
         'oval' => {
           kind: 'oval',
           label: 'Oval Counter',
+          short_label: 'Oval',
           skp_file: 'Oval_Counter.skp',
-          # Fresh name so dealers drop hard-edged v79 bake.
-          defn_name: 'ISOframe Counter Oval v80',
+          defn_name: 'ISOframe Counter Oval v108',
           instance_name: 'ISOframe Oval Counter'
+        },
+        'kidney' => {
+          kind: 'kidney',
+          label: 'Kidney Counter',
+          short_label: 'Kidney',
+          skp_file: 'Kidney_Counter_w_o_shelf.skp',
+          defn_name: 'ISOframe Counter Kidney v108',
+          instance_name: 'ISOframe Kidney Counter'
+        },
+        'large_circular' => {
+          kind: 'large_circular',
+          label: 'Large Circular Table',
+          short_label: 'Lg Circ',
+          skp_file: 'Large_Circular_Table_w_o_shelf.skp',
+          defn_name: 'ISOframe Counter Lg Circular v108',
+          instance_name: 'ISOframe Large Circular Table'
+        },
+        'large_rectangular' => {
+          kind: 'large_rectangular',
+          label: 'Large Rectangular Table',
+          short_label: 'Lg Rect',
+          skp_file: 'Large_Rectangular_Table_w_o_shelf.skp',
+          defn_name: 'ISOframe Counter Lg Rectangular v108',
+          instance_name: 'ISOframe Large Rectangular Table'
+        },
+        'small_rectangular' => {
+          kind: 'small_rectangular',
+          label: 'Small Rectangular Table',
+          short_label: 'Sm Rect',
+          skp_file: 'Small_Rectangular_Table_w_o_shelf.skp',
+          defn_name: 'ISOframe Counter Sm Rectangular v108',
+          instance_name: 'ISOframe Small Rectangular Table'
         }
       }.freeze
 
@@ -50,7 +84,15 @@ module ISOframe
         counter\s*ellipse|
         oval\s*counter|
         ellipse\.stl|
-        freestanding\s*counter\s*ellipse
+        freestanding\s*counter\s*ellipse|
+        kidney|
+        circular\s*table|
+        rectangular\s*table|
+        large\s*circular|
+        large\s*rectangular|
+        small\s*rectangular|
+        w_o_shelf|
+        without\s*shelf
       /ix
 
       # Near-horizontal = countertop / base slab (do not paint).
@@ -167,7 +209,7 @@ module ISOframe
           score = 0.0
           score += 80.0 if n =~ COUNTER_NAME_RE
           score += 40.0 if n =~ /\.stl/i
-          score += 20.0 if n =~ /counter|ellipse|oval|freestanding/i
+          score += 20.0 if n =~ /counter|ellipse|oval|freestanding|kidney|circular|rectangular|table/i
           score += [faces, 5000].min * 0.01
           begin
             bb = d.bounds
@@ -233,7 +275,7 @@ module ISOframe
           true
         end
         faces = wrap.map { |s| s[:face] }.uniq
-        puts "[ISOframe] Oval wrap faces=#{faces.size} (from #{samples.size} samples)"
+        puts "[ISOframe] Counter wrap faces=#{faces.size} (from #{samples.size} samples)"
         faces
       end
 
@@ -253,7 +295,7 @@ module ISOframe
         end
       end
 
-      # Developed oval circumference path in definition XY for continuous UV.
+      # Developed circumference path in definition XY for continuous UV.
       def wrap_path_and_size(faces)
         pts = []
         faces.each do |f|
@@ -262,7 +304,7 @@ module ISOframe
         rescue StandardError
           nil
         end
-        raise 'No oval wrap vertices' if pts.empty?
+        raise 'No counter wrap vertices' if pts.empty?
 
         xs = pts.map { |p| p.x.to_f }
         ys = pts.map { |p| p.y.to_f }
