@@ -21,7 +21,7 @@
 # v0.1.95: Join snaps 90/180/270 only (rotate-and-snap; same square post).
 # v0.1.96: Join type dialog + plan-matched 90/180/270 geometry.
 # v0.1.97: External 270 quadrant variant + Height/Width callback aliases.
-# v0.1.99: Join orientation/anchor refined to SKP authority.
+# v0.1.100: Keep fabric off join connectors; quadrant flats only.
 
 module ISOframe
   module StandDesigner
