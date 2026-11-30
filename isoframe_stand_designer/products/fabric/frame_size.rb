@@ -1,6 +1,7 @@
 # frozen_string_literal: true
-# Fabric Frame Size dialog (v0.1.91) — select Fabric wall → set height + width.
+# Fabric Frame Size dialog (v0.1.103) — select Fabric wall → set height + width.
 # Starter packs viewer-LEFT; widen grows graphic-front RIGHT.
+# After height change, linked join posts/quadrants resize to min of the two walls.
 
 module ISOframe
   module StandDesigner
@@ -84,6 +85,8 @@ module ISOframe
               Fabric::Geometry.shift_for_widen_right!(wall, old_width, width)
               Constraints.mark_floor_slide!(wall)
               Constraints.snap_floor_sitting_to_floor!(wall)
+              # Live connector height: square/quadrant → min tip of the two walls.
+              Fabric::Geometry.sync_joins_for_wall_height!(wall)
               model.selection.clear
               model.selection.add(wall)
               segs = Fabric::Geometry.decompose_width_mm(width)

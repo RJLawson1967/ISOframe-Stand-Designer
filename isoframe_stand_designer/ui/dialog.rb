@@ -24,6 +24,7 @@
 # v0.1.100: Keep fabric off join connectors; quadrant flats only.
 # v0.1.101: Straight 180 Static/Dynamic opposite-face; one join post.
 # v0.1.102: Replace connector on re-join; min-height tip; no stacked posts.
+# v0.1.103: Live join height sync on Frame Size / Height Width.
 
 module ISOframe
   module StandDesigner
