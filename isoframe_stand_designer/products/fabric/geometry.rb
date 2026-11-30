@@ -1,7 +1,9 @@
 # frozen_string_literal: true
-# Procedural Fabric wall (v0.1.101) — 37mm Al frame + 12.5mm round braces, fabric cover.
+# Procedural Fabric wall (v0.1.102) — 37mm Al frame + 12.5mm round braces, fabric cover.
 # Join types match plan PNGs (90 internal / 180 straight / 270 external); RH never mirror.
 # Straight 180: Static wall fixed; Dynamic butts opposite face of one 37mm join post.
+# Connector lifecycle: one join instance per junction — re-join / Internal↔External /
+# square↔quadrant replaces the existing connector; height = min of the two walls.
 
 module ISOframe
   module StandDesigner
@@ -344,8 +346,10 @@ module ISOframe
           end
 
           # Erase existing Fabric join instances near a world point (plan XY).
-          # Used by Straight 180 so a junction never keeps a second connecting post.
-          def erase_fabric_joins_near!(model, centre, radius_mm: C::POST_MM * 1.25)
+          # Square post origin ≈ join_centre; quadrant origin ≈ tip − ya×half —
+          # callers pass tip + centre (+ corner) so Internal↔External and
+          # square↔quadrant swaps replace rather than stack.
+          def erase_fabric_joins_near!(model, centre, radius_mm: C::POST_MM * 1.5)
             return 0 unless model && centre
             r = radius_mm.to_f.mm
             removed = 0
@@ -366,6 +370,27 @@ module ISOframe
           rescue StandardError => e
             puts "[ISOframe][Fabric] erase_fabric_joins_near! failed: #{e.message}"
             0
+          end
+
+          # Clear every Fabric connector at this junction (tip / centre / optional
+          # quadrant corner) before placing the replacement. One connector only.
+          def replace_fabric_joins_at_junction!(model, *points)
+            return 0 unless model
+            total = 0
+            points.compact.uniq.each do |pt|
+              total += erase_fabric_joins_near!(model, pt)
+            end
+            total
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] replace_fabric_joins_at_junction! failed: #{e.message}"
+            0
+          end
+
+          # Shorter wall's height key — connector tip always = min of the two walls.
+          def join_min_height_key(wall_a, wall_b)
+            ha = wall_height_key(wall_a)
+            hb = wall_height_key(wall_b)
+            post_tip_mm(ha) <= post_tip_mm(hb) ? ha : hb
           end
 
           # Origin so one local tip sits on mate_face and body mid is on +outward.
@@ -611,14 +636,22 @@ module ISOframe
             return false unless join_centre
 
             model = wall_a.model
-            # Straight 180: never leave a second connecting post at this junction.
-            if type == C::JOIN_TYPE_STRAIGHT_180
-              erase_fabric_joins_near!(model, join_centre)
-            end
+            # Connector lifecycle only — pose/geometry for Internal & External 90
+            # stays locked. Always replace any prior square/quadrant at this
+            # junction (Internal↔External, square↔quadrant, or re-join).
+            half_mm = C::HALF_POST_MM.mm
+            quadrant_corner = Geom::Point3d.new(
+              frame[:tip].x - frame[:ya].x * half_mm,
+              frame[:tip].y - frame[:ya].y * half_mm,
+              join_centre.z
+            )
+            replace_fabric_joins_at_junction!(
+              model, frame[:tip], join_centre, quadrant_corner
+            )
 
-            ha = wall_height_key(wall_a)
-            hb = wall_height_key(wall_b)
-            tip_h = [post_tip_mm(ha), post_tip_mm(hb)].min
+            # Connecting post/quadrant tip height = min of the two walls.
+            min_key = join_min_height_key(wall_a, wall_b)
+            tip_h = post_tip_mm(min_key)
             zb = Geom::Vector3d.new(0, 0, 1)
             use_quadrant = (type == C::JOIN_TYPE_EXTERNAL_270 &&
                             variant == C::JOIN_VARIANT_QUADRANT)
@@ -627,12 +660,8 @@ module ISOframe
               # Interior corner where wall-facing flats meet (same as square
               # post corner toward A and toward B). Legs run along those flats
               # toward the exterior so the quarter-arc stays fully visible.
-              half_mm = C::HALF_POST_MM.mm
-              corner = Geom::Point3d.new(
-                frame[:tip].x - frame[:ya].x * half_mm,
-                frame[:tip].y - frame[:ya].y * half_mm,
-                join_centre.z
-              )
+              # (Placement math locked — only lifecycle/height changed above.)
+              corner = quadrant_corner
               xq = Geom::Vector3d.new(frame[:ya].x, frame[:ya].y, 0)             # along A's end → exterior
               yq = Geom::Vector3d.new(frame[:outward].x, frame[:outward].y, 0)   # along B's end → exterior
               tr_j = Geom::Transformation.new(xq, yq, zb, corner)
@@ -647,8 +676,7 @@ module ISOframe
                 ::ISOframe::StandDesigner::Constants::RANGE_FABRIC,
               ::ISOframe::StandDesigner::Constants::KEY_TYPE =>
                 ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_JOIN,
-              ::ISOframe::StandDesigner::Constants::KEY_HEIGHT =>
-                (tip_h <= post_tip_mm(ha) ? ha : hb).to_s,
+              ::ISOframe::StandDesigner::Constants::KEY_HEIGHT => min_key.to_s,
               ::ISOframe::StandDesigner::Constants::KEY_FLOOR_SLIDE => '1'
             })
             Constraints.mark_floor_slide!(join)
