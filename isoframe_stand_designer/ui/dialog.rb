@@ -30,6 +30,7 @@
 # v0.1.111: robust models/ SKP resolve; Grey tables + Platinum top paint.
 # v0.1.112: drop non-Grey Keyboard/Semi/Square SKPs — Grey only in models/.
 # v0.1.113: Place Grey tables with fresh defs + reliable Platinum top paint.
+# v0.1.114: never purge/delete ComponentDefinitions mid-Place (deleted-def crash).
 # Freestanding counters stay Wave-only (Fabric tab has no counter actions).
 
 module ISOframe

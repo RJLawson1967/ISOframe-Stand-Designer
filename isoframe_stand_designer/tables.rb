@@ -82,6 +82,7 @@
 # v0.1.112: non-Grey Keyboard/Semi/Square SKPs deleted — Grey only forever.
 # v0.1.113: Place always rebuilds from *_Grey.skp into a unique bake def
 # (purge stale white caches); make_unique nested; Platinum paint tops only.
+# v0.1.114: do NOT purge_unused / delete defs mid-Place (deleted ComponentDefinition).
 
 module ISOframe
   module StandDesigner
@@ -107,9 +108,9 @@ module ISOframe
           straight_only: true,
           # v0.1.110+: *_Grey.skp only (+ Platinum top paint in v0.1.111).
           # v0.1.112: non-Grey duplicates removed from models/ permanently.
-          # v0.1.113: unique bake def name — never reuse a prior white cache.
+          # v0.1.113/114: versioned bake def — rebuild this name only (no purge_unused).
           skp_file: 'Keyboard_Extension_Module_Grey.skp',
-          defn_name: 'ISOframe Table Keyboard SKP v113',
+          defn_name: 'ISOframe Table Keyboard SKP v114',
           instance_name: 'ISOframe Keyboard Table',
           graphic_group: 'TableGraphicHint'
         },
@@ -119,7 +120,7 @@ module ISOframe
           short_label: 'Semi',
           straight_only: true,
           skp_file: 'Semi-circular_Table_Attachment_Grey.skp',
-          defn_name: 'ISOframe Table Semi-circular SKP v113',
+          defn_name: 'ISOframe Table Semi-circular SKP v114',
           instance_name: 'ISOframe Semi-circular Table',
           graphic_group: 'TableGraphicHint'
         },
@@ -129,7 +130,7 @@ module ISOframe
           short_label: 'Square',
           straight_only: true,
           skp_file: 'Square_Table_Attachment_Grey.skp',
-          defn_name: 'ISOframe Table Square SKP v113',
+          defn_name: 'ISOframe Table Square SKP v114',
           instance_name: 'ISOframe Square Table',
           graphic_group: 'TableGraphicHint'
         }
@@ -439,6 +440,8 @@ module ISOframe
         type_key = 'keyboard' if type_key.empty?
 
         table_defn = keyboard_definition!(model, entry)
+        # Re-resolve by name — never use a Ruby ref that purge/clear may have voided.
+        table_defn = live_table_definition!(model, entry[:defn_name].to_s, table_defn)
         local = attach_local_transform(model, entry)
         world_tr = host.transformation * local
 
@@ -545,20 +548,19 @@ module ISOframe
 
       # --- SKP load / attach transform --------------------------------------
 
-      # Stale bake defs from prior versions (white / non-Grey caches).
-      STALE_TABLE_DEF_RE = /\AISOframe Table (?:Keyboard|Semi-circular|Square) SKP v\d+\z/i
-      KEY_PLATINUM_PAINTED = 'isoframe_table_platinum_v113'
+      KEY_PLATINUM_PAINTED = 'isoframe_table_platinum_v114'
 
       def keyboard_definition!(model, entry)
         defn_name = entry[:defn_name].to_s
-        purge_stale_table_definitions!(model, keep_name: defn_name)
+        # v0.1.114: NEVER purge_unused / clear other defs mid-Place — that deletes
+        # nested Grey SKP ComponentDefinitions still referenced by Ruby locals.
 
         skp_name = entry[:skp_file] || SKP_KEYBOARD
         path = MeshImport.model_path!(skp_name)
-        # Drop in-process import cache so Place always binds the Grey file.
         clear_skp_import_cache!(path)
 
         root = ensure_skp_imported!(model, path)
+        root = reload_skp_if_invalid!(model, path, root)
         kb_src, kb_inst, how = resolve_keyboard_source(
           model, root, kind: entry[:kind]
         )
@@ -567,6 +569,18 @@ module ISOframe
           raise "SKP has no table attachment definition/instance " \
                 "(looked for Attachment wrap / table attachment in #{File.basename(path)}). " \
                 "Defs sample: #{sample}"
+        end
+        if kb_src && !(kb_src.valid?)
+          root = reload_skp_if_invalid!(model, path, nil)
+          kb_src, kb_inst, how = resolve_keyboard_source(
+            model, root, kind: entry[:kind]
+          )
+        end
+        if kb_src && !(kb_src.valid?)
+          raise "Table SKP definition invalid after load (#{File.basename(path)})"
+        end
+        if kb_inst && kb_inst.respond_to?(:valid?) && !(kb_inst.valid?)
+          raise "Table SKP instance invalid after load (#{File.basename(path)})"
         end
 
         local = discover_attach_local(root, model, kb_src, kb_inst)
@@ -577,25 +591,34 @@ module ISOframe
              "#{(local.origin.z.to_f / 1.mm).round(1)}; " \
              "up·Z=#{local.zaxis.dot(Geom::Vector3d.new(0, 0, 1)).round(3)}"
 
-        # Always clear/rebuild this versioned bake def — never reuse a prior
-        # white nested tree that SketchUp kept under the same outer name.
+        # Rebuild only THIS versioned bake def (leave other defs untouched).
         defn = model.definitions[defn_name]
-        defn = model.definitions.add(defn_name) if defn.nil? || defn.image?
+        defn = model.definitions.add(defn_name) if defn.nil? || (defn.respond_to?(:image?) && defn.image?)
+        raise "Failed to create bake definition #{defn_name}" unless defn && defn.valid?
         defn.entities.clear! if defn.entities.size > 0
 
-        wrap_inst = nil
+        # Re-check sources after clear! (must still be live).
+        if kb_src && !(kb_src.valid?)
+          root = reload_skp_if_invalid!(model, path, nil)
+          kb_src, kb_inst, how = resolve_keyboard_source(
+            model, root, kind: entry[:kind]
+          )
+          raise "Table SKP definition lost during bake setup" unless kb_src && kb_src.valid?
+        end
+
         attach_label = entry[:instance_name].to_s.empty? ? 'ISOframe Table Attachment' : entry[:instance_name].to_s
-        if kb_src
+        if kb_src && kb_src.valid?
           # Keep the attachment as a nested instance (v0.1.58). Exploding DC wraps was
           # converting/renaming nested lip parts so Apply Artwork could not find
           # "keyboard lip". Pose stays on this instance transform.
           wrap_inst = defn.entities.add_instance(kb_src, local)
           wrap_inst.name = attach_label if wrap_inst.respond_to?(:name=)
-        elsif kb_inst.is_a?(Sketchup::Group)
-          # Copy group contents already transformed into Wave-local via local.
+        elsif kb_inst.is_a?(Sketchup::Group) && kb_inst.valid?
           copy_entities_transformed!(kb_inst.entities, defn.entities, local)
-        elsif kb_inst.is_a?(Sketchup::ComponentInstance)
-          wrap_inst = defn.entities.add_instance(kb_inst.definition, local * kb_inst.transformation)
+        elsif kb_inst.is_a?(Sketchup::ComponentInstance) && kb_inst.valid?
+          src_def = kb_inst.definition
+          raise 'Table instance definition deleted' unless src_def && src_def.valid?
+          wrap_inst = defn.entities.add_instance(src_def, local * kb_inst.transformation)
           wrap_inst.name = attach_label if wrap_inst.respond_to?(:name=)
         else
           raise 'Table source unresolved after match'
@@ -608,28 +631,41 @@ module ISOframe
         end
         raise 'Baked table definition is empty' if defn.entities.size == 0
 
-        # Detach nested SKP defs from the shared import cache so Platinum paint
-        # cannot be skipped / overwritten by a white shared definition.
+        # Detach nested SKP from shared import — do NOT purge the shared original.
         uniquify_nested_table_instances!(defn)
 
+        # Bake def must still be valid after make_unique.
+        defn = live_table_definition!(model, defn_name, defn)
+
         purge_synthetic_table_graphic_panels!(defn)
-        # Attribute-tag only — do not rename lip (Groups would lose "keyboard lip").
         mark_table_graphic_targets!(defn)
-        # v0.1.71: do NOT load/instance Keyboard_table_graphic_wrap.skp on Place.
-        # v0.1.70 broad match + root fallback spawned a distant orphan wrap.
-        # Apply Table Artwork still calls ensure_graphic_wrap_target! on apply only.
-        # v0.1.79: edges ON — no soften on table bake (lights keep soft edges).
         dump = dump_baked_entity_names(defn.entities, 0)
         puts "[ISOframe] Table bake entities: #{dump}"
         lip = find_keyboard_lip_entity(defn.entities, 0)
         puts "[ISOframe] Table lip after bake=" \
              "#{lip ? "#{lip.class} name=#{lip.name} def=#{lip.respond_to?(:definition) ? lip.definition.name : '-'}" : 'NONE'}"
-        # Pose on nested attachment instance; placement keeps Wave-local XY offset
-        # (LOCKED v0.1.56) relative to the host — shared by Keyboard/Semi/Square.
         cache_attach_local!(model, placement_offset_transform)
-        # Grey SKPs may still be white meshes — paint countertop Platinum.
         paint_tabletop_platinum!(defn)
+        live_table_definition!(model, defn_name, defn)
+      end
+
+      def live_table_definition!(model, defn_name, maybe_defn = nil)
+        defn = maybe_defn
+        if defn.nil? || (defn.respond_to?(:valid?) && !defn.valid?)
+          defn = model.definitions[defn_name.to_s]
+        end
+        unless defn && defn.valid? && !defn.image? && defn.entities.size > 0
+          raise "Table bake definition missing or deleted (#{defn_name})"
+        end
         defn
+      end
+
+      def reload_skp_if_invalid!(model, path, root)
+        return root if root && root.respond_to?(:valid?) && root.valid?
+        clear_skp_import_cache!(path)
+        fresh = ensure_skp_imported!(model, path)
+        raise "Failed to reload #{File.basename(path)}" unless fresh && fresh.valid?
+        fresh
       end
 
       def clear_skp_import_cache!(path = nil)
@@ -643,33 +679,7 @@ module ISOframe
         nil
       end
 
-      def purge_stale_table_definitions!(model, keep_name:)
-        doomed = []
-        model.definitions.each do |d|
-          next unless d && d.valid?
-          n = d.name.to_s
-          next unless n =~ STALE_TABLE_DEF_RE
-          next if n == keep_name.to_s
-          next if d.count_instances.to_i > 0
-          doomed << d
-        end
-        doomed.each do |d|
-          begin
-            d.entities.clear! if d.entities.size > 0
-          rescue StandardError
-            nil
-          end
-        end
-        begin
-          model.definitions.purge_unused
-        rescue StandardError => e
-          puts "[ISOframe] purge_unused table defs failed: #{e.message}"
-        end
-        puts "[ISOframe] purged stale table defs candidates=#{doomed.size}" if doomed.any?
-      rescue StandardError => e
-        puts "[ISOframe] purge_stale_table_definitions! failed: #{e.message}"
-      end
-
+      # make_unique nested instances only — never delete/purge definitions.
       def uniquify_nested_table_instances!(defn)
         return unless defn && defn.valid?
         defn.entities.grep(Sketchup::ComponentInstance).each do |inst|
@@ -678,16 +688,6 @@ module ISOframe
             inst.make_unique if inst.respond_to?(:make_unique)
           rescue StandardError => e
             puts "[ISOframe] make_unique nested table failed: #{e.message}"
-          end
-          child_def = inst.definition
-          next unless child_def && child_def.valid?
-          child_def.entities.grep(Sketchup::ComponentInstance).each do |child|
-            next unless child && child.valid?
-            begin
-              child.make_unique if child.respond_to?(:make_unique)
-            rescue StandardError
-              nil
-            end
           end
         end
       rescue StandardError => e
@@ -1173,7 +1173,10 @@ module ISOframe
       def ensure_skp_imported!(model, path)
         @skp_root_by_path ||= {}
         cached = @skp_root_by_path[path]
-        return cached if cached && cached.valid?
+        if cached && cached.respond_to?(:valid?) && cached.valid?
+          return cached
+        end
+        @skp_root_by_path.delete(path) if cached
 
         # Always load from the bundled path. SketchUp reuses an existing def for
         # the same file; do NOT trust a name-only match (stale/empty root from a
@@ -1184,6 +1187,7 @@ module ISOframe
           raise "Failed to load #{File.basename(path)}: #{e.message}"
         end
         raise "definitions.load returned nil for #{File.basename(path)}" unless root
+        raise "definitions.load returned deleted def for #{File.basename(path)}" unless root.valid?
         @skp_root_by_path[path] = root
         root
       end
