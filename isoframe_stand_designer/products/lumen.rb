@@ -1,6 +1,6 @@
 # frozen_string_literal: true
-# Lumen product (v0.1.127) — place Midi 800, Frame Size (Height / Width), Join.
-# Backlit aluminium frame modules, front + rear fabric, 2 Wave base supports.
+# Lumen product — place Midi 800, Frame Size (Height / Width), Join, Feet.
+# Backlit aluminium frame modules, front + rear fabric, 4 foldable base supports.
 # Firewall: Products::Lumen only — no Wave flex / Geometry, no Fabric code.
 # Floorspace is shared UI only. Modules cannot be extended.
 
@@ -46,6 +46,10 @@ module ISOframe
           return nil unless input && input[0]
           pair = JOIN_TYPE_LABELS.find { |_, lab| lab == input[0].to_s }
           Geometry.normalize_join_type(pair ? pair[0] : 'straight')
+        end
+
+        def run_feet!
+          Feet.prompt_selected!
         end
 
         def run_join!

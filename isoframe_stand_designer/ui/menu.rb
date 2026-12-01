@@ -77,6 +77,7 @@ module ISOframe
         lumen.add_item('Place Midi 800 (800×2270)') { Products::Lumen.run_place_midi! }
         lumen.add_item('Height / Width…') { Products::Lumen.run_frame_size! }
         lumen.add_item('Join…') { Products::Lumen.run_join! }
+        lumen.add_item('Feet…') { Products::Lumen.run_feet! }
       end
 
       # Counter ▸ Small / Medium / Large ▸ Enclosed / Shelf / Door.

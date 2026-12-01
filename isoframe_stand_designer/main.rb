@@ -41,6 +41,7 @@ module ISOframe
         products/fabric
         products/lumen/constants
         products/lumen/geometry
+        products/lumen/feet
         products/lumen/place_tool
         products/lumen/frame_size
         products/lumen/join_tool

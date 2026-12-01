@@ -7,7 +7,7 @@
 #   Y = depth, centred (-37 .. +37). +Y = "front" face.
 #   Z = up. Z=0 is the floorspace top. Base supports 0..10, frame above them.
 #
-# Definitions are cached by (width, height, front, rear) so Place / Frame Size
+# Definitions are cached by (width, height, front, rear, feet) so Place / Frame Size
 # are a definition swap, never a rebuild, and nothing scans faces.
 #
 # Joins: Straight = modules butt edge to edge (no post, no gap).
@@ -409,7 +409,9 @@ module ISOframe
             )
             return nil unless hit
             wall_a, end_a, _dist = hit
-            res = join_walls!(wall_a, inst, join_type: C::JOIN_TYPE_STRAIGHT, end_a: end_a)
+            res = join_walls_with_feet!(
+              wall_a, inst, join_type: C::JOIN_TYPE_STRAIGHT, end_a: end_a
+            )
             res ? wall_a : nil
           rescue StandardError => e
             puts "[ISOframe][Lumen] snap_module! failed: #{e.message}"
@@ -510,6 +512,20 @@ module ISOframe
             false
           end
 
+          # join_walls! + re-derive every module's feet (45 deg corner feet follow
+          # the Internal 90 connectors; Straight / re-join restores them).
+          def join_walls_with_feet!(wall_a, wall_b, join_type: C::JOIN_TYPE_STRAIGHT, end_a: :right)
+            res = join_walls!(wall_a, wall_b, join_type: join_type, end_a: end_a)
+            if res && entity_alive?(wall_a)
+              begin
+                Feet.refresh_all!(wall_a.model)
+              rescue StandardError => e
+                puts "[ISOframe][Lumen] feet refresh after join failed: #{e.message}"
+              end
+            end
+            res
+          end
+
           # Connector height = shorter of the two modules.
           def join_min_height_key(wall_a, wall_b)
             ha = wall_height_key(wall_a)
@@ -558,19 +574,21 @@ module ISOframe
           # ------------------------------------------------------------------
           # Definitions (cached) + build
           # ------------------------------------------------------------------
-          def definition_name(width_mm, height_key, front, rear)
+          def definition_name(width_mm, height_key, front, rear, feet = Feet::DEPLOYED)
             "#{C::DEFN_PREFIX} #{normalize_height_key(height_key)} " \
-              "w#{snap_width_mm(width_mm).round} f#{front ? 1 : 0}r#{rear ? 1 : 0}"
+              "w#{snap_width_mm(width_mm).round} f#{front ? 1 : 0}r#{rear ? 1 : 0} " \
+              "ft#{Feet.normalize_code(feet)}"
           end
 
           def definition_for!(model, width_mm, height_key, front: C::DEFAULT_FRONT_GRAPHIC,
-                              rear: C::DEFAULT_REAR_GRAPHIC)
+                              rear: C::DEFAULT_REAR_GRAPHIC, feet: Feet::DEPLOYED)
             width = snap_width_mm(width_mm)
             hkey = normalize_height_key(height_key)
-            name = definition_name(width, hkey, front, rear)
+            feet = Feet.normalize_code(feet)
+            name = definition_name(width, hkey, front, rear, feet)
             defn = model.definitions[name]
             defn = model.definitions.add(name) if defn.nil? || defn.image?
-            build!(defn, width, hkey, front, rear) if defn.entities.size == 0
+            build!(defn, width, hkey, front, rear, feet) if defn.entities.size == 0
             defn
           end
 
@@ -582,6 +600,7 @@ module ISOframe
             inst = model.active_entities.add_instance(defn, placement_transform(origin))
             inst.name = C::INSTANCE_NAME
             write_attrs!(inst, width, hkey, C::DEFAULT_FRONT_GRAPHIC, C::DEFAULT_REAR_GRAPHIC)
+            Attributes.set(inst, C::KEY_FEET, Feet::DEPLOYED)
             Constraints.mark_floor_slide!(inst)
             Constraints.snap_floor_sitting_to_floor!(inst)
             inst
@@ -609,7 +628,10 @@ module ISOframe
             hkey = normalize_height_key(height_key)
             front = front_graphic?(inst) if front.nil?
             rear = rear_graphic?(inst) if rear.nil?
-            inst.definition = definition_for!(model, width, hkey, front: front, rear: rear)
+            feet = Feet.effective_code(inst, snap_scene(model)[:joins])
+            inst.definition = definition_for!(
+              model, width, hkey, front: front, rear: rear, feet: feet
+            )
             write_attrs!(inst, width, hkey, front, rear)
             shift_for_widen_right!(inst, old_w, width)
             Constraints.mark_floor_slide!(inst)
@@ -623,7 +645,7 @@ module ISOframe
             apply_size!(inst, wall_width_mm(inst), wall_height_key(inst), front: front, rear: rear)
           end
 
-          def build!(defn, width_mm, height_key, front, rear)
+          def build!(defn, width_mm, height_key, front, rear, feet = Feet::DEPLOYED)
             ents = defn.entities
             w = width_mm.to_f
             z0 = C::FRAME_BOTTOM_Z_MM
@@ -631,7 +653,7 @@ module ISOframe
             add_frame!(ents, w, z0, z1)
             add_graphic!(ents, w, z0, z1, :front) if front
             add_graphic!(ents, w, z0, z1, :rear) if rear
-            add_base_supports!(defn, w)
+            Feet.add_feet!(defn, w, feet)
             defn
           end
 
@@ -675,46 +697,6 @@ module ISOframe
               Sketchup::Color.new(*C::GRAPHIC_RGB),
               name
             )
-          end
-
-          # Two Wave-style base supports, 75 mm in from each edge, on the floor top.
-          def add_base_supports!(defn, width_mm)
-            foot = foot_definition!(defn.model)
-            return unless foot
-            xs = [C::FOOT_INSET_MM, width_mm.to_f - C::FOOT_INSET_MM]
-            xs.each_with_index do |x, i|
-              tr = Geom::Transformation.translation(Geom::Vector3d.new(x.mm, 0, 0))
-              inst = defn.entities.add_instance(foot, tr)
-              inst.name = "#{C::GROUP_FOOT}_#{i}" if inst
-            end
-          end
-
-          # Wave foot mesh (copied to models/lumen_foot.obj), cached by name.
-          def foot_definition!(model)
-            existing = model.definitions[C::DEFN_FOOT]
-            return existing if existing && !existing.image? && existing.entities.size > 0
-            color = Sketchup::Color.new(*C::FOOT_RGB)
-            begin
-              defn = MeshImport.definition_from_obj!(
-                model, C::DEFN_FOOT, C::OBJ_FOOT, color: color
-              )
-              return defn if defn && defn.entities.size > 0
-            rescue StandardError => e
-              puts "[ISOframe][Lumen] foot OBJ failed (#{e.message}); using outline"
-            end
-            defn = model.definitions[C::DEFN_FOOT] || model.definitions.add(C::DEFN_FOOT)
-            defn.entities.clear! if defn.entities.size > 0
-            pts = C::FOOT_OUTLINE_MM.map { |x, y| Geom::Point3d.new(x.to_f.mm, y.to_f.mm, 0) }
-            face = defn.entities.add_face(pts)
-            if face
-              face.reverse! if face.normal.z < 0
-              face.pushpull(C::FOOT_THICKNESS_MM.mm)
-              defn.entities.grep(Sketchup::Face).each do |f|
-                f.material = color
-                f.back_material = color
-              end
-            end
-            defn
           end
 
           def join_post_definition!(model, tip_mm)
