@@ -87,9 +87,10 @@
 # v0.1.116: screen-style attach (no host rebuild/wallpaper).
 # v0.1.118: cheap bend follow (pose-only; no Tables.sync! on flex).
 # v0.1.122: Richard's redrawn *_Grey.skp have grey painted ON FACES (exploded
-# tops). Do NOT auto re-paint on Place (would fight his materials / miss new
-# structure). Keep Grey Table Top menu as optional manual tool. Instance
-# material carry-over stays (harmless when faces already grey).
+# tops). Do NOT auto re-paint on Place. Keep Grey Table Top menu optional.
+# v0.1.123: Explode left tops as loose Face/Edge (SKP root or attachment parent).
+# Nest the FULL table attachment (not graphic wrap alone) and also group-copy
+# any loose root faces into the bake def — no per-face Ruby loops.
 
 module ISOframe
   module StandDesigner
@@ -113,7 +114,7 @@ module ISOframe
           straight_only: true,
           # v0.1.110+: *_Grey.skp only. v0.1.116: screen-style Place + grey tops.
           skp_file: 'Keyboard_Extension_Module_Grey.skp',
-          defn_name: 'ISOframe Table Keyboard SKP v122',
+          defn_name: 'ISOframe Table Keyboard SKP v123',
           instance_name: 'ISOframe Keyboard Table',
           graphic_group: 'TableGraphicHint'
         },
@@ -123,7 +124,7 @@ module ISOframe
           short_label: 'Semi',
           straight_only: true,
           skp_file: 'Semi-circular_Table_Attachment_Grey.skp',
-          defn_name: 'ISOframe Table Semi-circular SKP v122',
+          defn_name: 'ISOframe Table Semi-circular SKP v123',
           instance_name: 'ISOframe Semi-circular Table',
           graphic_group: 'TableGraphicHint'
         },
@@ -133,7 +134,7 @@ module ISOframe
           short_label: 'Square',
           straight_only: true,
           skp_file: 'Square_Table_Attachment_Grey.skp',
-          defn_name: 'ISOframe Table Square SKP v122',
+          defn_name: 'ISOframe Table Square SKP v123',
           instance_name: 'ISOframe Square Table',
           graphic_group: 'TableGraphicHint'
         }
@@ -604,13 +605,13 @@ module ISOframe
 
       # --- SKP load / attach transform --------------------------------------
 
-      KEY_PLATINUM_PAINTED = 'isoframe_table_grey_v122'
+      KEY_PLATINUM_PAINTED = 'isoframe_table_grey_v123'
       KEY_TOPS_GREY_V121 = 'isoframe_table_tops_grey_v121' # legacy stamp; unused on Place
       # Face paint budget for optional Grey Table Top menu only.
       TOP_FACE_PAINT_MAX = 25_000
 
       # Counter-style Place: load Grey SKP once → nest → cache → add_instance.
-      # v0.1.122: SKP faces already grey — do not auto-paint on bake/cache hit.
+      # v0.1.123: nest full attachment (+ loose root faces from explode); no auto-paint.
       def keyboard_definition!(model, entry)
         defn_name = entry[:defn_name].to_s
         existing = model.definitions[defn_name]
@@ -690,6 +691,10 @@ module ISOframe
           raise 'Table source unresolved after match'
         end
 
+        # Exploded tops often sit as loose Face/Edge on the SKP model root (visible
+        # when opening the file, missing when we only nest wrap/attachment).
+        loose_n = include_loose_root_geometry!(defn, root, local, kb_inst)
+
         if defn.entities.size == 0
           baked = bake_keyboard_parts_from_skp!(defn, root, model, local)
           puts "[ISOframe] Table parts bake count=#{baked}"
@@ -697,8 +702,7 @@ module ISOframe
         raise 'Baked table definition is empty' if defn.entities.size == 0
         t_nest = Time.now
 
-        # Do NOT make_unique the whole nested SKP; do NOT auto-paint tops
-        # (v0.1.122 redraw SKPs already have Material4/1 on faces).
+        # Do NOT make_unique the whole nested SKP; do NOT auto-paint tops.
         purge_synthetic_table_graphic_panels!(defn)
         cache_attach_local!(model, placement_offset_transform)
         preserve_skp_instance_materials!(defn, wrap_inst, kb_inst, root, kb_src, entry[:kind])
@@ -706,8 +710,9 @@ module ISOframe
         t_mat = Time.now
         puts format(
           '[ISOframe] Table bake timings kind=%s load=%.3fs nest=%.3fs materials=%.3fs total=%.3fs ' \
-          '(face grey from SKP; auto top-paint off)',
-          entry[:kind], t_load - t0, t_nest - t_load, t_mat - t_nest, t_mat - t0
+          'source=%s loose_root_faces=%s (face grey from SKP; auto top-paint off)',
+          entry[:kind], t_load - t0, t_nest - t_load, t_mat - t_nest, t_mat - t0,
+          how, loose_n
         )
         live_table_definition!(model, defn_name, defn)
       end
@@ -720,7 +725,7 @@ module ISOframe
         ver = begin
           EXTENSION_VERSION
         rescue StandardError
-          '0.1.122'
+          '0.1.123'
         end
         t0 = Time.now
         grey = table_grey_material!(model)
@@ -901,7 +906,7 @@ module ISOframe
           ver = begin
             EXTENSION_VERSION
           rescue StandardError
-            '0.1.122'
+            '0.1.123'
           end
           sel.each do |ent|
             before = material_label(ent)
@@ -1566,9 +1571,10 @@ module ISOframe
         root && root.valid? ? [root] : []
       end
 
-      # Prefer: (1) ComponentDefinition matching THIS kind's wrap/attach names
-      # inside the loaded SKP root, (2) instance/group in that root, (3) never
-      # steal another button's already-imported wrap from the whole model.
+      # Prefer: (1) FULL table attachment assembly for this kind (not the graphic
+      # wrap alone — wrap omits sibling/exploded tops), (2) wrap fallback,
+      # (3) instance/group in the loaded SKP root, (4) root itself.
+      # Never steal another button's wrap from the whole model.
       # Returns [defn_or_nil, instance_or_group_or_nil, how_string]
       def resolve_keyboard_source(model, root, kind: 'keyboard')
         kind = kind.to_s
@@ -1578,9 +1584,16 @@ module ISOframe
         inst_re = kind_instance_re(kind)
         pool = definitions_reachable_from(root)
 
-        # 1) Kind-specific wrap/def inside the loaded SKP only.
+        # 1) Full attachment assembly (exclude graphic wrap / rolable panel).
+        assembly = pool.find do |d|
+          next false unless d && d.valid?
+          kind_assembly_definition?(kind, d) && !part_only_definition?(d)
+        end
+        return [assembly, nil, "assembly:#{assembly.name}"] if assembly
+
+        # 2) Kind-specific wrap (graphic) — may miss exploded/sibling tops.
         wrap = pool.find { |d| d && d.valid? && d.name.to_s =~ wrap_re }
-        return [wrap, nil, "def:#{wrap.name}"] if wrap
+        return [wrap, nil, "wrap:#{wrap.name}"] if wrap
 
         by_def = pool.find do |d|
           next false unless d && d.valid?
@@ -1589,7 +1602,7 @@ module ISOframe
         end
         return [by_def, nil, "def:#{by_def.name}"] if by_def
 
-        # 2) Instance / group named for THIS kind inside loaded SKP root.
+        # 3) Instance / group named for THIS kind inside loaded SKP root.
         ent = find_kind_entity_in_entities(root && root.entities, 0, kind)
         if ent.is_a?(Sketchup::ComponentInstance)
           return [ent.definition, ent, "inst:#{ent.name}/#{ent.definition.name}"]
@@ -1597,15 +1610,65 @@ module ISOframe
           return [nil, ent, "group:#{ent.name}"]
         end
 
-        # 3) Last: any kind-matching def in the SKP pool (even part-like).
+        # 4) Last: any kind-matching def in the SKP pool (even part-like).
         fallback = pool.find { |d| d && d.valid? && kind_matches_name?(kind, d.name) }
         return [fallback, nil, "def-fallback:#{fallback.name}"] if fallback
 
-        # 4) Do NOT scan the whole model for generic KB_WRAP_RE (that stole
-        # Keyboard geometry onto Semi/Square). Only root itself as last resort.
+        # 5) Root itself (includes loose exploded faces when present).
         return [root, nil, "root:#{root.name}"] if root && root.valid? && root.entities.size > 0
 
         [nil, nil, 'none']
+      end
+
+      # True for the whole Keyboard/Semi/Square attachment component — not the
+      # nested "Attachment wrap^…Graphic…(Rolable)" panel and not base/lip/top.
+      def kind_assembly_definition?(kind, defn)
+        n = defn.name.to_s
+        return false if n.strip.empty?
+        return false if n =~ kind_wrap_re(kind)
+        return false if n =~ /wrap\^|graphic\s+(keyboard|semicircle|semi|square)|rol(?:l)?able/i
+        return false if part_only_definition?(defn)
+        case kind.to_s
+        when 'semi_circular'
+          n =~ /\Asemicircle\s+table\s+attachment/i
+        when 'square'
+          # SKP spelling is "square attachement"
+          n =~ /\Asquare\s+attach/i
+        else
+          n =~ /\Akeyboard\s+attachment\z/i || n =~ /\Akeyboard\s+attachmentf?\z/i
+        end
+      end
+
+      # Group-copy loose Face/Edge from the loaded SKP root into the bake def.
+      # Richard's explode leaves tops here — visible on open, missing if we only
+      # add_instance(wrap/attachment). add_group preserves face materials; no
+      # per-face paint loop.
+      def include_loose_root_geometry!(bake_defn, root, local, src_inst)
+        return 0 unless bake_defn && bake_defn.valid? && root && root.valid?
+        ents = root.entities
+        faces = ents.grep(Sketchup::Face).select { |f| f.valid? }
+        return 0 if faces.empty?
+
+        grp = ents.add_group(faces)
+        return 0 unless grp && grp.valid?
+        grp.name = 'ISOframe Exploded Table Top'
+
+        # Root-space → bake-space. Faces exploded out of the attachment instance
+        # need that instance transform undone so they sit with the nested assembly.
+        tr = local
+        if src_inst && src_inst.respond_to?(:valid?) && src_inst.valid? &&
+           src_inst.respond_to?(:transformation)
+          tr = local * src_inst.transformation.inverse
+        end
+
+        inst = bake_defn.entities.add_instance(grp.definition, tr * grp.transformation)
+        inst.name = 'ISOframe Exploded Table Top' if inst && inst.respond_to?(:name=)
+        puts "[ISOframe] Table bake loose root faces=#{faces.size} " \
+             "grouped into bake (exploded top)"
+        faces.size
+      rescue StandardError => e
+        puts "[ISOframe] include_loose_root_geometry! failed: #{e.message}"
+        0
       end
 
       def find_kind_entity_in_entities(entities, depth, kind)
@@ -1699,6 +1762,7 @@ module ISOframe
       def copy_entities_transformed!(src_entities, dst_entities, tr)
         return 0 unless src_entities && dst_entities
         count = 0
+        # First: instances/groups (fast path).
         src_entities.each do |e|
           if e.is_a?(Sketchup::ComponentInstance)
             ni = dst_entities.add_instance(e.definition, tr * e.transformation)
@@ -1711,6 +1775,20 @@ module ISOframe
             count += 1
           elsif e.is_a?(Sketchup::Group)
             count += copy_entities_transformed!(e.entities, dst_entities, tr * e.transformation)
+          end
+        end
+        # Loose faces/edges (exploded tops): one add_group, no per-face loop.
+        faces = src_entities.grep(Sketchup::Face).select { |f| f.valid? }
+        if faces.size > 0
+          begin
+            grp = src_entities.add_group(faces)
+            if grp && grp.valid?
+              ni = dst_entities.add_instance(grp.definition, tr * grp.transformation)
+              ni.name = 'ISOframe Exploded Table Top' if ni && ni.respond_to?(:name=)
+              count += 1
+            end
+          rescue StandardError => e
+            puts "[ISOframe] copy loose faces failed: #{e.message}"
           end
         end
         count
