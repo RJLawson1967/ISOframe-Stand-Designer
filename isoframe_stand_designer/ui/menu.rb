@@ -4,6 +4,7 @@
 # Other product lines get empty “coming soon” submenus (firewall shells).
 # v0.1.82: Fabric submenu — Place Midi + Edge Snap (no flex).
 # v0.1.84: Frame Size replaces Edge Snap.
+# v0.1.127: Lumen submenu — Place Midi 800 / Height / Width / Join.
 
 module ISOframe
   module StandDesigner
@@ -29,7 +30,7 @@ module ISOframe
 
         install_wave_submenu!(menu)
         install_fabric_submenu!(menu)
-        install_shell_submenu!(menu, 'lumen', Products::Lumen)
+        install_lumen_submenu!(menu)
         install_shell_submenu!(menu, 'ripple', Products::Ripple)
         install_shell_submenu!(menu, 'isobar', Products::ISObar)
         install_shell_submenu!(menu, 'express', Products::Express)
@@ -69,6 +70,13 @@ module ISOframe
         fabric.add_item('Rear Graphic') { Products::Fabric.run_rear_graphic! }
         fabric.add_separator
         install_fabric_counter_menu!(fabric)
+      end
+
+      def install_lumen_submenu!(menu)
+        lumen = menu.add_submenu(Products.label_for('lumen'))
+        lumen.add_item('Place Midi 800 (800×2270)') { Products::Lumen.run_place_midi! }
+        lumen.add_item('Height / Width…') { Products::Lumen.run_frame_size! }
+        lumen.add_item('Join…') { Products::Lumen.run_join! }
       end
 
       # Counter ▸ Small / Medium / Large ▸ Enclosed / Shelf / Door.

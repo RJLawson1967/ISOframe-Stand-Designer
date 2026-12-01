@@ -99,7 +99,7 @@ def md5_file(path: str) -> str:
 
 def main() -> int:
     lean = "--full" not in sys.argv
-    version = "0.1.126"
+    version = "0.1.127"
     suffix = "" if lean else "-full"
     zip_name = f"isoframe-sketchup-plugins-v{version}{suffix}.zip"
     out_path = os.path.join(STORE_DOCS, zip_name)
@@ -170,6 +170,12 @@ def main() -> int:
         "isoframe_stand_designer/models/Fabric_Counter_Medium_Enclosed.skp",
         "isoframe_stand_designer/models/Fabric_Counter_Medium_Shelf.skp",
         "isoframe_stand_designer/products/fabric/counter.rb",
+        "isoframe_stand_designer/products/lumen/constants.rb",
+        "isoframe_stand_designer/products/lumen/geometry.rb",
+        "isoframe_stand_designer/products/lumen/place_tool.rb",
+        "isoframe_stand_designer/products/lumen/frame_size.rb",
+        "isoframe_stand_designer/products/lumen/join_tool.rb",
+        "isoframe_stand_designer/models/lumen_foot.obj",
         "isoframe_stand_designer/models/Large_Circular_Table_w_o_shelf.skp",
         "isoframe_stand_designer/models/Small_Rectangular_Table_w_o_shelf.skp",
     ]
