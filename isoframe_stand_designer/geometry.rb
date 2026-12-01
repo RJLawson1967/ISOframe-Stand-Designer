@@ -145,7 +145,8 @@ module ISOframe
         rebuild_definition!(defn, type, height_key, angle)
         Attributes.set(inst, Constants::KEY_FLEX, angle)
         Lights.sync!(inst) if defined?(Lights)
-        Tables.sync!(inst) if defined?(Tables)
+        # v0.1.118: pose-only table follow — never re-place / paint / walk table mesh on bend.
+        Tables.follow_host_transform!(inst) if defined?(Tables)
         # Materials only — re-stretch wallpaper UVs after solid rebuild (bend math unchanged).
         Artwork.reapply_after_rebuild!(inst) if defined?(Artwork)
         Constraints.ensure_module_on_floor!(inst) if defined?(Constraints)

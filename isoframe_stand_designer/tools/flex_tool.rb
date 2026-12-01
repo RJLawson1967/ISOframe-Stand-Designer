@@ -301,31 +301,54 @@ module ISOframe
           free1_frame = Geometry.semantic_free_frame(@inst, angle, @hinge_side)
           return unless free1_frame
 
-          @chain.each do |mod|
-            next unless mod && mod.valid?
-            arr = @chain_tr0[mod.entityID]
-            next unless arr
-            tr0 = Geom::Transformation.new(arr)
-            # T_new = free_new * free_old.inverse * T_old
-            rel = free0_frame.inverse * tr0
-            mod.transformation = free1_frame * rel
-            # Keep floor lock: origin Z = floor top (or ground if no floorspace).
-            Constraints.ensure_module_on_floor!(mod)
-          end
-          Constraints.ensure_module_on_floor!(@inst) if @inst && @inst.valid?
-          # v0.1.80: re-clamp every floor-sitter after flex transform pass.
-          Constraints.snap_all_floor_sitting!(Sketchup.active_model)
+          t_drag0 = Time.now
+          Tables.suppress_follow! if defined?(Tables)
+          begin
+            @chain.each do |mod|
+              next unless mod && mod.valid?
+              arr = @chain_tr0[mod.entityID]
+              next unless arr
+              tr0 = Geom::Transformation.new(arr)
+              # T_new = free_new * free_old.inverse * T_old
+              rel = free0_frame.inverse * tr0
+              mod.transformation = free1_frame * rel
+              # Keep floor lock: origin Z = floor top (or ground if no floorspace).
+              Constraints.ensure_module_on_floor!(mod)
+            end
+            Constraints.ensure_module_on_floor!(@inst) if @inst && @inst.valid?
+            # v0.1.80: re-clamp every floor-sitter after flex transform pass.
+            Constraints.snap_all_floor_sitting!(Sketchup.active_model)
+            t_after_bend = Time.now
 
-          # Keyboard table is a sibling instance — must track host S/E when flex
-          # moves the stick chain (or the flexed module itself).
-          if defined?(Tables)
-            Tables.follow_hosts!(@chain)
-            Tables.follow_hosts!([@inst]) if @inst && @inst.valid?
-            Screens.follow_hosts!(@chain) if defined?(Screens)
-            Screens.follow_hosts!([@inst]) if defined?(Screens) && @inst && @inst.valid?
+            # Sibling tables/screens: pose-only follow (no mesh walk / re-place).
+            # Observer follow is suppressed above to avoid duplicate work.
+            n_tables = 0
+            if defined?(Tables)
+              hosts = []
+              hosts.concat(@chain) if @chain
+              hosts << @inst if @inst && @inst.valid?
+              n_tables = Tables.count_attached_tables(hosts)
+              Tables.follow_hosts!(hosts)
+            end
+            if defined?(Screens)
+              Screens.follow_hosts!(@chain) if @chain
+              Screens.follow_hosts!([@inst]) if @inst && @inst.valid?
+            end
+            t_after_follow = Time.now
+
+            # v0.1.118: do NOT snap_all_modules again after follow — follow only
+            # sets sibling transforms and must not nudge host feet (bend cost).
+            puts format(
+              '[ISOframe] Flex drag angle=%.1f tables_attached=%d ' \
+              'bend+snap=%.4fs table_follow=%.4fs total=%.4fs',
+              angle, n_tables,
+              t_after_bend - t_drag0,
+              t_after_follow - t_after_bend,
+              t_after_follow - t_drag0
+            )
+          ensure
+            Tables.resume_follow! if defined?(Tables)
           end
-          # Tables/screens follow may nudge hosts — clamp S+E feet again.
-          Constraints.snap_all_modules!(Sketchup.active_model)
 
           assert_hinge_frozen!(angle)
         end
