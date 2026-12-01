@@ -85,9 +85,10 @@
 # v0.1.114: do NOT purge_unused / delete defs mid-Place (deleted ComponentDefinition).
 # v0.1.115: cache one bake def per kind (no disk reload every click); paint tops.
 # v0.1.116: screen-style attach (no host rebuild/wallpaper).
-# v0.1.117: Grey SKPs are ~168k faces — NEVER walk all faces on Place (34s).
-# Paint only named/geometric top containers; fix normal transform; skip
-# make_unique of the whole mesh; ToolsObserver arity fixed in constraints.rb.
+# v0.1.117: Grey SKPs are ~168k SolidWorks faces — NEVER walk all on Place.
+# Paint only top containers; fix normals; no make_unique of whole mesh.
+# Replace rear "Beam Straight" SW meshes with Wave 37mm box (POST_SECTION_MM).
+# Rebuild named top/base panels as solid slabs (no Cut-Extrude holes); keep outline.
 
 module ISOframe
   module StandDesigner
@@ -170,6 +171,11 @@ module ISOframe
       APRON_MIN_FACES = 3
       BEAM_CROSS_MM = 50.0
       BEAM_MIN_LENGTH_MM = 200.0
+      # Rear table beams in *_Grey.skp (SolidWorks "37mm square profile … Beam Straight").
+      REAR_BEAM_NAME_RE = /
+        beam\s*straight|
+        37mm\s*square\s*profile\s*simplified_?\s*beam
+      /ix
       TABLETOP_MAX_HEIGHT_MM = 25.0
       TABLETOP_MIN_PLAN_MM = 200.0
 
@@ -647,6 +653,11 @@ module ISOframe
         # Do NOT make_unique the whole nested SKP (copies ~168k faces).
         # Do NOT dump_baked_entity_names (walks the whole tree).
         purge_synthetic_table_graphic_panels!(defn)
+        # Richard v0.1.117: rear Beam Straight → Wave 37mm box profile.
+        simplify_rear_beams_to_37mm!(defn, entry[:kind])
+        # Richard: remove all holes in top and base → solid plain surfaces.
+        solidify_table_tops_and_bases!(defn, entry[:kind])
+        log_attachment_face_census!(defn, entry[:kind])
         cache_attach_local!(model, placement_offset_transform)
         ok = paint_tabletop_platinum!(defn)
         warn_if_no_tabletop_paint!(entry, ok)
@@ -2662,9 +2673,429 @@ module ISOframe
         return true if n =~ /table\s*attachment\s*keyboard\s*top/i
         # Semi / Square SKP tops (ISD-43 Platinum target).
         return true if n =~ /semi-?circular.*\btop\b|semicircle.*\btop\b/i
+        return true if n =~ /table\s*attachment\s*square\s*top/i
         return true if n =~ /square.*\btop\b|table\s*top/i
         return true if n =~ /\bcounter\s*top\b|\bcountertop\b/i
         false
+      end
+
+      # Table attachment base plates (not Wave BaseSupport feet).
+      def base_name?(iname, dname)
+        n = "#{iname} #{dname}"
+        return false if n =~ /basesupport|base_support|base\s*support|foot|postnew/i
+        return true if n =~ /table\s*attachment\s*(keyboard|semicircle|semi-?circular|square)\s*base/i
+        return true if n =~ /exhibit\s+and\s+wave.*\bbase\b/i
+        return true if n =~ /keyboard\s*base|semicircle\s*base|semi-?circular\s*base|square\s*base/i
+        return true if n =~ /table\s*attachment\s*square\s*base/i
+        false
+      end
+
+      # Richard: "all holes in the top and base can be removed too."
+      # Rebuild each named Top/Base definition as a solid extrusion of its
+      # largest horizontal outer outline (drops Cut-Extrude holes / perforations).
+      # Keeps outline, thickness (bbox Z), and grey paint path afterward.
+      def solidify_table_tops_and_bases!(defn, kind = nil)
+        return 0 unless defn && defn.valid?
+        targets = collect_top_and_base_definitions(defn)
+        if targets.empty?
+          puts "[ISOframe] Top/base solidify kind=#{kind}: no named top/base defs found"
+          return 0
+        end
+        total_before = 0
+        total_after = 0
+        n_ok = 0
+        targets.each do |row|
+          bd = row[:defn]
+          role = row[:role]
+          next unless bd && bd.valid?
+          before = count_definition_faces_deep(bd)
+          total_before += before
+          ok = replace_definition_with_solid_slab!(bd)
+          after = ok ? count_definition_faces_deep(bd) : before
+          total_after += after
+          n_ok += 1 if ok
+          puts format(
+            '[ISOframe] Solidify %s kind=%s def=%s faces_before=%d faces_after=%d ok=%s',
+            role, kind, bd.name.to_s[0, 64], before, after, ok
+          )
+        end
+        puts format(
+          '[ISOframe] Top/base solidify kind=%s targets=%d ok=%d ' \
+          'faces_before=%d faces_after=%d saved≈%d',
+          kind, targets.size, n_ok, total_before, total_after,
+          [total_before - total_after, 0].max
+        )
+        n_ok
+      rescue StandardError => e
+        puts "[ISOframe] solidify_table_tops_and_bases! failed: #{e.message}"
+        0
+      end
+
+      def collect_top_and_base_definitions(root_defn)
+        found = []
+        seen = {}
+        add = lambda do |bd, role|
+          return unless bd && bd.valid?
+          return if found.any? { |x| x[:defn].object_id == bd.object_id }
+          found << { defn: bd, role: role }
+        end
+        walk_ents = nil
+        walk_def = lambda do |d|
+          return if d.nil? || !d.valid? || seen[d.object_id]
+          seen[d.object_id] = true
+          walk_ents.call(d.entities)
+        end
+        walk_ents = lambda do |ents|
+          return if ents.nil?
+          ents.each do |e|
+            next unless e && e.valid?
+            if e.is_a?(Sketchup::ComponentInstance)
+              iname = e.name.to_s
+              dname = e.definition.name.to_s
+              if top_name?(iname, dname)
+                add.call(e.definition, 'top')
+              elsif base_name?(iname, dname)
+                add.call(e.definition, 'base')
+              end
+              walk_def.call(e.definition)
+            elsif e.is_a?(Sketchup::Group)
+              iname = e.name.to_s
+              # Groups have no shared def — solidify by replacing group contents later if needed.
+              if top_name?(iname, '') || base_name?(iname, '')
+                # Rare: skip shared-def path; faces still in group tree under a parent CI.
+                nil
+              end
+              walk_ents.call(e.entities)
+            end
+          end
+        end
+        walk_def.call(root_defn)
+        found
+      end
+
+      def replace_definition_with_solid_slab!(defn)
+        return false unless defn && defn.valid?
+        hit = find_largest_horizontal_outer_loop(defn)
+        return false unless hit && hit[:points] && hit[:points].size >= 3
+        thick = hit[:thickness].to_f
+        return false if thick < 0.5.mm
+
+        z0 = hit[:zmin]
+        pts = hit[:points].map { |p| Geom::Point3d.new(p.x, p.y, z0) }
+        # Drop consecutive duplicates that confuse add_face.
+        cleaned = []
+        pts.each do |p|
+          if cleaned.empty? || cleaned.last.distance(p) > 0.01.mm
+            cleaned << p
+          end
+        end
+        if cleaned.size >= 3 && cleaned.first.distance(cleaned.last) <= 0.01.mm
+          cleaned.pop
+        end
+        return false if cleaned.size < 3
+
+        defn.entities.clear!
+        face = defn.entities.add_face(cleaned)
+        return false unless face && face.valid?
+        face.reverse! if face.normal.z < 0
+        face.pushpull(thick)
+        color = Sketchup::Color.new(*TABLE_GREY_RGB)
+        defn.entities.grep(Sketchup::Face).each do |f|
+          next unless f && f.valid?
+          Geometry.tint_face!(f, color)
+        end
+        true
+      rescue StandardError => e
+        puts "[ISOframe] replace_definition_with_solid_slab! failed: #{e.message}"
+        false
+      end
+
+      def find_largest_horizontal_outer_loop(root_defn)
+        return nil unless root_defn && root_defn.valid?
+        id = Geom::Transformation.new
+        best = nil
+        best_area = -1.0
+        walk_ents = nil
+        walk_ents = lambda do |ents, tr|
+          return if ents.nil?
+          ents.each do |e|
+            next unless e && e.valid?
+            if e.is_a?(Sketchup::Face)
+              n = transform_as_normal(e.normal, tr)
+              next if n.z.abs < 0.85
+              pts = e.outer_loop.vertices.map { |v| tr * v.position }
+              next if pts.size < 3
+              area = begin
+                e.area.to_f
+              rescue StandardError
+                polygon_area_xy(pts)
+              end
+              next unless area > best_area
+              best_area = area
+              bb = root_defn.bounds
+              best = {
+                points: pts,
+                zmin: bb.min.z,
+                thickness: (bb.max.z - bb.min.z).to_f,
+                area: area
+              }
+            elsif e.is_a?(Sketchup::ComponentInstance)
+              walk_ents.call(e.definition.entities, tr * e.transformation)
+            elsif e.is_a?(Sketchup::Group)
+              walk_ents.call(e.entities, tr * e.transformation)
+            end
+          end
+        end
+        walk_ents.call(root_defn.entities, id)
+        best
+      rescue StandardError => e
+        puts "[ISOframe] find_largest_horizontal_outer_loop failed: #{e.message}"
+        nil
+      end
+
+      def polygon_area_xy(pts)
+        return 0.0 if pts.nil? || pts.size < 3
+        sum = 0.0
+        n = pts.size
+        n.times do |i|
+          j = (i + 1) % n
+          sum += pts[i].x * pts[j].y - pts[j].x * pts[i].y
+        end
+        (sum.abs * 0.5)
+      end
+
+      # Richard: "beams at the back → 37mm profile as per the backwall framework."
+      # Interpretation: SolidWorks parts named like
+      #   "37mm square profile simplified_Beam Straight ''800''"
+      # (horizontal rear under-top beams), NOT FlexiBeam / feet / tops / lips.
+      # Semi-circular Grey SKP has no Beam Straight — only posts (763 / Table Post);
+      # those are left alone unless also named Beam Straight.
+      # Uses Constants::POST_SECTION_MM (37) — same section as Geometry.add_post_box!.
+      def simplify_rear_beams_to_37mm!(defn, kind = nil)
+        return 0 unless defn && defn.valid?
+        beam_defs = collect_rear_beam_definitions(defn)
+        if beam_defs.empty?
+          puts "[ISOframe] Rear-beam simplify kind=#{kind}: no Beam Straight defs " \
+               '(Semi SKP may only have posts — left unchanged)'
+          return 0
+        end
+        section_mm = Constants::POST_SECTION_MM
+        color = Sketchup::Color.new(*Geometry::POST_COLOR)
+        total_before = 0
+        total_after = 0
+        total_insts = 0
+        beam_defs.each do |bd|
+          next unless bd && bd.valid?
+          before = count_definition_faces_deep(bd)
+          insts = bd.count_instances.to_i
+          total_insts += insts
+          total_before += before
+          ok = replace_definition_with_37mm_box!(bd, section_mm: section_mm, color: color)
+          after = ok ? count_definition_faces_deep(bd) : before
+          total_after += after
+          puts format(
+            '[ISOframe] Rear beam → 37mm box kind=%s def=%s instances=%d ' \
+            'faces_before=%d faces_after=%d section_mm=%.1f',
+            kind, bd.name.to_s[0, 72], insts, before, after, section_mm
+          )
+        end
+        puts format(
+          '[ISOframe] Rear-beam simplify kind=%s defs=%d instances=%d ' \
+          'faces_before=%d faces_after=%d saved≈%d',
+          kind, beam_defs.size, total_insts, total_before, total_after,
+          [total_before - total_after, 0].max
+        )
+        beam_defs.size
+      rescue StandardError => e
+        puts "[ISOframe] simplify_rear_beams_to_37mm! failed: #{e.message}"
+        0
+      end
+
+      def rear_beam_name?(name)
+        n = name.to_s
+        return false if n.empty?
+        return false if n =~ /flexibeam|foot|table\s*post|top|lip|apron/i
+        !!(n =~ REAR_BEAM_NAME_RE)
+      end
+
+      def collect_rear_beam_definitions(root_defn)
+        found = []
+        seen_defs = {}
+        add_beam = lambda do |bd|
+          return unless bd && bd.valid?
+          return if found.any? { |x| x.object_id == bd.object_id }
+          found << bd
+        end
+        walk_ents = nil
+        walk_def = lambda do |d|
+          return if d.nil? || !d.valid? || seen_defs[d.object_id]
+          seen_defs[d.object_id] = true
+          add_beam.call(d) if rear_beam_name?(d.name)
+          walk_ents.call(d.entities)
+        end
+        walk_ents = lambda do |ents|
+          return if ents.nil?
+          ents.each do |e|
+            next unless e && e.valid?
+            if e.is_a?(Sketchup::ComponentInstance)
+              add_beam.call(e.definition) if rear_beam_name?(e.name) || rear_beam_name?(e.definition.name)
+              walk_def.call(e.definition)
+            elsif e.is_a?(Sketchup::Group)
+              walk_ents.call(e.entities)
+            end
+          end
+        end
+        walk_def.call(root_defn)
+        found
+      end
+
+      def count_definition_faces_deep(defn)
+        return 0 unless defn && defn.valid?
+        total = 0
+        seen = {}
+        walk_ents = nil
+        walk_def = lambda do |d|
+          return if d.nil? || !d.valid? || seen[d.object_id]
+          seen[d.object_id] = true
+          walk_ents.call(d.entities)
+        end
+        walk_ents = lambda do |ents|
+          return if ents.nil?
+          ents.each do |e|
+            next unless e && e.valid?
+            if e.is_a?(Sketchup::Face)
+              total += 1
+            elsif e.is_a?(Sketchup::ComponentInstance)
+              walk_def.call(e.definition)
+            elsif e.is_a?(Sketchup::Group)
+              walk_ents.call(e.entities)
+            end
+          end
+        end
+        walk_def.call(defn)
+        total
+      rescue StandardError
+        0
+      end
+
+      # Pure helper (mm): given local bbox extents, return axis-aligned 37mm box
+      # corners centered on the original bbox, length preserved on the long axis.
+      def beam_37mm_box_corners_mm(dx, dy, dz, section_mm = Constants::POST_SECTION_MM)
+        dx = dx.to_f
+        dy = dy.to_f
+        dz = dz.to_f
+        s = section_mm.to_f
+        half = s / 2.0
+        cx = dx / 2.0
+        cy = dy / 2.0
+        cz = dz / 2.0
+        if dx >= dy && dx >= dz
+          [[0.0, cy - half, cz - half], [dx, cy + half, cz + half]]
+        elsif dy >= dx && dy >= dz
+          [[cx - half, 0.0, cz - half], [cx + half, dy, cz + half]]
+        else
+          [[cx - half, cy - half, 0.0], [cx + half, cy + half, dz]]
+        end
+      end
+
+      def replace_definition_with_37mm_box!(defn, section_mm:, color:)
+        return false unless defn && defn.valid?
+        bb = defn.bounds
+        dx = (bb.max.x - bb.min.x).to_f
+        dy = (bb.max.y - bb.min.y).to_f
+        dz = (bb.max.z - bb.min.z).to_f
+        # Degenerate — skip
+        return false if [dx, dy, dz].max < 1.mm
+
+        cx = (bb.min.x + bb.max.x) * 0.5
+        cy = (bb.min.y + bb.max.y) * 0.5
+        cz = (bb.min.z + bb.max.z) * 0.5
+        half = section_mm.to_f.mm / 2.0
+
+        if dx >= dy && dx >= dz
+          pmin = Geom::Point3d.new(bb.min.x, cy - half, cz - half)
+          pmax = Geom::Point3d.new(bb.max.x, cy + half, cz + half)
+        elsif dy >= dx && dy >= dz
+          pmin = Geom::Point3d.new(cx - half, bb.min.y, cz - half)
+          pmax = Geom::Point3d.new(cx + half, bb.max.y, cz + half)
+        else
+          pmin = Geom::Point3d.new(cx - half, cy - half, bb.min.z)
+          pmax = Geom::Point3d.new(cx + half, cy + half, bb.max.z)
+        end
+
+        defn.entities.clear!
+        Geometry.add_axis_aligned_box!(defn.entities, pmin, pmax, color)
+        true
+      rescue StandardError => e
+        puts "[ISOframe] replace_definition_with_37mm_box! failed: #{e.message}"
+        false
+      end
+
+      # One-time bake diagnostic: face counts per nested definition (not a Place cost).
+      # Shows why Keyboard ≈168k faces (SolidWorks Boss-Extrude/Fillet tessellation).
+      def log_attachment_face_census!(defn, kind)
+        return unless defn && defn.valid?
+        t0 = Time.now
+        rows = []
+        seen = {}
+        walk_def = lambda do |d, depth, path|
+          return if d.nil? || !d.valid? || seen[d.object_id]
+          seen[d.object_id] = true
+          faces = 0
+          edges = 0
+          insts = 0
+          groups = 0
+          d.entities.each do |e|
+            next unless e && e.valid?
+            if e.is_a?(Sketchup::Face)
+              faces += 1
+            elsif e.is_a?(Sketchup::Edge)
+              edges += 1
+            elsif e.is_a?(Sketchup::ComponentInstance)
+              insts += 1
+            elsif e.is_a?(Sketchup::Group)
+              groups += 1
+            end
+          end
+          rows << {
+            depth: depth,
+            name: d.name.to_s,
+            path: path.to_s,
+            faces: faces,
+            edges: edges,
+            insts: insts,
+            groups: groups
+          }
+          d.entities.grep(Sketchup::ComponentInstance).each do |ci|
+            next unless ci.valid?
+            walk_def.call(
+              ci.definition,
+              depth + 1,
+              "#{path}/#{ci.name}[#{ci.definition.name}]"
+            )
+          end
+        end
+        walk_def.call(defn, 0, defn.name.to_s)
+        total = rows.map { |r| r[:faces] }.reduce(0, :+)
+        top = rows.sort_by { |r| -r[:faces] }.first(12)
+        puts "[ISOframe] Face census kind=#{kind} defs=#{rows.size} " \
+             "sum_faces=#{total} dt=#{(Time.now - t0).round(3)}s"
+        top.each do |r|
+          puts format(
+            '[ISOframe]   faces=%6d edges=%6d insts=%2d depth=%d name=%s',
+            r[:faces], r[:edges], r[:insts], r[:depth], r[:name][0, 60]
+          )
+        end
+        if total > 20_000
+          puts '[ISOframe] NOTE: remaining mesh still SolidWorks-dense (often lips). ' \
+               'Beams→37mm and top/base holes already removed at bake. Simplify ' \
+               'lips in the _Grey.skp if further cuts needed (see v01117 RCA). ' \
+               'Place itself no longer walks these faces every click.'
+        end
+        total
+      rescue StandardError => e
+        puts "[ISOframe] log_attachment_face_census! failed: #{e.message}"
+        0
       end
 
       def find_entity_transform(entities, target, depth, tr)

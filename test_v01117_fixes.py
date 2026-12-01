@@ -79,6 +79,25 @@ def main() -> int:
     assert_("rebuild_definition!" not in re.search(
         r"def attach!\(inst, type_key\)\n(.*?)(?=\n      def )", tables, re.S
     ).group(1), "attach still no rebuild")
+    assert_("def log_attachment_face_census!" in tables, "face census")
+    assert_("def simplify_rear_beams_to_37mm!" in tables, "rear beam → 37mm")
+    assert_("REAR_BEAM_NAME_RE" in tables, "beam name matcher")
+    assert_("POST_SECTION_MM" in tables, "uses Wave 37mm section")
+    assert_("replace_definition_with_37mm_box!" in tables, "box replace helper")
+    assert_("beam_37mm_box_corners_mm" in tables, "pure box corners helper")
+    # Must run at bake, before census.
+    assert_("simplify_rear_beams_to_37mm!(defn, entry[:kind])" in tables, "bake calls beam simplify")
+    assert_("Geometry.add_axis_aligned_box!" in tables, "box via Geometry helper")
+    # Do not replace FlexiBeam / feet / table posts.
+    assert_("flexibeam" in tables.lower() and "rear_beam_name?" in tables, "exclude flexibeam via rear_beam_name?")
+    assert_("Beam Straight" in tables or "beam\\s*straight" in tables, "targets Beam Straight")
+    # Top/base hole removal → solid slabs.
+    assert_("def solidify_table_tops_and_bases!" in tables, "solidify tops/bases")
+    assert_("solidify_table_tops_and_bases!(defn, entry[:kind])" in tables, "bake calls solidify")
+    assert_("def base_name?" in tables, "base_name? helper")
+    assert_("replace_definition_with_solid_slab!" in tables, "solid slab replace")
+    assert_("find_largest_horizontal_outer_loop" in tables, "outer outline finder")
+    assert_("all holes in the top and base" in tables or "Solidify" in tables, "holes note")
 
     assert_(os.path.isfile(ZIP_PATH), f"zip missing {ZIP_PATH}")
     md5 = hashlib.md5(open(ZIP_PATH, "rb").read()).hexdigest()
