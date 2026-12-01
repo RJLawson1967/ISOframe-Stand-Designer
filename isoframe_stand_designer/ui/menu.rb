@@ -68,7 +68,25 @@ module ISOframe
         fabric.add_item('Join…') { Products::Fabric.run_join! }
         fabric.add_item('Rear Graphic') { Products::Fabric.run_rear_graphic! }
         fabric.add_separator
-        fabric.add_item('Place Medium Counter (800×500×1000)') { Products::Fabric.run_counter! }
+        install_fabric_counter_menu!(fabric)
+      end
+
+      # Counter ▸ Small / Medium / Large ▸ Enclosed / Shelf / Door.
+      # Items grey out until their SKP is in models/ (checked on menu open).
+      def install_fabric_counter_menu!(fabric)
+        counter = Products::Fabric::Counter
+        top = fabric.add_submenu('Counter')
+        counter::SIZE_ORDER.each do |size|
+          sub = top.add_submenu(counter::SIZES[size][:label])
+          counter::VARIANT_ORDER.each do |variant|
+            id = sub.add_item(counter::VARIANTS[variant][:label]) do
+              Products::Fabric.run_counter_variant!(size, variant)
+            end
+            sub.set_validation_proc(id) do
+              counter.variant_available?(size, variant) ? MF_ENABLED : MF_GRAYED
+            end
+          end
+        end
       end
 
       def install_shell_submenu!(menu, id, mod)
