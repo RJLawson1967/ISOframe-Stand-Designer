@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import sys
 import zipfile
 
@@ -24,10 +25,28 @@ NEVER_SHIP_MODELS = {
     "Square_Table_Attachment.skp",
 }
 
+# Exactly one Grey table attachment per kind under these canonical names.
+CANONICAL_GREY_TABLES = (
+    "Keyboard_Extension_Module_Grey.skp",
+    "Semi-circular_Table_Attachment_Grey.skp",
+    "Square_Table_Attachment_Grey.skp",
+)
+
 # Optional lean omit (still in repo but unused at runtime for Wave tables).
 LEAN_OMIT_MODELS = {
     "Keyboard_with_Extension.skp",
 }
+
+
+def is_noisy_grey_variant(basename: str) -> bool:
+    """True for Finder junk like Grey~.skp or Grey (2).skp."""
+    if not basename.lower().endswith(".skp"):
+        return False
+    if re.search(r"~\.skp\Z", basename, re.I):
+        return True
+    if re.search(r"\s*\(\d+\)\.skp\Z", basename, re.I):
+        return True
+    return False
 
 
 def should_skip(path: str, lean: bool) -> bool:
@@ -37,6 +56,8 @@ def should_skip(path: str, lean: bool) -> bool:
     if base.endswith(SKIP_FILE_SUFFIXES):
         return True
     if base in NEVER_SHIP_MODELS:
+        return True
+    if is_noisy_grey_variant(base):
         return True
     if lean and base in LEAN_OMIT_MODELS:
         return True
@@ -78,7 +99,7 @@ def md5_file(path: str) -> str:
 
 def main() -> int:
     lean = "--full" not in sys.argv
-    version = "0.1.123"
+    version = "0.1.124"
     suffix = "" if lean else "-full"
     zip_name = f"isoframe-sketchup-plugins-v{version}{suffix}.zip"
     out_path = os.path.join(STORE_DOCS, zip_name)
@@ -100,6 +121,23 @@ def main() -> int:
     if present_banned:
         print(
             f"FAIL: banned non-Grey SKPs still in models/: {present_banned}",
+            file=sys.stderr,
+        )
+        return 1
+
+    # Canonical Grey tables only — no ~/ (2) variants, all three present.
+    missing_grey = [
+        n for n in CANONICAL_GREY_TABLES if not os.path.isfile(os.path.join(models_dir, n))
+    ]
+    if missing_grey:
+        print(f"FAIL: missing canonical Grey SKPs: {missing_grey}", file=sys.stderr)
+        return 1
+    noisy = sorted(
+        n for n in os.listdir(models_dir) if is_noisy_grey_variant(n)
+    )
+    if noisy:
+        print(
+            f"FAIL: noisy Grey variants in models/ (use canonical names): {noisy}",
             file=sys.stderr,
         )
         return 1
@@ -135,6 +173,24 @@ def main() -> int:
     missing = [r for r in required if r not in names]
     if missing:
         print(f"FAIL: zip missing entries: {missing}", file=sys.stderr)
+        return 1
+
+    # Exactly one canonical Grey per attachment; no noisy variants in the zip.
+    model_entries = [
+        n.split("/")[-1]
+        for n in names
+        if n.startswith("isoframe_stand_designer/models/") and n.lower().endswith(".skp")
+    ]
+    for canon in CANONICAL_GREY_TABLES:
+        if model_entries.count(canon) != 1:
+            print(
+                f"FAIL: expected exactly one {canon} in zip, got {model_entries.count(canon)}",
+                file=sys.stderr,
+            )
+            return 1
+    noisy_in_zip = sorted(n for n in model_entries if is_noisy_grey_variant(n))
+    if noisy_in_zip:
+        print(f"FAIL: zip contains noisy Grey variants: {noisy_in_zip}", file=sys.stderr)
         return 1
 
     banned_in_zip = [
