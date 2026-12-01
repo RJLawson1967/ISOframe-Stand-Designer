@@ -85,10 +85,10 @@
 # v0.1.114: do NOT purge_unused / delete defs mid-Place (deleted ComponentDefinition).
 # v0.1.115: cache one bake def per kind (no disk reload every click); paint tops.
 # v0.1.116: screen-style attach (no host rebuild/wallpaper).
-# v0.1.117: Grey SKPs are ~168k SolidWorks faces — NEVER walk all on Place.
-# Paint only top containers; fix normals; no make_unique of whole mesh.
-# Replace rear "Beam Straight" SW meshes with Wave 37mm box (POST_SECTION_MM).
-# Rebuild named top/base panels as solid slabs (no Cut-Extrude holes); keep outline.
+# v0.1.118: STOP importing dense Grey SKP meshes. Build lightweight procedural
+# proxies from derived dims (Beam 800 / Post 815 / T-Box 830 / top 15 mm).
+# Grey paint at creation; Wave 37 mm posts + simple foot boxes; cache bake def.
+# On-disk *_Grey.skp files stay in models/ but are not nested on Place.
 
 module ISOframe
   module StandDesigner
@@ -112,7 +112,7 @@ module ISOframe
           straight_only: true,
           # v0.1.110+: *_Grey.skp only. v0.1.116: screen-style Place + grey tops.
           skp_file: 'Keyboard_Extension_Module_Grey.skp',
-          defn_name: 'ISOframe Table Keyboard SKP v117',
+          defn_name: 'ISOframe Table Keyboard Proxy v118',
           instance_name: 'ISOframe Keyboard Table',
           graphic_group: 'TableGraphicHint'
         },
@@ -122,7 +122,7 @@ module ISOframe
           short_label: 'Semi',
           straight_only: true,
           skp_file: 'Semi-circular_Table_Attachment_Grey.skp',
-          defn_name: 'ISOframe Table Semi-circular SKP v117',
+          defn_name: 'ISOframe Table Semi-circular Proxy v118',
           instance_name: 'ISOframe Semi-circular Table',
           graphic_group: 'TableGraphicHint'
         },
@@ -132,7 +132,7 @@ module ISOframe
           short_label: 'Square',
           straight_only: true,
           skp_file: 'Square_Table_Attachment_Grey.skp',
-          defn_name: 'ISOframe Table Square SKP v117',
+          defn_name: 'ISOframe Table Square Proxy v118',
           instance_name: 'ISOframe Square Table',
           graphic_group: 'TableGraphicHint'
         }
@@ -178,6 +178,48 @@ module ISOframe
       /ix
       TABLETOP_MAX_HEIGHT_MM = 25.0
       TABLETOP_MIN_PLAN_MM = 200.0
+
+      # v0.1.118 procedural proxies — dims derived from Grey SKP part names
+      # (Beam Straight 800, Table Post 815, T-Box 830 → top 15 mm) plus locked
+      # TABLETOP_THICKNESS_MM. Depths are best-effort (SKP mesh not loaded).
+      # Ask Richard for exact plan depth / post XY if the proxy looks off.
+      PROXY_POST_TIP_MM = 815.0
+      PROXY_OVERALL_TOP_Z_MM = 830.0 # T-Box 830
+      PROXY_TOP_THICK_MM = 15.0 # matches TABLETOP_THICKNESS_MM / (830−815)
+      PROXY_APRON_HEIGHT_MM = 80.0
+      PROXY_SEMI_SEGMENTS = 24
+      PROXY_FOOT_LENGTH_MM = 200.0 # simplified Wave foot (was ~370 outline)
+      PROXY_FOOT_WIDTH_MM = 60.0
+      # kind => plan + shape. width ≈ Beam 800; depth estimated for proxy.
+      PROXY_DIMS = {
+        'keyboard' => {
+          width_mm: 800.0,
+          depth_mm: 500.0,
+          shape: :keyboard_d,
+          posts: :rear_pair,
+          top_name: 'Table Attachment Keyboard Top',
+          lip_name: 'keyboard lip',
+          base_name: 'Table Attachment Keyboard Base'
+        },
+        'semi_circular' => {
+          width_mm: 800.0,
+          depth_mm: 400.0, # radius; semicircle diameter = width
+          shape: :semicircle,
+          posts: :rear_pair,
+          top_name: 'Table Attachment Semicircle Top',
+          lip_name: 'exhibit and wave semi circle lip_v2',
+          base_name: 'Table Attachment Semicircle Base'
+        },
+        'square' => {
+          width_mm: 800.0,
+          depth_mm: 800.0,
+          shape: :rect,
+          posts: :four_corners,
+          top_name: 'Table Attachment Square Top',
+          lip_name: 'Table attachment square lip',
+          base_name: 'Table Attachment Square Base'
+        }
+      }.freeze
 
       # LOCKED v0.1.56 — do not change unless Richard asks.
       # Wave-local placement nudge after orientation bake (identity pose in def).
@@ -428,14 +470,16 @@ module ISOframe
           return
         end
 
+        # Height / attach sync may rebuild host solids — erase FlexiBeam again.
         Geometry.erase_flexi_beam!(inst.definition)
         if find_table_instance_for_host(inst)
           reposition_table_for_host!(inst)
+          # Artwork reapply only on full sync (height), never on flex pose follow.
+          Artwork.reapply_table_after_rebuild!(inst) if defined?(Artwork)
         else
           place_table_instance!(inst, entry)
         end
         Constraints.ensure_module_on_floor!(inst)
-        Artwork.reapply_table_after_rebuild!(inst) if defined?(Artwork)
         inst
       rescue StandardError => e
         puts "[ISOframe] Tables.sync! failed: #{e.message}"
@@ -463,7 +507,7 @@ module ISOframe
         inst.name = entry[:instance_name]
         Attributes.set(inst, Constants::KEY_TABLE_KIND, type_key.to_s)
         Attributes.set(inst, Constants::KEY_TABLE_HOST, mid.to_s)
-        # Grey paint runs once at first bake only (never walk 168k faces here).
+        # v0.1.118: grey is applied at proxy creation — no paint scan here.
         # Carry any prior table artwork path from host → new sibling.
         prior = Attributes.get(host, Constants::KEY_TABLE_ARTWORK_PATH, '').to_s
         Attributes.set(inst, Constants::KEY_TABLE_ARTWORK_PATH, prior) unless prior.empty?
@@ -476,9 +520,8 @@ module ISOframe
         return unless table_on?(host)
         table = find_table_instance_for_host(host)
         return unless table && table.valid?
-        entry = REGISTRY[table_type(host)] || REGISTRY['keyboard']
-        local = attach_local_transform(host.model, entry)
-        # Locked offsets stay in `local`; world pose always tracks host.
+        # Pose only — never bake/paint/walk table geometry here (bend hot path).
+        local = cached_attach_local(host.model)
         table.transformation = host.transformation * local
         table
       rescue StandardError => e
@@ -486,18 +529,59 @@ module ISOframe
         nil
       end
 
-      # After flex / chain stick moves: glue every listed host's keyboard table.
+      # Flex/rebuild hot path: move sibling table with host transform only.
+      def follow_host_transform!(host)
+        reposition_table_for_host!(host)
+      end
+
+      # After flex / chain stick moves: glue every listed host's table (pose only).
       def follow_hosts!(hosts)
+        t0 = Time.now
+        n = 0
         Array(hosts).each do |host|
           next unless host && host.valid?
           next unless SelectionUtil.wave_module?(host)
           next unless table_on?(host)
           reposition_table_for_host!(host)
+          n += 1
         end
-        nil
+        dt = Time.now - t0
+        if n > 0 || dt > 0.002
+          puts format(
+            '[ISOframe] Table follow_hosts hosts=%d tables_moved=%d dt=%.4fs',
+            Array(hosts).size, n, dt
+          )
+        end
+        n
       rescue StandardError => e
         puts "[ISOframe] Tables.follow_hosts! failed: #{e.message}"
-        nil
+        0
+      end
+
+      # Suppress TableEraseObserver follow while FlexTool drives transforms
+      # (FlexTool already calls follow_hosts! — avoid duplicate work).
+      def suppress_follow!
+        @follow_suppress = (@follow_suppress || 0) + 1
+      end
+
+      def resume_follow!
+        @follow_suppress = [(@follow_suppress || 0) - 1, 0].max
+      end
+
+      def follow_suppressed?
+        (@follow_suppress || 0) > 0
+      end
+
+      def count_attached_tables(hosts)
+        n = 0
+        Array(hosts).each do |host|
+          next unless host && host.valid?
+          next unless table_on?(host)
+          n += 1 if find_table_instance_for_host(host)
+        end
+        n
+      rescue StandardError
+        0
       end
 
       def find_table_instance_for_host(host)
@@ -561,112 +645,281 @@ module ISOframe
 
       # --- SKP load / attach transform --------------------------------------
 
-      KEY_PLATINUM_PAINTED = 'isoframe_table_grey_v117'
+      KEY_PLATINUM_PAINTED = 'isoframe_table_grey_v118'
 
-      # Freestanding/counter-style cache: reuse bake def per kind; load SKP once.
-      # v0.1.117: Grey SKP ≈168k faces — Place must NOT walk them (was 34s).
+      # v0.1.118: build a lightweight procedural proxy (no Grey SKP mesh import).
+      # Cache one bake def per kind — repeat Place is add_instance only.
       def keyboard_definition!(model, entry)
         defn_name = entry[:defn_name].to_s
         existing = model.definitions[defn_name]
         if existing && existing.valid? && !existing.image? && existing.entities.size > 0
           puts "[ISOframe] Table bake cache hit kind=#{entry[:kind]} def=#{defn_name}"
-          # Never re-walk faces on cache hit — paint runs once at first bake only.
           return existing
         end
 
         t0 = Time.now
-        # v0.1.114: NEVER purge_unused mid-Place — deletes nested Grey SKP defs.
-        skp_name = entry[:skp_file] || SKP_KEYBOARD
-        path = MeshImport.model_path!(skp_name)
-
-        root = ensure_skp_imported!(model, path)
-        root = reload_skp_if_invalid!(model, path, root)
-        t_load = Time.now
-        kb_src, kb_inst, how = resolve_keyboard_source(
-          model, root, kind: entry[:kind]
-        )
-        unless kb_src || kb_inst
-          sample = sample_skp_def_names(model)
-          raise "SKP has no table attachment definition/instance " \
-                "(looked for Attachment wrap / table attachment in #{File.basename(path)}). " \
-                "Defs sample: #{sample}"
-        end
-        if kb_src && !(kb_src.valid?)
-          root = reload_skp_if_invalid!(model, path, nil)
-          kb_src, kb_inst, how = resolve_keyboard_source(
-            model, root, kind: entry[:kind]
-          )
-        end
-        if kb_src && !(kb_src.valid?)
-          raise "Table SKP definition invalid after load (#{File.basename(path)})"
-        end
-        if kb_inst && kb_inst.respond_to?(:valid?) && !(kb_inst.valid?)
-          raise "Table SKP instance invalid after load (#{File.basename(path)})"
-        end
-
-        local = discover_attach_local(root, model, kb_src, kb_inst)
-        local = apply_keyboard_orientation_correction(local)
-        puts "[ISOframe] Table bake (first) source=#{how} skp=#{File.basename(path)}; " \
-             "attach local origin mm: " \
-             "#{(local.origin.x.to_f / 1.mm).round(1)}, " \
-             "#{(local.origin.y.to_f / 1.mm).round(1)}, " \
-             "#{(local.origin.z.to_f / 1.mm).round(1)}; " \
-             "up·Z=#{local.zaxis.dot(Geom::Vector3d.new(0, 0, 1)).round(3)}"
-
+        dims = proxy_dims_for(entry[:kind])
         defn = existing
         defn = model.definitions.add(defn_name) if defn.nil? || (defn.respond_to?(:image?) && defn.image?) || !defn.valid?
         raise "Failed to create bake definition #{defn_name}" unless defn && defn.valid?
         defn.entities.clear! if defn.entities.size > 0
 
-        if kb_src && !(kb_src.valid?)
-          root = reload_skp_if_invalid!(model, path, nil)
-          kb_src, kb_inst, how = resolve_keyboard_source(
-            model, root, kind: entry[:kind]
-          )
-          raise "Table SKP definition lost during bake setup" unless kb_src && kb_src.valid?
-        end
-
-        # Counter-style: nest the loaded SKP definition as-is (no explode / no
-        # make_unique of the 168k-face mesh — that duplicated work and slowed Place).
-        attach_label = entry[:instance_name].to_s.empty? ? 'ISOframe Table Attachment' : entry[:instance_name].to_s
-        if kb_src && kb_src.valid?
-          wrap_inst = defn.entities.add_instance(kb_src, local)
-          wrap_inst.name = attach_label if wrap_inst.respond_to?(:name=)
-        elsif kb_inst.is_a?(Sketchup::Group) && kb_inst.valid?
-          copy_entities_transformed!(kb_inst.entities, defn.entities, local)
-        elsif kb_inst.is_a?(Sketchup::ComponentInstance) && kb_inst.valid?
-          src_def = kb_inst.definition
-          raise 'Table instance definition deleted' unless src_def && src_def.valid?
-          wrap_inst = defn.entities.add_instance(src_def, local * kb_inst.transformation)
-          wrap_inst.name = attach_label if wrap_inst.respond_to?(:name=)
-        else
-          raise 'Table source unresolved after match'
-        end
-
-        if defn.entities.size == 0
-          baked = bake_keyboard_parts_from_skp!(defn, root, model, local)
-          puts "[ISOframe] Table parts bake count=#{baked}"
-        end
+        build_procedural_table_proxy!(defn, model, entry, dims)
         raise 'Baked table definition is empty' if defn.entities.size == 0
-        t_nest = Time.now
 
-        # Do NOT make_unique the whole nested SKP (copies ~168k faces).
-        # Do NOT dump_baked_entity_names (walks the whole tree).
-        purge_synthetic_table_graphic_panels!(defn)
-        # Richard v0.1.117: rear Beam Straight → Wave 37mm box profile.
-        simplify_rear_beams_to_37mm!(defn, entry[:kind])
-        # Richard: remove all holes in top and base → solid plain surfaces.
-        solidify_table_tops_and_bases!(defn, entry[:kind])
-        log_attachment_face_census!(defn, entry[:kind])
+        # Pose: geometry is Wave-local already; Place only applies XY nudge.
         cache_attach_local!(model, placement_offset_transform)
-        ok = paint_tabletop_platinum!(defn)
-        warn_if_no_tabletop_paint!(entry, ok)
-        t_paint = Time.now
+        Attributes.set(defn, KEY_PLATINUM_PAINTED, '1')
+        t1 = Time.now
+        faces = begin
+          n = defn.entities.grep(Sketchup::Face).size
+          defn.entities.grep(Sketchup::Group).each do |g|
+            next unless g && g.valid?
+            n += g.entities.grep(Sketchup::Face).size
+          end
+          n
+        rescue StandardError
+          -1
+        end
         puts format(
-          '[ISOframe] Table bake timings kind=%s load=%.3fs nest=%.3fs paint=%.3fs total=%.3fs',
-          entry[:kind], t_load - t0, t_nest - t_load, t_paint - t_nest, t_paint - t0
+          '[ISOframe] Table proxy bake kind=%s shape=%s W=%.0f D=%.0f ' \
+          'post_tip=%.0f top_z=%.0f top_t=%.0f faces≈%s dt=%.3fs (no SKP mesh)',
+          entry[:kind], dims[:shape], dims[:width_mm], dims[:depth_mm],
+          PROXY_POST_TIP_MM, PROXY_OVERALL_TOP_Z_MM, PROXY_TOP_THICK_MM,
+          faces, t1 - t0
         )
         live_table_definition!(model, defn_name, defn)
+      end
+
+      def proxy_dims_for(kind)
+        d = PROXY_DIMS[kind.to_s]
+        raise "No procedural dims for table kind=#{kind}" unless d
+        d
+      end
+
+      # Wave-local: +X viewer-left, +Y into room (away from graphic), Z up, floor Z=0.
+      # Rear of table near Y≈0; front at +depth. Posts use Constants::POST_SECTION_MM.
+      def build_procedural_table_proxy!(defn, model, entry, dims)
+        grey = table_grey_material!(model)
+        post_color = Sketchup::Color.new(*Geometry::POST_COLOR)
+        outline = proxy_outline_mm(dims)
+        raise 'Empty table outline' if outline.nil? || outline.size < 3
+
+        z_top_bot = (PROXY_OVERALL_TOP_Z_MM - PROXY_TOP_THICK_MM).mm
+        z_top_top = PROXY_OVERALL_TOP_Z_MM.mm
+        thick = PROXY_TOP_THICK_MM.mm
+
+        # --- Top slab (grey on creation) ---
+        top_g = defn.entities.add_group
+        top_g.name = dims[:top_name].to_s
+        top_pts = outline.map { |x, y| Geom::Point3d.new(x.to_f.mm, y.to_f.mm, z_top_bot) }
+        face = top_g.entities.add_face(top_pts)
+        raise 'Top face failed' unless face && face.valid?
+        face.reverse! if face.normal.z < 0
+        face.pushpull(thick)
+        top_g.entities.grep(Sketchup::Face).each do |f|
+          next unless f && f.valid?
+          f.material = grey
+          f.back_material = grey
+        end
+
+        # --- Apron / lip under top (artwork target) ---
+        apron_h = PROXY_APRON_HEIGHT_MM.mm
+        lip_g = defn.entities.add_group
+        lip_g.name = dims[:lip_name].to_s
+        lip_pts = outline.map { |x, y| Geom::Point3d.new(x.to_f.mm, y.to_f.mm, z_top_bot - apron_h) }
+        lip_face = lip_g.entities.add_face(lip_pts)
+        if lip_face && lip_face.valid?
+          lip_face.reverse! if lip_face.normal.z < 0
+          lip_face.pushpull(apron_h)
+          lip_g.entities.grep(Sketchup::Face).each do |f|
+            next unless f && f.valid?
+            # Vertical apron faces stay paintable; keep grey default.
+            f.material = grey
+            f.back_material = grey
+          end
+        end
+
+        # --- Base plate (solid, no holes) near floor between posts ---
+        base_g = defn.entities.add_group
+        base_g.name = dims[:base_name].to_s
+        base_thick = PROXY_TOP_THICK_MM.mm
+        z0 = Geometry::FOOT_THICKNESS_MM.mm
+        # Slightly inset outline so it sits inside the top footprint.
+        inset = 40.0
+        base_outline = proxy_inset_outline_mm(outline, inset)
+        base_pts = base_outline.map { |x, y| Geom::Point3d.new(x.to_f.mm, y.to_f.mm, z0) }
+        bf = base_g.entities.add_face(base_pts)
+        if bf && bf.valid?
+          bf.reverse! if bf.normal.z < 0
+          bf.pushpull(base_thick)
+          base_g.entities.grep(Sketchup::Face).each do |f|
+            next unless f && f.valid?
+            Geometry.tint_face!(f, post_color)
+          end
+        end
+
+        # --- Posts + simple feet + rear beam ---
+        post_xy = proxy_post_centers_mm(dims)
+        post_xy.each_with_index do |(px, py), i|
+          add_proxy_post_and_foot!(
+            defn.entities,
+            center_mm: [px, py],
+            tip_mm: PROXY_POST_TIP_MM,
+            label: "TablePost#{i + 1}",
+            color: post_color
+          )
+        end
+        add_proxy_rear_beam!(defn.entities, dims, post_xy, post_color) if post_xy.size >= 2
+
+        puts format(
+          '[ISOframe] Table proxy parts kind=%s posts=%d outline_pts=%d skp_ref=%s',
+          entry[:kind], post_xy.size, outline.size, entry[:skp_file]
+        )
+      end
+
+      def table_grey_material!(model)
+        name = TABLE_GREY_MATERIAL_NAME
+        mat = model.materials[name]
+        mat = model.materials.add(name) if mat.nil?
+        mat.color = Sketchup::Color.new(*TABLE_GREY_RGB)
+        mat
+      rescue StandardError
+        Sketchup::Color.new(*TABLE_GREY_RGB)
+      end
+
+      def proxy_outline_mm(dims)
+        w = dims[:width_mm].to_f
+        d = dims[:depth_mm].to_f
+        case dims[:shape]
+        when :semicircle
+          proxy_semicircle_outline_mm(w, PROXY_SEMI_SEGMENTS)
+        when :keyboard_d
+          proxy_keyboard_d_outline_mm(w, d, PROXY_SEMI_SEGMENTS)
+        else
+          # Rectangle: rear at y=0, front at y=d, x symmetric about 0.
+          hw = w / 2.0
+          [[-hw, 0.0], [hw, 0.0], [hw, d], [-hw, d]]
+        end
+      end
+
+      # Semicircle: diameter along X at Y=0 (rear / module side), arc into +Y.
+      def proxy_semicircle_outline_mm(diameter, segs)
+        r = diameter.to_f / 2.0
+        segs = [segs.to_i, 8].max
+        pts = []
+        (0..segs).each do |i|
+          ang = Math::PI * i.to_f / segs # 0 .. π
+          # ang=0 → (+r,0) right rear; ang=π/2 → (0,+r) front; ang=π → (−r,0) left
+          pts << [r * Math.cos(ang), r * Math.sin(ang)]
+        end
+        pts
+      end
+
+      # Keyboard: rectangle with semicircular front (D-shape).
+      def proxy_keyboard_d_outline_mm(width, depth, segs)
+        hw = width.to_f / 2.0
+        d = depth.to_f
+        r = [hw, d].min
+        straight = [d - r, 0.0].max
+        pts = [[-hw, 0.0], [hw, 0.0], [hw, straight]]
+        segs = [segs.to_i, 8].max
+        segs.times do |i|
+          ang = Math::PI * (i + 1).to_f / segs # 0→π from right to left via front
+          # local semicircle centered at (0, straight)
+          pts << [r * Math.cos(ang), straight + r * Math.sin(ang)]
+        end
+        pts << [-hw, straight] unless straight <= 0.0
+        pts
+      end
+
+      def proxy_inset_outline_mm(outline, inset_mm)
+        # Simple axis-aligned shrink for rect-like; for curves scale toward centroid.
+        return outline if outline.nil? || outline.size < 3 || inset_mm.to_f <= 0
+        cx = outline.map { |p| p[0] }.sum / outline.size.to_f
+        cy = outline.map { |p| p[1] }.sum / outline.size.to_f
+        outline.map do |x, y|
+          dx = x - cx
+          dy = y - cy
+          len = Math.sqrt(dx * dx + dy * dy)
+          if len < 1.0
+            [x, y]
+          else
+            s = [len - inset_mm.to_f, len * 0.5].max / len
+            [cx + dx * s, cy + dy * s]
+          end
+        end
+      end
+
+      def proxy_post_centers_mm(dims)
+        w = dims[:width_mm].to_f
+        d = dims[:depth_mm].to_f
+        inset = Constants::HALF_POST_MM + 5.0
+        case dims[:posts]
+        when :four_corners
+          [
+            [-(w / 2.0 - inset), inset],
+            [ (w / 2.0 - inset), inset],
+            [-(w / 2.0 - inset), d - inset],
+            [ (w / 2.0 - inset), d - inset]
+          ]
+        else # rear_pair near module
+          y = inset
+          [[-(w / 2.0 - inset), y], [(w / 2.0 - inset), y]]
+        end
+      end
+
+      def add_proxy_post_and_foot!(ents, center_mm:, tip_mm:, label:, color:)
+        s = Constants::POST_SECTION_MM.mm
+        half = s / 2.0
+        z0 = Geometry::FOOT_THICKNESS_MM.mm
+        z1 = tip_mm.to_f.mm
+        cx = center_mm[0].to_f.mm
+        cy = center_mm[1].to_f.mm
+
+        post = ents.add_group
+        post.name = label.to_s
+        Geometry.add_axis_aligned_box!(
+          post.entities,
+          Geom::Point3d.new(cx - half, cy - half, z0),
+          Geom::Point3d.new(cx + half, cy + half, z1),
+          color
+        )
+
+        # Simplified Wave foot: basic box (not wave_foot.obj mesh).
+        foot = ents.add_group
+        foot.name = "BaseSupport_#{label}"
+        fw = (PROXY_FOOT_WIDTH_MM / 2.0).mm
+        fl = (PROXY_FOOT_LENGTH_MM / 2.0).mm
+        Geometry.add_axis_aligned_box!(
+          foot.entities,
+          Geom::Point3d.new(cx - fw, cy - fl, 0),
+          Geom::Point3d.new(cx + fw, cy + fl, z0),
+          Sketchup::Color.new(*Geometry::BASE_COLOR)
+        )
+      end
+
+      def add_proxy_rear_beam!(ents, dims, post_xy, color)
+        # Beam along X between the two rearmost posts, under the top.
+        rear = post_xy.min_by { |p| p[1] }
+        # Use leftmost/rightmost among posts with y ≈ rear y
+        y_ref = rear[1]
+        pair = post_xy.select { |p| (p[1] - y_ref).abs < 1.0 }
+        return if pair.size < 2
+        left = pair.min_by { |p| p[0] }
+        right = pair.max_by { |p| p[0] }
+        s = Constants::POST_SECTION_MM.mm
+        half = s / 2.0
+        z_c = (PROXY_POST_TIP_MM - Constants::POST_SECTION_MM / 2.0).mm
+        y = y_ref.to_f.mm
+        beam = ents.add_group
+        beam.name = "ISOframe 37mm Beam Straight"
+        Geometry.add_axis_aligned_box!(
+          beam.entities,
+          Geom::Point3d.new(left[0].to_f.mm, y - half, z_c - half),
+          Geom::Point3d.new(right[0].to_f.mm, y + half, z_c + half),
+          color
+        )
       end
 
       def table_platinum_painted?(defn)
@@ -1274,8 +1527,13 @@ module ISOframe
 
       # Local transform of baked def relative to host.
       # Orientation is baked into the definition; placement keeps Wave-local XY offset.
-      def attach_local_transform(model, entry)
-        keyboard_definition!(model, entry) # ensure baked
+      # Hot path (reposition/bend): use cached_attach_local — do NOT re-bake here.
+      def attach_local_transform(model, entry = nil)
+        keyboard_definition!(model, entry) if entry
+        cached_attach_local(model)
+      end
+
+      def cached_attach_local(model)
         @attach_local_by_model ||= {}
         @attach_local_by_model[model.object_id] || placement_offset_transform
       end
@@ -3491,7 +3749,9 @@ module ISOframe
 
         def onElementModified(_entities, entity)
           return unless entity && entity.valid?
+          return if Tables.follow_suppressed?
           # Keep sibling table glued to host when host moves (XY free, Z locked).
+          # Pose only — never bake/paint on observer (FlexTool also follows explicitly).
           if SelectionUtil.wave_module?(entity) && Tables.table_on?(entity)
             Tables.reposition_table_for_host!(entity)
           end
