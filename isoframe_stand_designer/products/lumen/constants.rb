@@ -31,7 +31,7 @@ module ISOframe
           FOOT_THICKNESS_MM = 10.0
           FRAME_BOTTOM_Z_MM = FOOT_THICKNESS_MM
 
-          # ---- Base supports (Wave foot, 2 per module) ----
+          # ---- Base supports (v0.1.129: 4 foldable arms per module) ----
           # ASSUMPTION: "set in 75 mm from the edge" = the CENTRE LINE of each
           # support is 75 mm from the module's left / right edge.
           FOOT_INSET_MM = 75.0
@@ -43,6 +43,21 @@ module ISOframe
             [-22.9, -149.2], [-29.8, 3.6], [-27.4, 80.0], [-19.7, 150.0],
             [-10.4, 187.0], [-5.0, 196.9]
           ].freeze
+
+          # The Wave foot (370 mm long, 60 wide) is cut into a FRONT arm
+          # (Y >= ARM_FRONT_Y0) and a REAR arm (Y <= ARM_REAR_Y1). The 15 mm
+          # slice between them is hidden under the 74 mm frame and gives each
+          # arm room to swing 45 deg without touching its neighbour.
+          ARM_FRONT_Y0_MM = 23.0
+          ARM_REAR_Y1_MM = 8.0
+          # Vertical pivot axis of each arm (module Y, mm). Rear 7 mm behind
+          # centre: a 90 deg rear fold then lies inside the 74 mm frame depth
+          # (frame can sit tight to a wall). Front 53 mm in front: a 90 deg
+          # front fold lies beside, never on, the folded rear arm.
+          ARM_PIVOT_FRONT_Y_MM = 53.0
+          ARM_PIVOT_REAR_Y_MM = -7.0
+          FOLD_CORNER_DEG = 45.0
+          FOLD_FULL_DEG = 90.0
 
           # ---- Graphics (fabric) ----
           # Both faces shown by default (standard). Thin sheet just outside the
@@ -75,9 +90,10 @@ module ISOframe
           GRAPHIC_RGB = [238, 242, 247].freeze # plain, ready to be painted
 
           # ---- Names / attribute keys (shared ISOframe dictionary) ----
-          DEFN_VERSION = 'v127'
+          DEFN_VERSION = 'v129'
           DEFN_PREFIX = "ISOframe Lumen Module #{DEFN_VERSION}"
-          DEFN_FOOT = "ISOframe Lumen Foot #{DEFN_VERSION}"
+          DEFN_ARM_FRONT = "ISOframe Lumen Foot Front #{DEFN_VERSION}"
+          DEFN_ARM_REAR = "ISOframe Lumen Foot Rear #{DEFN_VERSION}"
           JOIN_DEFN_PREFIX = "ISOframe Lumen Join Post #{DEFN_VERSION}"
           INSTANCE_NAME = 'ISOframe Lumen Module'
           JOIN_INSTANCE_NAME = 'ISOframe Lumen Join'
@@ -88,6 +104,11 @@ module ISOframe
           KEY_WIDTH_MM = 'lumen_width_mm'
           KEY_FRONT_GRAPHIC = 'lumen_front_graphic'
           KEY_REAR_GRAPHIC = 'lumen_rear_graphic'
+          # Per-module fold choice made by the user: 4 chars, order
+          # front-right-tip, front-left-tip, rear-right-tip, rear-left-tip
+          # ('0' deployed, '9' folded 90). The 45 deg corner fold is derived
+          # from the joins and never stored.
+          KEY_FEET = 'lumen_feet'
           KEY_JOIN_WALL_A_PID = 'lumen_join_wall_a_pid'
           KEY_JOIN_WALL_B_PID = 'lumen_join_wall_b_pid'
 
