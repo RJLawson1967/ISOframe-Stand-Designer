@@ -86,10 +86,11 @@
 # v0.1.115: cache one bake def per kind (no disk reload every click).
 # v0.1.116: screen-style attach (no host rebuild/wallpaper).
 # v0.1.118: cheap bend follow (pose-only; no Tables.sync! on flex).
-# v0.1.119: nest real *_Grey.skp again (counter-style cache). Overlay removed in
-# v0.1.120. Grey is on SolidWorks COMPONENT INSTANCE materials (Material4 /
-# Material1); faces often nil / Layer_Layer0. Re-instancing without copying
-# instance.material dropped the grey — preserve it on nest (no face scan).
+# v0.1.120: preserve SKP instance materials (often not enough — tops use
+# Layer_Layer0 on faces, so instance paint does not show). v0.1.121: find top
+# parts by name/bbox, make_unique, unlock, set ISOframe Table Grey on the
+# instance AND faces of that part only; run on bake and cache-hit; menu
+# "Grey Table Top" for one-click manual fix. Avoid Material4 name collision.
 
 module ISOframe
   module StandDesigner
@@ -113,7 +114,7 @@ module ISOframe
           straight_only: true,
           # v0.1.110+: *_Grey.skp only. v0.1.116: screen-style Place + grey tops.
           skp_file: 'Keyboard_Extension_Module_Grey.skp',
-          defn_name: 'ISOframe Table Keyboard SKP v120',
+          defn_name: 'ISOframe Table Keyboard SKP v121',
           instance_name: 'ISOframe Keyboard Table',
           graphic_group: 'TableGraphicHint'
         },
@@ -123,7 +124,7 @@ module ISOframe
           short_label: 'Semi',
           straight_only: true,
           skp_file: 'Semi-circular_Table_Attachment_Grey.skp',
-          defn_name: 'ISOframe Table Semi-circular SKP v120',
+          defn_name: 'ISOframe Table Semi-circular SKP v121',
           instance_name: 'ISOframe Semi-circular Table',
           graphic_group: 'TableGraphicHint'
         },
@@ -133,7 +134,7 @@ module ISOframe
           short_label: 'Square',
           straight_only: true,
           skp_file: 'Square_Table_Attachment_Grey.skp',
-          defn_name: 'ISOframe Table Square SKP v120',
+          defn_name: 'ISOframe Table Square SKP v121',
           instance_name: 'ISOframe Square Table',
           graphic_group: 'TableGraphicHint'
         }
@@ -466,7 +467,7 @@ module ISOframe
         inst.name = entry[:instance_name]
         Attributes.set(inst, Constants::KEY_TABLE_KIND, type_key.to_s)
         Attributes.set(inst, Constants::KEY_TABLE_HOST, mid.to_s)
-        # v0.1.118: grey is applied at proxy creation — no paint scan here.
+        # Grey tops are painted on the cached bake def (ensure_table_tops_grey!).
         # Carry any prior table artwork path from host → new sibling.
         prior = Attributes.get(host, Constants::KEY_TABLE_ARTWORK_PATH, '').to_s
         Attributes.set(inst, Constants::KEY_TABLE_ARTWORK_PATH, prior) unless prior.empty?
@@ -604,16 +605,20 @@ module ISOframe
 
       # --- SKP load / attach transform --------------------------------------
 
-      KEY_PLATINUM_PAINTED = 'isoframe_table_grey_v120'
+      KEY_PLATINUM_PAINTED = 'isoframe_table_grey_v121'
+      KEY_TOPS_GREY_V121 = 'isoframe_table_tops_grey_v121'
+      # Face paint budget for one top part (Boss-Extrude tops can be dense).
+      TOP_FACE_PAINT_MAX = 25_000
 
       # Counter-style Place: load Grey SKP once → nest → cache → add_instance.
-      # Preserve SolidWorks INSTANCE materials (Material4/Material1) — that is
-      # where the grey lives; faces are often nil. No overlay, no face scan.
+      # v0.1.121: always ensure tops grey (bake + cache hit) via named top parts.
       def keyboard_definition!(model, entry)
         defn_name = entry[:defn_name].to_s
         existing = model.definitions[defn_name]
         if existing && existing.valid? && !existing.image? && existing.entities.size > 0
           puts "[ISOframe] Table bake cache hit kind=#{entry[:kind]} def=#{defn_name}"
+          # v0.1.120 only ran material preserve on first bake — cache hits stayed white.
+          ensure_table_tops_grey!(existing, model, entry[:kind], reason: 'cache-hit')
           return existing
         end
 
@@ -694,20 +699,256 @@ module ISOframe
         raise 'Baked table definition is empty' if defn.entities.size == 0
         t_nest = Time.now
 
-        # Do NOT make_unique the whole nested SKP; do NOT face-scan / overlay.
+        # Do NOT make_unique the whole nested SKP; do NOT overlay film.
         purge_synthetic_table_graphic_panels!(defn)
         cache_attach_local!(model, placement_offset_transform)
         preserve_skp_instance_materials!(defn, wrap_inst, kb_inst, root, kb_src, entry[:kind])
-        Attributes.set(defn, KEY_PLATINUM_PAINTED, '1')
+        ensure_table_tops_grey!(defn, model, entry[:kind], reason: 'first-bake')
         t_mat = Time.now
         puts format(
-          '[ISOframe] Table bake timings kind=%s load=%.3fs nest=%.3fs materials=%.3fs total=%.3fs',
+          '[ISOframe] Table bake timings kind=%s load=%.3fs nest=%.3fs grey_tops=%.3fs total=%.3fs',
           entry[:kind], t_load - t0, t_nest - t_load, t_mat - t_nest, t_mat - t0
         )
         live_table_definition!(model, defn_name, defn)
       end
 
-      # v0.1.120 root cause: Grey SKPs store product grey on COMPONENT INSTANCES
+      # Paint named (or bbox) top part(s) with dedicated ISOframe Table Grey.
+      # Why instance-only preserve failed: tops often have Layer_Layer0 (white) on
+      # faces, which hides instance.material. Also Material4 may collide with an
+      # existing differently-coloured Material4 in the host model.
+      def ensure_table_tops_grey!(defn, model, kind, reason: 'bake')
+        return false unless defn && defn.valid?
+        ver = begin
+          EXTENSION_VERSION
+        rescue StandardError
+          '0.1.121'
+        end
+        t0 = Time.now
+        grey = table_grey_material!(model)
+        grey_name = grey.respond_to?(:name) ? grey.name.to_s : 'ISOframe Table Grey'
+
+        tops = find_table_top_parts(defn.entities, 0, Geom::Transformation.new)
+        if tops.empty?
+          tops = find_table_top_parts_by_bbox(defn.entities, 0, Geom::Transformation.new)
+        end
+        if tops.empty?
+          puts "[ISOframe] v#{ver} Grey tops kind=#{kind} reason=#{reason}: NO top part found"
+          return false
+        end
+
+        ok_any = false
+        tops.each do |row|
+          ent = row[:ent]
+          next unless ent && ent.valid?
+          before = material_label(ent)
+          begin
+            ent.locked = false if ent.respond_to?(:locked=) && ent.respond_to?(:locked?) && ent.locked?
+          rescue StandardError
+            nil
+          end
+          # Unique so face paint does not mutate the shared imported SKP def.
+          if ent.is_a?(Sketchup::ComponentInstance) && ent.respond_to?(:make_unique)
+            begin
+              ent.make_unique if ent.definition && ent.definition.count_instances.to_i > 1
+            rescue StandardError
+              nil
+            end
+          end
+
+          ent.material = grey if ent.respond_to?(:material=)
+          faces_n = 0
+          if ent.is_a?(Sketchup::ComponentInstance)
+            faces_n = paint_faces_in_definition!(ent.definition, grey, seen: {})
+          elsif ent.is_a?(Sketchup::Group)
+            faces_n = paint_faces_in_entities!(ent.entities, grey, 0)
+          end
+          after = material_label(ent)
+          ok_any = true
+          puts "[ISOframe] v#{ver} Grey tops kind=#{kind} reason=#{reason} " \
+               "part=#{row[:label]} before=#{before} after=#{after} " \
+               "faces_painted=#{faces_n} mat=#{grey_name} dt=#{(Time.now - t0).round(3)}s"
+        end
+        Attributes.set(defn, KEY_PLATINUM_PAINTED, '1') if ok_any
+        Attributes.set(defn, KEY_TOPS_GREY_V121, '1') if ok_any
+        ok_any
+      rescue StandardError => e
+        puts "[ISOframe] ensure_table_tops_grey! failed: #{e.message}"
+        false
+      end
+
+      def find_table_top_parts(entities, depth, tr, out = nil)
+        out ||= []
+        return out if entities.nil? || depth > 10
+        entities.each do |e|
+          next unless e && e.valid?
+          next unless e.is_a?(Sketchup::ComponentInstance) || e.is_a?(Sketchup::Group)
+          iname = e.name.to_s
+          dname = def_name_of(e)
+          local = tr * e.transformation
+          if top_name?(iname, dname) && !wrap_container?(iname, dname)
+            out << {
+              ent: e,
+              tr: local,
+              label: (iname.empty? ? dname : iname).to_s[0, 72]
+            }
+          end
+          child = e.is_a?(Sketchup::Group) ? e.entities : e.definition.entities
+          find_table_top_parts(child, depth + 1, local, out)
+        end
+        out
+      rescue StandardError
+        out || []
+      end
+
+      # Fallback: largest near-horizontal slab-like container by plan area near max Z.
+      def find_table_top_parts_by_bbox(entities, depth, tr, cands = nil)
+        cands ||= []
+        collect_tabletop_slab_candidates!(entities, depth, tr, '', cands)
+        return [] if cands.empty?
+        best = cands.max_by { |c| c[:area].to_f }
+        return [] unless best && best[:ent]
+        [{ ent: best[:ent], tr: best[:tr], label: "bbox:#{best[:key].to_s[0, 60]}" }]
+      rescue StandardError
+        []
+      end
+
+      def paint_faces_in_definition!(defn, mat, seen:, depth: 0)
+        return 0 unless defn && defn.valid?
+        return 0 if seen[defn.object_id]
+        seen[defn.object_id] = true
+        return 0 if depth > 8
+        n = paint_faces_in_entities!(defn.entities, mat, 0)
+        defn.entities.grep(Sketchup::ComponentInstance).each do |ci|
+          next unless ci && ci.valid?
+          begin
+            ci.locked = false if ci.respond_to?(:locked=) && ci.locked?
+            ci.material = mat if ci.material.nil? || white_or_default_material?(ci.material)
+          rescue StandardError
+            nil
+          end
+          n += paint_faces_in_definition!(ci.definition, mat, seen: seen, depth: depth + 1)
+          break if n >= TOP_FACE_PAINT_MAX
+        end
+        defn.entities.grep(Sketchup::Group).each do |g|
+          next unless g && g.valid?
+          begin
+            g.locked = false if g.respond_to?(:locked=) && g.locked?
+            g.material = mat if g.respond_to?(:material=) && (g.material.nil? || white_or_default_material?(g.material))
+          rescue StandardError
+            nil
+          end
+          n += paint_faces_in_entities!(g.entities, mat, depth + 1)
+          break if n >= TOP_FACE_PAINT_MAX
+        end
+        n
+      rescue StandardError
+        0
+      end
+
+      def paint_faces_in_entities!(ents, mat, depth)
+        return 0 if ents.nil? || depth > 8
+        n = 0
+        ents.each do |e|
+          break if n >= TOP_FACE_PAINT_MAX
+          next unless e && e.valid?
+          if e.is_a?(Sketchup::Face)
+            begin
+              e.material = mat
+              e.back_material = mat
+              n += 1
+            rescue StandardError
+              nil
+            end
+          elsif e.is_a?(Sketchup::Group)
+            n += paint_faces_in_entities!(e.entities, mat, depth + 1)
+          end
+          # ComponentInstances: walked via paint_faces_in_definition!(seen) only.
+        end
+        n
+      rescue StandardError
+        0
+      end
+
+      def material_label(ent)
+        return '(nil-ent)' unless ent && ent.valid?
+        m = ent.respond_to?(:material) ? ent.material : nil
+        m ? m.name.to_s : '(nil)'
+      rescue StandardError
+        '(err)'
+      end
+
+      # Panel/menu: paint selected component/group grey (unlock + instance + faces).
+      def grey_table_top_selected!
+        model = Sketchup.active_model
+        return false unless model
+        sel = model.selection.to_a.select do |e|
+          e.is_a?(Sketchup::ComponentInstance) || e.is_a?(Sketchup::Group)
+        end
+        if sel.empty?
+          # Prefer a table instance in the model selection / active entities host table.
+          model.selection.each do |e|
+            next unless table_instance?(e)
+            sel << e
+          end
+        end
+        if sel.empty?
+          UI.messagebox('Select a tabletop component/group (or a placed table), then Grey Table Top.')
+          return false
+        end
+
+        model.start_operation('ISOframe Grey Table Top', true)
+        begin
+          grey = table_grey_material!(model)
+          ver = begin
+            EXTENSION_VERSION
+          rescue StandardError
+            '0.1.121'
+          end
+          sel.each do |ent|
+            before = material_label(ent)
+            begin
+              ent.locked = false if ent.respond_to?(:locked=) && ent.locked?
+            rescue StandardError
+              nil
+            end
+            if ent.is_a?(Sketchup::ComponentInstance) && ent.respond_to?(:make_unique)
+              begin
+                ent.make_unique if ent.definition && ent.definition.count_instances.to_i > 1
+              rescue StandardError
+                nil
+              end
+            end
+            ent.material = grey
+            faces_n = 0
+            if ent.is_a?(Sketchup::ComponentInstance)
+              faces_n = paint_faces_in_definition!(ent.definition, grey, seen: {})
+            else
+              faces_n = paint_faces_in_entities!(ent.entities, grey, 0)
+            end
+            # Also try nested named tops under a full table instance.
+            if table_instance?(ent) || ent.name.to_s =~ /table|attachment/i
+              ensure_table_tops_grey!(
+                ent.is_a?(Sketchup::ComponentInstance) ? ent.definition : nil,
+                model,
+                Attributes.get(ent, Constants::KEY_TABLE_KIND, 'manual'),
+                reason: 'menu'
+              ) if ent.is_a?(Sketchup::ComponentInstance)
+            end
+            puts "[ISOframe] v#{ver} Grey Table Top part=#{ent.name} " \
+                 "def=#{def_name_of(ent)} before=#{before} after=#{material_label(ent)} " \
+                 "faces_painted=#{faces_n} mat=#{grey.name}"
+          end
+          model.commit_operation
+          Sketchup.status_text = 'ISOframe: Grey Table Top applied'
+          true
+        rescue StandardError => e
+          model.abort_operation
+          UI.messagebox("Grey Table Top failed: #{e.message}")
+          false
+        end
+      end
+
+      # v0.1.120: Grey SKPs store product grey on COMPONENT INSTANCES
       # (Material4 Keyboard/Semi, Material1 Square). Faces are often unpainted
       # (nil) or Layer_Layer0 white — instance paint shows through only when the
       # instance keeps that material. definitions.load keeps those materials on
@@ -921,7 +1162,10 @@ module ISOframe
       def table_grey_material!(model)
         name = TABLE_GREY_MATERIAL_NAME
         mat = model.materials[name]
-        mat = model.materials.add(name) if mat.nil?
+        if mat.nil?
+          mat = model.materials.add(name)
+        end
+        # Always force product grey — do not trust a pre-existing Material4 colour.
         mat.color = Sketchup::Color.new(*TABLE_GREY_RGB)
         mat
       rescue StandardError

@@ -33,7 +33,7 @@
 # v0.1.114: never purge/delete ComponentDefinitions mid-Place (deleted-def crash).
 # v0.1.115: cache table bake defs (fast Place); stronger Platinum top paint.
 # v0.1.116: table Place like screens (no host rebuild/wallpaper); grey tops.
-# v0.1.120: real Grey SKPs; preserve instance materials (no grey overlay film).
+# v0.1.121: paint table tops grey on bake+cache; Grey Table Top command.
 # Freestanding counters stay Wave-only (Fabric tab has no counter actions).
 
 module ISOframe
@@ -101,6 +101,7 @@ module ISOframe
         bind.call('run_table_keyboard') { Products::Wave.run_table_keyboard! }
         bind.call('run_table_semi_circular') { Products::Wave.run_table_semi_circular! }
         bind.call('run_table_square') { Products::Wave.run_table_square! }
+        bind.call('run_grey_table_top') { Products::Wave.run_grey_table_top! }
         bind.call('run_counter_oval') { Products::Wave.run_counter_oval! }
         bind.call('run_counter_kidney') { Products::Wave.run_counter_kidney! }
         bind.call('run_counter_large_circular') { Products::Wave.run_counter_large_circular! }
