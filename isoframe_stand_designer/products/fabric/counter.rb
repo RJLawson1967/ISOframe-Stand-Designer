@@ -7,21 +7,22 @@
 # after the first bake (no per-face scans; only the SKP's top-level items are
 # looked at).
 #
-# Sizes: only Medium exists. To add Small / Large later, drop the SKP into
-# models/ and add one entry to SIZES (plus its filename in VARIANTS).
+# Sizes: Small | Medium | Large buttons. Only Medium Enclosed has an SKP today;
+# a size/variant button turns on by itself once its SKP (name listed in
+# VARIANTS) is dropped into models/ — no code change needed. Small/Large sizes
+# are not known yet (width/depth/height nil): the bake then only centres the
+# SKP on XY with feet at Z=0 (no size check, no scaling).
 #
-# Variants (what Richard will request as upgrades):
-#   enclosed       fabric on 4 sides (default)           — Medium SKP shipped
-#   shelf          fabric on 3 sides, shelf from rear    — SKP coming
-#   lockable_door  rear door also covered in fabric      — SKP coming
-# An option is only enabled in the panel once its SKP is listed for that size
-# in VARIANTS and the file exists in models/.
+# Variants: Enclosed (fabric on 4 sides, shipped for Medium), Shelf (fabric
+# on 3 sides, shelf from the rear), Door (lockable rear door, fabric-covered).
 #
 # Medium_Enclosed SKP facts (inspected from model.dat): metres file, 800 ×
 # 500 × 1000 mm, upright Z-up, origin at the (x=0,y=0,z=0) corner of the
 # footprint, feet on z=0. Root holds the counter instance ("Medium Counter",
 # def "Group1", identity) plus an "ISOframe Floorspace" slab that is skipped.
 # Edges stay hard. Fabric faces are left intact so artwork can be added later.
+# v0.1.126: panel/menu redesign only — place, pose, orientation, floor lock
+# are exactly as tested in v0.1.125.
 
 require 'json'
 
@@ -40,8 +41,12 @@ module ISOframe
           DEFAULT_SIZE = 'medium'
           DEFAULT_VARIANT = 'enclosed'
 
-          # Add Small / Large here later (do not invent them before the SKPs).
+          # Small / Large: dimensions unknown until Richard supplies the SKPs.
           SIZES = {
+            'small' => {
+              label: 'Small', width_mm: nil, depth_mm: nil, height_mm: nil,
+              front_rot_z_deg: 0.0
+            },
             'medium' => {
               label: 'Medium',
               width_mm: 800.0,
@@ -50,41 +55,42 @@ module ISOframe
               # Extra spin about Z at bake (0 = SKP as drawn). Set to 180 if the
               # drawn "front" turns out to face the rear.
               front_rot_z_deg: 0.0
+            },
+            'large' => {
+              label: 'Large', width_mm: nil, depth_mm: nil, height_mm: nil,
+              front_rot_z_deg: 0.0
             }
           }.freeze
-          SIZE_ORDER = %w[medium].freeze
+          SIZE_ORDER = %w[small medium large].freeze
 
-          # SKP file per size. Empty hash = not supplied yet ("coming soon").
+          # SKP file per size. A file that is not in models/ = coming soon.
           VARIANTS = {
             'enclosed' => {
-              label: 'Fully enclosed (fabric on 4 sides)',
-              skp: { 'medium' => 'Fabric_Counter_Medium_Enclosed.skp' }
+              label: 'Enclosed',
+              skp: {
+                'small' => 'Fabric_Counter_Small_Enclosed.skp',
+                'medium' => 'Fabric_Counter_Medium_Enclosed.skp',
+                'large' => 'Fabric_Counter_Large_Enclosed.skp'
+              }
             },
             'shelf' => {
-              label: 'Shelf upgrade (fabric on 3 sides, shelf reachable from the rear)',
-              skp: {}
+              label: 'Shelf',
+              skp: {
+                'small' => 'Fabric_Counter_Small_Shelf.skp',
+                'medium' => 'Fabric_Counter_Medium_Shelf.skp',
+                'large' => 'Fabric_Counter_Large_Shelf.skp'
+              }
             },
             'lockable_door' => {
-              label: 'Lockable rear door (door also covered in fabric)',
-              skp: {}
-            },
-            'shelf_lockable_door' => {
-              label: 'Shelf upgrade + lockable rear door',
-              skp: {}
+              label: 'Door',
+              skp: {
+                'small' => 'Fabric_Counter_Small_Door.skp',
+                'medium' => 'Fabric_Counter_Medium_Door.skp',
+                'large' => 'Fabric_Counter_Large_Door.skp'
+              }
             }
           }.freeze
-
-          # Panel check-boxes → variant (sorted option ids joined by '+').
-          OPTIONS = [
-            { id: 'shelf', label: 'Shelf upgrade' },
-            { id: 'lockable_door', label: 'Lockable rear door' }
-          ].freeze
-          VARIANT_BY_OPTIONS = {
-            '' => 'enclosed',
-            'shelf' => 'shelf',
-            'lockable_door' => 'lockable_door',
-            'lockable_door+shelf' => 'shelf_lockable_door'
-          }.freeze
+          VARIANT_ORDER = %w[enclosed shelf lockable_door].freeze
 
           SCENE_CLUTTER_RE = /floorspace|\bsree\b|scale\s*figure|\bwave\b/i
 
@@ -97,11 +103,6 @@ module ISOframe
             e = SIZES[size.to_s]
             raise ArgumentError, "Unknown Fabric counter size: #{size}" unless e
             e
-          end
-
-          def variant_key_for(options)
-            ids = Array(options).map(&:to_s).sort
-            VARIANT_BY_OPTIONS[ids.join('+')] || 'enclosed'
           end
 
           def variant_skp(size, variant)
@@ -124,43 +125,54 @@ module ISOframe
             "ISOframe Fabric Counter #{size.to_s.capitalize} #{variant.to_s.split('_').map(&:capitalize).join('')} #{DEFN_VERSION}"
           end
 
-          # Data for the panel (JSON). Options stay disabled until their SKP exists.
-          def panel_state(size = DEFAULT_SIZE)
-            sizes = SIZE_ORDER.map { |id| size_panel_row(id) }
-            options = OPTIONS.map do |o|
-              {
-                'id' => o[:id],
-                'label' => o[:label],
-                'available' => variant_available?(size, VARIANT_BY_OPTIONS[o[:id]])
-              }
-            end
-            { 'default_size' => DEFAULT_SIZE, 'sizes' => sizes, 'options' => options }
+          def size_available?(size)
+            VARIANT_ORDER.any? { |v| variant_available?(size, v) }
+          end
+
+          def dims_text(entry)
+            dims = [entry[:width_mm], entry[:depth_mm], entry[:height_mm]]
+            return nil if dims.any?(&:nil?)
+            dims.map(&:to_i).join(' × ')
+          end
+
+          # Data for the panel (JSON). Buttons stay disabled until their SKP exists.
+          def panel_state
+            { 'sizes' => SIZE_ORDER.map { |id| size_panel_row(id) } }
           end
 
           def size_panel_row(id)
-            s = SIZES[id]
-            dims = [s[:width_mm], s[:depth_mm], s[:height_mm]].map(&:to_i).join(' × ')
+            variants = VARIANT_ORDER.map do |v|
+              {
+                'id' => v,
+                'label' => VARIANTS[v][:label],
+                'available' => variant_available?(id, v)
+              }
+            end
             {
               'id' => id,
-              'label' => "#{s[:label]} (#{dims} mm)",
-              'available' => variant_available?(id, DEFAULT_VARIANT)
+              'label' => SIZES[id][:label],
+              'dims' => dims_text(SIZES[id]),
+              'available' => size_available?(id),
+              'variants' => variants
             }
           end
 
-          def panel_state_json(size = DEFAULT_SIZE)
-            JSON.generate(panel_state(size))
+          def panel_state_json
+            JSON.generate(panel_state)
           end
 
-          # payload: nil (menu → Medium, fully enclosed) or JSON from the panel:
-          #   {"size":"medium","shelf":false,"lockable_door":false}
-          def run!(payload = nil)
+          # Menu / panel entry: place one size + variant (default Medium Enclosed).
+          def run_variant!(size = DEFAULT_SIZE, variant = DEFAULT_VARIANT)
             return unless License.require_active!
-            size, options = parse_payload(payload)
-            variant = variant_key_for(options)
+            size = size.to_s
+            variant = variant.to_s
+            unless SIZES.key?(size) && VARIANTS.key?(variant)
+              UI.messagebox("Unknown counter: #{size} #{variant}")
+              return false
+            end
             unless variant_available?(size, variant)
               UI.messagebox(
-                "#{VARIANTS[variant][:label]} is coming soon.\n\n" \
-                'Uncheck it to place the standard fully enclosed counter.'
+                "#{SIZES[size][:label]} #{VARIANTS[variant][:label]} is coming soon."
               )
               return false
             end
@@ -168,20 +180,21 @@ module ISOframe
             true
           end
 
-          def parse_payload(payload)
+          # payload: nil (Medium Enclosed) or JSON from the panel:
+          #   {"size":"medium","variant":"enclosed"}
+          def run!(payload = nil)
             size = DEFAULT_SIZE
-            options = []
+            variant = DEFAULT_VARIANT
             if payload && !payload.to_s.strip.empty?
               begin
                 h = JSON.parse(payload.to_s)
                 size = h['size'].to_s unless h['size'].to_s.empty?
-                OPTIONS.each { |o| options << o[:id] if h[o[:id]] == true }
+                variant = h['variant'].to_s unless h['variant'].to_s.empty?
               rescue StandardError
                 nil
               end
             end
-            size = DEFAULT_SIZE unless SIZES.key?(size)
-            [size, options]
+            run_variant!(size, variant)
           end
 
           # Cached per model by name — Place after the first bake is instant.
@@ -297,10 +310,21 @@ module ISOframe
             dims.each_with_index.sum { |d, i| (d - target[i]).abs / target[i] }
           end
 
+          # Size not known yet (Small/Large): centre on XY, feet at Z=0, front spin.
+          def centre_only_transform(bb, entry)
+            ext = extents_after(bb, Geom::Transformation.new)
+            lift = Geom::Transformation.translation(
+              Geom::Vector3d.new(-(ext[0] + ext[1]) * 0.5, -(ext[2] + ext[3]) * 0.5, -ext[4])
+            )
+            puts '[ISOframe] Fabric counter orient=identity (size not specified; centre only)'
+            rotation(:z, entry[:front_rot_z_deg].to_f) * lift
+          end
+
           # Upright + size check at bake: rotate only when the SKP does not
           # already read W × D × H on X × Y × Z; scale only when the whole size
           # is off but proportional. Result: centred on XY, feet at Z = 0.
           def bake_transform(bb, entry)
+            return centre_only_transform(bb, entry) if entry[:width_mm].nil?
             target = [entry[:width_mm].mm, entry[:depth_mm].mm, entry[:height_mm].mm]
             best_name = 'identity'
             best_tr = Geom::Transformation.new
@@ -399,10 +423,14 @@ module ISOframe
             "Fabric #{@entry[:label]} counter"
           end
 
+          def dims_suffix
+            d = Counter.dims_text(@entry)
+            d ? " (#{d} mm)" : ''
+          end
+
           def update_status
             Sketchup.status_text =
-              "#{label}: click the floor to place " \
-              "(#{@entry[:width_mm].to_i} × #{@entry[:depth_mm].to_i} × #{@entry[:height_mm].to_i} mm). Esc cancels."
+              "#{label}: click the floor to place#{dims_suffix}. Esc cancels."
           end
 
           def place_at(point)
