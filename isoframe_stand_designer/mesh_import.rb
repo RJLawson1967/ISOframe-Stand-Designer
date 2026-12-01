@@ -5,6 +5,8 @@
 # v0.1.111: robust SKP/OBJ resolve — try every known plugin models/ root
 # (this file, EXTENSION_DIR, case-insensitive basename). Oval-style success
 # path for all Wave place buttons; clear miss diagnostics.
+# v0.1.124: also match stray Finder suffixes (~, " (2)") via normalised names
+# so Keyboard_Extension_Module_Grey~.skp never raises Missing bundled SKP.
 
 module ISOframe
   module StandDesigner
@@ -69,9 +71,27 @@ module ISOframe
         raise "Missing bundled SKP: #{name}\nTried models/ roots:\n  #{tried.join("\n  ")}"
       end
 
+      # Strip Finder/download noise: trailing ~, " (2)", " (3)", duplicate spaces.
+      # "Keyboard_Extension_Module_Grey~.skp" → "Keyboard_Extension_Module_Grey.skp"
+      # "Semi-circular_Table_Attachment_Grey (2).skp" → "….Grey.skp"
+      def normalize_model_basename(filename)
+        base = File.basename(filename.to_s)
+        return '' if base.empty?
+        # Repeatedly peel common suffixes before the extension.
+        loop do
+          next_base = base.sub(/~+\.(skp|obj)\z/i, '.\1')
+          next_base = next_base.sub(/\s*\(\d+\)\.(skp|obj)\z/i, '.\1')
+          next_base = next_base.sub(/\s+\.(skp|obj)\z/i, '.\1')
+          break if next_base == base
+          base = next_base
+        end
+        base.gsub(/\s+/, ' ').strip
+      end
+
       def find_model_file(filename)
         name = filename.to_s
         return nil if name.empty?
+        wanted_norm = normalize_model_basename(name)
         models_dir_candidates.each do |dir|
           next unless File.directory?(dir)
           direct = File.join(dir, name)
@@ -79,14 +99,36 @@ module ISOframe
             puts "[ISOframe] models HIT #{direct}"
             return direct
           end
-          # Case-insensitive basename match (APFS usually insensitive; be safe).
+          # Canonical name if caller passed a noisy variant.
+          if !wanted_norm.empty? && wanted_norm.casecmp(File.basename(name)) != 0
+            canon = File.join(dir, wanted_norm)
+            if File.file?(canon)
+              puts "[ISOframe] models HIT (normalized #{File.basename(name)} → #{wanted_norm}) #{canon}"
+              return canon
+            end
+          end
+          # Case-insensitive / normalised basename match among *.skp/*.obj.
           begin
-            hit = Dir.entries(dir).find { |e| e.casecmp(name).zero? }
+            entries = Dir.entries(dir)
+            hit = entries.find { |e| e.casecmp(name).zero? }
             if hit
               path = File.join(dir, hit)
               if File.file?(path)
                 puts "[ISOframe] models HIT (casefold) #{path}"
                 return path
+              end
+            end
+            unless wanted_norm.empty?
+              hit = entries.find do |e|
+                next false unless e =~ /\.(skp|obj)\z/i
+                normalize_model_basename(e).casecmp(wanted_norm).zero?
+              end
+              if hit
+                path = File.join(dir, hit)
+                if File.file?(path)
+                  puts "[ISOframe] models HIT (normalized #{File.basename(name)} ≈ #{hit}) #{path}"
+                  return path
+                end
               end
             end
           rescue StandardError
