@@ -323,8 +323,10 @@ module ISOframe
       end
 
       # When leaving Move (or any tool change), snap feet again.
+      # SketchUp 2026 may pass 3 args (tools, tool_name, tool_id/state) — accept *args.
       class FloorToolsObserver < Sketchup::ToolsObserver
-        def onActiveToolChanged(tools, _tool_name)
+        def onActiveToolChanged(*args)
+          tools = args[0]
           model = (tools.respond_to?(:model) ? tools.model : nil) || Sketchup.active_model
           Constraints.snap_all_floor_sitting!(model)
         rescue StandardError
