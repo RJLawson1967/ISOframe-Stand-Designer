@@ -35,6 +35,7 @@
 # v0.1.116: table Place like screens (no host rebuild/wallpaper); grey tops.
 # v0.1.124: Grouped Table top Grey SKPs; tolerant models/ resolve; no Grey Top UI.
 # v0.1.125: Fabric tab gets a Medium counter accessory + options (Wave counters untouched).
+# v0.1.127: Lumen tab — Place Midi 800, Height / Width, Join (Products::Lumen only).
 
 module ISOframe
   module StandDesigner
@@ -126,6 +127,11 @@ module ISOframe
             puts "[ISOframe] fabric_counter_state: #{e.message}"
           end
         end
+
+        # Lumen tab — Products::Lumen only.
+        bind.call('run_lumen_place') { Products::Lumen.run_place_midi! }
+        bind.call('run_lumen_frame_size') { Products::Lumen.run_frame_size! }
+        bind.call('run_lumen_join') { Products::Lumen.run_join! }
       end
     end
   end
