@@ -67,7 +67,7 @@ def md5(path):
 
 
 def func_body(src, name):
-    m = re.search(r"^( +)def " + re.escape(name) + r"\b.*?^\1end\n", src, re.S | re.M)
+    m = re.search(r"^( +)def " + re.escape(name) + r"(?=[\s(]).*?^\1end\n", src, re.S | re.M)
     return m.group(0) if m else None
 
 
