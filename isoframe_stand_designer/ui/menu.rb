@@ -50,6 +50,7 @@ module ISOframe
         wave.add_item('Keyboard Table') { Products::Wave.run_table_keyboard! }
         wave.add_item('Semi-circular table attachment') { Products::Wave.run_table_semi_circular! }
         wave.add_item('Square Table attachment') { Products::Wave.run_table_square! }
+        wave.add_item('Grey Table Top') { Products::Wave.run_grey_table_top! }
         wave.add_separator
         wave.add_item('Oval Counter') { Products::Wave.run_counter_oval! }
         wave.add_item('Kidney Counter') { Products::Wave.run_counter_kidney! }

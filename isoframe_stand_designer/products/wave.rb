@@ -53,6 +53,10 @@ module ISOframe
           Tools::AddTable.toggle_selected!('square')
         end
 
+        def run_grey_table_top!
+          Tables.grey_table_top_selected!
+        end
+
         def run_counter_oval!
           Counters.place_selected!('oval')
         end
