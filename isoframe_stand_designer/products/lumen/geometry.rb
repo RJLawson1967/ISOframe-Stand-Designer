@@ -276,6 +276,146 @@ module ISOframe
             post_c
           end
 
+          # ------------------------------------------------------------------
+          # Auto-snap (v0.1.128): placement near a free module end → Straight.
+          # Reads module/connector positions only; the move itself is the same
+          # join_walls!(… :straight …) used by the Join button, so Join can
+          # always correct it. pose_straight! / pose_internal_90! are untouched.
+          # ------------------------------------------------------------------
+          def plan_distance(a, b)
+            Math.hypot(a.x - b.x, a.y - b.y)
+          end
+
+          # One scan of the top-level entities (modules + connectors). Cache it
+          # in a tool and rebuild after each place; entries are re-checked alive.
+          def snap_scene(model)
+            insts = lumen_instances(model).select { |e| entity_alive?(e) }
+            {
+              walls: insts.select { |e| lumen_module?(e) },
+              joins: insts.select { |e| lumen_join?(e) }
+            }
+          end
+
+          # No other module tip on this tip and no connector next to it.
+          def snap_end_free?(scene, wall_a, tip, exclude)
+            tol = C::SNAP_OCCUPIED_TOL_MM.mm
+            r = (C::POST_MM * 1.5).mm
+            scene[:walls].each do |w|
+              next unless entity_alive?(w)
+              next if w.entityID == wall_a.entityID
+              next if exclude && entity_alive?(exclude) && w.entityID == exclude.entityID
+              [viewer_left_tip_world(w), viewer_right_tip_world(w)].each do |t|
+                return false if plan_distance(t, tip) <= tol
+              end
+            end
+            scene[:joins].each do |j|
+              next unless entity_alive?(j)
+              return false if plan_distance(j.transformation.origin, tip) <= r
+            end
+            true
+          end
+
+          # Nearest free module end within SNAP_DISTANCE_MM of the new module.
+          #   tips    : the new module's two tip points (Point3d)
+          #   centre  : its body centre (must lie on the open side of the end)
+          #   pointer : optional click point — also counts, no side test (the
+          #             module is then re-seated outward from that end)
+          # Returns [wall_a, end_sym, dist_mm] or nil.
+          def find_snap_target(scene, tips:, centre:, pointer: nil, exclude: nil,
+                               max_mm: C::SNAP_DISTANCE_MM)
+            max_in = max_mm.mm
+            best = nil
+            best_d = nil
+            scene[:walls].each do |wall_a|
+              next unless entity_alive?(wall_a)
+              next if exclude && entity_alive?(exclude) && wall_a.entityID == exclude.entityID
+              %i[left right].each do |end_a|
+                tip = tip_world_for_end(wall_a, end_a)
+                d = nil
+                d = plan_distance(pointer, tip) if pointer
+                fr = join_frame_at_end(wall_a, end_a)
+                side = (centre.x - tip.x) * fr[:outward].x + (centre.y - tip.y) * fr[:outward].y
+                if side > 0.0
+                  df = tips.map { |t| plan_distance(t, tip) }.min
+                  d = df if d.nil? || df < d
+                end
+                next if d.nil? || d > max_in
+                next unless snap_end_free?(scene, wall_a, tip, exclude)
+                if best_d.nil? || d < best_d
+                  best_d = d
+                  best = [wall_a, end_a]
+                end
+              end
+            end
+            best ? [best[0], best[1], best_d * 25.4] : nil
+          end
+
+          # World transform the Straight pose gives a module of width `wb_mm`
+          # mated to wall_a's end (pure maths, mirrors pose_straight!).
+          def straight_snap_transform(wall_a, end_a, wb_mm)
+            fr = join_frame_at_end(wall_a, end_a)
+            tip = fr[:tip]
+            outward = fr[:outward]
+            xb, yb, zb = rh_wall_axes_for_graphic(outward, fr[:ya])
+            origin = if xb.x * outward.x + xb.y * outward.y > 0.0
+                       tip
+                     else
+                       Geom::Point3d.new(tip.x - xb.x * wb_mm.mm, tip.y - xb.y * wb_mm.mm, tip.z)
+                     end
+            Geom::Transformation.new(xb, yb, zb, origin)
+          end
+
+          # Tips + centre of a default module as Place would drop it at `pointer`.
+          def default_place_shape(pointer, base_z)
+            w = C::DEFAULT_WIDTH_MM
+            tr = placement_transform(Geom::Point3d.new(pointer.x, pointer.y, base_z))
+            {
+              tips: [tr.apply(Geom::Point3d.new(0, 0, 0)), tr.apply(Geom::Point3d.new(w.mm, 0, 0))],
+              centre: tr.apply(Geom::Point3d.new((w / 2.0).mm, 0, 0))
+            }
+          end
+
+          # Hover preview for the Place tool: where a module dropped at `pointer`
+          # would snap to (footprint corners in world, plan), or nil.
+          def snap_preview(scene, pointer, base_z)
+            shape = default_place_shape(pointer, base_z)
+            hit = find_snap_target(
+              scene, tips: shape[:tips], centre: shape[:centre], pointer: pointer
+            )
+            return nil unless hit
+            wall_a, end_a, dist = hit
+            tr = straight_snap_transform(wall_a, end_a, C::DEFAULT_WIDTH_MM)
+            w = C::DEFAULT_WIDTH_MM
+            h = C::HALF_DEPTH_MM
+            corners = [[0, -h], [w, -h], [w, h], [0, h]].map do |lx, ly|
+              tr.apply(Geom::Point3d.new(lx.mm, ly.mm, 0))
+            end
+            { wall: wall_a, end: end_a, dist_mm: dist,
+              tip: tip_world_for_end(wall_a, end_a), corners: corners }
+          rescue StandardError
+            nil
+          end
+
+          # Snap a placed module to the nearest free end (Straight). Returns the
+          # wall it snapped to, or nil when nothing is in range.
+          def snap_module!(model, inst, pointer: nil, scene: nil)
+            return nil unless entity_alive?(inst) && lumen_module?(inst)
+            scene ||= snap_scene(model)
+            w = wall_width_mm(inst)
+            tips = [viewer_left_tip_world(inst), viewer_right_tip_world(inst)]
+            centre = inst.transformation.apply(Geom::Point3d.new((w / 2.0).mm, 0, 0))
+            hit = find_snap_target(
+              scene, tips: tips, centre: centre, pointer: pointer, exclude: inst
+            )
+            return nil unless hit
+            wall_a, end_a, _dist = hit
+            res = join_walls!(wall_a, inst, join_type: C::JOIN_TYPE_STRAIGHT, end_a: end_a)
+            res ? wall_a : nil
+          rescue StandardError => e
+            puts "[ISOframe][Lumen] snap_module! failed: #{e.message}"
+            nil
+          end
+
           def entity_alive?(ent)
             ent && ent.respond_to?(:valid?) && ent.valid?
           rescue StandardError
