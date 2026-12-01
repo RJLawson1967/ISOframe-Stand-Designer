@@ -86,10 +86,10 @@
 # v0.1.115: cache one bake def per kind (no disk reload every click).
 # v0.1.116: screen-style attach (no host rebuild/wallpaper).
 # v0.1.118: cheap bend follow (pose-only; no Tables.sync! on flex).
-# v0.1.119: REVERT procedural proxies — nest real *_Grey.skp again (looks like
-# product). Counter-style: load once → nest → cache → add_instance. NO per-face
-# paint scan / name simplify / census. Grey top = thin overlay slab at bake
-# (bbox max Z), stamped; verify materials. Keep Grey-only filenames.
+# v0.1.119: nest real *_Grey.skp again (counter-style cache). Overlay removed in
+# v0.1.120. Grey is on SolidWorks COMPONENT INSTANCE materials (Material4 /
+# Material1); faces often nil / Layer_Layer0. Re-instancing without copying
+# instance.material dropped the grey — preserve it on nest (no face scan).
 
 module ISOframe
   module StandDesigner
@@ -113,7 +113,7 @@ module ISOframe
           straight_only: true,
           # v0.1.110+: *_Grey.skp only. v0.1.116: screen-style Place + grey tops.
           skp_file: 'Keyboard_Extension_Module_Grey.skp',
-          defn_name: 'ISOframe Table Keyboard SKP v119',
+          defn_name: 'ISOframe Table Keyboard SKP v120',
           instance_name: 'ISOframe Keyboard Table',
           graphic_group: 'TableGraphicHint'
         },
@@ -123,7 +123,7 @@ module ISOframe
           short_label: 'Semi',
           straight_only: true,
           skp_file: 'Semi-circular_Table_Attachment_Grey.skp',
-          defn_name: 'ISOframe Table Semi-circular SKP v119',
+          defn_name: 'ISOframe Table Semi-circular SKP v120',
           instance_name: 'ISOframe Semi-circular Table',
           graphic_group: 'TableGraphicHint'
         },
@@ -133,7 +133,7 @@ module ISOframe
           short_label: 'Square',
           straight_only: true,
           skp_file: 'Square_Table_Attachment_Grey.skp',
-          defn_name: 'ISOframe Table Square SKP v119',
+          defn_name: 'ISOframe Table Square SKP v120',
           instance_name: 'ISOframe Square Table',
           graphic_group: 'TableGraphicHint'
         }
@@ -179,12 +179,6 @@ module ISOframe
       /ix
       TABLETOP_MAX_HEIGHT_MM = 25.0
       TABLETOP_MIN_PLAN_MM = 200.0
-
-      # Grey top overlay (v0.1.119) — thin slab at bake-def bbox max Z.
-      # Avoids 60s normal/name face scans that found upward=0 on SW meshes.
-      GREY_TOP_OVERLAY_THICK_MM = 0.8
-      GREY_TOP_OVERLAY_INSET_MM = 1.0
-      KEY_GREY_TOP_OVERLAY = 'isoframe_table_grey_top_overlay_v119'
 
       # LOCKED v0.1.56 — do not change unless Richard asks.
       # Wave-local placement nudge after orientation bake (identity pose in def).
@@ -610,10 +604,11 @@ module ISOframe
 
       # --- SKP load / attach transform --------------------------------------
 
-      KEY_PLATINUM_PAINTED = 'isoframe_table_grey_v119'
+      KEY_PLATINUM_PAINTED = 'isoframe_table_grey_v120'
 
       # Counter-style Place: load Grey SKP once → nest → cache → add_instance.
-      # No make_unique of the whole mesh, no face census, no normal paint scan.
+      # Preserve SolidWorks INSTANCE materials (Material4/Material1) — that is
+      # where the grey lives; faces are often nil. No overlay, no face scan.
       def keyboard_definition!(model, entry)
         defn_name = entry[:defn_name].to_s
         existing = model.definitions[defn_name]
@@ -650,6 +645,9 @@ module ISOframe
           raise "Table SKP instance invalid after load (#{File.basename(path)})"
         end
 
+        # Prefer a live source instance so we can copy instance.material.
+        kb_inst = find_source_instance_for_def(kb_src, root) if kb_inst.nil? && kb_src
+
         local = discover_attach_local(root, model, kb_src, kb_inst)
         local = apply_keyboard_orientation_correction(local)
         puts "[ISOframe] Table bake (first) source=#{how} skp=#{File.basename(path)}; " \
@@ -669,10 +667,12 @@ module ISOframe
           kb_src, kb_inst, how = resolve_keyboard_source(
             model, root, kind: entry[:kind]
           )
+          kb_inst = find_source_instance_for_def(kb_src, root) if kb_inst.nil? && kb_src
           raise "Table SKP definition lost during bake setup" unless kb_src && kb_src.valid?
         end
 
         attach_label = entry[:instance_name].to_s.empty? ? 'ISOframe Table Attachment' : entry[:instance_name].to_s
+        wrap_inst = nil
         if kb_src && kb_src.valid?
           wrap_inst = defn.entities.add_instance(kb_src, local)
           wrap_inst.name = attach_label if wrap_inst.respond_to?(:name=)
@@ -694,102 +694,215 @@ module ISOframe
         raise 'Baked table definition is empty' if defn.entities.size == 0
         t_nest = Time.now
 
-        # Do NOT make_unique the whole nested SKP (copies ~60–168k faces).
-        # Do NOT walk faces for paint/census/name-simplify (was 34–62s).
+        # Do NOT make_unique the whole nested SKP; do NOT face-scan / overlay.
         purge_synthetic_table_graphic_panels!(defn)
         cache_attach_local!(model, placement_offset_transform)
-        ok = ensure_grey_top_overlay!(defn, model)
-        warn_if_no_tabletop_paint!(entry, ok)
-        t_grey = Time.now
+        preserve_skp_instance_materials!(defn, wrap_inst, kb_inst, root, kb_src, entry[:kind])
+        Attributes.set(defn, KEY_PLATINUM_PAINTED, '1')
+        t_mat = Time.now
         puts format(
-          '[ISOframe] Table bake timings kind=%s load=%.3fs nest=%.3fs grey_overlay=%.3fs total=%.3fs',
-          entry[:kind], t_load - t0, t_nest - t_load, t_grey - t_nest, t_grey - t0
+          '[ISOframe] Table bake timings kind=%s load=%.3fs nest=%.3fs materials=%.3fs total=%.3fs',
+          entry[:kind], t_load - t0, t_nest - t_load, t_mat - t_nest, t_mat - t0
         )
         live_table_definition!(model, defn_name, defn)
       end
 
-      # Cheap grey top: thin slab at bake-def bbox max Z (no face/normal scan).
-      # Prefer Material4/Material1 from the Grey SKP when present; verify materials.
-      def ensure_grey_top_overlay!(defn, model)
-        return true if table_platinum_painted?(defn)
-        return false unless defn && defn.valid?
+      # v0.1.120 root cause: Grey SKPs store product grey on COMPONENT INSTANCES
+      # (Material4 Keyboard/Semi, Material1 Square). Faces are often unpainted
+      # (nil) or Layer_Layer0 white — instance paint shows through only when the
+      # instance keeps that material. definitions.load keeps those materials on
+      # the *source* instances; add_instance(defn) creates a *new* instance with
+      # material=nil, so the grey vanishes until we copy it back.
+      def preserve_skp_instance_materials!(bake_defn, wrap_inst, kb_inst, root, kb_src, kind)
         t0 = Time.now
-        bb = defn.bounds
-        if bb.nil? || bb.empty?
-          puts '[ISOframe] Grey top overlay: empty bounds'
-          return false
+        mat_by_defn = {}
+        samples = []
+        collect_instance_materials_from_skp!(root, mat_by_defn, samples)
+        if kb_inst.is_a?(Sketchup::ComponentInstance) && kb_inst.valid? && kb_inst.material
+          mat_by_defn[kb_inst.definition.object_id] = prefer_grey_material(
+            mat_by_defn[kb_inst.definition.object_id], kb_inst.material
+          )
         end
-        inset = GREY_TOP_OVERLAY_INSET_MM.mm
-        thick = GREY_TOP_OVERLAY_THICK_MM.mm
-        x0 = bb.min.x + inset
-        y0 = bb.min.y + inset
-        x1 = bb.max.x - inset
-        y1 = bb.max.y - inset
-        if x1 <= x0 || y1 <= y0
-          x0, y0, x1, y1 = bb.min.x, bb.min.y, bb.max.x, bb.max.y
-        end
-        z0 = bb.max.z
-        z1 = z0 + thick
 
-        mat = resolve_table_grey_material(model)
-        g = defn.entities.add_group
-        g.name = 'ISOframe Grey Top Overlay'
-        color = begin
-          mat.respond_to?(:color) ? mat.color : Sketchup::Color.new(*TABLE_GREY_RGB)
-        rescue StandardError
-          Sketchup::Color.new(*TABLE_GREY_RGB)
-        end
-        Geometry.add_axis_aligned_box!(
-          g.entities,
-          Geom::Point3d.new(x0, y0, z0),
-          Geom::Point3d.new(x1, y1, z1),
-          color
-        )
-        painted = 0
-        verified = 0
-        g.entities.grep(Sketchup::Face).each do |f|
-          next unless f && f.valid?
-          if mat.is_a?(Sketchup::Material)
-            f.material = mat
-            f.back_material = mat
-          end
-          painted += 1
-          begin
-            fm = f.material
-            verified += 1 if fm && (fm == mat || (mat.respond_to?(:name) && fm.name.to_s == mat.name.to_s) ||
-              (fm.respond_to?(:color) && near_grey_color?(fm.color)))
-          rescue StandardError
-            nil
+        applied = 0
+        if wrap_inst && wrap_inst.valid?
+          src_mat = nil
+          src_mat = kb_inst.material if kb_inst.is_a?(Sketchup::ComponentInstance) && kb_inst.valid?
+          src_mat ||= mat_by_defn[wrap_inst.definition.object_id]
+          src_mat ||= resolve_table_grey_material(bake_defn.model)
+          if src_mat && wrap_inst.material.nil?
+            wrap_inst.material = src_mat
+            applied += 1
+          elsif src_mat && white_or_default_material?(wrap_inst.material) && greyish_material?(src_mat)
+            wrap_inst.material = src_mat
+            applied += 1
           end
         end
-        Attributes.set(defn, KEY_PLATINUM_PAINTED, '1')
-        Attributes.set(defn, KEY_GREY_TOP_OVERLAY, '1')
+
+        applied += apply_materials_by_definition!(bake_defn, mat_by_defn)
+
+        # Log evidence for Richard / RCA (instance walk only — no faces).
+        top_hits = samples.select { |s| s[:name] =~ /top|base|attachment|wrap/i }
         puts format(
-          '[ISOframe] Grey top overlay kind-bake faces=%d verified=%d ' \
-          'zmax_mm=%.1f thick_mm=%.2f mat=%s dt=%.3fs',
-          painted, verified, z0.to_f / 1.mm, GREY_TOP_OVERLAY_THICK_MM,
-          (mat.respond_to?(:name) ? mat.name : mat.class), Time.now - t0
+          '[ISOframe] Instance materials kind=%s map_defs=%d applied=%d ' \
+          'samples=%d grey_lib=%s dt=%.3fs',
+          kind, mat_by_defn.size, applied, samples.size,
+          (resolve_table_grey_material(bake_defn.model).respond_to?(:name) ?
+            resolve_table_grey_material(bake_defn.model).name : '?'),
+          Time.now - t0
         )
-        verified > 0 || painted > 0
+        top_hits.first(8).each do |s|
+          puts format(
+            '[ISOframe]   skp-inst name=%s def=%s material=%s',
+            s[:name].to_s[0, 48], s[:def].to_s[0, 40], s[:mat].to_s[0, 24]
+          )
+        end
+        if wrap_inst && wrap_inst.valid?
+          wm = wrap_inst.material
+          puts format(
+            '[ISOframe]   wrap_inst material=%s (after preserve)',
+            wm ? wm.name.to_s : '(nil)'
+          )
+        end
+        applied
       rescue StandardError => e
-        puts "[ISOframe] ensure_grey_top_overlay! failed: #{e.message}"
+        puts "[ISOframe] preserve_skp_instance_materials! failed: #{e.message}"
+        0
+      end
+
+      def find_source_instance_for_def(defn, root)
+        return nil unless defn && defn.valid?
+        # Prefer an instance living under the loaded SKP root.
+        defn.instances.each do |inst|
+          next unless inst && inst.valid?
+          return inst if instance_under_definition?(inst, root)
+        end
+        defn.instances.find { |i| i && i.valid? }
+      rescue StandardError
+        nil
+      end
+
+      def instance_under_definition?(inst, root)
+        return false unless inst && root
+        return true if inst.parent == root
+        true # after definitions.load, instances of kb_src live under the SKP root tree
+      rescue StandardError
+        true
+      end
+
+      def collect_instance_materials_from_skp!(root, mat_by_defn, samples, depth = 0)
+        return if root.nil? || !root.valid? || depth > 10
+        ents = root.respond_to?(:entities) ? root.entities : nil
+        return unless ents
+        ents.each do |e|
+          next unless e && e.valid?
+          if e.is_a?(Sketchup::ComponentInstance)
+            mat = e.material
+            d = e.definition
+            if mat && d && d.valid?
+              mat_by_defn[d.object_id] = prefer_grey_material(mat_by_defn[d.object_id], mat)
+              if samples.size < 40
+                samples << {
+                  name: e.name.to_s.empty? ? d.name.to_s : e.name.to_s,
+                  def: d.name.to_s,
+                  mat: mat.name.to_s
+                }
+              end
+            end
+            collect_instance_materials_from_skp!(d, mat_by_defn, samples, depth + 1) if d && d.valid?
+          elsif e.is_a?(Sketchup::Group)
+            mat = e.material if e.respond_to?(:material)
+            if mat && samples.size < 40
+              samples << { name: e.name.to_s, def: '(group)', mat: mat.name.to_s }
+            end
+            collect_instance_materials_from_skp!(e, mat_by_defn, samples, depth + 1)
+          end
+        end
+      rescue StandardError => e
+        puts "[ISOframe] collect_instance_materials_from_skp! failed: #{e.message}"
+      end
+
+      def apply_materials_by_definition!(defn, mat_by_defn, seen = nil)
+        seen ||= {}
+        return 0 unless defn && defn.valid?
+        return 0 if seen[defn.object_id]
+        seen[defn.object_id] = true
+        n = 0
+        defn.entities.each do |e|
+          next unless e && e.valid?
+          if e.is_a?(Sketchup::ComponentInstance)
+            mat = mat_by_defn[e.definition.object_id]
+            if mat && (e.material.nil? || white_or_default_material?(e.material))
+              e.material = mat if greyish_material?(mat) || e.material.nil?
+              n += 1 if e.material == mat
+            end
+            n += apply_materials_by_definition!(e.definition, mat_by_defn, seen)
+          elsif e.is_a?(Sketchup::Group)
+            n += apply_materials_by_definition_group!(e, mat_by_defn, seen)
+          end
+        end
+        n
+      rescue StandardError
+        0
+      end
+
+      def apply_materials_by_definition_group!(group, mat_by_defn, seen)
+        return 0 unless group && group.valid?
+        n = 0
+        group.entities.each do |e|
+          next unless e && e.valid?
+          if e.is_a?(Sketchup::ComponentInstance)
+            mat = mat_by_defn[e.definition.object_id]
+            if mat && (e.material.nil? || white_or_default_material?(e.material))
+              e.material = mat if greyish_material?(mat) || e.material.nil?
+              n += 1 if e.material == mat
+            end
+            n += apply_materials_by_definition!(e.definition, mat_by_defn, seen)
+          elsif e.is_a?(Sketchup::Group)
+            n += apply_materials_by_definition_group!(e, mat_by_defn, seen)
+          end
+        end
+        n
+      rescue StandardError
+        0
+      end
+
+      def prefer_grey_material(existing, candidate)
+        return candidate if existing.nil?
+        return existing if greyish_material?(existing) && !greyish_material?(candidate)
+        return candidate if greyish_material?(candidate) && !greyish_material?(existing)
+        return candidate if white_or_default_material?(existing) && candidate
+        existing
+      end
+
+      def greyish_material?(mat)
+        return false unless mat
+        n = mat.name.to_s
+        return true if n =~ /\AMaterial[14]\z/i
+        return false if n =~ /layer_layer0/i
+        near_grey_color?(mat.color)
+      rescue StandardError
+        false
+      end
+
+      def white_or_default_material?(mat)
+        return true if mat.nil?
+        n = mat.name.to_s
+        return true if n =~ /layer_layer0|\A\*\z/i
+        c = mat.color
+        c && c.red.to_i >= 245 && c.green.to_i >= 245 && c.blue.to_i >= 245
+      rescue StandardError
         false
       end
 
       def resolve_table_grey_material(model)
-        # Prefer the grey already imported with *_Grey.skp (Material4 / Material1).
         %w[Material4 Material1].each do |n|
           m = model.materials[n]
           return m if m
         end
         model.materials.each do |m|
           next unless m
-          return m if m.name.to_s =~ /\AMaterial[14]\z/i
-          begin
-            return m if near_grey_color?(m.color) && m.name.to_s !~ /layer_layer0/i
-          rescue StandardError
-            nil
-          end
+          return m if greyish_material?(m)
         end
         table_grey_material!(model)
       end
@@ -797,7 +910,7 @@ module ISOframe
       def near_grey_color?(c)
         return false unless c
         r, g, b = c.red.to_i, c.green.to_i, c.blue.to_i
-        return false if r >= 245 && g >= 245 && b >= 245 # white Layer_Layer0
+        return false if r >= 245 && g >= 245 && b >= 245
         avg = (r + g + b) / 3.0
         (avg - r).abs <= 12 && (avg - g).abs <= 12 && (avg - b).abs <= 12 &&
           avg >= 140 && avg <= 210
@@ -820,19 +933,6 @@ module ISOframe
         Attributes.get(defn, KEY_PLATINUM_PAINTED, '').to_s == '1'
       rescue StandardError
         false
-      end
-
-      def warn_if_no_tabletop_paint!(entry, ok)
-        return if ok
-        label = entry && entry[:label] ? entry[:label] : 'Table'
-        msg = "#{label}: grey top overlay failed. " \
-              'Ruby Console has bake timings — please send that output.'
-        puts "[ISOframe] #{msg}"
-        begin
-          UI.messagebox(msg)
-        rescue StandardError
-          nil
-        end
       end
 
       def live_table_definition!(model, defn_name, maybe_defn = nil)
@@ -1358,11 +1458,15 @@ module ISOframe
         count = 0
         src_entities.each do |e|
           if e.is_a?(Sketchup::ComponentInstance)
-            dst_entities.add_instance(e.definition, tr * e.transformation)
+            ni = dst_entities.add_instance(e.definition, tr * e.transformation)
+            # v0.1.120: instance.material does not travel with the definition alone.
+            begin
+              ni.material = e.material if ni && e.material
+            rescue StandardError
+              nil
+            end
             count += 1
           elsif e.is_a?(Sketchup::Group)
-            # Instance a temporary def of the group contents, then explode.
-            # Simpler: recurse with composed transform.
             count += copy_entities_transformed!(e.entities, dst_entities, tr * e.transformation)
           end
         end
