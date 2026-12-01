@@ -34,7 +34,7 @@
 # v0.1.115: cache table bake defs (fast Place); stronger Platinum top paint.
 # v0.1.116: table Place like screens (no host rebuild/wallpaper); grey tops.
 # v0.1.124: Grouped Table top Grey SKPs; tolerant models/ resolve; no Grey Top UI.
-# Freestanding counters stay Wave-only (Fabric tab has no counter actions).
+# v0.1.125: Fabric tab gets a Medium counter accessory + options (Wave counters untouched).
 
 module ISOframe
   module StandDesigner
@@ -117,6 +117,15 @@ module ISOframe
         bind.call('run_fabric_height') { Products::Fabric.run_frame_size! }
         bind.call('run_fabric_join') { Products::Fabric.run_join! }
         bind.call('run_fabric_rear_graphic') { Products::Fabric.run_rear_graphic! }
+        # Fabric counter accessory (v0.1.125): options come from the panel.
+        bind.call('run_fabric_counter') { |_ctx, payload| Products::Fabric.run_counter!(payload) }
+        bind.call('fabric_counter_state') do |*_|
+          begin
+            dlg.execute_script("isoFabricCounterState(#{Products::Fabric.counter_panel_state_json})")
+          rescue StandardError => e
+            puts "[ISOframe] fabric_counter_state: #{e.message}"
+          end
+        end
       end
     end
   end

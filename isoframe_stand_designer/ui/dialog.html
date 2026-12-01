@@ -66,6 +66,16 @@
       font-size: 10px;
       padding: 6px 4px;
     }
+    .opts {
+      border: 1px solid #ccc; border-radius: 4px; background: #fafafa;
+      padding: 8px 10px; margin: 8px 0 6px; font-size: 12px;
+    }
+    .opts h2 { font-size: 12px; margin: 0 0 6px; }
+    .opts label { display: block; margin: 0 0 4px; }
+    .opts select { width: 100%; margin: 0 0 8px; padding: 3px; font-size: 12px; box-sizing: border-box; }
+    .opts .off { color: #999; }
+    .opts .soon { font-size: 10px; color: #b36b00; font-weight: 600; margin-left: 4px; }
+    .opts .sub { font-size: 11px; color: #777; margin: 0 0 6px; }
     .hint { font-size: 11px; color: #666; margin: 8px 0 0; line-height: 1.35; max-width: 24em; }
     .shell {
       font-size: 12px;
@@ -90,6 +100,65 @@
       } catch (e2) {}
     }
 
+    function isoRunArg(name, arg) {
+      try {
+        if (window.sketchup && typeof window.sketchup[name] === 'function') {
+          window.sketchup[name](arg);
+          return;
+        }
+      } catch (e) {}
+      try {
+        window.location = 'sketchup:' + name + '@' + encodeURIComponent(arg);
+      } catch (e2) {}
+    }
+
+    function isoPlaceFabricCounter() {
+      var sel = document.getElementById('fc-size');
+      var shelf = document.getElementById('fc-shelf');
+      var door = document.getElementById('fc-door');
+      isoRunArg('run_fabric_counter', JSON.stringify({
+        size: sel ? sel.value : 'medium',
+        shelf: !!(shelf && !shelf.disabled && shelf.checked),
+        lockable_door: !!(door && !door.disabled && door.checked)
+      }));
+    }
+
+    // Ruby pushes which options have an SKP yet; until then they stay disabled.
+    function isoFabricCounterState(state) {
+      try {
+        var sel = document.getElementById('fc-size');
+        if (sel && state.sizes && state.sizes.length) {
+          sel.innerHTML = '';
+          state.sizes.forEach(function (s) {
+            var o = document.createElement('option');
+            o.value = s.id;
+            o.textContent = s.label;
+            sel.appendChild(o);
+          });
+        }
+        var map = { shelf: ['fc-shelf', 'fc-shelf-lbl', 'fc-shelf-soon'],
+                    lockable_door: ['fc-door', 'fc-door-lbl', 'fc-door-soon'] };
+        (state.options || []).forEach(function (op) {
+          var ids = map[op.id];
+          if (!ids) return;
+          var cb = document.getElementById(ids[0]);
+          var lbl = document.getElementById(ids[1]);
+          var soon = document.getElementById(ids[2]);
+          if (cb) { cb.disabled = !op.available; if (!op.available) cb.checked = false; }
+          if (lbl) lbl.className = op.available ? '' : 'off';
+          if (soon) soon.style.display = op.available ? 'none' : 'inline';
+        });
+      } catch (e) {}
+    }
+
+    function isoRequestFabricCounterState() {
+      try {
+        if (window.sketchup && typeof window.sketchup.fabric_counter_state === 'function') {
+          window.sketchup.fabric_counter_state();
+        }
+      } catch (e) {}
+    }
+
     function isoShowTab(id) {
       var panels = document.querySelectorAll('.panel');
       for (var i = 0; i < panels.length; i++) {
@@ -103,6 +172,8 @@
 
     document.addEventListener('DOMContentLoaded', function () {
       isoShowTab('wave');
+      isoRequestFabricCounterState();
+      setTimeout(isoRequestFabricCounterState, 400);
     });
   </script>
 </head>
@@ -161,6 +232,18 @@
     <button type="button" class="action" onclick="isoRun('run_fabric_frame_size')">Height / Width…</button>
     <button type="button" class="action" onclick="isoRun('run_fabric_join')">Join…</button>
     <button type="button" class="action" onclick="isoRun('run_fabric_rear_graphic')">Rear Graphic</button>
+    <div class="opts" id="fabric-counter">
+      <h2>Counter</h2>
+      <p class="sub">Freestanding on the floor. Pick options, then click Place and click the floor.</p>
+      <label for="fc-size">Size</label>
+      <select id="fc-size">
+        <option value="medium">Medium (800 × 500 × 1000 mm)</option>
+      </select>
+      <label id="fc-shelf-lbl" class="off"><input type="checkbox" id="fc-shelf" disabled /> Shelf upgrade<span class="soon" id="fc-shelf-soon">coming soon</span></label>
+      <label id="fc-door-lbl" class="off"><input type="checkbox" id="fc-door" disabled /> Lockable rear door<span class="soon" id="fc-door-soon">coming soon</span></label>
+      <p class="sub">Default: fully enclosed (fabric on all 4 sides).</p>
+      <button type="button" class="action" onclick="isoPlaceFabricCounter()">Place Medium Counter</button>
+    </div>
     <p class="hint">
       No flex. Place Midi is always 900×2270 edge-to-edge. Frame Size grows
       width to the RIGHT (front view); starter stays left. Join: choose
@@ -169,7 +252,9 @@
       External listed as coming soon. Fabric covers posts, rails, and 12.5 mm
       braces. Rear Graphic: select a Fabric wall to add a back-face sheet the
       same size as the front, or select a wall that already has one to remove it
-      (front and joins unchanged).
+      (front and joins unchanged). Counter: Size Medium places a freestanding
+      800 × 500 × 1000 mm fully enclosed counter on the floor (Z locked). Shelf
+      upgrade and Lockable rear door are greyed out until their models arrive.
     </p>
   </div>
   <div id="panel-lumen" class="panel" role="tabpanel">

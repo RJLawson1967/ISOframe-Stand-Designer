@@ -67,6 +67,8 @@ module ISOframe
         fabric.add_item('Height / Width…') { Products::Fabric.run_frame_size! }
         fabric.add_item('Join…') { Products::Fabric.run_join! }
         fabric.add_item('Rear Graphic') { Products::Fabric.run_rear_graphic! }
+        fabric.add_separator
+        fabric.add_item('Place Medium Counter (800×500×1000)') { Products::Fabric.run_counter! }
       end
 
       def install_shell_submenu!(menu, id, mod)
