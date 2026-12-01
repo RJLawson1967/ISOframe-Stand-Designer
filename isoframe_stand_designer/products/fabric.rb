@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 # Fabric product (v0.1.107) — place Midi, Frame Size, Join, Rear Graphic toggle.
+# v0.1.125: run_counter! (Medium counter accessory) added; rest unchanged.
 # Fabric covers entire Al frame; all geometry above floorspace top.
 # Firewall: no Wave flex / Geometry rebuild. Floorspace is shared UI only.
 # Join geometry locked; join lifecycle validates entities after erase.
@@ -115,6 +116,15 @@ module ISOframe
             JoinTool.new(join_type: join_type, join_variant: join_variant)
           )
           true
+        end
+
+        # Table accessories: counter (v0.1.125). payload = nil → Medium, enclosed.
+        def run_counter!(payload = nil)
+          Counter.run!(payload)
+        end
+
+        def counter_panel_state_json
+          Counter.panel_state_json
         end
 
         # Select a Fabric wall → toggle rear graphic (add if absent, remove if present).

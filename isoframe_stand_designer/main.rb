@@ -37,6 +37,7 @@ module ISOframe
         products/fabric/place_tool
         products/fabric/frame_size
         products/fabric/join_tool
+        products/fabric/counter
         products/fabric
         products/lumen
         products/ripple
