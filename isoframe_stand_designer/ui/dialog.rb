@@ -33,7 +33,7 @@
 # v0.1.114: never purge/delete ComponentDefinitions mid-Place (deleted-def crash).
 # v0.1.115: cache table bake defs (fast Place); stronger Platinum top paint.
 # v0.1.116: table Place like screens (no host rebuild/wallpaper); grey tops.
-# v0.1.121: paint table tops grey on bake+cache; Grey Table Top command.
+# v0.1.122: Richard redraw Grey SKPs (face-painted tops); no auto re-paint on Place.
 # Freestanding counters stay Wave-only (Fabric tab has no counter actions).
 
 module ISOframe

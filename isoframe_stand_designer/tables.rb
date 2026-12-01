@@ -86,11 +86,10 @@
 # v0.1.115: cache one bake def per kind (no disk reload every click).
 # v0.1.116: screen-style attach (no host rebuild/wallpaper).
 # v0.1.118: cheap bend follow (pose-only; no Tables.sync! on flex).
-# v0.1.120: preserve SKP instance materials (often not enough — tops use
-# Layer_Layer0 on faces, so instance paint does not show). v0.1.121: find top
-# parts by name/bbox, make_unique, unlock, set ISOframe Table Grey on the
-# instance AND faces of that part only; run on bake and cache-hit; menu
-# "Grey Table Top" for one-click manual fix. Avoid Material4 name collision.
+# v0.1.122: Richard's redrawn *_Grey.skp have grey painted ON FACES (exploded
+# tops). Do NOT auto re-paint on Place (would fight his materials / miss new
+# structure). Keep Grey Table Top menu as optional manual tool. Instance
+# material carry-over stays (harmless when faces already grey).
 
 module ISOframe
   module StandDesigner
@@ -114,7 +113,7 @@ module ISOframe
           straight_only: true,
           # v0.1.110+: *_Grey.skp only. v0.1.116: screen-style Place + grey tops.
           skp_file: 'Keyboard_Extension_Module_Grey.skp',
-          defn_name: 'ISOframe Table Keyboard SKP v121',
+          defn_name: 'ISOframe Table Keyboard SKP v122',
           instance_name: 'ISOframe Keyboard Table',
           graphic_group: 'TableGraphicHint'
         },
@@ -124,7 +123,7 @@ module ISOframe
           short_label: 'Semi',
           straight_only: true,
           skp_file: 'Semi-circular_Table_Attachment_Grey.skp',
-          defn_name: 'ISOframe Table Semi-circular SKP v121',
+          defn_name: 'ISOframe Table Semi-circular SKP v122',
           instance_name: 'ISOframe Semi-circular Table',
           graphic_group: 'TableGraphicHint'
         },
@@ -134,7 +133,7 @@ module ISOframe
           short_label: 'Square',
           straight_only: true,
           skp_file: 'Square_Table_Attachment_Grey.skp',
-          defn_name: 'ISOframe Table Square SKP v121',
+          defn_name: 'ISOframe Table Square SKP v122',
           instance_name: 'ISOframe Square Table',
           graphic_group: 'TableGraphicHint'
         }
@@ -467,7 +466,7 @@ module ISOframe
         inst.name = entry[:instance_name]
         Attributes.set(inst, Constants::KEY_TABLE_KIND, type_key.to_s)
         Attributes.set(inst, Constants::KEY_TABLE_HOST, mid.to_s)
-        # Grey tops are painted on the cached bake def (ensure_table_tops_grey!).
+        # v0.1.122: grey is on SKP faces; Place does not re-paint tops.
         # Carry any prior table artwork path from host → new sibling.
         prior = Attributes.get(host, Constants::KEY_TABLE_ARTWORK_PATH, '').to_s
         Attributes.set(inst, Constants::KEY_TABLE_ARTWORK_PATH, prior) unless prior.empty?
@@ -605,20 +604,19 @@ module ISOframe
 
       # --- SKP load / attach transform --------------------------------------
 
-      KEY_PLATINUM_PAINTED = 'isoframe_table_grey_v121'
-      KEY_TOPS_GREY_V121 = 'isoframe_table_tops_grey_v121'
-      # Face paint budget for one top part (Boss-Extrude tops can be dense).
+      KEY_PLATINUM_PAINTED = 'isoframe_table_grey_v122'
+      KEY_TOPS_GREY_V121 = 'isoframe_table_tops_grey_v121' # legacy stamp; unused on Place
+      # Face paint budget for optional Grey Table Top menu only.
       TOP_FACE_PAINT_MAX = 25_000
 
       # Counter-style Place: load Grey SKP once → nest → cache → add_instance.
-      # v0.1.121: always ensure tops grey (bake + cache hit) via named top parts.
+      # v0.1.122: SKP faces already grey — do not auto-paint on bake/cache hit.
       def keyboard_definition!(model, entry)
         defn_name = entry[:defn_name].to_s
         existing = model.definitions[defn_name]
         if existing && existing.valid? && !existing.image? && existing.entities.size > 0
-          puts "[ISOframe] Table bake cache hit kind=#{entry[:kind]} def=#{defn_name}"
-          # v0.1.120 only ran material preserve on first bake — cache hits stayed white.
-          ensure_table_tops_grey!(existing, model, entry[:kind], reason: 'cache-hit')
+          puts "[ISOframe] Table bake cache hit kind=#{entry[:kind]} def=#{defn_name} " \
+               '(SKP face grey; no auto re-paint)'
           return existing
         end
 
@@ -699,29 +697,30 @@ module ISOframe
         raise 'Baked table definition is empty' if defn.entities.size == 0
         t_nest = Time.now
 
-        # Do NOT make_unique the whole nested SKP; do NOT overlay film.
+        # Do NOT make_unique the whole nested SKP; do NOT auto-paint tops
+        # (v0.1.122 redraw SKPs already have Material4/1 on faces).
         purge_synthetic_table_graphic_panels!(defn)
         cache_attach_local!(model, placement_offset_transform)
         preserve_skp_instance_materials!(defn, wrap_inst, kb_inst, root, kb_src, entry[:kind])
-        ensure_table_tops_grey!(defn, model, entry[:kind], reason: 'first-bake')
+        Attributes.set(defn, KEY_PLATINUM_PAINTED, '1')
         t_mat = Time.now
         puts format(
-          '[ISOframe] Table bake timings kind=%s load=%.3fs nest=%.3fs grey_tops=%.3fs total=%.3fs',
+          '[ISOframe] Table bake timings kind=%s load=%.3fs nest=%.3fs materials=%.3fs total=%.3fs ' \
+          '(face grey from SKP; auto top-paint off)',
           entry[:kind], t_load - t0, t_nest - t_load, t_mat - t_nest, t_mat - t0
         )
         live_table_definition!(model, defn_name, defn)
       end
 
-      # Paint named (or bbox) top part(s) with dedicated ISOframe Table Grey.
-      # Why instance-only preserve failed: tops often have Layer_Layer0 (white) on
-      # faces, which hides instance.material. Also Material4 may collide with an
-      # existing differently-coloured Material4 in the host model.
+      # Optional Grey Table Top helper (menu/panel). NOT called on Place/bake in
+      # v0.1.122 — Richard's redraw SKPs already paint grey on faces. Kept for
+      # manual repair if a host model somehow loses face materials.
       def ensure_table_tops_grey!(defn, model, kind, reason: 'bake')
         return false unless defn && defn.valid?
         ver = begin
           EXTENSION_VERSION
         rescue StandardError
-          '0.1.121'
+          '0.1.122'
         end
         t0 = Time.now
         grey = table_grey_material!(model)
@@ -902,7 +901,7 @@ module ISOframe
           ver = begin
             EXTENSION_VERSION
           rescue StandardError
-            '0.1.121'
+            '0.1.122'
           end
           sel.each do |ent|
             before = material_label(ent)
