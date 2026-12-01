@@ -84,11 +84,10 @@
 # (purge stale white caches); make_unique nested; Platinum paint tops only.
 # v0.1.114: do NOT purge_unused / delete defs mid-Place (deleted ComponentDefinition).
 # v0.1.115: cache one bake def per kind (no disk reload every click); paint tops.
-# v0.1.116: ROOT CAUSE — Place was slow because attach! rebuilt the whole Wave
-# host + reapplied wallpaper every click (screens do not). Counters are fast
-# because they only add_instance a cached def. Fix: screen-style attach (unique
-# + erase flexibeam only). Grey SKPs ship Material4 RGB(178,179,179) but tops
-# often stay on white Layer_Layer0 — paint upward top faces with that grey.
+# v0.1.116: screen-style attach (no host rebuild/wallpaper).
+# v0.1.117: Grey SKPs are ~168k faces — NEVER walk all faces on Place (34s).
+# Paint only named/geometric top containers; fix normal transform; skip
+# make_unique of the whole mesh; ToolsObserver arity fixed in constraints.rb.
 
 module ISOframe
   module StandDesigner
@@ -112,7 +111,7 @@ module ISOframe
           straight_only: true,
           # v0.1.110+: *_Grey.skp only. v0.1.116: screen-style Place + grey tops.
           skp_file: 'Keyboard_Extension_Module_Grey.skp',
-          defn_name: 'ISOframe Table Keyboard SKP v116',
+          defn_name: 'ISOframe Table Keyboard SKP v117',
           instance_name: 'ISOframe Keyboard Table',
           graphic_group: 'TableGraphicHint'
         },
@@ -122,7 +121,7 @@ module ISOframe
           short_label: 'Semi',
           straight_only: true,
           skp_file: 'Semi-circular_Table_Attachment_Grey.skp',
-          defn_name: 'ISOframe Table Semi-circular SKP v116',
+          defn_name: 'ISOframe Table Semi-circular SKP v117',
           instance_name: 'ISOframe Semi-circular Table',
           graphic_group: 'TableGraphicHint'
         },
@@ -132,7 +131,7 @@ module ISOframe
           short_label: 'Square',
           straight_only: true,
           skp_file: 'Square_Table_Attachment_Grey.skp',
-          defn_name: 'ISOframe Table Square SKP v116',
+          defn_name: 'ISOframe Table Square SKP v117',
           instance_name: 'ISOframe Square Table',
           graphic_group: 'TableGraphicHint'
         }
@@ -458,11 +457,7 @@ module ISOframe
         inst.name = entry[:instance_name]
         Attributes.set(inst, Constants::KEY_TABLE_KIND, type_key.to_s)
         Attributes.set(inst, Constants::KEY_TABLE_HOST, mid.to_s)
-        # Grey paint happens once at bake; re-check stamp after instance.
-        if inst && inst.valid? && !table_platinum_painted?(inst.definition)
-          ok = paint_tabletop_platinum!(inst.definition)
-          warn_if_no_tabletop_paint!(entry, ok)
-        end
+        # Grey paint runs once at first bake only (never walk 168k faces here).
         # Carry any prior table artwork path from host → new sibling.
         prior = Attributes.get(host, Constants::KEY_TABLE_ARTWORK_PATH, '').to_s
         Attributes.set(inst, Constants::KEY_TABLE_ARTWORK_PATH, prior) unless prior.empty?
@@ -560,18 +555,16 @@ module ISOframe
 
       # --- SKP load / attach transform --------------------------------------
 
-      KEY_PLATINUM_PAINTED = 'isoframe_table_grey_v116'
+      KEY_PLATINUM_PAINTED = 'isoframe_table_grey_v117'
 
       # Freestanding/counter-style cache: reuse bake def per kind; load SKP once.
+      # v0.1.117: Grey SKP ≈168k faces — Place must NOT walk them (was 34s).
       def keyboard_definition!(model, entry)
         defn_name = entry[:defn_name].to_s
         existing = model.definitions[defn_name]
         if existing && existing.valid? && !existing.image? && existing.entities.size > 0
           puts "[ISOframe] Table bake cache hit kind=#{entry[:kind]} def=#{defn_name}"
-          unless table_platinum_painted?(existing)
-            ok = paint_tabletop_platinum!(existing)
-            warn_if_no_tabletop_paint!(entry, ok)
-          end
+          # Never re-walk faces on cache hit — paint runs once at first bake only.
           return existing
         end
 
@@ -627,7 +620,8 @@ module ISOframe
           raise "Table SKP definition lost during bake setup" unless kb_src && kb_src.valid?
         end
 
-        # Counter-style: nest the loaded SKP definition (materials preserved).
+        # Counter-style: nest the loaded SKP definition as-is (no explode / no
+        # make_unique of the 168k-face mesh — that duplicated work and slowed Place).
         attach_label = entry[:instance_name].to_s.empty? ? 'ISOframe Table Attachment' : entry[:instance_name].to_s
         if kb_src && kb_src.valid?
           wrap_inst = defn.entities.add_instance(kb_src, local)
@@ -650,22 +644,16 @@ module ISOframe
         raise 'Baked table definition is empty' if defn.entities.size == 0
         t_nest = Time.now
 
-        # make_unique so grey paint edits the nested copy, not a shared import.
-        uniquify_nested_table_instances!(defn)
-        defn = live_table_definition!(model, defn_name, defn)
-        t_unique = Time.now
-
+        # Do NOT make_unique the whole nested SKP (copies ~168k faces).
+        # Do NOT dump_baked_entity_names (walks the whole tree).
         purge_synthetic_table_graphic_panels!(defn)
-        mark_table_graphic_targets!(defn)
-        dump = dump_baked_entity_names(defn.entities, 0)
-        puts "[ISOframe] Table bake entities: #{dump}"
         cache_attach_local!(model, placement_offset_transform)
         ok = paint_tabletop_platinum!(defn)
         warn_if_no_tabletop_paint!(entry, ok)
         t_paint = Time.now
         puts format(
-          '[ISOframe] Table bake timings kind=%s load=%.3fs nest=%.3fs unique=%.3fs paint=%.3fs total=%.3fs',
-          entry[:kind], t_load - t0, t_nest - t_load, t_unique - t_nest, t_paint - t_unique, t_paint - t0
+          '[ISOframe] Table bake timings kind=%s load=%.3fs nest=%.3fs paint=%.3fs total=%.3fs',
+          entry[:kind], t_load - t0, t_nest - t_load, t_paint - t_nest, t_paint - t0
         )
         live_table_definition!(model, defn_name, defn)
       end
@@ -775,41 +763,36 @@ module ISOframe
         nil
       end
 
+      # v0.1.117: NEVER gather samples for all ~168k faces (34s). Paint only
+      # inside named/geometric top containers; stream white faces there with
+      # correctly transformed normals.
       def paint_tabletop_platinum!(defn)
         return false unless defn && defn.valid?
         mat = ensure_platinum_material!(defn.model)
         return false unless mat
 
-        samples = []
-        gather_tabletop_face_samples!(defn.entities, samples, 0, identity_transform, '')
-        enrich_sample_z_mm!(samples) if samples.any?
-        puts "[ISOframe] Tabletop sample faces=#{samples.size} " \
-             "upward=#{samples.count { |s| s[:nz].to_f.abs >= 0.70 }}"
-
-        faces = select_tabletop_faces(defn)
-        strategy = 'band/named'
-        if faces.empty?
-          faces = select_white_upward_faces(defn, samples)
-          strategy = 'white+upward'
-        end
-        if faces.empty?
-          faces = select_all_upward_faces(defn)
-          strategy = 'all-upward'
-        end
-
+        t0 = Time.now
+        target, tr = resolve_tabletop_target_with_transform(defn)
+        strategy = 'none'
         painted = 0
         verified = 0
-        faces.each do |f|
-          next unless f && f.valid?
-          f.material = mat
-          f.back_material = mat
-          painted += 1
-          begin
-            verified += 1 if f.material && (f.material == mat || f.material.name.to_s == mat.name.to_s)
-          rescue StandardError
-            nil
+
+        if target && target.valid?
+          strategy = 'top-container'
+          painted, verified = paint_faces_in_container!(target, tr || identity_transform, mat)
+        end
+
+        if painted <= 0
+          # Geometric slab containers (bbox) — still not a full-mesh walk.
+          slabs = find_tabletop_slab_containers(defn)
+          strategy = "slab-containers(#{slabs.size})"
+          slabs.each do |ent, etr|
+            p, v = paint_faces_in_container!(ent, etr, mat)
+            painted += p
+            verified += v
           end
         end
+
         if painted > 0
           begin
             Attributes.set(defn, KEY_PLATINUM_PAINTED, '1') if defined?(Attributes)
@@ -817,87 +800,123 @@ module ISOframe
             nil
           end
         end
-        puts "[ISOframe] Table grey paint strategy=#{strategy} faces=#{painted} " \
-             "verified=#{verified} mat=#{mat.name} rgb=#{TABLE_GREY_RGB.inspect}"
+        puts format(
+          '[ISOframe] Table grey paint strategy=%s faces=%d verified=%d mat=%s dt=%.3fs',
+          strategy, painted, verified, mat.name, Time.now - t0
+        )
         painted > 0
       rescue StandardError => e
         puts "[ISOframe] paint_tabletop_platinum! failed: #{e.message}"
         false
       end
 
-      # Prefer upward faces in the top Z slab only (not apron / posts / edges).
-      def select_tabletop_faces(defn)
-        samples = []
-        gather_tabletop_face_samples!(defn.entities, samples, 0, identity_transform, '')
-        enrich_sample_z_mm!(samples) if samples.any?
-
-        nz_min = 0.70
-
-        target, tr = resolve_tabletop_target_with_transform(defn)
-        if target && target.valid?
-          scoped = []
-          gather_tabletop_face_samples!(
-            entities_of(target), scoped, 0, tr || identity_transform, 'top'
-          )
-          enrich_sample_z_mm!(scoped) if scoped.any?
-          tops = scoped.select { |s| s[:nz].to_f.abs >= nz_min }.map { |s| s[:face] }
-          return tops.uniq if tops.any?
-          all = []
-          gather_container_faces!(target, all, 0)
-          return all.uniq if all.any?
-        end
-
-        band = tabletop_z_band_mm(defn, samples)
+      # Paint faces inside one container. Prefer white/nil + upward (transformed);
+      # if none match, paint all faces in the container (top solid).
+      def paint_faces_in_container!(entity, tr, mat)
         faces = []
-        samples.each do |s|
-          next unless s[:nz].to_f.abs >= nz_min
-          if band
-            midz = ((s[:z_min_mm] || 0).to_f + (s[:z_max_mm] || 0).to_f) * 0.5
-            next unless midz >= band[:z_min].to_f - 3.0 && midz <= band[:z_max].to_f + 3.0
+        gather_container_faces!(entity, faces, 0)
+        puts "[ISOframe] top-container faces=#{faces.size} " \
+             "bb=#{entity_bbox_mm(entity, tr).inspect}"
+
+        logged = 0
+        white_up = []
+        white_only = []
+        up_only = []
+        faces.each do |f|
+          next unless f && f.valid?
+          n = transform_as_normal(f.normal, tr)
+          white = face_mostly_white?(f)
+          upward = n.z.to_f.abs >= 0.70
+          # CAD Y-up fallback if orientation transform was lost on this branch.
+          upward ||= (n.y.to_f.abs >= 0.70 && n.z.to_f.abs < 0.35)
+          if logged < 6
+            c = begin
+              (tr * f.bounds.center)
+            rescue StandardError
+              nil
+            end
+            puts format(
+              '[ISOframe] sample normal=[%.3f,%.3f,%.3f] white=%s z_mm=%s',
+              n.x, n.y, n.z, white,
+              c ? (c.z.to_f / 1.mm).round(1) : '?'
+            )
+            logged += 1
           end
-          faces << s[:face] if s[:face]
+          if white && upward
+            white_up << f
+          elsif white
+            white_only << f
+          elsif upward
+            up_only << f
+          end
         end
-        return faces.uniq if faces.any?
+        chosen = if !white_up.empty?
+                   white_up
+                 elsif !white_only.empty?
+                   white_only
+                 elsif !up_only.empty?
+                   up_only
+                 else
+                   faces # last resort: whole top solid
+                 end
 
-        return [] if samples.empty?
-        zmax = samples.map { |s| s[:z_max_mm].to_f }.max
-        cutoff = zmax - (TABLETOP_THICKNESS_MM + 5.0)
-        upper = samples.select do |s|
-          s[:nz].to_f.abs >= nz_min && s[:z_max_mm].to_f >= cutoff
+        painted = 0
+        verified = 0
+        chosen.each do |f|
+          next unless f && f.valid?
+          f.material = mat
+          f.back_material = mat
+          painted += 1
+          begin
+            fm = f.material
+            verified += 1 if fm && (fm == mat || fm.name.to_s == mat.name.to_s)
+          rescue StandardError
+            nil
+          end
         end
-        upper.map { |s| s[:face] }.compact.uniq
+        [painted, verified]
       rescue StandardError => e
-        puts "[ISOframe] select_tabletop_faces failed: #{e.message}"
-        []
+        puts "[ISOframe] paint_faces_in_container! failed: #{e.message}"
+        [0, 0]
       end
 
-      def select_all_upward_faces(defn)
-        samples = []
-        gather_tabletop_face_samples!(defn.entities, samples, 0, identity_transform, '')
-        enrich_sample_z_mm!(samples) if samples.any?
-        samples.select { |s| s[:nz].to_f.abs >= 0.70 }.map { |s| s[:face] }.compact.uniq
+      # Flat slab-like nested defs/groups (no per-face sampling of the whole mesh).
+      def find_tabletop_slab_containers(defn)
+        id = identity_transform
+        cands = []
+        collect_tabletop_slab_candidates!(defn.entities, 0, id, '', cands)
+        cands.sort_by! { |c| -c[:area] }
+        cands.first(3).map { |c| [c[:ent], c[:tr]] }
       rescue StandardError
         []
       end
 
-      # Tops in *_Grey.skp often keep white Layer_Layer0 while Material4 greys the frame.
-      def select_white_upward_faces(defn, samples = nil)
-        samples ||= begin
-          s = []
-          gather_tabletop_face_samples!(defn.entities, s, 0, identity_transform, '')
-          enrich_sample_z_mm!(s) if s.any?
-          s
+      def collect_tabletop_slab_candidates!(entities, depth, tr, parent_key, out)
+        return if entities.nil? || depth > 10
+        entities.each do |e|
+          next unless e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)
+          next unless e.valid?
+          iname = e.name.to_s
+          dname = def_name_of(e)
+          key = "#{parent_key} #{iname} #{dname}"
+          next if key =~ /beam|post|foot|37\s*mm|keyboard\s*lip|apron/i
+          local = tr * e.transformation
+          if top_name?(iname, dname) || tabletop_like_entity?(e, local)
+            dims = entity_bbox_mm(e, local)
+            area = dims ? dims[:dx] * dims[:dy] : 0.0
+            out << { ent: e, tr: local, area: area, key: key }
+          end
+          child = e.is_a?(Sketchup::Group) ? e.entities : e.definition.entities
+          collect_tabletop_slab_candidates!(child, depth + 1, local, key, out)
         end
-        return [] if samples.empty?
-        zmax = samples.map { |s| s[:z_max_mm].to_f }.max
-        cutoff = zmax - (TABLETOP_THICKNESS_MM + 8.0)
-        samples.select do |s|
-          next false unless s[:nz].to_f.abs >= 0.70
-          next false unless s[:z_max_mm].to_f >= cutoff
-          face_mostly_white?(s[:face])
-        end.map { |s| s[:face] }.compact.uniq
+      end
+
+      def tabletop_like_entity?(ent, tr)
+        dims = entity_bbox_mm(ent, tr)
+        return false unless dims
+        tabletop_like_dims?(dims[:dx], dims[:dy], dims[:dz])
       rescue StandardError
-        []
+        false
       end
 
       def face_mostly_white?(face)
@@ -914,6 +933,7 @@ module ISOframe
         end
         false
       end
+
       def resolve_tabletop_target_with_transform(defn)
         id = identity_transform
         top = find_keyboard_top_with_transform(defn.entities, 0, id)
@@ -2747,10 +2767,10 @@ module ISOframe
       end
 
       def transform_as_normal(normal, tr)
-        # Transform as a direction (no translation).
-        p0 = tr * Geom::Point3d.new(0, 0, 0)
-        p1 = tr * Geom::Point3d.new(normal.x.to_f, normal.y.to_f, normal.z.to_f)
-        Geom::Vector3d.new(p1.x - p0.x, p1.y - p0.y, p1.z - p0.z)
+        # Transform as a direction (SketchUp Vector3d#transform! ignores translation).
+        v = Geom::Vector3d.new(normal.x.to_f, normal.y.to_f, normal.z.to_f)
+        v.transform!(tr) if tr
+        v.length > 1.0e-9 ? v : normal
       rescue StandardError
         normal
       end
