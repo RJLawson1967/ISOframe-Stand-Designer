@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>ISOframe Parts List</title>
+  <style>
+    html, body { margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; font-size: 12px; color: #222; margin: 10px 14px 16px; }
+    h1 { font-size: 15px; margin: 0 0 8px; }
+    h2 { font-size: 13px; margin: 16px 0 6px; }
+    .bar { display: flex; gap: 6px; align-items: center; margin: 0 0 10px; flex-wrap: wrap; }
+    .bar button {
+      padding: 6px 12px; font-size: 12px; cursor: pointer; border: 1px solid #bbb;
+      border-radius: 4px; background: #f4f4f4;
+    }
+    .bar button:hover { background: #e8e8e8; }
+    .bar .msg { color: #2a7a2a; font-size: 11px; margin-left: 6px; }
+    .stats { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 6px; }
+    .stat { border: 1px solid #ccc; border-radius: 4px; padding: 6px 10px; background: #fafafa; }
+    .stat b { display: block; font-size: 15px; }
+    .stat.warn { border-color: #d9a400; background: #fff7dc; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #ddd; padding: 4px 6px; text-align: left; vertical-align: top; }
+    th { background: #f0f0f0; position: sticky; top: 0; font-weight: 600; }
+    td.num, th.num { text-align: right; white-space: nowrap; }
+    tr.product td { background: #e9eef7; font-weight: 600; }
+    tr.module td { background: #fbfbfb; font-weight: 600; }
+    tr.unweighted td { background: #fff7dc; }
+    tr.missing td { background: #fde4e4; }
+    .tag { display: inline-block; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 3px; background: #eee; }
+    .tag.UNWEIGHTED, .tag.RULE-MISMATCH { background: #f3c24d; }
+    .tag.NOT-IN-TABLE { background: #e57373; color: #fff; }
+    .tag.OK { background: #b9e2b9; }
+    .tag.BREAKDOWN, .tag.AREA-ONLY { background: #d5dbe6; }
+    .cuts { color: #666; font-size: 11px; }
+    .note { color: #666; font-size: 11px; }
+    .warnings li { color: #8a5a00; margin: 2px 0; }
+    .empty { padding: 24px; text-align: center; color: #666; border: 1px dashed #ccc; border-radius: 4px; }
+    .src { color: #777; font-size: 11px; margin-top: 14px; word-break: break-all; }
+  </style>
+  <script>
+    var isoPartsText = '';
+
+    function call(name) {
+      try {
+        if (window.sketchup && typeof window.sketchup[name] === 'function') { window.sketchup[name](); return; }
+      } catch (e) {}
+      try { window.location = 'sketchup:' + name; } catch (e2) {}
+    }
+
+    function esc(s) {
+      return String(s === null || s === undefined ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function num(v, d) {
+      if (v === null || v === undefined || v === '') return '';
+      var n = Number(v);
+      if (isNaN(n)) return esc(v);
+      return n.toFixed(d === undefined ? 3 : d).replace(/\.?0+$/, '');
+    }
+
+    function flash(text) {
+      var m = document.getElementById('msg');
+      m.textContent = text;
+      setTimeout(function () { m.textContent = ''; }, 2500);
+    }
+
+    function isoCopy() {
+      var text = isoPartsText;
+      var done = function () { flash('Copied - paste into Excel or an email.'); };
+      var fallback = function () {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); done(); } catch (e) { flash('Copy failed - use Export CSV.'); }
+        document.body.removeChild(ta);
+      };
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done, fallback);
+          return;
+        }
+      } catch (e) {}
+      fallback();
+    }
+
+    function isoPartsRender(rep) {
+      isoPartsText = rep.tsv || '';
+      document.getElementById('title').textContent = rep.title;
+      var out = [];
+
+      out.push('<div class="stats">');
+      out.push('<div class="stat"><b>' + num(rep.total_weight_kg, 3) + ' kg</b>Total weight (weighed lines only)</div>');
+      var warn = rep.unweighted_count > 0 ? ' warn' : '';
+      out.push('<div class="stat' + warn + '"><b>' + rep.unweighted_count + '</b>UNWEIGHTED lines (no weight yet)</div>');
+      if (rep.not_in_table_count > 0) {
+        out.push('<div class="stat warn"><b>' + rep.not_in_table_count + '</b>Parts not in the table</div>');
+      }
+      var total = (rep.areas || []).filter(function (a) { return a.side === 'total'; })[0];
+      out.push('<div class="stat"><b>' + (total ? num(total.m2, 2) : '0') + ' m&sup2;</b>Total graphic area</div>');
+      out.push('</div>');
+
+      if (rep.empty) {
+        out.push('<div class="empty">No ISOframe items found in this model yet. Place some Wave, Fabric or Lumen parts and press Refresh.</div>');
+      } else {
+        var showNo = rep.lines.some(function (l) { return l.part_no; });
+        out.push('<h2>Parts</h2><table><thead><tr><th>Part code</th>' + (showNo ? '<th>Part no.</th>' : '') +
+          '<th>Description</th><th>Product</th><th class="num">Qty</th><th>Unit</th>' +
+          '<th class="num">Unit weight (kg)</th><th class="num">Total weight (kg)</th><th>Status</th></tr></thead><tbody>');
+        var lastProduct = null;
+        var cols = showNo ? 9 : 8;
+        rep.lines.forEach(function (l) {
+          if (l.product !== lastProduct) {
+            out.push('<tr class="product"><td colspan="' + cols + '">' + esc(l.product) + '</td></tr>');
+            lastProduct = l.product;
+          }
+          var cls = l.level === 'module' ? 'module' : '';
+          if (l.status === 'UNWEIGHTED' || l.status === 'RULE MISMATCH') cls = 'unweighted';
+          if (l.status === 'NOT IN TABLE') cls = 'missing';
+          var tag = '<span class="tag ' + esc(l.status.replace(/ /g, '-')) + '">' + esc(l.status) + '</span>';
+          var desc = esc(l.description);
+          if (l.cuts) desc += '<div class="cuts">Cuts: ' + esc(l.cuts) + '</div>';
+          out.push('<tr class="' + cls + '"><td>' + esc(l.part_code) + '</td>' +
+            (showNo ? '<td>' + esc(l.part_no) + '</td>' : '') +
+            '<td>' + desc + '</td><td>' + esc(l.product) + '</td>' +
+            '<td class="num">' + num(l.qty, l.rule === 'each' ? 0 : 3) + '</td><td>' + esc(l.unit) + '</td>' +
+            '<td class="num">' + num(l.unit_weight_kg) + '</td><td class="num">' + num(l.total_weight_kg) + '</td>' +
+            '<td>' + tag + '</td></tr>');
+        });
+        out.push('</tbody></table>');
+        out.push('<p class="note">Weights are only added up where the parts table has a real weight. ' +
+          'UNWEIGHTED lines are missing from the total. Qty for aluminium is in metres (m); graphics are in m&sup2;.</p>');
+      }
+
+      if ((rep.areas || []).length) {
+        out.push('<h2>Graphic / fabric area</h2><table style="width:auto"><thead><tr><th>Product</th><th>Side</th><th class="num">Area (m&sup2;)</th></tr></thead><tbody>');
+        rep.areas.forEach(function (a) {
+          var strong = a.side === 'total' ? ' style="font-weight:700"' : '';
+          out.push('<tr' + strong + '><td>' + esc(a.product) + '</td><td>' + esc(a.side) + '</td><td class="num">' + num(a.m2, 3) + '</td></tr>');
+        });
+        out.push('</tbody></table>');
+      }
+
+      if ((rep.items || []).length) {
+        out.push('<h2>Items found in the model</h2><table style="width:auto"><thead><tr><th>Product</th><th>Item</th><th class="num">Qty</th></tr></thead><tbody>');
+        rep.items.forEach(function (it) {
+          out.push('<tr><td>' + esc(it.product) + '</td><td>' + esc(it.label) + '</td><td class="num">' + it.qty + '</td></tr>');
+        });
+        out.push('</tbody></table>');
+      }
+
+      if ((rep.warnings || []).length) {
+        out.push('<h2>Warnings</h2><ul class="warnings">');
+        rep.warnings.forEach(function (w) { out.push('<li>' + esc(w) + '</li>'); });
+        out.push('</ul>');
+      }
+
+      out.push('<div class="src">Parts table: ' + esc(rep.table_source) +
+        '<br>To use your own weights, edit that file, or save a copy named isoframe_parts_table.csv next to your .skp file (that copy wins).</div>');
+      document.getElementById('body').innerHTML = out.join('');
+    }
+
+    window.onload = function () { call('parts_ready'); };
+  </script>
+</head>
+<body>
+  <h1 id="title">ISOframe Parts List</h1>
+  <div class="bar">
+    <button type="button" onclick="call('parts_refresh')">Refresh</button>
+    <button type="button" onclick="isoCopy()">Copy</button>
+    <button type="button" onclick="call('parts_export_csv')">Export CSV&hellip;</button>
+    <button type="button" onclick="call('parts_close')">Close</button>
+    <span class="msg" id="msg"></span>
+  </div>
+  <div id="body"><div class="empty">Scanning the model&hellip;</div></div>
+</body>
+</html>

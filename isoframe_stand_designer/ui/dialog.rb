@@ -90,6 +90,7 @@ module ISOframe
 
         # Shared floorspace (above tabs) — Floorspace module only, not product-owned.
         bind.call('run_floorspace') { Floorspace.prompt_and_draw! }
+        bind.call('run_parts_list') { Parts.show! }
 
         # Wave tab — Products::Wave facade (firewall).
         bind.call('run_starter') { Products::Wave.run_starter! }

@@ -16,6 +16,7 @@ module ISOframe
         menu = UI.menu('Extensions').add_submenu('ISOframe Stand Designer')
 
         menu.add_item('Panel…') { Dialog.show! }
+        menu.add_item('Parts List…') { Parts.show! }
         menu.add_item('License…') { License.prompt_and_set! }
         menu.add_item('About') do
           UI.messagebox(

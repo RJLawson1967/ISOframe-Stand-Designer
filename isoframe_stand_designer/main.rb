@@ -49,6 +49,7 @@ module ISOframe
         products/ripple
         products/isobar
         products/express
+        parts/parts
         ui/dialog
         ui/menu
       ]
