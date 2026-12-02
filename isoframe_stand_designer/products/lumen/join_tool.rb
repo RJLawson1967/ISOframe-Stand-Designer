@@ -178,11 +178,11 @@ module ISOframe
                   join = run_join
                   unless join_ok?(join)
                     model.abort_operation
-                    UI.messagebox('Lumen Join failed.')
+                    UI.messagebox(Lumen::Chains.failure_message)
                     return
                   end
                 else
-                  UI.messagebox('Lumen Join failed.')
+                  UI.messagebox(Lumen::Chains.failure_message)
                   return
                 end
               end

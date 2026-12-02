@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# v0.1.127/128/129 Lumen — numeric check of join/pose/build/snap maths against a tiny
+# v0.1.127/128/129/130/131 Lumen — numeric check of join/pose/build/snap maths against a tiny
 # SketchUp API stub (NOT a SketchUp run). Run: ruby test_v01127_lumen_stub.rb
 
 ROOT = File.expand_path(__dir__)
@@ -92,6 +92,20 @@ module Geom
         xaxis.y * v.x + yaxis.y * v.y + zaxis.y * v.z,
         xaxis.z * v.x + yaxis.z * v.y + zaxis.z * v.z
       )
+    end
+
+    # Rigid transforms only (orthonormal axes), as used for Lumen plan moves.
+    def inverse
+      ix = Vector3d.new(xaxis.x, yaxis.x, zaxis.x)
+      iy = Vector3d.new(xaxis.y, yaxis.y, zaxis.y)
+      iz = Vector3d.new(xaxis.z, yaxis.z, zaxis.z)
+      o = origin
+      io = Point3d.new(
+        -(ix.x * o.x + iy.x * o.y + iz.x * o.z),
+        -(ix.y * o.x + iy.y * o.y + iz.y * o.z),
+        -(ix.z * o.x + iy.z * o.y + iz.z * o.z)
+      )
+      Transformation.new(ix, iy, iz, io)
     end
 
     # self applied after other
@@ -306,7 +320,7 @@ module ISOframe
 end
 
 base = File.join(ROOT, 'isoframe_stand_designer')
-%w[constants attributes products/lumen/constants products/lumen/geometry products/lumen/feet].each do |f|
+%w[constants attributes products/lumen/constants products/lumen/geometry products/lumen/feet products/lumen/chains].each do |f|
   load File.join(base, "#{f}.rb")
 end
 
@@ -693,6 +707,10 @@ def poly_area3(poly)
   (1...(poly.size - 1)).sum { |k| tri_area(poly[0], poly[k], poly[k + 1]) }
 end
 
+def snapshot(walls)
+  walls.map { |w| w.transformation }
+end
+
 # F1 OBJ cut at the pivot plane, narrowed to 37 mm, pivot at the origin
 obj = F.read_obj_polys(File.join(base, 'models/lumen_foot.obj'))
 check(obj.size > 1000, "F1 OBJ read (#{obj.size} triangles)")
@@ -941,16 +959,17 @@ check([a, b].all? { |m| m.definition.name.end_with?('ft0000') }, 'F7 Straight re
 G.join_walls_with_feet!(a, b, join_type: :internal_90, end_a: :left)
 check([a, b].count { |m| m.definition.name !~ /ft0000/ } == 2, 'F7 Internal 90 again folds again')
 
-# F8 moving B onto C (Straight) frees A's corner foot as well
+# F8 a single module joined to a chain moves to it; the chain (and its corner feet) stay
 clear_all!
 a = new_module(0, 0)
 b = new_module(3000, 0)
 c = new_module(6000, 6000)
 G.join_walls_with_feet!(a, b, join_type: :internal_90, end_a: :right)
 check(a.definition.name !~ /ft0000/, 'F8 A corner folded')
+snap_ab = snapshot([a, b]) rescue nil
 G.join_walls_with_feet!(c, b, join_type: :straight, end_a: :right)
-check(a.definition.name.end_with?('ft0000') && b.definition.name.end_with?('ft0000'),
-      'F8 B moved away: old corner feet on A and B deployed again')
+check(a.definition.name !~ /ft0000/ && b.definition.name !~ /ft0000/ && c.definition.name.end_with?('ft0000'),
+      'F8 chain keeps its corner feet; the single module joins without changing them')
 
 # F9 user fold survives Frame Size, merges with the corner rule
 clear_all!
@@ -999,6 +1018,266 @@ check(nb.definition.name.end_with?('ft0000'), 'F11 snapped Straight keeps feet d
 # F12 Internal 90 geometry still byte-identical to v0.1.128
 src = File.read(File.join(base, 'products/lumen/geometry.rb'))
 check(src.include?('def pose_internal_90!') && src.include?('def join_walls!'), 'F12 locked join functions present')
+
+
+# ======================================================================
+# v0.1.131 — chains: group moves, multi-select straight, bend long rows
+# ======================================================================
+CH = L::Chains
+
+def tr_close?(t1, t2, tol_mm = 0.01)
+  %i[xaxis yaxis zaxis].all? do |ax|
+    v1 = t1.send(ax); v2 = t2.send(ax)
+    near(v1.x, v2.x, 1e-6) && near(v1.y, v2.y, 1e-6) && near(v1.z, v2.z, 1e-6)
+  end && t1.origin.distance(t2.origin) < tol_mm.mm
+end
+
+def build_row(n, x, y, yaw = 0.0)
+  mods = [new_module(x, y, yaw)]
+  (n - 1).times do |i|
+    m = new_module(x + 7000 + 300 * i, y + 4000 - 200 * i, yaw + 37.0 * (i + 1))
+    G.join_walls_with_feet!(mods.last, m, join_type: :straight, end_a: :left)
+    mods << m
+  end
+  mods
+end
+
+def graph_now
+  CH.build_graph($model)
+end
+
+def kinds(graph)
+  graph[:edges].map { |e| e[:kind] }.tally
+end
+
+def centre_pt(w)
+  c = CH.module_centre(w)
+  [mmv(c.x), mmv(c.y)]
+end
+
+def collinear_all?(walls, tol = 0.05)
+  pts = walls.map { |w| centre_pt(w) }
+  ax = walls.first.transformation.xaxis
+  pts.all? { |q| near((q[0] - pts[0][0]) * ax.y - (q[1] - pts[0][1]) * ax.x, 0.0, tol) }
+end
+
+def parallel_axes?(walls)
+  ax = walls.first.transformation.xaxis
+  walls.all? { |w| (w.transformation.xaxis.x * ax.x + w.transformation.xaxis.y * ax.y).abs > 0.99999 }
+end
+
+def same_front?(walls)
+  f = walls.first.transformation.yaxis
+  walls.all? { |w| w.transformation.yaxis.x * f.x + w.transformation.yaxis.y * f.y > 0.99999 }
+end
+
+def no_frame_overlaps?(walls)
+  walls.combination(2).none? { |p, q| poly_overlap_area?(plan_poly(p), plan_poly(q)) }
+end
+
+# H1 a row of 8 is one group with 2 free ends
+clear_all!
+row = build_row(8, 0, 0, 20.0)
+g = graph_now
+check(CH.component(g, row[0]).size == 8 && CH.component(g, row[5]).size == 8, 'H1 row of 8 is one connected group')
+check(kinds(g) == { straight: 7 }, "H1 7 straight edges, no connectors (#{kinds(g)})")
+check(CH.free_ends(g, row).size == 2, 'H1 a straight row has exactly 2 free ends')
+check(collinear_all?(row) && parallel_axes?(row) && same_front?(row) && no_frame_overlaps?(row), 'H1 row collinear, same front, no overlaps')
+
+# H2 bend at the midpoint: 4 + 4 L shape, everything stays joined
+before = snapshot(row)
+rel_before = (4..7).map { |k| row[4].transformation.inverse * row[k].transformation }
+join = G.join_walls_with_feet!(row[3], row[4], join_type: :internal_90, end_a: :left)
+check(join && join.valid? && G.lumen_join?(join), 'H2 bend at the midpoint made one connector')
+check((0..3).all? { |k| tr_close?(before[k], row[k].transformation) }, 'H2 static side (modules 1-4) did not move')
+rel_after = (4..7).map { |k| row[4].transformation.inverse * row[k].transformation }
+check(rel_before.zip(rel_after).all? { |u, v| tr_close?(u, v) }, 'H2 modules 5-8 moved rigidly with the bending module')
+ref_a = new_module(0, 0)
+ref_a.transformation = before[3]
+ref_b = new_module(9000, 9000)
+G.pose_internal_90!(ref_a, ref_b, :left)
+check(tr_close?(ref_b.transformation, row[4].transformation), 'H2 corner pose == locked pose_internal_90! for the 2-module case')
+ref_a.erase!
+ref_b.erase!
+g = graph_now
+walls8 = row
+check(CH.component(g, row[0]).size == 8, 'H2 all 8 modules still one connected group')
+check(kinds(g) == { straight: 6, internal_90: 1 }, "H2 6 straight + 1 post (#{kinds(g)})")
+a_side = row[0..3]; b_side = row[4..7]
+check(collinear_all?(a_side) && collinear_all?(b_side), 'H2 each arm of the L is a straight line')
+ax = row[3].transformation.xaxis; bx = row[4].transformation.xaxis
+check(near(ax.x * bx.x + ax.y * bx.y, 0.0, 1e-6), 'H2 arms are 90 degrees apart (L shape)')
+check(no_frame_overlaps?(row), 'H2 L shape: no module overlaps another')
+check($model.active_entities.grep(Sketchup::ComponentInstance).count { |e| G.lumen_join?(e) && e.valid? } == 1, 'H2 exactly one post')
+codes = row.map { |w| w.definition.name[/ft(\d{4})/, 1] }
+check(codes.each_with_index.all? { |c, k| (k == 3 || k == 4) ? c.count('4') == 1 : c == '0000' }, "H2 corner feet 45 deg recomputed, others deployed (#{codes.inspect})")
+
+# H3 re-join the bend Straight: the whole arm swings back
+G.join_walls_with_feet!(row[3], row[4], join_type: :straight, end_a: :left)
+check(collinear_all?(row) && parallel_axes?(row) && same_front?(row), 'H3 Straight re-join restores the line (whole arm)')
+check((0..7).all? { |k| tr_close?(before[k], row[k].transformation) }, 'H3 all 8 modules back exactly where they started')
+check(kinds(graph_now) == { straight: 7 } && codes.size == 8 && row.all? { |w| w.definition.name.end_with?('ft0000') }, 'H3 post removed, feet deployed again')
+
+# H4 bends in a chain that already has bends: the earlier bends stay intact
+G.join_walls_with_feet!(row[3], row[4], join_type: :internal_90, end_a: :left)
+c1 = $model.active_entities.grep(Sketchup::ComponentInstance).find { |e| G.lumen_join?(e) && e.valid? }
+c1_rel = row[3].transformation.inverse * c1.transformation
+G.join_walls_with_feet!(row[5], row[6], join_type: :internal_90, end_a: :left)
+check(c1.valid? && tr_close?(c1_rel, row[3].transformation.inverse * c1.transformation), 'H4 second bend: first post untouched')
+check(kinds(graph_now) == { straight: 5, internal_90: 2 }, "H4 two bends: 5 straight + 2 posts (#{kinds(graph_now)})")
+check(CH.component(graph_now, row[0]).size == 8 && no_frame_overlaps?(row), 'H4 still one group of 8, no overlaps')
+snap_before = snapshot(row)
+c_all = $model.active_entities.grep(Sketchup::ComponentInstance).select { |e| G.lumen_join?(e) && e.valid? }
+c_rel = c_all.map { |c| [c, row[3].transformation.inverse * c.transformation] }
+# bend an earlier joint (modules 2 | 3): modules 3-8 AND both existing posts move as one
+G.join_walls_with_feet!(row[1], row[2], join_type: :internal_90, end_a: :left)
+rel_ok = (3..7).all? { |k| tr_close?(row[2].transformation.inverse * row[k].transformation, snap_before[2].inverse * snap_before[k]) }
+check(rel_ok, 'H4 bend inside an already bent chain: far side keeps its own bends (rigid)')
+check(c_all.all?(&:valid?), 'H4 existing posts survive')
+check(c_rel.all? { |c, rel| tr_close?(row[3].transformation.inverse * c.transformation, rel) }, 'H4 existing posts moved with their group (same place relative to their modules)')
+check(kinds(graph_now) == { straight: 4, internal_90: 3 } && CH.component(graph_now, row[7]).size == 8, "H4 three bends, one group (#{kinds(graph_now)})")
+check((0..1).all? { |k| tr_close?(snap_before[k], row[k].transformation) }, 'H4 static end of the row did not move')
+check(no_frame_overlaps?(row), 'H4 no module overlaps after three bends')
+
+# H4b the bending module itself carries a post to its far side: that post must survive and move
+clear_all!
+r6 = build_row(6, 0, 0, 12.0)
+G.join_walls_with_feet!(r6[3], r6[4], join_type: :internal_90, end_a: :left)
+post1 = $model.active_entities.grep(Sketchup::ComponentInstance).find { |e| G.lumen_join?(e) && e.valid? }
+rel_post = r6[4].transformation.inverse * post1.transformation
+G.join_walls_with_feet!(r6[4], r6[5], join_type: :internal_90, end_a: :left)
+posts = $model.active_entities.grep(Sketchup::ComponentInstance).select { |e| G.lumen_join?(e) && e.valid? }
+check(posts.size == 2 && post1.valid?, 'H4b two posts after two bends')
+post2 = posts.find { |e| !e.equal?(post1) }
+rel_post2 = r6[4].transformation.inverse * post2.transformation
+G.join_walls_with_feet!(r6[2], r6[3], join_type: :internal_90, end_a: :left)
+posts_now = $model.active_entities.grep(Sketchup::ComponentInstance).select { |e| G.lumen_join?(e) && e.valid? }
+check(posts_now.size == 3 && post1.valid? && post2.valid?, "H4b bending at a module that has its own post keeps that post (#{posts_now.size} posts)")
+check(tr_close?(rel_post, r6[4].transformation.inverse * post1.transformation) && tr_close?(rel_post2, r6[4].transformation.inverse * post2.transformation),
+      'H4b both older posts moved rigidly with their modules')
+check(CH.component(graph_now, r6[0]).size == 6 && no_frame_overlaps?(r6), 'H4b still one group of 6, no overlaps')
+
+# H5 single module snaps to a chain (chain stays), whichever way round the clicks were
+clear_all!
+a = new_module(0, 0, 15.0)
+b = new_module(4000, 0)
+G.join_walls_with_feet!(a, b, join_type: :straight, end_a: :left)
+c = new_module(-3000, 2500, 77.0)
+snap_ab = snapshot([a, b])
+res = G.join_walls_with_feet!(c, b, join_type: :straight, end_a: :right)
+check(res && snap_ab.zip([a, b]).all? { |t, w| tr_close?(t, w.transformation) }, 'H5 chain (2) stayed put, single moved to it (clicked single first)')
+tb = G.viewer_left_tip_world(b)
+check([G.viewer_left_tip_world(c), G.viewer_right_tip_world(c)].any? { |t| t.distance(tb) < 0.01.mm }, 'H5 single touches the chain end')
+check(collinear_all?([a, b, c]) && same_front?([a, b, c]) && CH.component(graph_now, c).size == 3, 'H5 3 modules in line, same front, one group')
+# clicked the chain first
+clear_all!
+a = new_module(0, 0, 15.0); b = new_module(4000, 0)
+G.join_walls_with_feet!(a, b, join_type: :straight, end_a: :left)
+c = new_module(-3000, 2500, 77.0)
+snap_ab = snapshot([a, b])
+res = G.join_walls_with_feet!(b, c, join_type: :straight, end_a: :left)
+check(res && snap_ab.zip([a, b]).all? { |t, w| tr_close?(t, w.transformation) } && CH.component(graph_now, c).size == 3,
+      'H5 clicked chain first: single still moves, chain stays')
+# wrong end (already joined end) refused, nothing moves
+clear_all!
+a = new_module(0, 0); b = new_module(4000, 0)
+G.join_walls_with_feet!(a, b, join_type: :straight, end_a: :left)
+d = new_module(-3000, 2500, 77.0)
+snap_all = snapshot([a, b, d])
+res = G.join_walls_with_feet!(a, d, join_type: :straight, end_a: :left)
+check(res == false && CH.last_error.to_s.include?('already joined') && snap_all.zip([a, b, d]).all? { |t, w| tr_close?(t, w.transformation) },
+      "H5 joining onto an already joined end is refused, nothing moves (#{CH.last_error.inspect})")
+res = G.join_walls_with_feet!(a, b, join_type: :straight, end_a: :left)
+check(res, 'H5 re-joining the same two modules still works')
+
+# H6 two groups of 2: select all four, they snap together
+clear_all!
+r1 = build_row(2, 0, 0, 10.0)
+r2 = build_row(2, 0, 9000, 200.0)
+snap1 = snapshot(r1)
+rel2 = r2[0].transformation.inverse * r2[1].transformation
+n = CH.join_selected_straight!($model, r1 + r2)
+all4 = r1 + r2
+check(n == 1, "H6 2 + 2 joined (#{n.inspect} #{CH.last_error})")
+check(collinear_all?(all4) && parallel_axes?(all4) && same_front?(all4) && no_frame_overlaps?(all4), 'H6 four modules in one straight line, same front')
+check(CH.component(graph_now, r1[0]).size == 4 && kinds(graph_now) == { straight: 3 }, 'H6 one group, 3 straight joins, no posts')
+check(tr_close?(rel2, r2[0].transformation.inverse * r2[1].transformation), 'H6 the moved group stayed rigid')
+anchor_unmoved = snap1.zip(r1).all? { |t, w| tr_close?(t, w.transformation) }
+check(anchor_unmoved, 'H6 the first (largest) group stayed where it was')
+check(CH.free_ends(graph_now, all4).size == 2, 'H6 only the two outer ends are free')
+
+# H6b uneven groups 1 + 3 + 2 in scattered order: biggest stays, order follows the line
+clear_all!
+big = build_row(3, 0, 0, 0.0)
+bx0 = big.map { |w| centre_pt(w) }
+one = new_module(-5000, 300, 40.0)
+two = build_row(2, 9000, -500, 170.0)
+pre_big = snapshot(big)
+n = CH.join_selected_straight!($model, [one] + two + big)
+allw = [one] + big + two
+check(n == 2, "H6b 1 + 3 + 2 joined (#{n.inspect} #{CH.last_error})")
+check(collinear_all?(allw) && same_front?(allw) && no_frame_overlaps?(allw) && CH.component(graph_now, one).size == 6, 'H6b six modules, one straight line, no overlaps')
+check(pre_big.zip(big).all? { |t, w| tr_close?(t, w.transformation) }, 'H6b the biggest group did not move')
+ax = big.first.transformation.xaxis
+proj = ->(w) { centre_pt(w)[0] * ax.x + centre_pt(w)[1] * ax.y }
+order_ok = (proj.call(one) < proj.call(big[0]) && proj.call(one) < proj.call(big[2])) || (proj.call(one) > proj.call(big[0]) && proj.call(one) > proj.call(big[2]))
+check(order_ok, 'H6b the single module ended up at the end it was nearest to')
+
+# H7 four singles scattered along a line are ordered by position
+clear_all!
+singles = [new_module(6000, 40), new_module(0, 0), new_module(3000, -30), new_module(9000, 25)]
+n = CH.join_selected_straight!($model, singles)
+check(n == 3 && collinear_all?(singles) && same_front?(singles) && CH.component(graph_now, singles[0]).size == 4, 'H7 four singles snapped into one line')
+by_x = singles.sort_by { |w| centre_pt(w)[0] }
+check(by_x.map(&:entityID) == [singles[1], singles[2], singles[0], singles[3]].map(&:entityID) || by_x.map(&:entityID) == [singles[3], singles[0], singles[2], singles[1]].map(&:entityID),
+      'H7 order along the line matches the original left-to-right order')
+check(no_frame_overlaps?(singles), 'H7 no overlaps')
+
+# H8 not adjacent but same group -> refused with a plain message
+clear_all!
+t3 = build_row(3, 0, 0, 5.0)
+snap3 = snapshot(t3)
+res = G.join_walls_with_feet!(t3[0], t3[2], join_type: :straight, end_a: :right)
+check(res == false && CH.last_error.to_s.include?('same connected group') && snap3.zip(t3).all? { |t, w| tr_close?(t, w.transformation) },
+      "H8 non-adjacent modules of one group: refused, nothing moves (#{CH.last_error.inspect})")
+check(CH.join_selected_straight!($model, t3) == false && CH.last_error.to_s.include?('already one connected group'), 'H8 selecting one group only: nothing to do')
+
+# H9 snap on Place onto a chain end keeps the chain
+clear_all!
+ch = build_row(3, 0, 0, 25.0)
+pre_ch = snapshot(ch)
+tip = G.viewer_left_tip_world(ch[2])
+out = G.join_frame_at_end(ch[2], :left)[:outward]
+click = Geom::Point3d.new(tip.x + out.x * 150.mm, tip.y + out.y * 150.mm, 0)
+nb = G.place_module!($model, click)
+hit = G.snap_module!($model, nb, pointer: click)
+check(hit && pre_ch.zip(ch).all? { |t, w| tr_close?(t, w.transformation) } && CH.component(graph_now, nb).size == 4, 'H9 Place snap to a chain end: chain stays, new module joins it')
+
+# H10 locked code: feet.rb and the join/pose functions are byte-identical to v0.1.130 / v0.1.127
+require 'digest'
+def fn_src(src, name)
+  src[/^( +)def #{Regexp.escape(name)}(?=[\s(]).*?^\1end\n/m]
+end
+feet_src = File.read(File.join(base, 'products/lumen/feet.rb'))
+check(Digest::MD5.hexdigest(feet_src) == '9b342877cef72dcd0e428eb8b9d72e59', 'H10 feet.rb is text-identical to v0.1.130 (LOCKED)')
+geo_src = File.read(File.join(base, 'products/lumen/geometry.rb'))
+{
+  'pose_internal_90!' => 'a23d33bfbd745f8b006fb7308d993837',
+  'pose_straight!' => '6f0c7e848749d6cef1e31d5c91ba8fa6',
+  'join_walls!' => 'cd60694b9b8fd328fcf8d29a36219ead',
+  'join_post_definition!' => '535185fb048f919ef7722ce0c20a5783',
+  'join_frame_at_end' => '42a020f7a8e569e37cc780b8adc320a6',
+  'erase_stale_joins!' => '3902a1d33f3baae0277898d1f23a1657',
+  'definition_name' => 'ace49ca2b700f78afd4cd998ac61c8c3',
+  'definition_for!' => '7f1e3fc3f9de2125d076f262134b2e23',
+  'build!' => 'ffc02b94bea99093d5a622c0f4c245be',
+  'apply_size!' => '4be17237d6a054c1e141a7c5e61c132b',
+  'place_module!' => '1309f53cee76269030f3aab83bdeb334',
+  'write_attrs!' => '314a8388c75db0a3f2541a9d1f7e1463'
+}.each do |fn, dig|
+  body = fn_src(geo_src, fn)
+  check(body && Digest::MD5.hexdigest(body) == dig, "H10 #{fn} is text-identical to v0.1.130 (LOCKED)")
+end
 
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)
