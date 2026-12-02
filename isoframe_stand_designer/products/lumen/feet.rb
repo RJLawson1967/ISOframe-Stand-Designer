@@ -1,15 +1,17 @@
 # frozen_string_literal: true
-# Lumen base supports (v0.1.129). Products::Lumen only.
+# Lumen base supports (v0.1.129 folding, v0.1.130 one narrow foot, independent pivots).
+# Products::Lumen only.
 #
-# Each module has 4 separate base supports (arms): front-right, front-left,
+# Each module has 4 separate, identical base supports: front-right, front-left,
 # rear-right, rear-left ("right"/"left" = viewer side, local X=0 / X=width).
-# The Wave foot mesh is cut into a FRONT arm and a REAR arm (see constants); each arm
-# pivots about a vertical axis (arm_pivot_y) at its attachment point, 75 mm in
-# from the module edge, and folds toward the module centre underneath.
+# The foot is the Wave front foot narrowed to 37 mm; rear feet are the same foot
+# turned 180 deg. Each pivots independently about a vertical axis 18.5 mm in from
+# its frame face (pivots 37 mm apart, 75 mm in from the module edge) and folds
+# toward the module centre underneath.
 #
 # Fold angles are 0 (deployed), 45 (Internal 90 corner clearance, automatic)
 # and 90 (tucked under, set with Feet…). Angles are baked into cached module
-# definitions named by a 4-char code (0 / 4 / 9 per arm), so a fold change is a
+# definitions named by a 4-char code (0 / 4 / 9 per foot), so a fold change is a
 # definition swap exactly like Frame Size. Nothing is rebuilt per click.
 #
 # Stored per module: KEY_FEET = the user's choice (only 0 / 9). The 45 deg
@@ -69,12 +71,12 @@ module ISOframe
 
           def choice_for_code(code)
             c = normalize_code(code).tr('4', '0')
-            CHOICES.find { |_, _, cc| cc == c } || CHOICES.first
+            CHOICES.find { |_, _, cc| cc == c } || ['custom', 'custom feet', c]
           end
 
           # ------------------------------------------------------------------
           # Corner rule: front arm at a module end that touches an Internal 90
-          # connector folds 45 deg (90 when the rear arm on that side is folded).
+          # connector folds 45 deg (stays 90 if the user already folded it).
           # ------------------------------------------------------------------
           def corner_ends(inst, joins)
             ends = []
@@ -101,10 +103,7 @@ module ISOframe
             chars = user_code(inst).chars
             corner_ends(inst, joins).each do |e|
               i = front_index_for_end(e)
-              next unless chars[i] == '0'
-              # A rear arm already folded 90 on this side leaves no room for the
-              # front arm to swing 45, so the front arm tucks fully (90) instead.
-              chars[i] = chars[i + 2] == '9' ? '9' : '4'
+              chars[i] = '4' if chars[i] == '0'
             end
             chars.join
           end
@@ -140,9 +139,11 @@ module ISOframe
           # ------------------------------------------------------------------
           # Geometry
           # ------------------------------------------------------------------
-          # Arm i (0 front-right, 1 front-left, 2 rear-right, 3 rear-left) as a
-          # transform inside the module definition: translate to the attachment
-          # point, then rotate about the arm pivot toward the module centre.
+          # Foot i (0 front-right, 1 front-left, 2 rear-right, 3 rear-left) as a
+          # transform inside the module definition. The foot definition has its
+          # pivot at the origin, so: rotate about the origin (rear feet start
+          # turned 180 deg, then the fold angle toward the module centre), then
+          # move the pivot to its place on the base.
           def arm_spec(index, width_mm, angle_deg)
             front = index < 2
             right = index.even?
@@ -150,38 +151,40 @@ module ISOframe
             pivot_y = front ? C::ARM_PIVOT_FRONT_Y_MM : C::ARM_PIVOT_REAR_Y_MM
             toward_centre = right ? 1.0 : -1.0
             sign = front ? -toward_centre : toward_centre
+            base = front ? 0.0 : 180.0
             { x: x, pivot_y: pivot_y, front: front, angle_deg: angle_deg.to_f,
-              rot_deg: sign * angle_deg.to_f }
+              rot_deg: base + sign * angle_deg.to_f }
           end
 
           def arm_transform(spec)
-            move = Geom::Transformation.translation(Geom::Vector3d.new(spec[:x].mm, 0, 0))
+            move = Geom::Transformation.translation(
+              Geom::Vector3d.new(spec[:x].mm, spec[:pivot_y].mm, 0)
+            )
             return move if spec[:rot_deg].abs < EPS
-            pivot = Geom::Point3d.new(0, spec[:pivot_y].mm, 0)
             rot = Geom::Transformation.rotation(
-              pivot, Geom::Vector3d.new(0, 0, 1), spec[:rot_deg] * Math::PI / 180.0
+              Geom::Point3d.new(0, 0, 0), Geom::Vector3d.new(0, 0, 1),
+              spec[:rot_deg] * Math::PI / 180.0
             )
             move * rot
           end
 
           def add_feet!(defn, width_mm, code)
             code = normalize_code(code)
-            front_def = arm_definition!(defn.model, :front)
-            rear_def = arm_definition!(defn.model, :rear)
-            return unless front_def && rear_def
+            foot = foot_definition!(defn.model)
+            return unless foot
             4.times do |i|
               spec = arm_spec(i, width_mm, angle_deg(code, i))
-              inst = defn.entities.add_instance(spec[:front] ? front_def : rear_def,
-                                                arm_transform(spec))
+              inst = defn.entities.add_instance(foot, arm_transform(spec))
               inst.name = "#{C::GROUP_FOOT}_#{i}" if inst
             end
           end
 
           # ------------------------------------------------------------------
-          # Arm definitions: the Wave foot OBJ cut into front / rear arms (cached)
+          # The one foot definition (cached): Wave front foot, narrowed to
+          # FOOT_WIDTH_MM, starting at its pivot (origin), pointing +Y.
           # ------------------------------------------------------------------
-          def arm_definition!(model, which)
-            name = which == :front ? C::DEFN_ARM_FRONT : C::DEFN_ARM_REAR
+          def foot_definition!(model)
+            name = C::DEFN_FOOT
             defn = model.definitions[name]
             return defn if defn && !defn.image? && defn.entities.size > 0
             defn = model.definitions.add(name) if defn.nil? || defn.image?
@@ -189,11 +192,11 @@ module ISOframe
             built = false
             begin
               polys = read_obj_polys(MeshImport.model_path!(C::OBJ_FOOT))
-              built = build_arm_from_polys!(defn, polys, which == :front, color)
+              built = build_foot_from_polys!(defn, polys, color)
             rescue StandardError => e
               puts "[ISOframe][Lumen] foot OBJ failed (#{e.message}); using outline"
             end
-            build_arm_from_outline!(defn, which == :front, color) unless built
+            build_foot_from_outline!(defn, color) unless built
             defn
           end
 
@@ -214,24 +217,25 @@ module ISOframe
             polys
           end
 
-          def split_y(front)
-            front ? C::ARM_FRONT_Y0_MM : C::ARM_REAR_Y1_MM
+          def cut_y
+            C::FOOT_MESH_CUT_Y_MM
           end
 
-          def inside_half?(pt, front)
-            front ? pt[1] >= split_y(true) : pt[1] <= split_y(false)
+          def inside_half?(pt)
+            pt[1] >= cut_y
           end
 
-          # Sutherland-Hodgman against the plane Y = split. Points are [x, y, z] mm.
-          def clip_poly(poly, front)
-            split = split_y(front)
+          # Sutherland-Hodgman against the plane Y = cut_y (keep the front side).
+          # Points are [x, y, z] mm.
+          def clip_poly(poly)
+            split = cut_y
             out = []
             n = poly.size
             n.times do |i|
               a = poly[i]
               b = poly[(i + 1) % n]
-              ina = inside_half?(a, front)
-              inb = inside_half?(b, front)
+              ina = inside_half?(a)
+              inb = inside_half?(b)
               out << a if ina
               next unless ina != inb
               t = (split - a[1]) / (b[1] - a[1])
@@ -256,12 +260,12 @@ module ISOframe
           end
 
           # -> [kept polygons, closed cap loops on the cut plane]
-          def cut_polys(polys, front)
+          def cut_polys(polys)
             kept = []
             segs = []
-            split = split_y(front)
+            split = cut_y
             polys.each do |poly|
-              c = clip_poly(poly, front)
+              c = clip_poly(poly)
               next if c.size < 3
               kept << c
               c.size.times do |i|
@@ -272,6 +276,17 @@ module ISOframe
               end
             end
             [kept, cap_loops(segs)]
+          end
+
+          # Narrow so the widest part of the kept foot is FOOT_WIDTH_MM (X only) and
+          # move the pivot to the origin.
+          def foot_scale(points)
+            half = points.map { |p| p[0].abs }.max.to_f
+            half > 0 ? C::FOOT_WIDTH_MM / (2.0 * half) : 1.0
+          end
+
+          def fit_pt(p, scale)
+            [p[0] * scale, p[1] - cut_y, p[2]]
           end
 
           def pt_key(p)
@@ -317,17 +332,17 @@ module ISOframe
             loops
           end
 
-          def build_arm_from_polys!(defn, polys, front, color)
-            kept, loops = cut_polys(polys, front)
+          def build_foot_from_polys!(defn, polys, color)
+            kept, loops = cut_polys(polys)
             return false if kept.empty?
+            scale = foot_scale(kept.flatten(1))
             ents = defn.entities
             faces = []
-            kept.each do |poly|
-              pts = poly.map { |x, y, z| Geom::Point3d.new(x.mm, y.mm, z.mm) }
-              faces << safe_face(ents, pts)
-            end
-            loops.each do |loop_pts|
-              pts = loop_pts.map { |x, y, z| Geom::Point3d.new(x.mm, y.mm, z.mm) }
+            (kept + loops).each do |poly|
+              pts = poly.map do |q|
+                x, y, z = fit_pt(q, scale)
+                Geom::Point3d.new(x.mm, y.mm, z.mm)
+              end
               faces << safe_face(ents, pts)
             end
             faces.compact.each do |f|
@@ -343,10 +358,17 @@ module ISOframe
             nil
           end
 
-          # Fallback: Wave plan outline cut the same way, extruded 10 mm.
-          def build_arm_from_outline!(defn, front, color)
+          # Plan outline of the narrowed foot, pivot at the origin: [[x, y, 0], ...]
+          def outline_poly
             ring = C::FOOT_OUTLINE_MM.map { |x, y| [x.to_f, y.to_f, 0.0] }
-            poly = clip_poly(ring, front)
+            clipped = clip_poly(ring)
+            scale = foot_scale(clipped)
+            clipped.map { |q| fit_pt(q, scale) }
+          end
+
+          # Fallback: the outline extruded 10 mm.
+          def build_foot_from_outline!(defn, color)
+            poly = outline_poly
             return defn if poly.size < 3
             defn.entities.clear! if defn.entities.size > 0
             pts = poly.map { |x, y, _z| Geom::Point3d.new(x.mm, y.mm, 0) }
@@ -364,6 +386,32 @@ module ISOframe
           # ------------------------------------------------------------------
           # Feet… dialog
           # ------------------------------------------------------------------
+          # Dialog rows in reading order (as seen from the front) → arm index
+          # (0 front-right, 1 front-left, 2 rear-right, 3 rear-left).
+          FOOT_ROWS = [
+            ['Front left', 1], ['Front right', 0], ['Rear left', 3], ['Rear right', 2]
+          ].freeze
+          STATE_LABELS = %w[Deployed Folded].freeze
+          PRESET_CUSTOM = 'Custom (use the four feet below)'
+          PRESETS = [
+            ['Deployed', DEPLOYED],
+            ['Rear folded (tight to wall)', REAR_FOLDED],
+            ['All folded (transport)', ALL_FOLDED]
+          ].freeze
+
+          def code_from_states(states)
+            chars = DEPLOYED.chars
+            FOOT_ROWS.each_with_index do |(_lab, idx), row|
+              chars[idx] = '9' if states[row].to_s == 'Folded'
+            end
+            chars.join
+          end
+
+          def states_from_code(code)
+            c = normalize_code(code)
+            FOOT_ROWS.map { |_lab, idx| c[idx] == '9' ? 'Folded' : 'Deployed' }
+          end
+
           def prompt_selected!
             return false unless License.require_active!
             model = Sketchup.active_model
@@ -372,14 +420,17 @@ module ISOframe
               UI.messagebox('Select one or more Lumen modules, then Feet.')
               return false
             end
-            cur = choice_for_code(user_code(walls.first))
-            labels = CHOICES.map { |_, lab, _| lab }
+            cur = states_from_code(user_code(walls.first))
+            prompts = ['Preset'] + FOOT_ROWS.map { |lab, _| lab }
+            defaults = [PRESET_CUSTOM] + cur
+            lists = [([PRESET_CUSTOM] + PRESETS.map(&:first)).join('|')] +
+                    FOOT_ROWS.map { STATE_LABELS.join('|') }
             title = walls.size == 1 ? 'Lumen Feet' : "Lumen Feet (#{walls.size} modules)"
-            input = UI.inputbox(['Feet'], [cur[1]], [labels.join('|')], title)
-            return false unless input && input[0]
-            pick = CHOICES.find { |_, lab, _| lab == input[0].to_s }
-            return false unless pick
-            apply!(walls, pick[2])
+            input = UI.inputbox(prompts, defaults, lists, title)
+            return false unless input
+            preset = PRESETS.find { |lab, _| lab == input[0].to_s }
+            code = preset ? preset[1] : code_from_states(input[1..4])
+            apply!(walls, code)
           end
 
           def apply!(walls, code)

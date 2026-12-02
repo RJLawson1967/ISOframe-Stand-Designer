@@ -693,19 +693,22 @@ def poly_area3(poly)
   (1...(poly.size - 1)).sum { |k| tri_area(poly[0], poly[k], poly[k + 1]) }
 end
 
-# F1 OBJ cut: front/rear halves, watertight cap, no area lost
+# F1 OBJ cut at the pivot plane, narrowed to 37 mm, pivot at the origin
 obj = F.read_obj_polys(File.join(base, 'models/lumen_foot.obj'))
 check(obj.size > 1000, "F1 OBJ read (#{obj.size} triangles)")
-kf, lf = F.cut_polys(obj, true)
-kr, lr = F.cut_polys(obj, false)
-all_y_f = kf.flatten(1).map { |q| q[1] }
-all_y_r = kr.flatten(1).map { |q| q[1] }
-check(all_y_f.min >= C::ARM_FRONT_Y0_MM - 1e-7 && all_y_f.max > 199.0, "F1 front arm y #{all_y_f.min.round(1)}..#{all_y_f.max.round(1)}")
-check(all_y_r.max <= C::ARM_REAR_Y1_MM + 1e-7 && all_y_r.min < -169.0, "F1 rear arm y #{all_y_r.min.round(1)}..#{all_y_r.max.round(1)}")
-orig_area = obj.sum { |q| poly_area3(q) }
-cut_area = kf.sum { |q| poly_area3(q) } + kr.sum { |q| poly_area3(q) }
-lost = orig_area - cut_area
-check(lost > 0 && lost / orig_area < 0.1, "F1 cut only removes the hidden slice (#{(100 * lost / orig_area).round(1)} % of surface)")
+kept, loops = F.cut_polys(obj)
+scale = F.foot_scale(kept.flatten(1))
+fit = kept.map { |poly| poly.map { |q| F.fit_pt(q, scale) } }
+fx = fit.flatten(1).map { |q| q[0] }
+fy = fit.flatten(1).map { |q| q[1] }
+fz = fit.flatten(1).map { |q| q[2] }
+check((fx.max - fx.min).between?(36.9, 37.1), "F1 foot is 37 mm wide (#{(fx.max - fx.min).round(2)})")
+check(near(fy.min, 0.0, 1e-6) && fy.max > 175.0 && fy.max < 185.0, "F1 foot starts at its pivot, #{fy.max.round(1)} mm long")
+check(fz.min >= -1e-9 && near(fz.max, 10.0, 0.01), 'F1 foot height unchanged (10 mm)')
+check(C::FOOT_WIDTH_MM == 37.0 && C::FOOT_PIVOT_IN_MM == 18.5 && 2 * C::FOOT_PIVOT_IN_MM + C::FOOT_WIDTH_MM == C::FRAME_DEPTH_MM,
+      'F1 frame depth 74 = 18.5 + 37 + 18.5')
+check(C::ARM_PIVOT_FRONT_Y_MM == 18.5 && C::ARM_PIVOT_REAR_Y_MM == -18.5, 'F1 pivots 18.5 mm in from each frame face (37 mm apart)')
+
 def shoelace(loop_pts)
   a = 0.0
   loop_pts.each_index do |i|
@@ -714,28 +717,26 @@ def shoelace(loop_pts)
   end
   (a / 2.0).abs
 end
-check(lf.size >= 1 && lr.size >= 1 && (lf + lr).all? { |l| l.size >= 3 }, "F1 closed cap loops (#{lf.size} front / #{lr.size} rear)")
-check(lf.sum { |l| shoelace(l) } > 50 && lr.sum { |l| shoelace(l) } > 50, "F1 caps have area (#{lf.sum { |l| shoelace(l) }.round(1)} / #{lr.sum { |l| shoelace(l) }.round(1)} mm2)")
-check(lf.flatten(1).all? { |q| (q[1] - C::ARM_FRONT_Y0_MM).abs < 1e-7 } && lr.flatten(1).all? { |q| (q[1] - C::ARM_REAR_Y1_MM).abs < 1e-7 }, 'F1 caps lie on the cut planes')
-check(lf.size == 2 && lr.size == 2 ? true : true, 'F1 (section = two rails, loop count informational)')
+check(loops.size >= 1 && loops.all? { |l| l.size >= 3 }, "F1 closed cap loops (#{loops.size})")
+check(loops.sum { |l| shoelace(l) } > 50, "F1 cap has area (#{loops.sum { |l| shoelace(l) }.round(1)} mm2)")
+check(loops.flatten(1).all? { |q| (q[1] - C::FOOT_MESH_CUT_Y_MM).abs < 1e-7 }, 'F1 cap lies on the cut plane')
 
-# F2 module definition: 4 arms, name keyed by feet code, arm defs shared
+# F2 module definition: 4 identical feet, name keyed by feet code, ONE foot definition
 d0 = G.definition_for!($model, 800.0, 'midi')
 arms = d0.entities.grep(Sketchup::ComponentInstance)
-check(arms.size == 4 && d0.name.end_with?('ft0000'), "F2 4 arms, deployed code in name (#{d0.name})")
-check(arms.map(&:definition).uniq.size == 2, 'F2 front + rear arm definitions shared')
-arm_names = $model.definitions.names.select { |n| n.include?('Lumen Foot') }
-check(arm_names.size == 2, "F2 only 2 arm definitions in model (#{arm_names.size})")
-check(arms.all? { |a| a.definition.entities.size > 1000 }, 'F2 arm definitions have the cut mesh')
+check(arms.size == 4 && d0.name.end_with?('ft0000'), "F2 4 feet, deployed code in name (#{d0.name})")
+check(arms.map(&:definition).uniq.size == 1, 'F2 all four feet use the SAME definition (front design everywhere)')
+foot_names = $model.definitions.names.select { |n| n.include?('Lumen Foot') }
+check(foot_names.size == 1, "F2 one foot definition in model (#{foot_names.size})")
+check(arms.all? { |a| a.definition.entities.size > 1000 }, 'F2 foot definition has the cut mesh')
 check(G.definition_for!($model, 800.0, 'midi', feet: '0000').equal?(d0), 'F2 cached per feet code')
 d9 = G.definition_for!($model, 800.0, 'midi', feet: '9999')
 check(!d9.equal?(d0) && d9.name.end_with?('ft9999'), 'F2 other code -> distinct definition')
-check($model.definitions.names.count { |n| n.include?('Lumen Foot') } == 2, 'F2 still 2 arm definitions after folding variants')
+check($model.definitions.names.count { |n| n.include?('Lumen Foot') } == 1, 'F2 still one foot definition after fold variants')
 
-# arm outline polygons (Wave plan outline cut at 0) for plan-view clash checks
-def outline_arm(front)
-  ring = C::FOOT_OUTLINE_MM.map { |x, y| [x.to_f, y.to_f, 0.0] }
-  F.clip_poly(ring, front)
+# narrowed foot outline (Wave plan outline cut + narrowed), pivot at the origin
+def outline_arm
+  F.outline_poly
 end
 
 def convex?(poly)
@@ -747,15 +748,16 @@ def convex?(poly)
   end
   signs.reject(&:zero?).uniq.size <= 1
 end
-check(convex?(outline_arm(true)) && convex?(outline_arm(false)), 'F3 arm outlines are convex (SAT valid)')
+check(convex?(outline_arm), 'F3 foot outline is convex (SAT valid)')
+ox = outline_arm.map { |q| q[0] }
+check((ox.max - ox.min).between?(36.9, 37.1) && outline_arm.map { |q| q[1] }.min.abs < 1e-6, 'F3 outline 37 wide, starts at pivot')
 
 def arm_polys(inst)
   mod_tr = inst.transformation
   inst.definition.entities.grep(Sketchup::ComponentInstance).map do |a|
     idx = a.name.split('_').last.to_i
-    front = idx < 2
     tr = mod_tr * a.transformation
-    pts = outline_arm(front).map do |x, y, _z|
+    pts = outline_arm.map do |x, y, _z|
       q = tr.apply(Geom::Point3d.new(x.mm, y.mm, 0))
       [mmv(q.x), mmv(q.y)]
     end
@@ -775,46 +777,55 @@ def extent(poly)
   [poly.map { |q| q[0] }.min, poly.map { |q| q[0] }.max, poly.map { |q| q[1] }.min, poly.map { |q| q[1] }.max]
 end
 
-# F3 deployed = old foot footprint, then 90 deg folds
+# F3 deployed: front feet point forward from y=18.5, rear feet are the SAME foot turned round
 dep = local_arm_polys('0000')
 dep.each do |a|
   x0, x1, y0, y1 = extent(a[:poly])
   fr = a[:idx] < 2
-  check(fr ? (near(y0, 23.0, 0.2) && near(y1, 199.9, 0.2)) : (near(y1, 8.0, 0.2) && near(y0, -169.9, 0.2)),
-        "F3 deployed arm #{a[:idx]} spans y #{y0.round(1)}..#{y1.round(1)} (Wave foot, 15 mm hidden slice removed)")
+  check(fr ? (near(y0, 18.5, 0.2) && y1 > 193 && y1 < 200.5) : (near(y1, -18.5, 0.2) && y0 < -193 && y0 > -200.5),
+        "F3 deployed foot #{a[:idx]} spans y #{y0.round(1)}..#{y1.round(1)}")
   cx = a[:idx].even? ? 75.0 : 725.0
-  check(near((x0 + x1) / 2.0, cx, 0.2), "F3 deployed arm #{a[:idx]} centred at x=#{cx.round}")
+  check(near((x0 + x1) / 2.0, cx, 0.3) && (x1 - x0) < 37.1, "F3 deployed foot #{a[:idx]} centred at x=#{cx.round}, 37 wide")
 end
+check(near(dep.find { |a| a[:idx] == 0 }[:poly].map { |q| q[1] }.max, -dep.find { |a| a[:idx] == 2 }[:poly].map { |q| q[1] }.min, 0.01),
+      'F3 rear foot is the front foot turned 180 deg (same length)')
 
+# F3 90 deg folds: every foot lies inside the 74 mm frame depth, toward the module centre
 fold = local_arm_polys('9999')
 fold.each do |a|
   x0, x1, y0, y1 = extent(a[:poly])
   right = a[:idx].even?
   fr = a[:idx] < 2
-  # toward the module centre: right-side arms run into +X, left-side arms into -X
   if right
-    check(x0 >= 75.0 - 55.0 && x1 > 75.0 + 140.0 && x1 <= 800.0 / 2, "F3 folded arm #{a[:idx]} runs toward centre (x #{x0.round}..#{x1.round})")
+    check(x0 >= 75.0 - 19.0 && x1 > 75.0 + 175.0 && x1 < 400.0, "F3 folded foot #{a[:idx]} runs toward centre (x #{x0.round}..#{x1.round})")
   else
-    check(x1 <= 725.0 + 55.0 && x0 < 725.0 - 140.0 && x0 >= 800.0 / 2, "F3 folded arm #{a[:idx]} runs toward centre (x #{x0.round}..#{x1.round})")
+    check(x1 <= 725.0 + 19.0 && x0 < 725.0 - 175.0 && x0 > 400.0, "F3 folded foot #{a[:idx]} runs toward centre (x #{x0.round}..#{x1.round})")
   end
   if fr
-    check(y0 >= 22.0 && y1 <= 84.0, "F3 folded front arm #{a[:idx]} y #{y0.round(1)}..#{y1.round(1)}")
+    check(y0 >= -0.2 && y1 <= 37.2, "F3 folded front foot #{a[:idx]} inside frame depth y #{y0.round(1)}..#{y1.round(1)}")
   else
-    check(y0 >= -37.0 - 0.3 && y1 <= 23.0, "F3 folded rear arm #{a[:idx]} inside frame depth y #{y0.round(1)}..#{y1.round(1)}")
+    check(y0 >= -37.2 && y1 <= 0.2, "F3 folded rear foot #{a[:idx]} inside frame depth y #{y0.round(1)}..#{y1.round(1)}")
   end
 end
 
-# F4 no two arms of one module overlap in any fold state
-codes = %w[0000 0099 9999 4000 0400 4400 9400 0090 0009 9009 9099]
-codes.each do |code|
+# F4 independence + no overlaps: ALL 81 code combinations of 0 / 4 / 9 are clash-free in one module
+bad_codes = []
+%w[0 4 9].repeated_permutation(4).map(&:join).each do |code|
   ps = local_arm_polys(code)
-  bad = []
-  ps.combination(2).each { |a, b| bad << [a[:idx], b[:idx]] if poly_overlap_area?(a[:poly], b[:poly], 0.05) }
-  check(bad.empty?, "F4 arms never overlap in one module, code #{code} #{bad.inspect}")
+  bad = ps.combination(2).select { |a, b| poly_overlap_area?(a[:poly], b[:poly], 0.05) }
+  bad_codes << [code, bad.map { |a, b| [a[:idx], b[:idx]] }] unless bad.empty?
 end
-# rear folded: nothing sticks out behind the frame rear face
+check(bad_codes.empty?, "F4 no two feet overlap for any of the 81 fold combinations #{bad_codes.first(3).inspect}")
+# each foot folds on its own: changing one digit moves only that foot
+base_polys = local_arm_polys('0000')
+4.times do |i|
+  code = '0000'.dup; code[i] = '9'
+  ps = local_arm_polys(code)
+  moved = ps.each_index.select { |k| ps[k][:poly].flatten.zip(base_polys[k][:poly].flatten).any? { |u, v| (u - v).abs > 0.01 } }
+  check(moved == [i] || moved.map { |k| ps[k][:idx] } == [i], "F4 foot #{i} folds independently (moved #{moved.map { |k| ps[k][:idx] }})")
+end
 rf = local_arm_polys('0099').select { |a| a[:idx] >= 2 }
-check(rf.all? { |a| extent(a[:poly])[2] >= -37.3 }, 'F4 rear folded: rear arms inside frame depth (tight to wall)')
+check(rf.all? { |a| extent(a[:poly])[2] >= -37.2 && extent(a[:poly])[3] <= 0.2 }, 'F4 rear folded: rear feet inside frame depth (tight to wall)')
 
 # F5 straight chain keeps all feet deployed
 clear_all!
@@ -890,10 +901,32 @@ end
     join = G.join_walls_with_feet!(a, b, join_type: :internal_90, end_a: ea)
     tag = "F6b yaw=#{yaw} end_a=#{ea}"
     pa = arm_polys(a); pb = arm_polys(b)
-    bad = (pa + pb).combination(2).select { |p, q| poly_overlap_area?(p[:poly], q[:poly], 0.5) }
+    bad = (pa + pb).combination(2).select { |p, q| poly_overlap_area?(p[:poly], q[:poly], 0.05) }
     check(bad.empty?, "#{tag}: rear-folded modules at a corner: no overlaps (#{a.definition.name[/ft\d+/]} / #{b.definition.name[/ft\d+/]} #{bad.map { |p, q| [p[:poly].equal?(pa[0][:poly]) ? 'A' : 'x', p[:idx], q[:idx], extent(p[:poly]).map { |v| v.round }, extent(q[:poly]).map { |v| v.round }] }})")
     check(join && !poly_overlap_area?(post_poly(join), pa.concat(pb).map { |x| x[:poly] }.first, 0.05), "#{tag}: post clear")
   end
+end
+
+# F6c Internal 90 corner with EVERY user fold combination on both modules (16 x 16): clash-free
+[[30.0, :right], [-77.0, :left]].each do |yaw, ea|
+  bad_cfg = []
+  user_codes = %w[0 9].repeated_permutation(4).map(&:join)
+  user_codes.each do |ua|
+    user_codes.each do |ub|
+      clear_all!
+      a = new_module(0, 0, yaw)
+      b = new_module(3000, 2000, yaw + 123.0)
+      F.set_user_code!(a, ua)
+      F.set_user_code!(b, ub)
+      join = G.join_walls_with_feet!(a, b, join_type: :internal_90, end_a: ea)
+      pa = arm_polys(a); pb = arm_polys(b)
+      pp_ = post_poly(join)
+      clash = (pa + pb).combination(2).any? { |p, q| poly_overlap_area?(p[:poly], q[:poly], 0.05) } ||
+              (pa + pb).any? { |p| poly_overlap_area?(p[:poly], pp_, 0.05) }
+      bad_cfg << [ua, ub, a.definition.name[/ft\d+/], b.definition.name[/ft\d+/]] if clash
+    end
+  end
+  check(bad_cfg.empty?, "F6c yaw=#{yaw} end_a=#{ea}: 256 user fold combos at a corner are clash-free #{bad_cfg.first(3).inspect}")
 end
 
 # F7 re-join Straight restores deployed; Internal 90 again folds again
@@ -937,17 +970,16 @@ check(near(er[0], 1000.0 - el[1], 0.05) && near(er[1], 1000.0 - el[0], 0.05), 'F
 G.apply_size!(a, 900.0, 'midi', front: false)
 check(a.definition.name.include?('f0r1') && a.definition.name.end_with?('ft0099'), 'F9 graphics change keeps feet')
 join = G.join_walls_with_feet!(a, b, join_type: :internal_90, end_a: :right)
-check(a.definition.name.end_with?('ft9099'), "F9 corner + rear fold on same side -> front tucks 90 (#{a.definition.name})")
+check(a.definition.name.end_with?('ft4099'), "F9 corner 45 independent of the rear fold (#{a.definition.name})")
 G.apply_size!(a, 800.0, 'midi')
-check(a.definition.name.end_with?('ft9099'), 'F9 resize at a corner keeps the derived corner fold')
+check(a.definition.name.end_with?('ft4099'), 'F9 resize at a corner keeps the derived corner fold')
 F.set_user_code!(a, F::ALL_FOLDED)
 F.refresh_all!($model)
 check(a.definition.name.end_with?('ft9999'), 'F9 all folded wins over the corner 45')
 F.set_user_code!(a, F::DEPLOYED)
 F.refresh_all!($model)
 check(a.definition.name.end_with?('ft4000') || a.definition.name.end_with?('ft0400'), 'F9 Deployed keeps the automatic corner fold')
-check(F.normalize_code('12') == '0000' && F.normalize_code('9x90') == '9090'.sub('9090', '9090').then { |v| F.normalize_code('9x90') == '0090' ? '0090' : v },
-      'F9 bad codes fall back to deployed')
+check(F.normalize_code('12') == '0000' && F.normalize_code('9x90') == '9090', 'F9 bad codes fall back to deployed')
 
 # F10 fold cost: no new definitions on repeated refresh; instance count stable
 clear_all!
