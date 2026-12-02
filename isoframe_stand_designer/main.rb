@@ -43,6 +43,8 @@ module ISOframe
         products/lumen/geometry
         products/lumen/feet
         products/lumen/chains
+        products/lumen/docking
+        products/lumen/look
         products/lumen/place_tool
         products/lumen/frame_size
         products/lumen/join_tool

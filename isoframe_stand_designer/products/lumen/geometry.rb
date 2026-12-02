@@ -523,6 +523,7 @@ module ISOframe
               rescue StandardError => e
                 puts "[ISOframe][Lumen] feet refresh after join failed: #{e.message}"
               end
+              Docking.sync!(wall_a.model) if defined?(Docking)
             end
             res
           end

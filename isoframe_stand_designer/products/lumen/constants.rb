@@ -88,7 +88,11 @@ module ISOframe
           FRAME_RGB = [196, 200, 204].freeze   # silver aluminium
           POST_RGB = [196, 200, 204].freeze
           FOOT_RGB = [168, 172, 176].freeze    # same as Wave base support
-          GRAPHIC_RGB = [238, 242, 247].freeze # plain, ready to be painted
+          # v0.1.132: light-box look. Wave graphic = 230,235,245 and Fabric = 210,220,235,
+          # so the Lumen sheets are a brighter, cooler white. One constant = one tint.
+          BACKLIT_RGB = [235, 245, 255].freeze
+          BACKLIT_MATERIAL = 'Lumen_Backlit'
+          GRAPHIC_RGB = BACKLIT_RGB # plain, ready to be painted (artwork replaces the material)
 
           # ---- Names / attribute keys (shared ISOframe dictionary) ----
           DEFN_VERSION = 'v130'
@@ -120,6 +124,27 @@ module ISOframe
 
           JOIN_TYPE_STRAIGHT = :straight
           JOIN_TYPE_INTERNAL_90 = :internal_90
+
+          # ---- Wave <-> Lumen join (v0.1.132) ----
+          # A Wave graphic stops at the centre of its end post, so the outer
+          # half of the end post (18.5 mm) shows no graphic. A Lumen module joined
+          # there gets a plain graphic strip of this width between the Wave
+          # graphic end and the Lumen edge (Lumen sits exactly this far out).
+          WAVE_STRIP_WIDTH_MM = 20.0
+          # Lumen graphic faces sit flush with the Wave graphic face: the Lumen
+          # centre line is this far behind the Wave centre line (41 - 22.5).
+          WAVE_FRONT_SHIFT_MM = 18.5
+          # Wave end/ Lumen end tips this close count as one joined end (mm).
+          WAVE_TIP_TOL_MM = 2.0
+          WAVE_STRIP_DEFN_PREFIX = "ISOframe Wave Strip #{DEFN_VERSION}"
+          WAVE_STRIP_INSTANCE_NAME = 'ISOframe Wave Strip'
+          TYPE_WAVE_STRIP = 'lumen_wave_strip'
+          KEY_STRIP_WAVE_PID = 'lumen_strip_wave_pid'
+          KEY_STRIP_LUMEN_PID = 'lumen_strip_lumen_pid'
+          KEY_STRIP_WAVE_END = 'lumen_strip_wave_end'
+          KEY_STRIP_LUMEN_END = 'lumen_strip_lumen_end'
+          KEY_STRIP_HEIGHT_MM = 'lumen_strip_height_mm'
+          GROUP_WAVE_STRIP = 'WaveStripGraphic'
         end
       end
     end
