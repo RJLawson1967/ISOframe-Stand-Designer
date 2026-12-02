@@ -1,7 +1,8 @@
 # frozen_string_literal: true
-# v0.1.127/128/129/130/131/132/133 Lumen — numeric check of join/pose/build/snap maths against a tiny
+# v0.1.127/128/129/130/131/132/133/134/135 Lumen — numeric check of join/pose/build/snap maths against a tiny
 # SketchUp API stub (NOT a SketchUp run). Run: ruby test_v01127_lumen_stub.rb
 
+require 'stringio'
 ROOT = File.expand_path(__dir__)
 $failures = []
 def check(cond, msg)
@@ -10,6 +11,22 @@ def check(cond, msg)
   else
     puts "FAIL #{msg}"
     $failures << msg
+  end
+end
+
+module UI
+  @timers = []
+  class << self
+    attr_reader :timers
+
+    def start_timer(interval, repeat, &blk)
+      @timers << { interval: interval, repeat: repeat, block: blk }
+      @timers.size
+    end
+
+    def stop_timer(id)
+      @timers[id - 1] = nil
+    end
   end
 end
 
@@ -407,7 +424,7 @@ module ISOframe
 end
 
 base = File.join(ROOT, 'isoframe_stand_designer')
-%w[constants attributes geometry products/lumen/constants products/lumen/geometry products/lumen/feet products/lumen/chains products/lumen/docking products/lumen/look products/lumen/follow].each do |f|
+%w[constants attributes geometry products/lumen/constants products/lumen/geometry products/lumen/feet products/lumen/chains products/lumen/docking products/lumen/look products/lumen/follow products/lumen/follow_live].each do |f|
   load File.join(base, "#{f}.rb")
 end
 
@@ -2247,6 +2264,293 @@ check(FO.instance_variable_get(:@live_failed) == true, 'L3 an error in the live 
 FO.run_in_operation!($model)
 check(attached?(row[0], :left, mods, entry, rels0), 'L3 ... the release run still attaches the chain')
 FO.instance_variable_set(:@live_failed, false)
+
+
+# =====================================================================
+# M  v0.1.135  live Lumen follow without onChangeEntity: timer / view / entities / tool triggers
+# =====================================================================
+LV = L::FollowLive
+LV.model = $model
+LV.triggers = LV::ALL_TRIGGERS
+LV.enabled = true
+LV.gate_select = true
+
+def spy_ops
+  ops = []
+  $model.define_singleton_method(:start_operation) { |*a| ops << [:start, a[0]] }
+  $model.define_singleton_method(:commit_operation) { ops << :commit }
+  $model.define_singleton_method(:abort_operation) { ops << :abort }
+  ops
+end
+
+def unspy_ops
+  %i[start_operation commit_operation abort_operation].each { |m| $model.singleton_class.send(:remove_method, m) if $model.singleton_methods.include?(m) }
+end
+
+# Drag emulation: every mouse move is its own tool operation (worst case) and the observer-less
+# triggers poll between and during the changes, exactly like timer ticks / view callbacks would.
+def drag_flex(row_n, dock_idx, dock_end, flex_idx, side, angle, free_idx, trigger, tool_id: 50_000, per_move_ops: true)
+  clear_all!
+  row = wave_row_n(row_n, 0, 0, 40.0)
+  mods, entry, _strip = dock_chain!(row[dock_idx], dock_end, 2)
+  FO.snapshot!($model)
+  LV.mark_dirty!
+  LV.reset_stats!
+  $model.tools.active_tool_id = tool_id
+  rels0 = rel_poses(mods)
+  ops = spy_ops
+  strip_counts = []
+  polls = 0
+  inst = row[flex_idx]
+  free_mods = free_idx.map { |i| row[i] }
+  a = SDA
+  base_flex = a.get(inst, SDC::KEY_FLEX, 0.0).to_f
+  tr0 = copy_tr(inst.transformation)
+  posts0 = WG.semantic_posts(inst, base_flex, side)
+  pin = Geom::Point3d.new(posts0[:hinge_pt].x, posts0[:hinge_pt].y, 0)
+  pin_yaw = posts0[:hinge_yaw]
+  free0 = copy_tr(WG.semantic_free_frame(inst, base_flex, side))
+  chain0 = free_mods.map { |m| [m, copy_tr(m.transformation)] }
+  tool_ops = 0
+  tick = lambda do
+    polls += 1
+    LV.poll!(trigger)
+    strip_counts << DK.strips($model).size
+  end
+  # one mouse move = one operation of the tool (reset, flex, pin, move chain), polls only BETWEEN moves
+  $model.start_operation('Flex Wave Module', true) if per_move_ops
+  tool_ops += 1
+  inst.transformation = copy_tr(tr0)
+  a.set(inst, SDC::KEY_FLEX, angle.to_f)
+  WG.pin_world_right_post!(inst, angle, pin, pin_yaw) if side == SDC::HINGE_RIGHT
+  free1 = WG.semantic_free_frame(inst, angle, side)
+  chain0.each { |m, t0| m.transformation = free1 * free0.inverse * t0 }
+  $model.commit_operation if per_move_ops
+  tick.call
+  tick.call # a second tick must be a no-op
+  live_ok = attached?(row[dock_idx], dock_end, mods, entry, rels0)
+  own_ops = ops.count { |o| o != :commit && o[1] != 'Flex Wave Module' }
+  [row, mods, entry, rels0, live_ok, strip_counts, own_ops, ops]
+end
+
+%i[timer view entities tool].each do |trg|
+  [
+    ['a1 free end, Fix Left', 1, 0, :left, 0, SDC::HINGE_LEFT, 35.0, []],
+    ['a1b negative', 1, 0, :left, 0, SDC::HINGE_LEFT, -30.0, []],
+    ['a2 Fix Right hinge end', 2, 1, :right, 1, SDC::HINGE_RIGHT, 40.0, []],
+    ['b1 fixed end', 1, 0, :right, 0, SDC::HINGE_LEFT, 35.0, []],
+    ['b2 fixed open end, Fix Right', 1, 0, :left, 0, SDC::HINGE_RIGHT, 35.0, []],
+    ['c1 middle, free-side row end', 3, 0, :left, 1, SDC::HINGE_LEFT, 30.0, [0]],
+    ['c2 middle Fix Right', 3, 2, :right, 1, SDC::HINGE_RIGHT, 30.0, [2]]
+  ].each do |name, n, di, de, fi, side, ang, free|
+    row, mods, entry, rels0, live_ok, counts, own_ops, ops = drag_flex(n, di, de, fi, side, ang, free, trg)
+    check(live_ok && counts.all? { |c| c == 1 } && own_ops.zero?,
+          "M #{trg} trigger, #{name}: Lumen chain attached DURING the drag, no operation opened, strip never erased")
+    unspy_ops
+    FO.run_in_operation!($model)
+    check(attached?(row[di], de, mods, entry, rels0) && !FO.pending?($model), "M #{trg}, #{name}: release run finds nothing left to fix")
+  end
+end
+
+# live follow keeps the host-frame snapshot (only the commit run refreshes it): the end still counts as moved
+row, mods, entry, rels0, live_ok, _c, _o, _ops = drag_flex(1, 0, :left, 0, SDC::HINGE_LEFT, 35.0, [], :timer)
+unspy_ops
+st_live = DK.strips($model)[0]
+check(live_ok && FO.frame_moved?(st_live, DK.end_frame(row[0], :left)[:frame]), 'M live follow does not refresh the commit snapshot')
+FO.run_in_operation!($model)
+check(!FO.frame_moved?(st_live, DK.end_frame(row[0], :left)[:frame]), 'M the release run refreshes it')
+
+# the cheap pre-check: nothing moved -> the engine is never entered, however often a trigger fires
+clear_all!
+wv = new_wave(0, 0)
+lm = new_module(5000, 3000, 40.0)
+DK.join!(wv, :left, lm)
+FO.snapshot!($model)
+LV.mark_dirty!
+LV.reset_stats!
+runs = 0
+FO.singleton_class.send(:alias_method, :run_spy_orig!, :run!)
+FO.singleton_class.send(:define_method, :run!) { |m, live: false| runs += 1; run_spy_orig!(m, live: live) }
+50.times { LV.poll!(:timer); LV.poll!(:view) }
+check(runs.zero? && LV.stats[:timer][:fires] == 50 && LV.stats[:timer][:ran].zero?, 'M idle: 100 trigger fires, engine entered 0 times (cheap read-only check)')
+sim_flex!(wv, 35.0, SDC::HINGE_LEFT, [])
+LV.poll!(:timer)
+LV.poll!(:timer)
+check(runs == 1 && LV.stats[:timer][:moved] == 1, 'M one moved end -> engine entered once, second tick is a no-op')
+FO.singleton_class.send(:alias_method, :run!, :run_spy_orig!)
+
+# Wave A - Lumen X - Wave B follows live from the timer alone
+clear_all!
+wa = new_wave(0, 0, yaw_deg: 20.0)
+x = new_module(9000, 4000, 33.0)
+DK.join!(wa, :left, x)
+wb1, wb2, tb = new_wave_row(14000, 9000, 77.0)
+DK.join!(wb2, :right, x)
+FO.snapshot!($model)
+LV.mark_dirty!
+b_rel = [wb1.transformation.inverse * wb2.transformation, wb1.transformation.inverse * tb.transformation]
+x_to_b = x.transformation.inverse * wb1.transformation
+sim_flex!(wa, 35.0, SDC::HINGE_LEFT, [])
+LV.tick!
+check(tr_close?(DK.lumen_target(wa, :left, x), x.transformation, 0.01) && DK.strips($model).size == 2 &&
+      tr_close?(x_to_b, x.transformation.inverse * wb1.transformation) && tr_close?(b_rel[0], wb1.transformation.inverse * wb2.transformation),
+      'M A-X-B: one timer tick pulls X and Wave B (with table) along live')
+
+# triggers can be chosen; disabled / gated paths do nothing
+clear_all!
+wv = new_wave(0, 0)
+lm = new_module(5000, 3000, 40.0)
+DK.join!(wv, :left, lm)
+FO.snapshot!($model)
+LV.mark_dirty!
+sim_flex!(wv, 35.0, SDC::HINGE_LEFT, [])
+LV.triggers = [:timer]
+check(LV.poll!(:view) == false && !tr_close?(DK.lumen_target(wv, :left, lm), lm.transformation, 0.01), 'M a trigger that is switched off does nothing')
+LV.triggers = LV::ALL_TRIGGERS
+$model.tools.active_tool_id = 21_022
+check(LV.poll!(:view) == false && LV.poll!(:entities) == false && LV.instance_variable_get(:@last_skip) == :select_tool, 'M synchronous triggers stay out while the Select tool is active (Undo/Redo)')
+check(LV.poll!(:timer) == true && tr_close?(DK.lumen_target(wv, :left, lm), lm.transformation, 0.01), 'M the timer is not gated (it never fires in the middle of an Undo)')
+$model.tools.active_tool_id = 50_000
+LV.enabled = false
+sim_flex!(wv, -20.0, SDC::HINGE_LEFT, [])
+check(LV.poll!(:timer) == false, 'M enabled = false switches it off')
+LV.enabled = true
+check(LV.poll!(:timer) == true, 'M ... and on again')
+
+# re-entrancy (a follow that triggers observers must not nest) and error handling
+clear_all!
+wv = new_wave(0, 0)
+lm = new_module(5000, 3000, 40.0)
+DK.join!(wv, :left, lm)
+FO.snapshot!($model)
+LV.mark_dirty!
+sim_flex!(wv, 35.0, SDC::HINGE_LEFT, [])
+nested = 0
+LV.reset_stats!
+FO.singleton_class.send(:alias_method, :run_nest_orig!, :run!)
+FO.singleton_class.send(:define_method, :run!) do |m, live: false|
+  nested += 1
+  LV.poll!(:view)
+  LV.poll!(:entities)
+  FO.live!(wv)
+  run_nest_orig!(m, live: live)
+end
+LV.poll!(:timer)
+FO.singleton_class.send(:alias_method, :run!, :run_nest_orig!)
+check(nested == 1 && LV.stats[:timer][:ran] == 1 && LV.stats[:view][:ran].zero? && LV.stats[:entities][:ran].zero? && LV.instance_variable_get(:@last_error).nil? &&
+      tr_close?(DK.lumen_target(wv, :left, lm), lm.transformation, 0.01), 'M re-entrancy: observers fired by the follow itself (and the old onChangeEntity path) do not nest')
+
+FO.singleton_class.send(:alias_method, :run_err_orig!, :run!)
+FO.singleton_class.send(:define_method, :run!) { |_m, live: false| raise 'boom' }
+LV.reset_stats!
+sim_flex!(wv, 10.0, SDC::HINGE_LEFT, [])
+out = StringIO.new
+old_out = $stdout
+$stdout = out
+4.times { LV.poll!(:timer) }
+$stdout = old_out
+FO.singleton_class.send(:alias_method, :run!, :run_err_orig!)
+check(!LV.enabled? && out.string.include?('switched off after repeated errors') && out.string.scan('ERROR').size == 3, 'M repeated errors switch live follow off (3 error lines, no crash)')
+LV.enabled = true
+check(LV.poll!(:timer) == true, 'M release run unaffected: re-enabled engine follows again')
+
+# timer lifecycle
+UI.timers.clear
+LV.instance_variable_set(:@timer_id, nil)
+LV.ensure_timer!
+LV.ensure_timer!
+check(UI.timers.compact.size == 1 && UI.timers[0][:repeat] == true && (UI.timers[0][:interval] - 0.04).abs < 1e-9, 'M ONE repeating ~40 ms timer')
+LV.stop_timer!
+check(UI.timers.compact.empty? && LV.instance_variable_get(:@timer_id).nil?, 'M timer can be stopped')
+
+# debug output + report: tells Richard which trigger works
+clear_all!
+wv = new_wave(0, 0)
+lm = new_module(5000, 3000, 40.0)
+DK.join!(wv, :left, lm)
+FO.snapshot!($model)
+LV.mark_dirty!
+LV.reset_stats!
+sim_flex!(wv, 35.0, SDC::HINGE_LEFT, [])
+out = StringIO.new
+$stdout = out
+LV.instance_variable_set(:@debug, false)
+LV.poll!(:view)
+quiet = out.string.dup
+sim_flex!(wv, -35.0, SDC::HINGE_LEFT, [])
+LV.instance_variable_set(:@debug, true)
+LV.poll!(:timer)
+$stdout = old_out
+LV.instance_variable_set(:@debug, false)
+check(quiet.empty?, 'M debug off: silent')
+check(out.string.include?('[ISOframe][Lumen live] trigger=timer followed=1'), "M debug on: console line names the trigger that followed (#{out.string.strip})")
+rep_out = StringIO.new
+$stdout = rep_out
+rep_text = LV.report
+$stdout = old_out
+check(rep_text.include?('view      fired=1') && rep_text.include?('ran=1') && rep_text.include?('timer') && rep_text.include?('moved=1') && rep_text == rep_out.string.chomp,
+      'M report prints per-trigger fired / ran / moved counts')
+check(rep_text.include?('select-gate') && rep_text.include?('last active_tool_id'), 'M report shows tool id + gate (diagnoses the Select-tool assumption)')
+
+# ---- LOCKS (v0.1.135): strip + follow + clean-up + chains/feet/Internal 90 ---------------------
+LOCK_FILES = {
+  'chains' => '535f448ffe7dad0387b22fdeef0087d9',
+  'feet' => '9b342877cef72dcd0e428eb8b9d72e59',
+  'look' => '1c008f7299d42af6cdf677fad54b7c28',
+  'join_tool' => '1817238e7cc6ddd5b4bc1cf03db0aa9f',
+  'docking' => 'ea7503a58a36993b1f495e6db450b7a2',
+  'follow' => 'f08876322c2044cfe9729d83e22d36ad',
+  'geometry' => '513ed0200541fd6feedea4aeb708e426',
+  'constants' => '00931fcd4d829c8b866dfdcdfb7c2e01',
+  'frame_size' => 'a990ba8add63e51e1a3dcf2395317d99',
+  'place_tool' => '2b0beec3c24bdfa442ca4c4dc591b6e8',
+}
+LOCK_FILES.each do |f, dig|
+  check(Digest::MD5.hexdigest(File.read(File.join(base, "products/lumen/#{f}.rb"))) == dig, "LOCK #{f}.rb is text-identical to v0.1.134 (LOCKED)")
+end
+def lock_body(src, name)
+  m = src.match(/^( +)def #{Regexp.escape(name)}(?=[\s(]).*?^\1end\n/m)
+  m && m[0]
+end
+dsrc = File.read(File.join(base, 'products/lumen/docking.rb'))
+fsrc2 = File.read(File.join(base, 'products/lumen/follow.rb'))
+LOCK_DOCK = {
+  'strip_width' => 'b4294cbb3965e13a692a9596ad0eb0f4',
+  'lumen_rel' => '3a4b30ba50b2eaed491b16b151e84911',
+  'lumen_target' => '56d3cb166608837ec7eaac71e85f5bd9',
+  'strip_pose' => '36b7f5add14fa6c936770e754ebd9bf4',
+  'pose_close?' => 'ed60f9a82d0cc433db0e6c111e49c23b',
+  'end_frame' => '612cca06344d00a68802ea4857d77605',
+  'strip_bottom_mm' => '7d6fd87e4ea04e4e2f9a1589227d8511',
+  'strip_definition_name' => '1ce383a1614b3b66d2f76e2f6499f6eb',
+  'strip_definition!' => 'adf154a5a5c0b555e76b61b2ee4216dd',
+  'erase_strip!' => '0607be6d3a70701c9986226f5b1150d1',
+  'build_strip!' => 'da546a7b121a2553c4a96d36536ae24b',
+  'strip_state' => 'df7a31049bbb467a4169755f80337558',
+  'strip_current?' => '4ea33fbd097be4362822ab1ef589e8d3',
+  'strips_stale?' => '7f0c0fafd585ed4393b1334e03eb867d',
+  'sync!' => '0a4fd83f88d6365178d76b54dd4aafda',
+  'refresh_strip!' => 'd96d4d4aaa7a6fecf45b846b0e131c9c',
+  'docked_pose_ok?' => '0dfe419717075f8f088e326a380ba1fa',
+  'join!' => '496b41476ce8b3bf62b313f4edd15507',
+  'move_lumen_group!' => 'e34bbcef9b6a543ee6ad1ed16e4568ff',
+  'move_wave_row!' => 'caf98ccf72fb78e5e5b999813829c0fa',
+  'wave_row' => '6597f24a6ebfe1b65b511ab002dbb25d',
+}
+LOCK_DOCK.each { |fn, dig| b = lock_body(dsrc, fn); check(b && Digest::MD5.hexdigest(b) == dig, "LOCK Docking.#{fn} (strip position/size/clean-up) text-identical (LOCKED)") }
+LOCK_FOLLOW = {
+  'snapshot!' => '0e33777f9655f603d34d0f1fbb3e7786',
+  'run!' => '8f4717e259f60f19f268e51c07246874',
+  'pending?' => '27cfe85a98103dbb88587056c6298356',
+  'run_in_operation!' => '0b8d6a23e62ac75e87a958d6ec4c751d',
+  'finish_without_operation!' => '618a7da90e439ed85fa170c50a5f8f3b',
+  'schedule!' => '6fbe36cb06c0cd3fa977bbae8bb706db',
+  'frame_moved?' => '3218221726d376b43d0c23dd6c1efbd3',
+  'exact_close?' => '16ffcaf6d6a5a5370bf8c43ee4da280c',
+}
+LOCK_FOLLOW.each { |fn, dig| b = lock_body(fsrc2, fn); check(b && Digest::MD5.hexdigest(b) == dig, "LOCK Follow.#{fn} (follow engine / delete+undo clean-up) text-identical (LOCKED)") }
+check(!File.read(File.join(base, 'products/lumen/follow_live.rb')).match?(/start_operation|abort_operation|erase!|erase_strip!|\.sync!\(model\)\s*$/),
+      'M follow_live.rb never opens an operation and never erases anything')
 
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)
