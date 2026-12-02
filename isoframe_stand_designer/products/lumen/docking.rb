@@ -208,16 +208,28 @@ module ISOframe
             Attributes.get(strip, C::KEY_STRIP_WAVE_END, 'right').to_s == 'left' ? :left : :right
           end
 
+          # The strip's bottom edge sits at the Wave graphic bottom (GRAPHIC_Z_BOT_MM above the
+          # module base). Its origin is the module base, so it is NOT a floor-sitter: the
+          # floor clamp (lowest point on the floor) would lower it by that amount.
+          def strip_bottom_mm
+            wave_geometry::GRAPHIC_Z_BOT_MM
+          end
+
+          def strip_definition_name(height_key)
+            h = SD::HEIGHTS_MM[height_key]
+            "#{C::WAVE_STRIP_DEFN_PREFIX} #{height_key} h#{h.round} z#{strip_bottom_mm.round}"
+          end
+
           def strip_definition!(model, height_key)
             wg = wave_geometry
             h = SD::HEIGHTS_MM[height_key]
-            name = "#{C::WAVE_STRIP_DEFN_PREFIX} #{height_key} h#{h.round}"
+            name = strip_definition_name(height_key)
             defn = model.definitions[name]
             defn = model.definitions.add(name) if defn.nil? || defn.image?
             if defn.entities.size == 0
               y0 = SD::HALF_POST_MM + wg::GRAPHIC_FRONT_CLEARANCE_MM
               y1 = y0 + wg::GRAPHIC_THICKNESS_MM
-              z0 = wg::GRAPHIC_Z_BOT_MM
+              z0 = strip_bottom_mm
               G.add_box!(
                 defn.entities,
                 Geom::Point3d.new(0, y0.mm, z0.mm),
@@ -258,32 +270,77 @@ module ISOframe
               SD::KEY_RANGE => C::RANGE_LUMEN,
               SD::KEY_TYPE => C::TYPE_WAVE_STRIP,
               SD::KEY_HEIGHT => hkey,
-              SD::KEY_FLOOR_SLIDE => '1',
               C::KEY_STRIP_WAVE_PID => G.persistent_id_str(wave),
               C::KEY_STRIP_LUMEN_PID => G.persistent_id_str(lumen),
               C::KEY_STRIP_WAVE_END => end_sym.to_s,
               C::KEY_STRIP_LUMEN_END => OPP[end_sym].to_s,
               C::KEY_STRIP_HEIGHT_MM => SD::HEIGHTS_MM[hkey].to_s
             })
-            Constraints.mark_floor_slide!(inst)
-            Constraints.snap_floor_sitting_to_floor!(inst)
             inst
           end
 
-          # Keep every strip that still matches an exact Wave + Lumen pair; erase
-          # the rest (a module moved away, deleted, resized, re-joined elsewhere).
+          # State of one strip against the current model:
+          #   :ok       matches an exact Wave + Lumen pair and is posed / built as expected
+          #   :refresh  pair matches but the strip itself needs re-posing / rebuilding / unflagging
+          #   :orphan   its Wave or Lumen module is gone, or they no longer sit on the dock pose,
+          #             or it duplicates another strip of the same pair
+          def strip_state(model, strip, wave_by_pid, seen = nil)
+            wave = wave_by_pid[strip_wave_pid(strip)]
+            lumen = G.find_module_by_pid(model, strip_lumen_pid(strip))
+            return :orphan unless wave && lumen && docked_pose_ok?(wave, strip_wave_end(strip), lumen)
+            if seen
+              key = [strip_wave_pid(strip), strip_wave_end(strip), strip_lumen_pid(strip)]
+              return :orphan if seen[key]
+              seen[key] = true
+            end
+            strip_current?(model, strip, wave) ? :ok : :refresh
+          end
+
+          def strip_current?(model, strip, wave)
+            hkey = wave_height_key(wave)
+            return false unless Attributes.get(strip, SD::KEY_HEIGHT, '').to_s == hkey
+            return false unless strip.definition.name == strip_definition_name(hkey)
+            return false unless Attributes.get(strip, SD::KEY_FLOOR_SLIDE, '').to_s.empty?
+            want = strip_pose(wave, strip_wave_end(strip))
+            pose_close?(strip.transformation, want) &&
+              strip.transformation.origin.distance(want.origin) < 0.01.mm
+          end
+
+          def wave_by_pid_map(model)
+            map = {}
+            wave_instances(model).each { |w| map[G.persistent_id_str(w)] = w }
+            map
+          end
+
+          # True when any strip is orphaned, duplicated, legacy (floor-flagged / old
+          # height) or off its pose. Read-only; used to decide whether a clean-up runs.
+          def strips_stale?(model)
+            list = strips(model)
+            return false if list.empty?
+            map = wave_by_pid_map(model)
+            seen = {}
+            list.any? { |s| strip_state(model, s, map, seen) != :ok }
+          rescue StandardError
+            false
+          end
+
+          # Keep every strip that still matches an exact Wave + Lumen pair (re-posed,
+          # rebuilt to the current design if needed); erase the rest (a module moved
+          # away, deleted, resized, re-joined elsewhere, duplicate). erase: false only
+          # re-poses (used during a live drag, when poses are transient).
           # Returns the number of strips erased.
-          def sync!(model)
+          def sync!(model, erase: true)
             erased = 0
-            wave_by_pid = {}
-            wave_instances(model).each { |w| wave_by_pid[G.persistent_id_str(w)] = w }
+            map = wave_by_pid_map(model)
+            seen = {}
             strips(model).each do |s|
-              wave = wave_by_pid[strip_wave_pid(s)]
-              lumen = G.find_module_by_pid(model, strip_lumen_pid(s))
-              ok = wave && lumen && docked_pose_ok?(wave, strip_wave_end(s), lumen)
-              if ok
-                refresh_strip!(model, s, wave)
+              case strip_state(model, s, map, seen)
+              when :ok
+                next
+              when :refresh
+                refresh_strip!(model, s, map[strip_wave_pid(s)])
               else
+                next unless erase
                 erase_strip!(s)
                 erased += 1
               end
@@ -302,10 +359,14 @@ module ISOframe
           def refresh_strip!(model, strip, wave)
             end_sym = strip_wave_end(strip)
             hkey = wave_height_key(wave)
-            if Attributes.get(strip, SD::KEY_HEIGHT, '').to_s != hkey
-              strip.definition = strip_definition!(model, hkey)
-              Attributes.set(strip, SD::KEY_HEIGHT, hkey)
-              Attributes.set(strip, C::KEY_STRIP_HEIGHT_MM, SD::HEIGHTS_MM[hkey].to_s)
+            defn = strip_definition!(model, hkey)
+            strip.definition = defn unless strip.definition.equal?(defn)
+            Attributes.set(strip, SD::KEY_HEIGHT, hkey) if Attributes.get(strip, SD::KEY_HEIGHT, '').to_s != hkey
+            Attributes.set(strip, C::KEY_STRIP_HEIGHT_MM, SD::HEIGHTS_MM[hkey].to_s)
+            # v0.1.133 and earlier flagged strips as floor-sitters: the floor clamp then
+            # dropped them by their bottom edge to the floor (10 mm below the Wave graphic).
+            unless Attributes.get(strip, SD::KEY_FLOOR_SLIDE, '').to_s.empty?
+              Attributes.set(strip, SD::KEY_FLOOR_SLIDE, '')
             end
             want = strip_pose(wave, end_sym)
             exact = pose_close?(strip.transformation, want) &&
@@ -424,7 +485,10 @@ module ISOframe
             strip = build_strip!(model, wave, end_sym, lumen)
             return Chains.fail_with('The strip could not be made.') unless strip
             sync!(model)
-            Follow.snapshot!(model) if defined?(Follow)
+            if defined?(Follow)
+              Follow.snapshot!(model)
+              Follow.watch_waves!(model)
+            end
             strip
           end
 
