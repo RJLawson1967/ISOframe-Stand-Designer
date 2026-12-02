@@ -512,10 +512,11 @@ module ISOframe
             false
           end
 
-          # join_walls! + re-derive every module's feet (45 deg corner feet follow
-          # the Internal 90 connectors; Straight / re-join restores them).
+          # Chain-aware join (the whole connected group of the repositioned module
+          # moves rigidly, see Chains) + re-derive every module's feet (45 deg corner
+          # feet follow the Internal 90 connectors; Straight / re-join restores them).
           def join_walls_with_feet!(wall_a, wall_b, join_type: C::JOIN_TYPE_STRAIGHT, end_a: :right)
-            res = join_walls!(wall_a, wall_b, join_type: join_type, end_a: end_a)
+            res = Chains.join!(wall_a, wall_b, join_type: join_type, end_a: end_a)
             if res && entity_alive?(wall_a)
               begin
                 Feet.refresh_all!(wall_a.model)

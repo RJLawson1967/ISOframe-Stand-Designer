@@ -54,9 +54,11 @@ module ISOframe
 
         def run_join!
           return unless License.require_active!
+          walls = FrameSize.lumen_walls_in_selection
+          # 3 or more modules selected: Straight only, snapped end to end in one line.
+          return Chains.run_multi_join!(walls) if walls.size >= 3
           join_type = prompt_join_type!
           return false unless join_type
-          walls = FrameSize.lumen_walls_in_selection
           if walls.size >= 2
             Sketchup.active_model.select_tool(
               JoinTool.new(join_type: join_type, preset_walls: walls.take(2))
