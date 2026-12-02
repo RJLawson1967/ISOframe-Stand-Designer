@@ -424,6 +424,7 @@ module ISOframe
             strip = build_strip!(model, wave, end_sym, lumen)
             return Chains.fail_with('The strip could not be made.') unless strip
             sync!(model)
+            Follow.snapshot!(model) if defined?(Follow)
             strip
           end
 
