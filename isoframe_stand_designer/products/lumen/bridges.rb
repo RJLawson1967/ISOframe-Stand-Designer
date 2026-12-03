@@ -1,10 +1,11 @@
 # frozen_string_literal: true
-# Lumen ↔ Fabric and Fabric ↔ Wave (v0.1.137). Products::Lumen only.
+# Lumen ↔ Fabric and Fabric ↔ Wave (v0.1.138). Products::Lumen only.
 #
-# Lumen to Fabric: Straight or Internal 90. No External 90. No infill strip.
-#   Graphics share one plane and the aluminium meets (the sheets overlap by the
-#   same 4 mm they already sit proud of the frame). Either free end. The Lumen
-#   chain and the Fabric row stay one piece when either side is moved.
+# Lumen to Fabric uses the Fabric-to-Fabric join (same pose, same post, no
+# strip). External 90 is not offered. An 18.5 mm shift after that pose puts the
+# 74 mm Lumen front on the 37 mm Fabric front so the sheets share one plane.
+#   Either free end. First click stays, second click moves, as Fabric to Fabric
+#   does. A Lumen chain stays one piece when that Lumen is the wall that moves.
 # Fabric to Wave: Straight, Internal 90 and External 90. The Wave post keeps the
 #   same 18.5 mm graphic strip as a Lumen dock (bottom 10 mm up, Wave graphic
 #   plane) on every one of those. The Fabric aluminium meets that post face
@@ -513,11 +514,13 @@ module ISOframe
               return join_fabric_wave!(wave, wend, fabric, fend, kind, wall_b)
             end
             if (a_fab && lumen?(wall_b)) || (b_fab && lumen?(wall_a))
-              fabric, fend = a_fab ? [wall_a, end_a] : [wall_b, end_b]
-              lumen, lend = a_fab ? [wall_b, end_b] : [wall_a, end_a]
               kind = kind_for(:lumen_fabric, raw_kind)
+              if kind.nil?
+                picked = prompt_lumen_fabric_type!
+                kind = kind_for(:lumen_fabric, picked) if picked
+              end
               return CH.fail_with('Lumen to Fabric is Straight or Internal 90 only.') if kind.nil?
-              return join_lumen_fabric!(fabric, fend, lumen, lend, kind, wall_b)
+              return join_lumen_fabric!(wall_a, end_a, wall_b, end_b, kind)
             end
             CH.fail_with('Pick a Fabric wall and a Lumen module, or a Fabric wall and a Wave module.')
           rescue StandardError => e
@@ -556,44 +559,86 @@ module ISOframe
             strip
           end
 
-          def join_lumen_fabric!(fabric, fabric_end, lumen, lumen_end, kind, second)
-            model = fabric.model
-            fabric_end = resolve_end(model, fabric, fabric_end, lumen)
-            lumen_end = resolve_end(model, lumen, lumen_end, fabric)
-            return CH.fail_with('That end is already joined.') if fabric_end.nil? || lumen_end.nil?
-            row = fabric_row(model, fabric)
-            graph = CH.build_graph(model)
-            group = CH.component(graph, lumen)
-            fabric_fixed = linked_fabric_row?(model, fabric)
-            lumen_fixed = D.docked?(model, group) || linked_lumen?(model, lumen)
-            if fabric_fixed && lumen_fixed
-              return CH.fail_with('Both sides are already joined, so neither row can move.')
+          # Same call Fabric-to-Fabric uses. First click stays, second click moves.
+          # External 90 never reaches this (kind is Straight or Internal only).
+          # The locked pose functions are not edited. The Lumen is 74 mm deep and
+          # a Fabric post is 37 mm, so after that pose the dynamic wall (and the
+          # post, when the Fabric is the one that moved) is shifted 18.5 mm along
+          # the Lumen graphic normal. That puts both front faces, and both sheets,
+          # on one plane. A Lumen chain moves with the module the Fabric join moved.
+          def join_lumen_fabric!(wall_a, end_a, wall_b, end_b, kind)
+            model = wall_a.model
+            end_a = resolve_end(model, wall_a, end_a, wall_b)
+            end_b = resolve_end(model, wall_b, end_b, wall_a)
+            return CH.fail_with('That end is already joined.') if end_a.nil? || end_b.nil?
+            lumen = lumen?(wall_a) ? wall_a : wall_b
+            Attributes.set(lumen, SD::KEY_FABRIC_WIDTH_MM, G.wall_width_mm(lumen))
+            chain = nil
+            old_b = wall_b.transformation
+            if lumen?(wall_b)
+              graph = CH.build_graph(model)
+              chain = [graph, CH.component(graph, wall_b)]
             end
-            move_lumen = if lumen_fixed
-                           false
-                         elsif fabric_fixed
-                           true
-                         elsif group.size < row.count { |e| fabric_wall?(e) }
-                           true
-                         elsif row.count { |e| fabric_wall?(e) } < group.size
-                           false
-                         else
-                           second.equal?(lumen)
-                         end
-            if move_lumen
-              move_lumen!(model, lumen, lumen_from_fabric(fabric, fabric_end, lumen, lumen_end, kind))
-            else
-              would = lumen_from_fabric(fabric, fabric_end, lumen, lumen_end, kind)
-              frame = fabric_frame(fabric, fabric_end)[:frame]
-              desired = lumen.transformation * (frame.inverse * would).inverse
-              target = fabric_transform_for_frame(fabric, fabric_end, desired)
-              move_members!(row, fabric, target)
+            type = kind == INTERNAL ? FC::JOIN_TYPE_INTERNAL_90 : FC::JOIN_TYPE_STRAIGHT_180
+            join = Products::Fabric::Geometry.join_walls_at_type!(
+              wall_a, wall_b,
+              join_type: type, end_a: end_a, end_b: end_b,
+              join_variant: FC::JOIN_VARIANT_SQUARE_POST
+            )
+            unless join && join.respond_to?(:valid?) && join.valid?
+              return CH.fail_with('Join failed.')
             end
-            write_link!(lumen, :lumen, lumen_end, pid(fabric), fabric_end, kind)
-            write_link!(fabric, :fabric, fabric_end, pid(lumen), lumen_end, kind)
+            align_graphic_planes!(lumen, wall_b, join)
+            if chain
+              delta = wall_b.transformation * old_b.inverse
+              graph, group = chain
+              CH.carry!(group, CH.connectors_inside(graph, group), wall_b, delta)
+            end
             Follow.snapshot!(model)
             snapshot!(model)
-            lumen
+            join
+          end
+
+          # Lumen front is HALF_DEPTH from its centre; Fabric front is HALF_POST.
+          # Shift along the Lumen graphic normal so those two faces land together.
+          def align_graphic_planes!(lumen, dynamic, join)
+            ya = lumen.transformation.yaxis
+            sign = lumen.equal?(dynamic) ? -1.0 : 1.0
+            vec = Geom::Vector3d.new(ya.x * sign, ya.y * sign, 0.0)
+            vec.length = (C::HALF_DEPTH_MM - FC::HALF_POST_MM).mm
+            tr = Geom::Transformation.translation(vec)
+            dynamic.transform!(tr) if G.entity_alive?(dynamic)
+            join.transform!(tr) if !lumen.equal?(dynamic) && G.entity_alive?(join)
+            true
+          rescue StandardError => e
+            puts "[ISOframe][Lumen] graphic plane align failed: #{e.message}"
+            false
+          end
+
+          # Dropdown for a Lumen↔Fabric join. External 90 is not in the list.
+          def prompt_lumen_fabric_type!
+            return nil unless defined?(UI) && UI.respond_to?(:inputbox)
+            labels = ['Internal 90°', 'Straight 180°']
+            keys = [FC::JOIN_TYPE_INTERNAL_90, FC::JOIN_TYPE_STRAIGHT_180]
+            input = UI.inputbox(['Join type'], [labels.first], [labels.join('|')], 'Lumen to Fabric')
+            return nil unless input && input[0]
+            i = labels.index(input[0].to_s) || 0
+            keys[i]
+          rescue StandardError
+            nil
+          end
+
+          def prompt_lumen_fabric_config!
+            type = prompt_lumen_fabric_type!
+            return nil unless type
+            [type, FC::JOIN_VARIANT_SQUARE_POST]
+          end
+
+          def lumen_in_selection?(model)
+            return false unless model && model.respond_to?(:selection)
+            model.selection.grep(Sketchup::ComponentInstance).any? { |e| lumen?(e) }
+          rescue StandardError
+            false
           end
 
           def selected_cross(model)
@@ -922,9 +967,28 @@ module ISOframe
               @lumen_tool_hooked = true
               JoinTool.prepend(LumenBridgeHooks)
             end
+            install_fabric_prompt!
             return unless defined?(Products::Fabric::JoinTool) && !@fabric_tool_hooked
             @fabric_tool_hooked = true
             Products::Fabric::JoinTool.prepend(Products::Fabric::FabricBridgeHooks)
+          end
+
+          # Fabric's dropdown still offers External 90 for Fabric-to-Fabric.
+          # When a Lumen is already selected, that option is not shown.
+          def install_fabric_prompt!
+            return if @fabric_prompt_hooked
+            return unless defined?(Products::Fabric) && Products::Fabric.respond_to?(:prompt_join_config!)
+            @fabric_prompt_hooked = true
+            class << Products::Fabric
+              alias_method :prompt_join_config_with_external!, :prompt_join_config!
+              def prompt_join_config!
+                if Lumen::Bridges.lumen_in_selection?(Sketchup.active_model)
+                  Lumen::Bridges.prompt_lumen_fabric_config!
+                else
+                  prompt_join_config_with_external!
+                end
+              end
+            end
           end
         end
 

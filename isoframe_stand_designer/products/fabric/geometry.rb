@@ -165,10 +165,11 @@ module ISOframe
             end
             defn.entities.clear! if defn.entities.size > 0
             half = C::HALF_POST_MM.mm
+            sole = C::GRAPHIC_Z_BOT_MM.mm
             add_box!(
               defn.entities,
-              Geom::Point3d.new(-half, -half, 0),
-              Geom::Point3d.new(half, half, tip.mm),
+              Geom::Point3d.new(-half, -half, sole),
+              Geom::Point3d.new(half, half, tip.mm + sole),
               Sketchup::Color.new(*C::POST_RGB),
               C::GROUP_POST
             )
@@ -189,15 +190,16 @@ module ISOframe
             end
             defn.entities.clear! if defn.entities.size > 0
             post = C::POST_MM.mm
+            sole = C::GRAPHIC_Z_BOT_MM.mm
             segs = 20
-            pts = [Geom::Point3d.new(0, 0, 0), Geom::Point3d.new(post, 0, 0)]
+            pts = [Geom::Point3d.new(0, 0, sole), Geom::Point3d.new(post, 0, sole)]
             (1...segs).each do |i|
               ang = (Math::PI / 2.0) * (i.to_f / segs.to_f)
               x = post * Math.cos(ang)
               y = post * Math.sin(ang)
-              pts << Geom::Point3d.new(x, y, 0)
+              pts << Geom::Point3d.new(x, y, sole)
             end
-            pts << Geom::Point3d.new(0, post, 0)
+            pts << Geom::Point3d.new(0, post, sole)
             face = defn.entities.add_face(pts)
             face.reverse! if face && face.normal.z < 0
             face.pushpull(tip.mm) if face
@@ -1067,13 +1069,14 @@ module ISOframe
             width = snap_width_mm(width_mm)
             hkey = height_key.to_s
             hkey = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(hkey)
-            tip = post_tip_mm(hkey)
+            sole = C::GRAPHIC_Z_BOT_MM
+            tip = post_tip_mm(hkey) + sole
             g_h = height_mm(hkey)
-            z_bot = C::GRAPHIC_Z_BOT_MM.mm
-            z_top = g_h.mm
+            z_bot = sole.mm
+            z_top = (g_h + sole).mm
 
             centres = post_centres_mm(width)
-            # Vertical Al posts — soles at local Z=0 (floorspace top).
+            # Posts and the bottom rail sit on the round feet (sole = foot height).
             centres.each_with_index do |x_mm, i|
               add_post!(defn.entities, x_mm.mm, tip, "#{C::GROUP_POST}_#{i}")
             end
@@ -1081,6 +1084,9 @@ module ISOframe
             x_right = centres.last
             add_top_rail!(defn.entities, x_left.mm, x_right.mm, tip, C::GROUP_RAIL_TOP)
             add_bottom_rail!(defn.entities, x_left.mm, x_right.mm, C::GROUP_RAIL_BOT)
+            foot_centres_mm(width).each_with_index do |x_mm, i|
+              add_foot!(defn.entities, x_mm, "#{C::GROUP_FOOT}_#{i}")
+            end
 
             # Round braces between consecutive posts (length = centre span = bay−37).
             zs = brace_z_list(hkey)
@@ -1099,7 +1105,8 @@ module ISOframe
               end
             end
 
-            # Fabric covers full outer-to-outer frame (0 … width), Z≥0.
+            # Fabric covers full outer-to-outer frame (0 … width). The sheet is
+            # translated up by GRAPHIC_Z_BOT (same height as before, not shorter).
             add_graphic_panel!(
               defn.entities,
               0.0,
@@ -1114,10 +1121,11 @@ module ISOframe
 
           def add_post!(ents, x, tip_mm, name)
             half = C::HALF_POST_MM.mm
+            sole = C::GRAPHIC_Z_BOT_MM.mm
             tip = tip_mm.mm
             add_box!(
               ents,
-              Geom::Point3d.new(x - half, -half, 0),
+              Geom::Point3d.new(x - half, -half, sole),
               Geom::Point3d.new(x + half, half, tip),
               Sketchup::Color.new(*C::POST_RGB),
               name
@@ -1142,13 +1150,71 @@ module ISOframe
           def add_bottom_rail!(ents, x_c0, x_c1, name)
             half = C::HALF_POST_MM.mm
             rail = C::POST_MM.mm
+            sole = C::GRAPHIC_Z_BOT_MM.mm
             add_box!(
               ents,
-              Geom::Point3d.new(x_c0 - half, -half, 0),
-              Geom::Point3d.new(x_c1 + half, half, rail),
+              Geom::Point3d.new(x_c0 - half, -half, sole),
+              Geom::Point3d.new(x_c1 + half, half, sole + rail),
               Sketchup::Color.new(*C::POST_RGB),
               name
             )
+          end
+
+          # Centres along the bottom-rail centreline. Pitch is 500 mm measured
+          # from the outer ends; each disc stays fully under the profile
+          # (inset by the radius) so a joined neighbour does not stack on it.
+          def foot_centres_mm(width_mm)
+            width = width_mm.to_f
+            radius = C::FOOT_DIAMETER_MM / 2.0
+            pitch = C::FOOT_PITCH_MM.to_f
+            return [width / 2.0] if width <= (radius * 2.0) + 0.5
+            xs = []
+            x = 0.0
+            while x <= width + 0.5
+              centre = x
+              centre = radius if centre < radius
+              centre = width - radius if centre > width - radius
+              xs << centre if xs.empty? || centre > xs.last + 0.5
+              x += pitch
+            end
+            far = width - radius
+            xs << far if far > xs.last + 0.5
+            xs
+          end
+
+          # 20 mm diameter, 10 mm tall, axis on the bottom-profile centreline (Y=0).
+          # Local Z 0..foot height is the space under the lifted profile.
+          def add_foot!(ents, x_mm, name)
+            r = (C::FOOT_DIAMETER_MM / 2.0).mm
+            z1 = C::FOOT_HEIGHT_MM.mm
+            x = x_mm.to_f.mm
+            n = C::FOOT_SEGMENTS
+            ring0 = []
+            ring1 = []
+            n.times do |i|
+              ang = (2.0 * Math::PI * i) / n
+              dx = r * Math.cos(ang)
+              dy = r * Math.sin(ang)
+              ring0 << Geom::Point3d.new(x + dx, dy, 0.0)
+              ring1 << Geom::Point3d.new(x + dx, dy, z1)
+            end
+            group = ents.add_group
+            group.name = name
+            color = Sketchup::Color.new(*C::POST_RGB)
+            group.entities.add_face(ring0)
+            group.entities.add_face(ring1.reverse)
+            n.times do |i|
+              j = (i + 1) % n
+              group.entities.add_face(ring0[i], ring0[j], ring1[j], ring1[i])
+            end
+            group.entities.grep(Sketchup::Face).each do |f|
+              f.material = color
+              f.back_material = color
+            end
+            group
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] add_foot! failed: #{e.message}"
+            nil
           end
 
           # 12.5 mm round Al brace along +X at Z=z_mm, Y=0 (post plane centre).
@@ -1269,8 +1335,9 @@ module ISOframe
             width = snap_width_mm(width_mm)
             hkey = height_key.to_s
             hkey = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(hkey)
-            z_bot = C::GRAPHIC_Z_BOT_MM.mm
-            z_top = height_mm(hkey).mm
+            sole = C::GRAPHIC_Z_BOT_MM
+            z_bot = sole.mm
+            z_top = (height_mm(hkey) + sole).mm
             remove_named_groups!(defn.entities, C::GROUP_GRAPHIC_REAR)
             front = find_front_graphic_group(defn)
             ok = if front
