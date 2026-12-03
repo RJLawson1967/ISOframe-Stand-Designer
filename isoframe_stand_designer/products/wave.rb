@@ -21,6 +21,10 @@ module ISOframe
           Sketchup.active_model.select_tool(Tools::PlaceExtensionTool.new)
         end
 
+        def run_join!
+          Join.run!
+        end
+
         def run_flex!
           Sketchup.active_model.select_tool(Tools::FlexTool.new)
         end

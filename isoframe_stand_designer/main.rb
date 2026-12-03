@@ -31,6 +31,7 @@ module ISOframe
         tools/add_table
         tools/add_screen
         products
+        products/wave/join
         products/wave
         products/fabric/constants
         products/fabric/geometry
