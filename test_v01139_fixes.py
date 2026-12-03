@@ -76,12 +76,14 @@ def function_source(text, name):
     needle = f"def {name}"
     i = text.find(needle)
     assert_(i >= 0, f"missing {name}")
-    lines = text[i:].splitlines(True)
-    out = [lines[0]]
-    for line in lines[1:]:
-        if line.startswith("          def "):
-            break
+    start = text.rfind("\n", 0, i) + 1
+    lines = text[start:].splitlines(True)
+    indent = lines[0][: len(lines[0]) - len(lines[0].lstrip())]
+    out = []
+    for line in lines:
         out.append(line)
+        if line.startswith(indent + "end") and line.strip() == "end":
+            break
     return "".join(out)
 
 
@@ -111,7 +113,8 @@ def main():
     centres = function_source(geom, "foot_centres_mm")
     assert_("FOOT_START_MM" in centres, "foot centres use the 250 mm start")
     straight = function_source(geom, "pose_straight_180_dynamic!")
-    assert_("mate_face" in straight and "opposite_face" not in straight, "straight mates on the static tip")
+    assert_("mate_face = Geom::Point3d.new(tip.x, tip.y, z)" in straight, "straight mates on the static tip")
+    assert_("outward.x * post.mm" not in straight, "straight no longer offsets by a post")
     joined = function_source(geom, "join_walls_at_type!")
     assert_("return wall_b if type == C::JOIN_TYPE_STRAIGHT_180" in joined, "straight adds no post")
     assert_("join_post_definition!" in joined, "internal and external still place the post")
