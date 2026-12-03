@@ -1,0 +1,1028 @@
+# frozen_string_literal: true
+# Lumen ↔ Fabric and Fabric ↔ Wave (v0.1.137). Products::Lumen only.
+#
+# Lumen to Fabric: Straight or Internal 90. No External 90. No infill strip.
+#   Graphics share one plane and the aluminium meets (the sheets overlap by the
+#   same 4 mm they already sit proud of the frame). Either free end. The Lumen
+#   chain and the Fabric row stay one piece when either side is moved.
+# Fabric to Wave: Straight, Internal 90 and External 90. The Wave post keeps the
+#   same 18.5 mm graphic strip as a Lumen dock (bottom 10 mm up, Wave graphic
+#   plane) on every one of those. The Fabric aluminium meets that post face
+#   (clearance zero). The strip goes when either module goes. The Fabric row
+#   follows a Wave flex, including an external corner, because the pose is
+#   rebuilt from the Wave end frame (that frame already includes the flex yaw).
+#
+# External 90 uses the same directions Fabric already publishes for its own
+# external corner (the moving wall runs along −front, its graphic faces
+# outward). Nothing here edits Fabric join/bend code, Wave flex, chains, feet
+# or the Lumen Internal 90 functions. Those are only read.
+
+module ISOframe
+  module StandDesigner
+    module Products
+      module Lumen
+        module Bridges
+          module_function
+
+          G = Products::Lumen::Geometry
+          D = Products::Lumen::Docking
+          CH = Products::Lumen::Chains
+          C = Products::Lumen::Constants
+          FC = Products::Fabric::Constants
+          SD = ::ISOframe::StandDesigner::Constants
+
+          STRAIGHT = :straight
+          INTERNAL = :internal_90
+          EXTERNAL = :external_90
+
+          TYPE_STRIP = 'bridge_wave_strip'
+          KEY_WAVE = 'bridge_wave_pid'
+          KEY_FABRIC = 'bridge_fabric_pid'
+          KEY_WAVE_END = 'bridge_wave_end'
+          KEY_FABRIC_END = 'bridge_fabric_end'
+          KEY_KIND = 'bridge_kind'
+          # One link per end, on both the Lumen module and the Fabric wall.
+          # Value: "pid|their_end|kind"
+          KEY_LUMEN_LEFT = 'bridge_lumen_left'
+          KEY_LUMEN_RIGHT = 'bridge_lumen_right'
+          KEY_FABRIC_LEFT = 'bridge_fabric_left'
+          KEY_FABRIC_RIGHT = 'bridge_fabric_right'
+
+          def frames
+            @frames ||= {}
+          end
+
+          def poses
+            @poses ||= {}
+          end
+
+          # ------------------------------------------------------------------
+          # What is what
+          # ------------------------------------------------------------------
+          def fabric_wall?(ent)
+            G.entity_alive?(ent) && ent.is_a?(Sketchup::ComponentInstance) &&
+              Attributes.get(ent, SD::KEY_TYPE).to_s == SD::TYPE_FABRIC_WALL
+          end
+
+          def lumen?(ent)
+            G.lumen_module?(ent)
+          end
+
+          def wave?(ent)
+            D.wave_module?(ent)
+          end
+
+          def cross?(a, b)
+            (fabric_wall?(a) && (lumen?(b) || wave?(b))) ||
+              (fabric_wall?(b) && (lumen?(a) || wave?(a)))
+          end
+
+          def fabric_width_mm(wall)
+            Attributes.get(wall, SD::KEY_FABRIC_WIDTH_MM, FC::STARTER_WIDTH_MM).to_f
+          end
+
+          def alu_half_mm(wall)
+            fabric_wall?(wall) ? FC::HALF_POST_MM : C::HALF_DEPTH_MM
+          end
+
+          def pid(ent)
+            G.persistent_id_str(ent)
+          end
+
+          def find_pid(model, pid_str)
+            return nil if model.nil? || pid_str.to_s.empty?
+            model.active_entities.grep(Sketchup::ComponentInstance).find do |e|
+              G.entity_alive?(e) && pid(e) == pid_str.to_s
+            end
+          end
+
+          def instances(model)
+            model.active_entities.grep(Sketchup::ComponentInstance)
+          end
+
+          # ------------------------------------------------------------------
+          # Join type. Lumen↔Fabric has no External 90. Fabric↔Wave has all three.
+          # ------------------------------------------------------------------
+          def kind_for(pair, raw)
+            s = raw.to_s.strip.downcase.tr(' ', '_')
+            external = s.include?('external') || s.include?('270')
+            internal = !external && (s.include?('internal') || s == '90')
+            straight = s.include?('straight') || s.include?('180')
+            if pair == :lumen_fabric
+              return nil if external
+              return INTERNAL if internal
+              STRAIGHT
+            end
+            return EXTERNAL if external
+            return STRAIGHT if straight
+            INTERNAL
+          end
+
+          # ------------------------------------------------------------------
+          # Ends and frames
+          # ------------------------------------------------------------------
+          def neg(v)
+            Geom::Vector3d.new(-v.x, -v.y, -v.z)
+          end
+
+          def add(pt, v1, mm1, v2 = nil, mm2 = 0.0)
+            x = pt.x + v1.x * mm1.to_f.mm
+            y = pt.y + v1.y * mm1.to_f.mm
+            if v2
+              x += v2.x * mm2.to_f.mm
+              y += v2.y * mm2.to_f.mm
+            end
+            Geom::Point3d.new(x, y, pt.z)
+          end
+
+          def tip_of(wall, end_sym)
+            return D.tip_for_end(wall, end_sym) if wave?(wall) || lumen?(wall)
+            fabric_tip(wall, end_sym)
+          end
+
+          def fabric_tip(wall, end_sym)
+            x = end_sym.to_sym == :left ? fabric_width_mm(wall) : 0.0
+            wall.transformation.apply(Geom::Point3d.new(x.mm, 0, 0))
+          end
+
+          def fabric_nearest_end(wall, point)
+            return :right unless wall && point
+            dl = fabric_tip(wall, :left).distance(point)
+            dr = fabric_tip(wall, :right).distance(point)
+            dl <= dr ? :left : :right
+          rescue StandardError
+            :right
+          end
+
+          # Fabric tip frame: origin on the outer face (centre line), axes = the
+          # wall axes. :right outward is −X; :left outward is +X (same as Fabric).
+          def fabric_frame(wall, end_sym)
+            end_sym = end_sym.to_sym == :left ? :left : :right
+            tr = wall.transformation
+            xa = D.unit(tr.xaxis)
+            ya = D.unit(tr.yaxis)
+            za = D.unit(tr.zaxis)
+            raw = fabric_tip(wall, end_sym)
+            z = Floorspace.module_base_z(wall.model)
+            tip = Geom::Point3d.new(raw.x, raw.y, z)
+            outward = end_sym == :right ? neg(xa) : xa
+            {
+              tip: tip, xa: xa, ya: ya, za: za, outward: outward, into: neg(outward),
+              frame: Geom::Transformation.new(xa, ya, za, tip)
+            }
+          end
+
+          # RH axes, local +X along `along`, then a 180° yaw (flip X and Y, still
+          # right-handed) so local +Y faces `graphic`. Same construction Fabric
+          # uses; not a call into the locked join.
+          def axes_for(along, graphic)
+            xb = D.unit(Geom::Vector3d.new(along.x, along.y, 0))
+            zb = Geom::Vector3d.new(0, 0, 1)
+            yb = zb.cross(xb)
+            yb = D.unit(yb)
+            if yb.x * graphic.x + yb.y * graphic.y < 0.0
+              xb = Geom::Vector3d.new(-xb.x, -xb.y, 0)
+              yb = Geom::Vector3d.new(-yb.x, -yb.y, 0)
+            end
+            [xb, yb, zb]
+          end
+
+          # Put `end_sym` on `mate` and keep the body on the +along side.
+          def place_wall(width_mm, end_sym, mate, along, graphic)
+            xb, yb, zb = axes_for(along, graphic)
+            w = width_mm.to_f.mm
+            right = end_sym.to_sym != :left
+            origin = if right
+                       mate
+                     else
+                       Geom::Point3d.new(mate.x - xb.x * w, mate.y - xb.y * w, mate.z)
+                     end
+            mid = Geom::Point3d.new(origin.x + xb.x * w * 0.5, origin.y + xb.y * w * 0.5, mate.z)
+            side = (mid.x - mate.x) * along.x + (mid.y - mate.y) * along.y
+            if side < 0.0
+              origin = if right
+                         Geom::Point3d.new(mate.x - xb.x * w, mate.y - xb.y * w, mate.z)
+                       else
+                         mate
+                       end
+            end
+            Geom::Transformation.new(xb, yb, zb, origin)
+          end
+
+          # Fabric pose from a Wave end frame. Straight continues out. Internal
+          # runs along the graphic front and faces back into the wall. External
+          # runs along −front and faces outward. The mating face is the Wave
+          # post face (half a post, 18.5 mm) so the aluminium clearance is zero.
+          def fabric_from_wave(wave, wave_end, fabric, fabric_end, kind)
+            fr = D.end_frame(wave, wave_end)
+            outward = wave_end.to_sym == :right ? neg(fr[:xa]) : fr[:xa]
+            ya = fr[:ya]
+            along, graphic = case kind
+                             when INTERNAL then [ya, neg(outward)]
+                             when EXTERNAL then [neg(ya), outward]
+                             else [outward, ya]
+                             end
+            mate = add(fr[:tip], along, FC::HALF_POST_MM)
+            place_wall(fabric_width_mm(fabric), fabric_end, mate, along, graphic)
+          end
+
+          # Lumen pose from a Fabric end frame. Straight: tips meet, centre line
+          # shifted so both sheets and both aluminium faces land on each other.
+          # Internal 90: Lumen runs along the Fabric front, its end face on the
+          # Fabric post face, its own post face on the Fabric end. No strip.
+          def lumen_from_fabric(fabric, fabric_end, lumen, lumen_end, kind)
+            fr = fabric_frame(fabric, fabric_end)
+            if kind == INTERNAL
+              mate = add(fr[:tip], fr[:outward], alu_half_mm(lumen), fr[:ya], alu_half_mm(fabric))
+              along = fr[:ya]
+              graphic = fr[:into]
+            else
+              shift = alu_half_mm(lumen) - alu_half_mm(fabric)
+              mate = add(fr[:tip], fr[:ya], -shift)
+              along = fr[:outward]
+              graphic = fr[:ya]
+            end
+            place_wall(G.wall_width_mm(lumen), lumen_end, mate, along, graphic)
+          end
+
+          # ------------------------------------------------------------------
+          # Rows
+          # ------------------------------------------------------------------
+          def fabric_walls(model)
+            instances(model).select { |e| fabric_wall?(e) }
+          end
+
+          def fabric_row(model, wall)
+            tol = SD::POST_JOIN_TOL_MM.mm
+            row = [wall]
+            changed = true
+            while changed
+              changed = false
+              fabric_walls(model).each do |other|
+                next if row.any? { |r| r.entityID == other.entityID }
+                hit = row.any? do |r|
+                  %i[left right].any? do |ea|
+                    ta = fabric_tip(r, ea)
+                    %i[left right].any? { |eb| fabric_tip(other, eb).distance(ta) <= tol }
+                  end
+                end
+                next unless hit
+                row << other
+                changed = true
+              end
+            end
+            pids = row.map { |w| pid(w) }
+            instances(model).each do |ent|
+              next unless G.entity_alive?(ent)
+              next unless Attributes.get(ent, SD::KEY_TYPE).to_s == SD::TYPE_FABRIC_JOIN
+              a = Attributes.get(ent, FC::KEY_JOIN_WALL_A_PID, '').to_s
+              b = Attributes.get(ent, FC::KEY_JOIN_WALL_B_PID, '').to_s
+              row << ent if pids.include?(a) || pids.include?(b)
+            end
+            row
+          rescue StandardError
+            [wall]
+          end
+
+          def move_members!(members, leader, target)
+            old = leader.transformation
+            leader.transformation = target
+            begin
+              Constraints.snap_floor_sitting_to_floor!(leader)
+            rescue StandardError
+              nil
+            end
+            delta = leader.transformation * old.inverse
+            members.each do |m|
+              next if !G.entity_alive?(m) || m.equal?(leader)
+              m.transform!(delta)
+            end
+            true
+          end
+
+          def move_lumen!(model, lumen, target)
+            graph = CH.build_graph(model)
+            group = CH.component(graph, lumen)
+            D.move_lumen_group!(graph, group, lumen, target)
+            group
+          end
+
+          def move_wave_frame!(model, wave, wave_end, desired_frame)
+            current = D.end_frame(wave, wave_end)[:frame]
+            delta = desired_frame * current.inverse
+            D.wave_row(model, wave).each { |m| m.transform!(delta) if G.entity_alive?(m) }
+            true
+          end
+
+          # Frame origin is the tip. :right tip is the instance origin; :left tip
+          # is one width along +X.
+          def fabric_transform_for_frame(fabric, fabric_end, desired_frame)
+            return desired_frame unless fabric_end.to_sym == :left
+            w = fabric_width_mm(fabric).mm
+            desired_frame * Geom::Transformation.translation(Geom::Vector3d.new(-w, 0, 0))
+          end
+
+          # ------------------------------------------------------------------
+          # Strips (Fabric ↔ Wave only). Separate type so the Lumen strip
+          # clean-up does not treat a Fabric partner as a missing Lumen.
+          # ------------------------------------------------------------------
+          def strip?(ent)
+            G.entity_alive?(ent) && ent.is_a?(Sketchup::ComponentInstance) &&
+              Attributes.get(ent, SD::KEY_TYPE).to_s == TYPE_STRIP
+          end
+
+          def strips(model)
+            instances(model).select { |e| strip?(e) }
+          end
+
+          def strip_wave_end(strip)
+            Attributes.get(strip, KEY_WAVE_END, 'right').to_s == 'left' ? :left : :right
+          end
+
+          def strip_fabric_end(strip)
+            Attributes.get(strip, KEY_FABRIC_END, 'right').to_s == 'left' ? :left : :right
+          end
+
+          def strip_kind(strip)
+            k = Attributes.get(strip, KEY_KIND, STRAIGHT.to_s).to_s
+            return EXTERNAL if k == EXTERNAL.to_s
+            return INTERNAL if k == INTERNAL.to_s
+            STRAIGHT
+          end
+
+          def erase_strip!(strip)
+            strip.erase! if G.entity_alive?(strip)
+          rescue StandardError
+            nil
+          end
+
+          def build_strip!(model, wave, wave_end, fabric, fabric_end, kind)
+            strips(model).each do |s|
+              wave_hit = Attributes.get(s, KEY_WAVE, '').to_s == pid(wave) &&
+                         strip_wave_end(s) == wave_end
+              fab_hit = Attributes.get(s, KEY_FABRIC, '').to_s == pid(fabric)
+              erase_strip!(s) if wave_hit || fab_hit
+            end
+            defn = D.strip_definition!(model, D.wave_height_key(wave))
+            inst = model.active_entities.add_instance(defn, D.strip_pose(wave, wave_end))
+            inst.name = C::WAVE_STRIP_INSTANCE_NAME
+            Attributes.set_many(inst, {
+              SD::KEY_RANGE => C::RANGE_LUMEN,
+              SD::KEY_TYPE => TYPE_STRIP,
+              SD::KEY_HEIGHT => D.wave_height_key(wave).to_s,
+              KEY_WAVE => pid(wave),
+              KEY_FABRIC => pid(fabric),
+              KEY_WAVE_END => wave_end.to_s,
+              KEY_FABRIC_END => fabric_end.to_s,
+              KEY_KIND => kind.to_s
+            })
+            inst
+          end
+
+          def refresh_strip!(strip, wave, wave_end)
+            defn = D.strip_definition!(wave.model, D.wave_height_key(wave))
+            strip.definition = defn unless strip.definition.equal?(defn)
+            want = D.strip_pose(wave, wave_end)
+            strip.transformation = want unless D.pose_close?(strip.transformation, want) &&
+                                              strip.transformation.origin.distance(want.origin) < 0.01.mm
+          end
+
+          def strip_state(model, strip)
+            wave = find_pid(model, Attributes.get(strip, KEY_WAVE, ''))
+            fabric = find_pid(model, Attributes.get(strip, KEY_FABRIC, ''))
+            return :orphan unless wave?(wave) && fabric_wall?(fabric)
+            wend = strip_wave_end(strip)
+            target = fabric_from_wave(wave, wend, fabric, strip_fabric_end(strip), strip_kind(strip))
+            return :orphan unless D.pose_close?(fabric.transformation, target)
+            want = D.strip_pose(wave, wend)
+            defn = D.strip_definition_name(D.wave_height_key(wave))
+            current = D.pose_close?(strip.transformation, want) && strip.definition.name.to_s == defn
+            current ? :ok : :refresh
+          rescue StandardError
+            :orphan
+          end
+
+          def sync!(model, erase: true)
+            strips(model).each do |s|
+              case strip_state(model, s)
+              when :refresh
+                wave = find_pid(model, Attributes.get(s, KEY_WAVE, ''))
+                refresh_strip!(s, wave, strip_wave_end(s)) if wave
+              when :orphan
+                erase_strip!(s) if erase
+              end
+            end
+            true
+          end
+
+          # ------------------------------------------------------------------
+          # Lumen ↔ Fabric links (attributes, no geometry)
+          # ------------------------------------------------------------------
+          def link_key(side, end_sym)
+            left = end_sym.to_sym == :left
+            if side == :lumen
+              left ? KEY_LUMEN_LEFT : KEY_LUMEN_RIGHT
+            else
+              left ? KEY_FABRIC_LEFT : KEY_FABRIC_RIGHT
+            end
+          end
+
+          def write_link!(ent, side, end_sym, other_pid, other_end, kind)
+            Attributes.set(ent, link_key(side, end_sym), "#{other_pid}|#{other_end}|#{kind}")
+          end
+
+          def read_link(ent, end_sym, side)
+            raw = Attributes.get(ent, link_key(side, end_sym), '').to_s
+            return nil if raw.empty?
+            pid_s, other_end, kind = raw.split('|')
+            return nil if pid_s.to_s.empty?
+            k = kind.to_s == INTERNAL.to_s ? INTERNAL : STRAIGHT
+            { pid: pid_s, end: other_end.to_s == 'left' ? :left : :right, kind: k }
+          end
+
+          def lumen_links(model)
+            out = []
+            instances(model).each do |lum|
+              next unless lumen?(lum)
+              %i[left right].each do |en|
+                info = read_link(lum, en, :lumen)
+                next unless info
+                fab = find_pid(model, info[:pid])
+                next unless fabric_wall?(fab)
+                out << { lumen: lum, lumen_end: en, fabric: fab, fabric_end: info[:end], kind: info[:kind] }
+              end
+            end
+            out
+          end
+
+          def clear_link!(ent, side, end_sym)
+            Attributes.set(ent, link_key(side, end_sym), '')
+          rescue StandardError
+            nil
+          end
+
+          # ------------------------------------------------------------------
+          # Join
+          # ------------------------------------------------------------------
+          def end_busy?(model, wall, end_sym, ignore)
+            tip = tip_of(wall, end_sym)
+            tol = SD::POST_JOIN_TOL_MM.mm
+            instances(model).any? do |other|
+              next false if !G.entity_alive?(other) || other.equal?(wall)
+              next false if ignore && other.equal?(ignore)
+              next false unless fabric_wall?(other) || lumen?(other) || wave?(other)
+              %i[left right].any? do |e|
+                tip_of(other, e).distance(tip) <= tol
+              end
+            end
+          rescue StandardError
+            false
+          end
+
+          def resolve_end(model, wall, end_sym, ignore)
+            end_sym = end_sym.to_sym == :left ? :left : :right
+            return end_sym unless end_busy?(model, wall, end_sym, ignore)
+            other = end_sym == :left ? :right : :left
+            return other unless end_busy?(model, wall, other, ignore)
+            nil
+          end
+
+          def linked_fabric_row?(model, wall)
+            fabric_row(model, wall).any? do |ent|
+              fabric_wall?(ent) && (%i[left right].any? { |e| read_link(ent, e, :fabric) } ||
+                strips(model).any? { |s| Attributes.get(s, KEY_FABRIC, '').to_s == pid(ent) })
+            end
+          end
+
+          def linked_lumen?(model, lumen)
+            graph = CH.build_graph(model)
+            CH.component(graph, lumen).any? { |m| %i[left right].any? { |e| read_link(m, e, :lumen) } }
+          end
+
+          def join_pair!(wall_a, end_a, wall_b, end_b, raw_kind = nil)
+            JoinGuard.activate { join_pair_now!(wall_a, end_a, wall_b, end_b, raw_kind) }
+          end
+
+          def join_pair_now!(wall_a, end_a, wall_b, end_b, raw_kind)
+            a_fab = fabric_wall?(wall_a)
+            b_fab = fabric_wall?(wall_b)
+            if (a_fab && wave?(wall_b)) || (b_fab && wave?(wall_a))
+              fabric, fend = a_fab ? [wall_a, end_a] : [wall_b, end_b]
+              wave, wend = a_fab ? [wall_b, end_b] : [wall_a, end_a]
+              kind = kind_for(:fabric_wave, raw_kind)
+              return join_fabric_wave!(wave, wend, fabric, fend, kind, wall_b)
+            end
+            if (a_fab && lumen?(wall_b)) || (b_fab && lumen?(wall_a))
+              fabric, fend = a_fab ? [wall_a, end_a] : [wall_b, end_b]
+              lumen, lend = a_fab ? [wall_b, end_b] : [wall_a, end_a]
+              kind = kind_for(:lumen_fabric, raw_kind)
+              return CH.fail_with('Lumen to Fabric is Straight or Internal 90 only.') if kind.nil?
+              return join_lumen_fabric!(fabric, fend, lumen, lend, kind, wall_b)
+            end
+            CH.fail_with('Pick a Fabric wall and a Lumen module, or a Fabric wall and a Wave module.')
+          rescue StandardError => e
+            puts "[ISOframe][Lumen] fabric bridge join failed: #{e.message}"
+            CH.fail_with('Join failed.')
+          end
+
+          def join_fabric_wave!(wave, wave_end, fabric, fabric_end, kind, second)
+            model = wave.model
+            wave_end = resolve_end(model, wave, wave_end, fabric)
+            fabric_end = resolve_end(model, fabric, fabric_end, wave)
+            return CH.fail_with('That end is already joined.') if wave_end.nil? || fabric_end.nil?
+            return CH.fail_with('That Wave end has no post to join to.') unless D.end_has_post?(wave, wave_end)
+            row = fabric_row(model, fabric)
+            wrow = D.wave_row(model, wave)
+            fabric_fixed = linked_fabric_row?(model, fabric)
+            wave_fixed = D.docked?(model, wrow) || strips(model).any? { |s| wrow.any? { |w| pid(w) == Attributes.get(s, KEY_WAVE, '').to_s } }
+            if fabric_fixed && wave_fixed
+              return CH.fail_with('Both sides are already joined, so neither row can move.')
+            end
+            if fabric_fixed
+              target = fabric.transformation
+              # Place a stand-in relation from the current wave, then move the wave
+              # so that relation lands on the fabric that is staying put.
+              would = fabric_from_wave(wave, wave_end, fabric, fabric_end, kind)
+              frame = D.end_frame(wave, wave_end)[:frame]
+              desired = target * (frame.inverse * would).inverse
+              move_wave_frame!(model, wave, wave_end, desired)
+            else
+              move_members!(row, fabric, fabric_from_wave(wave, wave_end, fabric, fabric_end, kind))
+            end
+            strip = build_strip!(model, wave, wave_end, fabric, fabric_end, kind)
+            Follow.snapshot!(model)
+            snapshot!(model)
+            Follow.watch_waves!(model) if Follow.respond_to?(:watch_waves!)
+            strip
+          end
+
+          def join_lumen_fabric!(fabric, fabric_end, lumen, lumen_end, kind, second)
+            model = fabric.model
+            fabric_end = resolve_end(model, fabric, fabric_end, lumen)
+            lumen_end = resolve_end(model, lumen, lumen_end, fabric)
+            return CH.fail_with('That end is already joined.') if fabric_end.nil? || lumen_end.nil?
+            row = fabric_row(model, fabric)
+            graph = CH.build_graph(model)
+            group = CH.component(graph, lumen)
+            fabric_fixed = linked_fabric_row?(model, fabric)
+            lumen_fixed = D.docked?(model, group) || linked_lumen?(model, lumen)
+            if fabric_fixed && lumen_fixed
+              return CH.fail_with('Both sides are already joined, so neither row can move.')
+            end
+            move_lumen = if lumen_fixed
+                           false
+                         elsif fabric_fixed
+                           true
+                         elsif group.size < row.count { |e| fabric_wall?(e) }
+                           true
+                         elsif row.count { |e| fabric_wall?(e) } < group.size
+                           false
+                         else
+                           second.equal?(lumen)
+                         end
+            if move_lumen
+              move_lumen!(model, lumen, lumen_from_fabric(fabric, fabric_end, lumen, lumen_end, kind))
+            else
+              would = lumen_from_fabric(fabric, fabric_end, lumen, lumen_end, kind)
+              frame = fabric_frame(fabric, fabric_end)[:frame]
+              desired = lumen.transformation * (frame.inverse * would).inverse
+              target = fabric_transform_for_frame(fabric, fabric_end, desired)
+              move_members!(row, fabric, target)
+            end
+            write_link!(lumen, :lumen, lumen_end, pid(fabric), fabric_end, kind)
+            write_link!(fabric, :fabric, fabric_end, pid(lumen), lumen_end, kind)
+            Follow.snapshot!(model)
+            snapshot!(model)
+            lumen
+          end
+
+          def selected_cross(model)
+            return nil unless model
+            sel = model.selection.grep(Sketchup::ComponentInstance)
+            fabs = sel.select { |e| fabric_wall?(e) }
+            others = sel.select { |e| lumen?(e) || wave?(e) }
+            return nil unless fabs.size == 1 && others.size == 1
+            [fabs.first, others.first]
+          rescue StandardError
+            nil
+          end
+
+          # ------------------------------------------------------------------
+          # Follow
+          # ------------------------------------------------------------------
+          def snapshot!(model)
+            @frames = {}
+            @poses = {}
+            return unless model
+            (fabric_walls(model) + instances(model).select { |e| lumen?(e) }).each do |e|
+              @poses[e.entityID] = e.transformation
+            end
+            strips(model).each do |s|
+              wave = find_pid(model, Attributes.get(s, KEY_WAVE, ''))
+              next unless wave
+              @frames[[:wave, pid(wave), strip_wave_end(s)]] = D.end_frame(wave, strip_wave_end(s))[:frame]
+            end
+            lumen_links(model).each do |lk|
+              @frames[[:fabric, pid(lk[:fabric]), lk[:fabric_end]]] =
+                fabric_frame(lk[:fabric], lk[:fabric_end])[:frame]
+            end
+            true
+          end
+
+          def moved?(ent)
+            old = poses[ent.entityID]
+            old && !Follow.same_pose?(old, ent.transformation)
+          end
+
+          def frame_moved?(key, frame)
+            old = frames[key]
+            old && frame && !Follow.same_pose?(old, frame)
+          end
+
+          def remember!(list)
+            list.each { |m| poses[m.entityID] = m.transformation if G.entity_alive?(m) }
+          end
+
+          def follow!(model, live: false)
+            return 0 unless model
+            moved_ids = {}
+            (fabric_walls(model) + instances(model).select { |e| lumen?(e) }).each do |e|
+              moved_ids[e.entityID] = true if moved?(e)
+            end
+            done = {}
+            n = 0
+            12.times do
+              progress = false
+              strips(model).each do |s|
+                wave = find_pid(model, Attributes.get(s, KEY_WAVE, ''))
+                fabric = find_pid(model, Attributes.get(s, KEY_FABRIC, ''))
+                next unless wave && fabric
+                wend = strip_wave_end(s)
+                fend = strip_fabric_end(s)
+                target = fabric_from_wave(wave, wend, fabric, fend, strip_kind(s))
+                next if Follow.exact_close?(fabric.transformation, target)
+                row = fabric_row(model, fabric)
+                key = [:wave, pid(wave), wend]
+                frame = D.end_frame(wave, wend)[:frame]
+                busy = row.any? { |m| done[m.entityID] }
+                self_moved = row.any? { |m| moved_ids[m.entityID] }
+                if frame_moved?(key, frame) && !busy && !self_moved
+                  move_members!(row, fabric, target)
+                  row.each { |m| done[m.entityID] = true }
+                  remember!(row)
+                  n += 1
+                  progress = true
+                elsif busy
+                  wrow = D.wave_row(model, wave)
+                  next if wrow.any? { |m| done[m.entityID] }
+                  would = target
+                  rel = frame.inverse * would
+                  move_wave_frame!(model, wave, wend, fabric.transformation * rel.inverse)
+                  wrow.each { |m| done[m.entityID] = true }
+                  n += 1
+                  progress = true
+                end
+              end
+              lumen_links(model).each do |lk|
+                fabric = lk[:fabric]
+                lumen = lk[:lumen]
+                next unless G.entity_alive?(fabric) && G.entity_alive?(lumen)
+                target = lumen_from_fabric(fabric, lk[:fabric_end], lumen, lk[:lumen_end], lk[:kind])
+                next if Follow.exact_close?(lumen.transformation, target)
+                graph = CH.build_graph(model)
+                group = CH.component(graph, lumen)
+                row = fabric_row(model, fabric)
+                key = [:fabric, pid(fabric), lk[:fabric_end]]
+                frame = fabric_frame(fabric, lk[:fabric_end])[:frame]
+                lumen_busy = group.any? { |m| done[m.entityID] }
+                lumen_self = group.any? { |m| moved_ids[m.entityID] }
+                frame_did = frame_moved?(key, frame)
+                if frame_did && !lumen_busy && !lumen_self
+                  grp = move_lumen!(model, lumen, target)
+                  grp.each { |m| done[m.entityID] = true }
+                  remember!(grp)
+                  n += 1
+                  progress = true
+                elsif lumen_self || lumen_busy
+                  next if row.any? { |m| done[m.entityID] }
+                  desired = lumen.transformation * (frame.inverse * target).inverse
+                  move_members!(row, fabric, fabric_transform_for_frame(fabric, lk[:fabric_end], desired))
+                  row.each { |m| done[m.entityID] = true }
+                  remember!(row)
+                  n += 1
+                  progress = true
+                elsif !live
+                  grp = move_lumen!(model, lumen, target)
+                  grp.each { |m| done[m.entityID] = true }
+                  remember!(grp)
+                  n += 1
+                  progress = true
+                end
+              end
+              break unless progress
+            end
+            if live
+              sync!(model, erase: false) if n.positive?
+            else
+              sync!(model, erase: true)
+              drop_dead_links!(model)
+              snapshot!(model)
+            end
+            n
+          rescue StandardError => e
+            puts "[ISOframe][Lumen] fabric bridge follow failed: #{e.message}"
+            0
+          end
+
+          def drop_dead_links!(model)
+            instances(model).each do |ent|
+              if lumen?(ent)
+                %i[left right].each do |en|
+                  info = read_link(ent, en, :lumen)
+                  next unless info
+                  clear_link!(ent, :lumen, en) unless fabric_wall?(find_pid(model, info[:pid]))
+                end
+              elsif fabric_wall?(ent)
+                %i[left right].each do |en|
+                  info = read_link(ent, en, :fabric)
+                  next unless info
+                  clear_link!(ent, :fabric, en) unless lumen?(find_pid(model, info[:pid]))
+                end
+              end
+            end
+          end
+
+          def pending?(model)
+            return false unless model
+            return true if strips(model).any? { |s| strip_state(model, s) != :ok }
+            lumen_links(model).any? do |lk|
+              target = lumen_from_fabric(lk[:fabric], lk[:fabric_end], lk[:lumen], lk[:lumen_end], lk[:kind])
+              !Follow.exact_close?(lk[:lumen].transformation, target)
+            end
+          rescue StandardError
+            false
+          end
+
+          def needs_live?(model)
+            strips(model).any? do |s|
+              wave = find_pid(model, Attributes.get(s, KEY_WAVE, ''))
+              fabric = find_pid(model, Attributes.get(s, KEY_FABRIC, ''))
+              next false unless wave && fabric
+              wend = strip_wave_end(s)
+              frame = D.end_frame(wave, wend)[:frame]
+              key = [:wave, pid(wave), wend]
+              target = fabric_from_wave(wave, wend, fabric, strip_fabric_end(s), strip_kind(s))
+              frame_moved?(key, frame) && !Follow.exact_close?(fabric.transformation, target)
+            end || lumen_links(model).any? do |lk|
+              frame = fabric_frame(lk[:fabric], lk[:fabric_end])[:frame]
+              key = [:fabric, pid(lk[:fabric]), lk[:fabric_end]]
+              target = lumen_from_fabric(lk[:fabric], lk[:fabric_end], lk[:lumen], lk[:lumen_end], lk[:kind])
+              (frame_moved?(key, frame) || moved?(lk[:lumen])) &&
+                !Follow.exact_close?(lk[:lumen].transformation, target)
+            end
+          rescue StandardError
+            false
+          end
+
+          # Called when the locked live poll has nothing of its own to do
+          # (a Fabric dock is not a Lumen strip). One engine, no second timer.
+          def live_tick!(trigger)
+            lv = FollowLive
+            owned = false
+            return false unless lv.enabled? && lv.triggers.include?(trigger)
+            return false if lv.instance_variable_get(:@busy)
+            model = lv.current_model
+            return false unless model && needs_live?(model)
+            if lv::SYNC_TRIGGERS.include?(trigger) && lv.gate_select? && lv.select_tool_active?(model)
+              return false
+            end
+            lv.instance_variable_set(:@busy, true)
+            owned = true
+            Follow.run!(model, live: true).positive?
+          ensure
+            lv.instance_variable_set(:@busy, false) if owned && lv
+          end
+
+          def pick_any(view, x, y)
+            ph = view.pick_helper
+            ph.do_pick(x, y)
+            ph.count.times do |i|
+              path = ph.path_at(i)
+              next unless path
+              path.reverse_each do |ent|
+                return ent if D.joinable?(ent)
+              end
+            end
+            nil
+          rescue StandardError
+            nil
+          end
+
+          # Fabric Join already has an operation open when it calls this.
+          def finish_in_tool(tool)
+            model = Sketchup.active_model
+            a = tool.instance_variable_get(:@wall_a)
+            b = tool.instance_variable_get(:@wall_b)
+            ea = tool.instance_variable_get(:@end_a)
+            eb = tool.instance_variable_get(:@end_b)
+            kind = tool.instance_variable_get(:@join_type)
+            model.start_operation('Join', true)
+            res = join_pair!(a, ea, b, eb, kind)
+            unless res && res.respond_to?(:valid?) && res.valid?
+              model.abort_operation
+              UI.messagebox(CH.last_error.to_s.empty? ? 'Join failed.' : CH.last_error.to_s)
+              return
+            end
+            model.selection.clear
+            model.selection.add(a) if a && a.valid?
+            model.selection.add(b) if b && b.valid?
+            model.selection.add(res) if res.valid? && res.entityID != a.entityID && res.entityID != b.entityID
+            model.commit_operation
+            tool.instance_variable_set(:@wall_a, nil)
+            tool.instance_variable_set(:@wall_b, nil)
+            tool.instance_variable_set(:@end_a, nil)
+            tool.instance_variable_set(:@end_b, nil)
+            Sketchup.active_model.select_tool(nil)
+          rescue StandardError => e
+            begin
+              model.abort_operation
+            rescue StandardError
+              nil
+            end
+            UI.messagebox("Join failed:\n#{e.message}")
+          end
+
+          # ------------------------------------------------------------------
+          # Hooks. Aliases, so the locked files stay byte-for-byte.
+          # ------------------------------------------------------------------
+          def install!
+            install_docking!
+            install_follow!
+            install_tools!
+          end
+
+          def install_docking!
+            return if @dock_hooked
+            @dock_hooked = true
+            class << D
+              alias_method :joinable_without_fabric?, :joinable?
+              def joinable?(ent)
+                joinable_without_fabric?(ent) || Bridges.fabric_wall?(ent)
+              end
+
+              alias_method :nearest_end_without_fabric, :nearest_end
+              def nearest_end(wall, point)
+                return Bridges.fabric_nearest_end(wall, point) if Bridges.fabric_wall?(wall)
+                nearest_end_without_fabric(wall, point)
+              end
+
+              alias_method :tip_for_end_without_fabric, :tip_for_end
+              def tip_for_end(wall, end_sym)
+                return Bridges.fabric_tip(wall, end_sym) if Bridges.fabric_wall?(wall)
+                tip_for_end_without_fabric(wall, end_sym)
+              end
+
+              alias_method :docked_without_fabric?, :docked?
+              def docked?(model, walls, ignore = nil)
+                docked_without_fabric?(model, walls, ignore) ||
+                  walls.any? { |w| Bridges.fabric_wall?(w) ? false : Bridges.read_link(w, :left, :lumen) || Bridges.read_link(w, :right, :lumen) }
+              end
+            end
+          end
+
+          def install_follow!
+            return if @follow_hooked
+            @follow_hooked = true
+            class << Follow
+              alias_method :run_without_bridges!, :run!
+              def run!(model, live: false)
+                n = run_without_bridges!(model, live: live)
+                return n if JoinGuard.active?
+                n + Bridges.follow!(model, live: live)
+              end
+
+              alias_method :pending_without_bridges?, :pending?
+              def pending?(model)
+                pending_without_bridges?(model) || Bridges.pending?(model)
+              end
+            end
+            class << FollowLive
+              alias_method :poll_before_bridges!, :poll!
+              def poll!(trigger, hint = nil)
+                ran = poll_before_bridges!(trigger, hint)
+                return ran if ran
+                return false if JoinGuard.active?
+                Bridges.live_tick!(trigger)
+              end
+            end
+          end
+
+          def install_tools!
+            if defined?(JoinTool) && !@lumen_tool_hooked
+              @lumen_tool_hooked = true
+              JoinTool.prepend(LumenBridgeHooks)
+            end
+            return unless defined?(Products::Fabric::JoinTool) && !@fabric_tool_hooked
+            @fabric_tool_hooked = true
+            Products::Fabric::JoinTool.prepend(Products::Fabric::FabricBridgeHooks)
+          end
+        end
+
+        # Lumen Join: a Fabric wall is an extra pick. Straight / Internal 90 come
+        # from the dialog this tool already shows. External 90 is refused.
+        module LumenBridgeHooks
+          def run_join
+            if Bridges.cross?(@wall_a, @wall_b)
+              return Bridges.join_pair!(@wall_a, @end_a, @wall_b, @end_b, @join_type)
+            end
+            super
+          end
+
+          def try_preload_from_selection!
+            pair = Bridges.selected_cross(Sketchup.active_model) rescue nil
+            if pair
+              other = pair.find { |e| !Bridges.fabric_wall?(e) }
+              fab = pair.find { |e| Bridges.fabric_wall?(e) }
+              if fab && other && Bridges.lumen?(other)
+                @wall_a = fab
+                @wall_b = other
+                @end_a, @end_b = Docking.best_mating_ends(@wall_a, @wall_b)
+                UI.start_timer(0.0, false) do
+                  next unless @wall_a && @wall_a.valid? && @wall_b && @wall_b.valid?
+                  finish_join!
+                end
+                return
+              end
+            end
+            super
+          end
+        end
+      end
+
+      # Fabric Join keeps its own Straight / Internal 90 / External 90 dialog.
+      # A Lumen or Wave pick is handled here; two Fabric walls still use the
+      # locked join. The Fabric file itself is not edited.
+      module Fabric
+        module FabricBridgeHooks
+          def onLButtonDown(_flags, x, y, view)
+            @ip.pick(view, x, y) if @ip
+            wall = Lumen::Bridges.pick_any(view, x, y)
+            fabric_click = wall && Lumen::Bridges.fabric_wall?(wall)
+            anchor_fabric = @wall_a.nil? || !@wall_a.valid? || Lumen::Bridges.fabric_wall?(@wall_a)
+            if fabric_click && anchor_fabric
+              super
+              return
+            end
+            unless wall && wall.valid?
+              super
+              return
+            end
+            point = @ip && @ip.valid? ? @ip.position : wall.transformation.origin
+            which = Lumen::Docking.nearest_end(wall, point)
+            if @wall_a.nil? || !@wall_a.valid?
+              @wall_a = wall
+              @end_a = which
+              update_status
+              view.invalidate
+              return
+            end
+            if wall.entityID == @wall_a.entityID
+              @end_a = which
+              update_status
+              view.invalidate
+              return
+            end
+            @wall_b = wall
+            @end_b = which
+            finish_join!
+            view.invalidate
+          end
+
+          def finish_join!
+            if @wall_a && @wall_b && Lumen::Bridges.cross?(@wall_a, @wall_b)
+              Lumen::Bridges.finish_in_tool(self)
+            else
+              super
+            end
+          end
+
+          def try_preload_from_selection!
+            pair = Lumen::Bridges.selected_cross(Sketchup.active_model) rescue nil
+            if pair
+              @wall_a, @wall_b = pair
+              @end_a, @end_b = Lumen::Docking.best_mating_ends(@wall_a, @wall_b)
+              UI.start_timer(0.0, false) do
+                next unless @wall_a && @wall_a.valid? && @wall_b && @wall_b.valid?
+                finish_join!
+              end
+              return
+            end
+            super
+          end
+        end
+      end
+
+      Lumen::Bridges.install!
+    end
+  end
+end

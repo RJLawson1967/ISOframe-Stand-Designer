@@ -51,6 +51,7 @@ module ISOframe
         products/lumen/place_tool
         products/lumen/frame_size
         products/lumen/join_tool
+        products/lumen/bridges
         products/lumen
         products/ripple
         products/isobar
