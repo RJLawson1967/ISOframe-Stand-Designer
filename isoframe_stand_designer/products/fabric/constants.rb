@@ -28,8 +28,14 @@ module ISOframe
           # Graphic fabric sheet thickness (mm) on the Al posts (front).
           GRAPHIC_THICKNESS_MM = 3.0
           GRAPHIC_FRONT_CLEARANCE_MM = 1.0
-          # Fabric runs from floorspace top (local Z=0) so the whole Al frame is covered.
-          GRAPHIC_Z_BOT_MM = 0.0
+          # v0.1.138: small round feet under the bottom profile. The sheet and the
+          # aluminium sit on top of them, so the graphic bottom matches the Wave
+          # graphic and the 18.5 mm strip (local Z = foot height, not the floor).
+          FOOT_HEIGHT_MM = 10.0
+          FOOT_DIAMETER_MM = 20.0
+          FOOT_PITCH_MM = 500.0
+          FOOT_SEGMENTS = 16
+          GRAPHIC_Z_BOT_MM = FOOT_HEIGHT_MM
           # Fabric overhangs the post tip slightly (same idea as Wave).
           GRAPHIC_TOP_ABOVE_POST_MM = 5.0
 
@@ -78,6 +84,7 @@ module ISOframe
           GROUP_RAIL_TOP = 'FabricRailTop'
           GROUP_RAIL_BOT = 'FabricRailBot'
           GROUP_BRACE = 'FabricBrace'
+          GROUP_FOOT = 'FabricFoot'
 
           POST_RGB = [170, 176, 182].freeze
           GRAPHIC_RGB = [210, 220, 235].freeze

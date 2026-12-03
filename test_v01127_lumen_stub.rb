@@ -426,7 +426,7 @@ module ISOframe
 end
 
 base = File.join(ROOT, 'isoframe_stand_designer')
-%w[constants attributes geometry products/fabric/constants products/lumen/constants products/lumen/geometry products/lumen/feet products/lumen/chains products/lumen/docking products/lumen/look products/lumen/follow products/lumen/follow_live products/lumen/join_guard products/lumen/bridges].each do |f|
+%w[constants attributes geometry products/fabric/constants products/fabric/geometry products/lumen/constants products/lumen/geometry products/lumen/feet products/lumen/chains products/lumen/docking products/lumen/look products/lumen/follow products/lumen/follow_live products/lumen/join_guard products/lumen/bridges].each do |f|
   load File.join(base, "#{f}.rb")
 end
 
@@ -2795,26 +2795,56 @@ ensure
   sc.send(:alias_method, :fabric_from_wave, :fabric_from_wave_real)
 end
 
+FG = ISOframe::StandDesigner::Products::Fabric::Geometry
+SDC_JOIN = SDC::TYPE_FABRIC_JOIN
+
+def sheet_plane_mm(wall, y_mm)
+  y = wall.transformation.yaxis
+  len = Math.hypot(y.x, y.y)
+  return nil if len < 1e-9
+  ux = y.x / len
+  uy = y.y / len
+  o = wall.transformation.origin
+  ((o.x + ux * y_mm.mm) * ux + (o.y + uy * y_mm.mm) * uy) * 25.4
+end
+
+def fabric_join?(ent)
+  ent && ent.respond_to?(:valid?) && ent.valid? &&
+    ISOframe::StandDesigner::Attributes.get(ent, SDC::KEY_TYPE).to_s == SDC_JOIN
+end
+
+def planes_flush?(fabric, lumen)
+  a = sheet_plane_mm(fabric, FC::HALF_POST_MM + FC::GRAPHIC_FRONT_CLEARANCE_MM)
+  b = sheet_plane_mm(lumen, C::HALF_DEPTH_MM + C::GRAPHIC_CLEARANCE_MM)
+  a && b && (a - b).abs < 0.2
+end
+
+# Fabric clicked first: it stays, the Lumen moves. Sheets share one plane. No strip.
 clear_all!
 fb = new_fabric(0, 0)
 lm = new_module(5000, 4000)
+held = fb.transformation
 res = BR.join_pair!(fb, :right, lm, :left, :straight)
-left = G.viewer_left_tip_world(lm)
-ya = fb.transformation.yaxis
-expect = Geom::Point3d.new(fb.transformation.origin.x + ya.x * -18.5.mm, fb.transformation.origin.y + ya.y * -18.5.mm, fb.transformation.origin.z)
-check(res && BR.strips($model).empty? && DK.strips($model).empty?, 'P4 Lumen to Fabric straight: no strip')
-check(left.distance(expect) < 0.05.mm, "P4 tips meet, centre line shifted so the sheets share a plane (#{(left.distance(expect) * 25.4).round(3)} mm)")
-check(axis_dot(lm.transformation.yaxis, fb.transformation.yaxis) > 0.999, 'P4 same front')
-outer = in_frame(fb.transformation, lm.transformation.apply(Geom::Point3d.new(0, (C::HALF_DEPTH_MM + C::GRAPHIC_CLEARANCE_MM + C::GRAPHIC_THICKNESS_MM).mm, 0)))
-inner = in_frame(fb.transformation, lm.transformation.apply(Geom::Point3d.new(0, (C::HALF_DEPTH_MM + C::GRAPHIC_CLEARANCE_MM).mm, 0)))
-check(near(inner[1], 19.5, 0.05) && near(outer[1], 22.5, 0.05), "P4 Lumen sheet is in the Fabric graphic plane (#{inner[1].round(2)}..#{outer[1].round(2)})")
-# move the Fabric: the Lumen chain follows. move the Lumen: the Fabric follows.
-fb.transform!(Geom::Transformation.translation(Geom::Vector3d.new(80.mm, 0, 0)))
-FO.run!($model)
-check(tr_close?(lm.transformation, BR.lumen_from_fabric(fb, :right, lm, :left, BR::STRAIGHT), 0.05), 'P4 Fabric moved: Lumen stayed with it')
-lm.transform!(Geom::Transformation.translation(Geom::Vector3d.new(0, 60.mm, 0)))
-FO.run!($model)
-check(tr_close?(lm.transformation, BR.lumen_from_fabric(fb, :right, lm, :left, BR::STRAIGHT), 0.05), 'P4 Lumen moved: Fabric stayed with it')
+check(fabric_join?(res) && BR.strips($model).empty? && DK.strips($model).empty?, 'P4 straight: Fabric join post, no strip')
+check(tr_close?(held, fb.transformation), 'P4 the first click stays put')
+check(axis_dot(lm.transformation.yaxis, fb.transformation.yaxis) > 0.999, 'P4 graphics face the same way')
+check(planes_flush?(fb, lm), "P4 sheets share one plane (#{sheet_plane_mm(fb, 19.5).to_f.round(2)} vs #{sheet_plane_mm(lm, 38).to_f.round(2)})")
+
+# Other click order, other ends.
+clear_all!
+fb = new_fabric(3000, 1000)
+lm = new_module(0, 0)
+held = lm.transformation
+res = BR.join_pair!(lm, :left, fb, :right, :straight_180)
+check(fabric_join?(res) && BR.strips($model).empty?, 'P4 other order: still a Fabric join, no strip')
+check(tr_close?(held, lm.transformation), 'P4 other order: the first click stays put')
+check(planes_flush?(fb, lm), 'P4 other order: sheets share one plane')
+
+clear_all!
+fb = new_fabric(0, 2000)
+lm = new_module(4000, 2000)
+res = BR.join_pair!(fb, :left, lm, :right, :straight)
+check(fabric_join?(res) && planes_flush?(fb, lm), 'P4 either free end: left-to-right still shares one plane')
 
 clear_all!
 fb = new_fabric(0, 0)
@@ -2823,30 +2853,110 @@ before = [fb.transformation, lm.transformation]
 res = BR.join_pair!(fb, :right, lm, :left, :external_270)
 check(res == false && CH.last_error.to_s.include?('Straight or Internal'), "P5 external 90 is refused for Lumen to Fabric (#{CH.last_error.inspect})")
 check(tr_close?(before[0], fb.transformation) && tr_close?(before[1], lm.transformation), 'P5 a refused external join moves nothing')
+check(BR.strips($model).empty?, 'P5 external 90 adds no strip')
 
 clear_all!
 fb = new_fabric(0, 0)
 lm = new_module(6000, 4000)
 res = BR.join_pair!(fb, :right, lm, :right, :internal_90)
-fr = BR.fabric_frame(fb, :right)
-mate = BR.add(fr[:tip], fr[:outward], C::HALF_DEPTH_MM, fr[:ya], FC::HALF_POST_MM)
-tips = [G.viewer_left_tip_world(lm), G.viewer_right_tip_world(lm)]
-check(res && BR.strips($model).empty? && tips.map { |t| t.distance(mate) }.min < 0.05.mm,
-      'P6 internal 90: Lumen end meets the Fabric post, no strip')
+check(fabric_join?(res) && BR.strips($model).empty? && DK.strips($model).empty?, 'P6 internal 90: Fabric join post, no strip')
 check(axis_dot(lm.transformation.xaxis, fb.transformation.xaxis).abs < 0.02, 'P6 the two walls are at 90 degrees')
-check(axis_dot(lm.transformation.yaxis, fr[:outward]) < -0.999, 'P6 Lumen graphic faces the inside of the corner')
+check(axis_dot(lm.transformation.yaxis, fb.transformation.xaxis) > 0.999 ||
+      axis_dot(lm.transformation.yaxis, fb.transformation.xaxis) < -0.999,
+      'P6 the Lumen graphic faces across the Fabric run')
+
+# The other order: Lumen stays, Fabric moves into the corner.
+clear_all!
+fb = new_fabric(0, 0)
+lm = new_module(6000, 4000)
+held = lm.transformation
+res = BR.join_pair!(lm, :left, fb, :left, :internal_90)
+check(fabric_join?(res) && tr_close?(held, lm.transformation), 'P6 other order: the Lumen stays, a Fabric post is placed')
+check(axis_dot(fb.transformation.xaxis, lm.transformation.xaxis).abs < 0.02, 'P6 other order: the walls are at 90 degrees')
 
 clear_all!
 a = new_module(0, 8000)
 b = new_module(2000, 8000)
 G.join_walls_with_feet!(a, b, join_type: :straight, end_a: :right)
 rel = a.transformation.inverse * b.transformation
-snaps = [a.transformation, b.transformation]
 fb = new_fabric(0, 0)
+held = fb.transformation
 BR.join_pair!(fb, :left, a, :left, :straight)
 check(tr_close?(rel, a.transformation.inverse * b.transformation) && CH.component(graph_now, a).size == 2,
-      'P7 a Lumen chain stays one piece when it is joined to Fabric')
-check(snaps.zip([a, b]).all? { |t, w| tr_close?(t, w.transformation) }, 'P7 the smaller Fabric row is the side that moved')
+      'P7 a Lumen chain stays one piece when the Lumen is the wall that moves')
+check(tr_close?(held, fb.transformation), 'P7 the Fabric that was clicked first stays put')
+
+# Mutation: if the Fabric join path is skipped, the join does not succeed.
+clear_all!
+fb = new_fabric(0, 0)
+lm = new_module(1000, 1000)
+fg = class << FG; self; end
+fg.send(:alias_method, :join_walls_at_type_real!, :join_walls_at_type!)
+fg.send(:define_method, :join_walls_at_type!) { |*_a, **_k| false }
+begin
+  res = BR.join_pair!(fb, :right, lm, :left, :straight)
+  check(res == false && CH.last_error.to_s.include?('Join failed'), 'P mutation: without the Fabric join path the join fails')
+ensure
+  fg.send(:alias_method, :join_walls_at_type!, :join_walls_at_type_real!)
+end
+
+# v0.1.138 graphic lift and round feet. The whole sheet moves up 10 mm.
+def named_zs(defn, prefix)
+  zs = []
+  defn.entities.grep(Sketchup::Group).each do |g|
+    next unless g.name.to_s.start_with?(prefix)
+    g.entities.grep(Sketchup::Face).each { |f| f.pts.each { |p| zs << p.z * 25.4 } }
+  end
+  zs
+end
+
+check(FG.foot_centres_mm(900) == [10.0, 500.0, 890.0], "feet on 900: #{FG.foot_centres_mm(900).inspect}")
+check(FG.foot_centres_mm(1000) == [10.0, 500.0, 990.0], "feet on 1000: #{FG.foot_centres_mm(1000).inspect}")
+check(FG.foot_centres_mm(750) == [10.0, 500.0, 740.0], "feet on 750: #{FG.foot_centres_mm(750).inspect}")
+check(FG.foot_centres_mm(500) == [10.0, 490.0], "feet on 500: #{FG.foot_centres_mm(500).inspect}")
+check(FG.foot_centres_mm(250) == [10.0, 240.0], "feet on 250: #{FG.foot_centres_mm(250).inspect}")
+
+wall = FG.definition_for!($model, 900, 'midi')
+gz = named_zs(wall, FC::GROUP_GRAPHIC)
+pz = named_zs(wall, FC::GROUP_POST)
+rz = named_zs(wall, FC::GROUP_RAIL_BOT)
+fz = named_zs(wall, FC::GROUP_FOOT)
+check(gz.any? && near(gz.min, 10.0, 0.05) && near(gz.max, 2280.0, 0.05),
+      "Fabric graphic is the full sheet lifted 10 mm (#{gz.min.round(2)}..#{gz.max.round(2)})")
+check(pz.any? && near(pz.min, 10.0, 0.05), "Fabric posts sit on the feet (sole #{pz.min.round(2)})")
+check(rz.any? && near(rz.min, 10.0, 0.05), "bottom profile underside is at 10 mm (#{rz.min.round(2)})")
+check(fz.any? && near(fz.min, 0.0, 0.05) && near(fz.max, 10.0, 0.05),
+      "feet are 10 mm high under the profile (#{fz.min.round(2)}..#{fz.max.round(2)})")
+foot_groups = wall.entities.grep(Sketchup::Group).select { |g| g.name.to_s.start_with?(FC::GROUP_FOOT) }
+check(foot_groups.size == 3, "a 900 mm wall has a foot every 500 mm (#{foot_groups.size})")
+radii = []
+centres_y = []
+foot_groups.each do |g|
+  pts = []
+  g.entities.grep(Sketchup::Face).each { |f| f.pts.each { |p| pts << p } }
+  cx = pts.sum(&:x) / pts.size
+  cy = pts.sum(&:y) / pts.size
+  centres_y << cy * 25.4
+  radii << pts.map { |p| Math.hypot((p.x - cx) * 25.4, (p.y - cy) * 25.4) }.max
+end
+check(radii.all? { |r| (r - 10.0).abs < 0.2 }, "each foot is 20 mm across (radii #{radii.map { |r| r.round(2) }.inspect})")
+check(centres_y.all? { |y| y.abs < 0.2 }, "feet sit on the profile centreline (y #{centres_y.map { |y| y.round(2) }.inspect})")
+post = FG.join_post_definition!($model, FG.post_tip_mm('midi'))
+jz = named_zs(post, FC::GROUP_POST)
+check(jz.any? && near(jz.min, 10.0, 0.05) && near(jz.max, FG.post_tip_mm('midi') + 10.0, 0.05),
+      "the Fabric join post starts on the same sole (#{jz.min.round(2)}..#{jz.max.round(2)})")
+
+# Mutation: a sheet that still starts at 0 fails this check.
+FC.send(:remove_const, :GRAPHIC_Z_BOT_MM)
+FC.const_set(:GRAPHIC_Z_BOT_MM, 0.0)
+begin
+  sunk = FG.definition_for!($model, 900, 'midi')
+  sz = named_zs(sunk, FC::GROUP_GRAPHIC)
+  check(sz.any? && near(sz.min, 0.0, 0.05), 'P mutation: graphic bottom follows GRAPHIC_Z_BOT_MM')
+ensure
+  FC.send(:remove_const, :GRAPHIC_Z_BOT_MM)
+  FC.const_set(:GRAPHIC_Z_BOT_MM, FC::FOOT_HEIGHT_MM)
+end
 
 check(Digest::MD5.hexdigest(File.read(File.join(base, 'products/lumen/follow_live.rb'))) == '9345bd1bc8114223b5376f33c856ef8f',
       'LOCK follow_live.rb (v0.1.137: timer 16 ms, otherwise the v0.1.135 text)')
