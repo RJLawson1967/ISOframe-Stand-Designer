@@ -40,7 +40,7 @@ module ISOframe
           ALL_TRIGGERS = %i[timer view entities tool].freeze
           SYNC_TRIGGERS = %i[view entities tool].freeze
           SELECT_TOOL_ID = 21_022
-          TICK_SECONDS = 0.04
+          TICK_SECONDS = 0.016
           MAX_ERRORS = 3
           DEFAULT_KEY = %w[ISOframe lumen_live_debug].freeze
 

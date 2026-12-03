@@ -4,10 +4,10 @@
 #
 # A Wave graphic stops at the centre line of its end post, so the outer half of
 # that post (18.5 mm) shows no graphic. When a Lumen module is joined to a Wave
-# end, this adds a plain graphic strip (20 mm wide, full Wave graphic height) that
-# fills the space between the Wave graphic end and the Lumen edge:
+# end, this adds a plain graphic strip (18.5 mm wide, full Wave graphic height)
+# filling exactly that half, so the Lumen aluminium meets the post face:
 #
-#   Wave graphic | strip 20 mm | Lumen module        (plan, along the wall)
+#   Wave graphic | strip 18.5 mm | Lumen module     (plan, along the wall)
 #
 # The Lumen module sits exactly one strip width out from the Wave end tip, with its
 # graphic face flush with the Wave graphic face (centre line 18.5 mm behind the
@@ -217,7 +217,10 @@ module ISOframe
 
           def strip_definition_name(height_key)
             h = SD::HEIGHTS_MM[height_key]
-            "#{C::WAVE_STRIP_DEFN_PREFIX} #{height_key} h#{h.round} z#{strip_bottom_mm.round}"
+            # Width is part of the name so a model that already cached the 20 mm
+            # mesh builds the 18.5 mm one instead of reusing the old definition.
+            w = (strip_width * 10).round
+            "#{C::WAVE_STRIP_DEFN_PREFIX} #{height_key} h#{h.round} z#{strip_bottom_mm.round} w#{w}"
           end
 
           def strip_definition!(model, height_key)

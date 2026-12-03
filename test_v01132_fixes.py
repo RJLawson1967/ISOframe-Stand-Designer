@@ -96,7 +96,7 @@ def main():
     assert_("products/lumen/look.rb" in pack and "products/lumen/look" in main_rb, "look.rb packed + loaded")
     assert_("BACKLIT_RGB = [235, 245, 255]" in consts and "BACKLIT_MATERIAL = 'Lumen_Backlit'" in consts, "light-box tint constant")
     assert_("prepend" in look and "materials.add(C::BACKLIT_MATERIAL)" in look and "Fabric::" not in look and "StandDesigner::Geometry" not in look, "look.rb: Lumen material only, locked functions wrapped not edited")
-    assert_("WAVE_STRIP_WIDTH_MM = 20.0" in consts, "strip is 20 mm")
+    assert_("WAVE_STRIP_WIDTH_MM = 18.5" in consts, "strip is 18.5 mm")
     assert_("WAVE_FRONT_SHIFT_MM = 18.5" in consts, "Lumen shifted 18.5 behind the Wave centre line (graphics flush)")
     for bad in ("start_operation", "commit_operation", "Observer", "add_observer"):
         assert_(bad not in dock, f"docking.rb has no {bad}")

@@ -426,7 +426,7 @@ module ISOframe
 end
 
 base = File.join(ROOT, 'isoframe_stand_designer')
-%w[constants attributes geometry products/lumen/constants products/lumen/geometry products/lumen/feet products/lumen/chains products/lumen/docking products/lumen/look products/lumen/follow products/lumen/follow_live products/lumen/join_guard].each do |f|
+%w[constants attributes geometry products/fabric/constants products/lumen/constants products/lumen/geometry products/lumen/feet products/lumen/chains products/lumen/docking products/lumen/look products/lumen/follow products/lumen/follow_live products/lumen/join_guard products/lumen/bridges].each do |f|
   load File.join(base, "#{f}.rb")
 end
 
@@ -1541,12 +1541,12 @@ check(tr_close?(wsnap, wv.transformation), 'I1 Wave module never moves')
 fr = DK.end_frame(wv, :right)[:frame]
 tip_l = G.viewer_left_tip_world(lm)
 tl = in_frame(fr, tip_l)
-check(near(tl[0], -20.0, 0.01) && near(tl[1], -18.5, 0.01), "I1 Lumen left tip is 20 mm out along the wall, 18.5 mm behind (#{tl.map { |v| v.round(3) }})")
+check(near(tl[0], -18.5, 0.01) && near(tl[1], -18.5, 0.01), "I1 Lumen left tip is 18.5 mm out along the wall, 18.5 mm behind (#{tl.map { |v| v.round(3) }})")
 check(near(lm.transformation.xaxis.x, wv.transformation.xaxis.x, 1e-9) && near(lm.transformation.yaxis.y, wv.transformation.yaxis.y, 1e-9),
       'I1 Lumen axes = Wave axes (same front, parallel)')
 ISOframe::StandDesigner::Constraints.snap_all_floor_sitting!($model) # floor clamp that runs on every commit
 box = strip_box_in_frame(strip, fr)
-check(near(box[0][0], -20.0, 0.01) && near(box[0][1], 0.0, 0.01), "I1 strip spans 20 mm: Wave graphic end to Lumen edge (#{box[0].map { |v| v.round(3) }})")
+check(near(box[0][0], -18.5, 0.01) && near(box[0][1], 0.0, 0.01), "I1 strip spans 18.5 mm: Wave graphic end to Lumen edge (#{box[0].map { |v| v.round(3) }})")
 check(near(box[1][0], 19.5, 0.01) && near(box[1][1], 22.5, 0.01), "I1 strip face y 19.5..22.5 = Wave graphic plane (#{box[1].map { |v| v.round(3) }})")
 check(near(box[2][0], 10.0, 0.01) && near(box[2][1], 10.0 + 2270.0, 0.01), "I1 strip z = Wave graphic z (10..2280) (#{box[2].map { |v| v.round(3) }})")
 check(near(-18.5 + C::HALF_DEPTH_MM + C::GRAPHIC_CLEARANCE_MM + C::GRAPHIC_THICKNESS_MM, 22.5), 'I1 Lumen front sheet outer face is flush with Wave graphic outer face')
@@ -1564,9 +1564,9 @@ lm = new_module(5000, 3000, 40.0)
 strip = DK.join!(wv, :left, lm)
 fr = DK.end_frame(wv, :left)[:frame]
 tr_pt = in_frame(fr, G.viewer_right_tip_world(lm))
-check(strip && near(tr_pt[0], 20.0, 0.01) && near(tr_pt[1], -18.5, 0.01), "I2 open end: Lumen right tip 20 mm out (#{tr_pt.map { |v| v.round(3) }})")
+check(strip && near(tr_pt[0], 18.5, 0.01) && near(tr_pt[1], -18.5, 0.01), "I2 open end: Lumen right tip 18.5 mm out (#{tr_pt.map { |v| v.round(3) }})")
 box = strip_box_in_frame(strip, fr)
-check(near(box[0][0], 0.0, 0.01) && near(box[0][1], 20.0, 0.01), 'I2 open end strip spans Wave graphic end .. Lumen edge')
+check(near(box[0][0], 0.0, 0.01) && near(box[0][1], 18.5, 0.01), 'I2 open end strip spans Wave graphic end .. Lumen edge')
 w_open = WGEO.world_open_end(wv)
 check(near(mmv(w_open.x), 0.0 - 818.5, 0.01), 'I2 open end = local x 818.5 (Wave graphic end at post centre)')
 
@@ -1580,7 +1580,7 @@ xl = Geom::Vector3d.new(Math.cos(th), Math.sin(th), 0).transform(wv.transformati
 check(strip && near(lm.transformation.xaxis.x * xl.x + lm.transformation.xaxis.y * xl.y, 1.0, 1e-6), 'I3 flexed free end: Lumen runs along the outgoing post direction')
 fr = DK.end_frame(wv, :left)[:frame]
 tr_pt = in_frame(fr, G.viewer_right_tip_world(lm))
-check(near(tr_pt[0], 20.0, 0.01) && near(tr_pt[1], -18.5, 0.01), 'I3 flexed: same 20 mm / 18.5 mm relation in the end frame')
+check(near(tr_pt[0], 18.5, 0.01) && near(tr_pt[1], -18.5, 0.01), 'I3 flexed: same 18.5 mm out / 18.5 mm behind in the end frame')
 
 # I4 heights
 %w[mini midi maxi].each do |hk|
@@ -1623,7 +1623,7 @@ check(st && tr_close?(wsnap, wv.transformation), 'I5 chain docked, Wave unmoved'
 check(rel0.zip(rel1).all? { |x, y| tr_close?(x, y) } && CH.component(graph_now, ch[0]).size == 3, 'I5 the whole chain moved rigidly (still one group, same relative poses)')
 fr = DK.end_frame(wv, :right)[:frame]
 tl = in_frame(fr, G.viewer_left_tip_world(mod))
-check(near(tl[0], -20.0, 0.01) && near(tl[1], -18.5, 0.01), 'I5 docked module sits 20 mm out, flush')
+check(near(tl[0], -18.5, 0.01) && near(tl[1], -18.5, 0.01), 'I5 docked module sits 18.5 mm out, flush')
 check(no_frame_overlaps?(ch), 'I5 no Lumen overlaps after the move')
 
 # I6 Lumen docked to Wave row A, then joined to Wave row B: row B (+ its table) moves
@@ -1665,7 +1665,7 @@ check(tr_close?(row_rel, wb1.transformation.inverse * wb2.transformation) && tr_
       'I6 Wave row B moved rigidly (modules + hosted table keep their relative poses)')
 fr = DK.end_frame(wb1, :left)[:frame]
 tr_pt = in_frame(fr, G.viewer_right_tip_world(lm))
-check(near(tr_pt[0], 20.0, 0.01) && near(tr_pt[1], -18.5, 0.01), "I6 row B open end is 20 mm from Lumen right tip, flush (#{tr_pt.map { |v| v.round(3) }})")
+check(near(tr_pt[0], 18.5, 0.01) && near(tr_pt[1], -18.5, 0.01), "I6 row B open end is 18.5 mm from Lumen right tip, flush (#{tr_pt.map { |v| v.round(3) }})")
 check(all_strips.all? { |s| DK.docked_pose_ok?(DK.wave_instances($model).find { |w| G.persistent_id_str(w) == DK.strip_wave_pid(s) }, DK.strip_wave_end(s), lm) },
       'I6 both strips match their Wave/Lumen pairs')
 # wave axes are parallel: Wave A, Lumen and Wave B share one straight line
@@ -2067,8 +2067,8 @@ SDA = ISOframe::StandDesigner::Attributes
   fr = DK.end_frame(wv, :left)[:frame]
   bx = strip_box_in_frame(st, fr)
   hh = ISOframe::StandDesigner::Constants::HEIGHTS_MM[hk]
-  check(near(bx[2][0], 10.0, 0.001) && near(bx[2][1] - bx[2][0], hh, 0.001) && near(bx[0][1] - bx[0][0], 20.0, 0.001),
-        "L1 #{hk}: strip bottom exactly +10 mm above the floor, height #{hh}, width 20 (#{bx[2].map { |v| v.round(4) }})")
+  check(near(bx[2][0], 10.0, 0.001) && near(bx[2][1] - bx[2][0], hh, 0.001) && near(bx[0][1] - bx[0][0], 18.5, 0.001),
+        "L1 #{hk}: strip bottom exactly +10 mm above the floor, height #{hh}, width 18.5 (#{bx[2].map { |v| v.round(4) }})")
   check(near(bx[2][0], WG::GRAPHIC_Z_BOT_MM, 0.001), "L1 #{hk}: strip bottom = Wave graphic bottom")
 end
 # the strip is not a floor-sitter any more, so the clamp cannot pull it back down
@@ -2088,7 +2088,7 @@ FO.run_in_operation!($model)
 CONS.snap_all_floor_sitting!($model)
 fr = DK.end_frame(wv, :left)[:frame]
 bx = strip_box_in_frame(st, fr)
-check(st.definition.name.end_with?('z10') && SDA.get(st, SDC::KEY_FLOOR_SLIDE, '').to_s.empty? && near(bx[2][0], 10.0, 0.001) && near(bx[2][1], 2280.0, 0.001) && !DK.strips_stale?($model),
+check(st.definition.name.include?('z10') && st.definition.name.include?('w185') && SDA.get(st, SDC::KEY_FLOOR_SLIDE, '').to_s.empty? && near(bx[2][0], 10.0, 0.001) && near(bx[2][1], 2280.0, 0.001) && !DK.strips_stale?($model),
       "L1 legacy strip migrated: current definition, unflagged, z 10..2280 (#{bx[2].map { |v| v.round(3) }})")
 
 # ---- L strip clean-up when a module is deleted / orphaned -----------------------------------------
@@ -2461,7 +2461,7 @@ UI.timers.clear
 LV.instance_variable_set(:@timer_id, nil)
 LV.ensure_timer!
 LV.ensure_timer!
-check(UI.timers.compact.size == 1 && UI.timers[0][:repeat] == true && (UI.timers[0][:interval] - 0.04).abs < 1e-9, 'M ONE repeating ~40 ms timer')
+check(UI.timers.compact.size == 1 && UI.timers[0][:repeat] == true && (UI.timers[0][:interval] - 0.016).abs < 1e-9, 'M ONE repeating ~16 ms timer')
 LV.stop_timer!
 check(UI.timers.compact.empty? && LV.instance_variable_get(:@timer_id).nil?, 'M timer can be stopped')
 
@@ -2500,10 +2500,10 @@ LOCK_FILES = {
   'feet' => '9b342877cef72dcd0e428eb8b9d72e59',
   'look' => '1c008f7299d42af6cdf677fad54b7c28',
   'join_tool' => '1817238e7cc6ddd5b4bc1cf03db0aa9f',
-  'docking' => 'ea7503a58a36993b1f495e6db450b7a2',
+  'docking' => 'ab770db3bfc178175eb8c044c28eebf6',
   'follow' => 'f08876322c2044cfe9729d83e22d36ad',
   'geometry' => '513ed0200541fd6feedea4aeb708e426',
-  'constants' => '00931fcd4d829c8b866dfdcdfb7c2e01',
+  'constants' => '4c9b6fec988b9539a43b79db54fe97be',
   'frame_size' => 'a990ba8add63e51e1a3dcf2395317d99',
   'place_tool' => '2b0beec3c24bdfa442ca4c4dc591b6e8',
 }
@@ -2524,7 +2524,7 @@ LOCK_DOCK = {
   'pose_close?' => 'ed60f9a82d0cc433db0e6c111e49c23b',
   'end_frame' => '612cca06344d00a68802ea4857d77605',
   'strip_bottom_mm' => '7d6fd87e4ea04e4e2f9a1589227d8511',
-  'strip_definition_name' => '1ce383a1614b3b66d2f76e2f6499f6eb',
+  'strip_definition_name' => '4af0d76ac6370824d0b0a97b1e489f6b',
   'strip_definition!' => 'adf154a5a5c0b555e76b61b2ee4216dd',
   'erase_strip!' => '0607be6d3a70701c9986226f5b1150d1',
   'build_strip!' => 'da546a7b121a2553c4a96d36536ae24b',
@@ -2569,26 +2569,26 @@ def front_ys(frame, lumen)
   [ys.min, ys.max]
 end
 
-# The v0.1.134 contract Richard called perfect: 20 mm from the post CENTRE to the
-# Lumen frame, graphics coplanar (Wave graphic y 19.5..22.5), strip bottom at z=10.
-# The 37 mm post face is 18.5 mm from the centre, so the frame clears it by 1.5 mm.
+# v0.1.137: 18.5 mm from the post CENTRE to the Lumen frame (the post face),
+# graphics coplanar (Wave graphic y 19.5..22.5), strip bottom at z=10.
+# Aluminium clearance is zero: the frame meets the 37 mm post face.
 def contract!(tag, wave, wave_end, lumen)
   en = wave_end.to_sym
   fr = DK.end_frame(wave, en)[:frame]
   st = DK.strip_for_wave_end($model, wave, en)
-  check(st && DK.strip?(st), "#{tag}: the 20 mm strip is on the joined post")
+  check(st && DK.strip?(st), "#{tag}: the 18.5 mm strip is on the joined post")
   return unless st
   box = strip_box_in_frame(st, fr)
   h = ISOframe::StandDesigner::Constants::HEIGHTS_MM[DK.wave_height_key(wave)]
-  check(near(box[2][0], 10.0, 0.01) && near(box[2][1] - box[2][0], h, 0.05) && near((box[0][1] - box[0][0]).abs, 20.0, 0.05),
-        "#{tag}: strip bottom z=10 (not on the floor), full height, 20 mm wide #{box.inspect}")
+  check(near(box[2][0], 10.0, 0.01) && near(box[2][1] - box[2][0], h, 0.05) && near((box[0][1] - box[0][0]).abs, 18.5, 0.05),
+        "#{tag}: strip bottom z=10 (not on the floor), full height, 18.5 mm wide #{box.inspect}")
   sign = en == :left ? 1.0 : -1.0
-  check(near(box[0][0], sign < 0 ? -20.0 : 0.0, 0.05) && near(box[0][1], sign < 0 ? 0.0 : 20.0, 0.05),
-        "#{tag}: strip runs from the post centre out 20 mm (onto that post)")
+  check(near(box[0][0], sign < 0 ? -18.5 : 0.0, 0.05) && near(box[0][1], sign < 0 ? 0.0 : 18.5, 0.05),
+        "#{tag}: strip runs from the post centre out 18.5 mm (onto that post)")
   check(near(box[1][0], 19.5, 0.05) && near(box[1][1], 22.5, 0.05), "#{tag}: strip is in the Wave graphic plane")
   tip = in_frame(fr, G.tip_world_for_end(lumen, DK::OPP[en]))
-  check(near(tip[0], sign * 20.0, 0.05) && near(tip[1], -18.5, 0.05) && near(tip[2], 0.0, 0.05),
-        "#{tag}: Lumen frame is 20 mm from the post centre and 18.5 mm behind (tip #{tip.map { |v| v.round(3) }})")
+  check(near(tip[0], sign * 18.5, 0.05) && near(tip[1], -18.5, 0.05) && near(tip[2], 0.0, 0.05),
+        "#{tag}: Lumen frame meets the post face (18.5 mm from the centre) and is 18.5 mm behind (tip #{tip.map { |v| v.round(3) }})")
   fys = front_ys(fr, lumen)
   check(near(fys[0], 19.5, 0.05) && near(fys[1], 22.5, 0.05),
         "#{tag}: Lumen fabric is in the same plane as the Wave graphic (y #{fys.map { |v| v.round(3) }})")
@@ -2678,8 +2678,178 @@ check(FO.pending?($model), 'N deleting the Lumen after the join is still detecte
 FO.run_in_operation!($model)
 check(DK.strips($model).empty?, 'N the strip is deleted with the Lumen module, once the join is over')
 
-check(Digest::MD5.hexdigest(File.read(File.join(base, 'products/lumen/follow_live.rb'))) == '72b62acdcb41c04f462cee0bc6ae5440',
-      'LOCK follow_live.rb is text-identical to v0.1.135 (LOCKED, live flex follow)')
+# ---- P  v0.1.137  Lumen↔Fabric and Fabric↔Wave --------------------------------
+BR = L::Bridges
+FC = ISOframe::StandDesigner::Products::Fabric::Constants
+def new_fabric(x, y, yaw_deg = 0.0, width: 900.0)
+  defn = $model.definitions.add("fabric#{rand(1_000_000)}")
+  y0 = FC::HALF_POST_MM + FC::GRAPHIC_FRONT_CLEARANCE_MM
+  G.add_box!(defn.entities, Geom::Point3d.new(0, y0.mm, 0), Geom::Point3d.new(width.mm, (y0 + FC::GRAPHIC_THICKNESS_MM).mm, 100.mm),
+             Sketchup::Color.new(210, 220, 235), 'FabricGraphic')
+  tr = Geom::Transformation.new(Geom::Vector3d.new(-1, 0, 0), Geom::Vector3d.new(0, -1, 0), Geom::Vector3d.new(0, 0, 1),
+                                Geom::Point3d.new(x.mm, y.mm, 10.0.mm))
+  if yaw_deg != 0.0
+    a = yaw_deg * Math::PI / 180.0
+    rot = Geom::Transformation.new(Geom::Vector3d.new(Math.cos(a), Math.sin(a), 0), Geom::Vector3d.new(-Math.sin(a), Math.cos(a), 0),
+                                   Geom::Vector3d.new(0, 0, 1), Geom::Point3d.new(0, 0, 0))
+    tr = rot * tr
+  end
+  inst = $model.active_entities.add_instance(defn, tr)
+  ISOframe::StandDesigner::Attributes.set_many(inst, {
+    SDC::KEY_RANGE => SDC::RANGE_FABRIC, SDC::KEY_TYPE => SDC::TYPE_FABRIC_WALL,
+    SDC::KEY_FABRIC_WIDTH_MM => width, SDC::KEY_HEIGHT => 'midi', SDC::KEY_FLOOR_SLIDE => '1'
+  })
+  inst
+end
+
+def axis_dot(a, b)
+  a.x * b.x + a.y * b.y + a.z * b.z
+end
+
+def bridge_strip_ok!(tag, wave, wave_end, strip)
+  fr = DK.end_frame(wave, wave_end)[:frame]
+  box = strip_box_in_frame(strip, fr)
+  sign = wave_end == :left ? 1.0 : -1.0
+  h = ISOframe::StandDesigner::Constants::HEIGHTS_MM[DK.wave_height_key(wave)]
+  check(BR.strip?(strip) && !DK.strip?(strip), "#{tag}: Fabric/Wave strip is its own piece (the Lumen clean-up does not own it)")
+  check(near(box[2][0], 10.0, 0.05) && near(box[2][1] - box[2][0], h, 0.05) && near((box[0][1] - box[0][0]).abs, 18.5, 0.05),
+        "#{tag}: strip is 18.5 mm, bottom 10 mm up, full Wave height #{box.inspect}")
+  check(near(box[0][0], sign < 0 ? -18.5 : 0.0, 0.05) && near(box[0][1], sign < 0 ? 0.0 : 18.5, 0.05),
+        "#{tag}: strip sits on the Wave post (centre out to the face)")
+  check(near(box[1][0], 19.5, 0.05) && near(box[1][1], 22.5, 0.05), "#{tag}: strip is in the Wave graphic plane")
+end
+
+clear_all!
+wv = new_wave(0, 0)
+fb = new_fabric(4000, 2500)
+st = BR.join_pair!(wv, :right, fb, :left, :straight_180)
+fr = DK.end_frame(wv, :right)[:frame]
+tip = in_frame(fr, BR.fabric_tip(fb, :left))
+check(st && near(tip[0], -18.5, 0.05) && near(tip[1], 0.0, 0.05),
+      "P1 straight: Fabric aluminium meets the Wave post face (#{tip.map { |v| v.round(3) }})")
+check(axis_dot(fb.transformation.yaxis, wv.transformation.yaxis) > 0.999, 'P1 straight: graphics face the same way')
+bridge_strip_ok!('P1', wv, :right, st)
+check(DK.strips($model).empty?, 'P1 the Fabric strip is not a Lumen strip')
+
+clear_all!
+wv = new_wave(0, 0)
+fb = new_fabric(4000, 2500)
+st = BR.join_pair!(wv, :right, fb, :right, :internal_90)
+fr = DK.end_frame(wv, :right)[:frame]
+tips = %i[left right].map { |e| in_frame(fr, BR.fabric_tip(fb, e)) }
+tip = tips.min_by { |t| (t[0] - 0.0).abs + (t[1] - 18.5).abs }
+check(st && near(tip[0], 0.0, 0.05) && near(tip[1], 18.5, 0.05),
+      "P2 internal 90: Fabric meets the front face of the Wave post (#{tip.map { |v| v.round(3) }})")
+check(axis_dot(fb.transformation.xaxis, DK.end_frame(wv, :right)[:ya]).abs > 0.999, 'P2 internal: Fabric runs along the Wave front')
+bridge_strip_ok!('P2', wv, :right, st)
+
+clear_all!
+wv = new_wave(0, 0)
+fb = new_fabric(4000, 2500)
+st = BR.join_pair!(wv, :left, fb, :right, :external_270)
+fr = DK.end_frame(wv, :left)[:frame]
+tip = in_frame(fr, BR.fabric_tip(fb, :right))
+check(st && near(tip[0], 0.0, 0.05) && near(tip[1], -18.5, 0.05),
+      "P3 external 90: Fabric meets the back face of the Wave post (#{tip.map { |v| v.round(3) }})")
+check(axis_dot(fb.transformation.yaxis, DK.end_frame(wv, :left)[:xa]) > 0.999, 'P3 external: Fabric graphic faces outward')
+bridge_strip_ok!('P3', wv, :left, st)
+LV.model = $model
+LV.enabled = true
+LV.triggers = LV::ALL_TRIGGERS
+sim_flex!(wv, 25.0, SDC::HINGE_LEFT, [])
+check(LV.poll!(:timer) == true, 'P3 live follow runs for an external corner (no Lumen strip required)')
+want = BR.fabric_from_wave(wv, :left, fb, :right, BR::EXTERNAL)
+check(tr_close?(fb.transformation, want, 0.05), 'P3 external corner: Fabric follows the Wave flex')
+bridge_strip_ok!('P3 after flex', wv, :left, BR.strips($model).first)
+fb.erase!
+check(BR.pending?($model), 'P3 deleting the Fabric is seen')
+FO.run_in_operation!($model)
+check(BR.strips($model).empty?, 'P3 the strip is deleted with the Fabric')
+clear_all!
+wv = new_wave(0, 0)
+fb = new_fabric(4000, 2500)
+BR.join_pair!(wv, :left, fb, :right, :external_270)
+wv.erase!
+check(BR.pending?($model), 'P3 deleting the Wave is seen')
+FO.run_in_operation!($model)
+check(BR.strips($model).empty?, 'P3 the strip is deleted with the Wave')
+
+# mutation: a 1.5 mm extra offset (the old 20 mm strip) is not zero clearance
+clear_all!
+wv = new_wave(0, 0)
+fb = new_fabric(3000, 1000)
+sc = class << BR; self; end
+sc.send(:alias_method, :fabric_from_wave_real, :fabric_from_wave)
+sc.send(:define_method, :fabric_from_wave) do |wave, wend, fabric, fend, kind|
+  t = fabric_from_wave_real(wave, wend, fabric, fend, kind)
+  frx = D.end_frame(wave, wend)
+  outward = wend.to_sym == :right ? BR.neg(frx[:xa]) : frx[:xa]
+  t * Geom::Transformation.translation(Geom::Vector3d.new(outward.x * 1.5.mm, outward.y * 1.5.mm, 0))
+end
+begin
+  BR.join_pair!(wv, :left, fb, :right, :straight)
+  face = BR.add(DK.end_frame(wv, :left)[:tip], DK.end_frame(wv, :left)[:xa], 18.5)
+  gap = BR.fabric_tip(fb, :right).distance(face)
+  check(gap > 1.0.mm, "P mutation: pushing the Fabric 1.5 mm out opens a gap (#{(gap * 25.4).round(2)} mm)")
+ensure
+  sc.send(:alias_method, :fabric_from_wave, :fabric_from_wave_real)
+end
+
+clear_all!
+fb = new_fabric(0, 0)
+lm = new_module(5000, 4000)
+res = BR.join_pair!(fb, :right, lm, :left, :straight)
+left = G.viewer_left_tip_world(lm)
+ya = fb.transformation.yaxis
+expect = Geom::Point3d.new(fb.transformation.origin.x + ya.x * -18.5.mm, fb.transformation.origin.y + ya.y * -18.5.mm, fb.transformation.origin.z)
+check(res && BR.strips($model).empty? && DK.strips($model).empty?, 'P4 Lumen to Fabric straight: no strip')
+check(left.distance(expect) < 0.05.mm, "P4 tips meet, centre line shifted so the sheets share a plane (#{(left.distance(expect) * 25.4).round(3)} mm)")
+check(axis_dot(lm.transformation.yaxis, fb.transformation.yaxis) > 0.999, 'P4 same front')
+outer = in_frame(fb.transformation, lm.transformation.apply(Geom::Point3d.new(0, (C::HALF_DEPTH_MM + C::GRAPHIC_CLEARANCE_MM + C::GRAPHIC_THICKNESS_MM).mm, 0)))
+inner = in_frame(fb.transformation, lm.transformation.apply(Geom::Point3d.new(0, (C::HALF_DEPTH_MM + C::GRAPHIC_CLEARANCE_MM).mm, 0)))
+check(near(inner[1], 19.5, 0.05) && near(outer[1], 22.5, 0.05), "P4 Lumen sheet is in the Fabric graphic plane (#{inner[1].round(2)}..#{outer[1].round(2)})")
+# move the Fabric: the Lumen chain follows. move the Lumen: the Fabric follows.
+fb.transform!(Geom::Transformation.translation(Geom::Vector3d.new(80.mm, 0, 0)))
+FO.run!($model)
+check(tr_close?(lm.transformation, BR.lumen_from_fabric(fb, :right, lm, :left, BR::STRAIGHT), 0.05), 'P4 Fabric moved: Lumen stayed with it')
+lm.transform!(Geom::Transformation.translation(Geom::Vector3d.new(0, 60.mm, 0)))
+FO.run!($model)
+check(tr_close?(lm.transformation, BR.lumen_from_fabric(fb, :right, lm, :left, BR::STRAIGHT), 0.05), 'P4 Lumen moved: Fabric stayed with it')
+
+clear_all!
+fb = new_fabric(0, 0)
+lm = new_module(5000, 4000)
+before = [fb.transformation, lm.transformation]
+res = BR.join_pair!(fb, :right, lm, :left, :external_270)
+check(res == false && CH.last_error.to_s.include?('Straight or Internal'), "P5 external 90 is refused for Lumen to Fabric (#{CH.last_error.inspect})")
+check(tr_close?(before[0], fb.transformation) && tr_close?(before[1], lm.transformation), 'P5 a refused external join moves nothing')
+
+clear_all!
+fb = new_fabric(0, 0)
+lm = new_module(6000, 4000)
+res = BR.join_pair!(fb, :right, lm, :right, :internal_90)
+fr = BR.fabric_frame(fb, :right)
+mate = BR.add(fr[:tip], fr[:outward], C::HALF_DEPTH_MM, fr[:ya], FC::HALF_POST_MM)
+tips = [G.viewer_left_tip_world(lm), G.viewer_right_tip_world(lm)]
+check(res && BR.strips($model).empty? && tips.map { |t| t.distance(mate) }.min < 0.05.mm,
+      'P6 internal 90: Lumen end meets the Fabric post, no strip')
+check(axis_dot(lm.transformation.xaxis, fb.transformation.xaxis).abs < 0.02, 'P6 the two walls are at 90 degrees')
+check(axis_dot(lm.transformation.yaxis, fr[:outward]) < -0.999, 'P6 Lumen graphic faces the inside of the corner')
+
+clear_all!
+a = new_module(0, 8000)
+b = new_module(2000, 8000)
+G.join_walls_with_feet!(a, b, join_type: :straight, end_a: :right)
+rel = a.transformation.inverse * b.transformation
+snaps = [a.transformation, b.transformation]
+fb = new_fabric(0, 0)
+BR.join_pair!(fb, :left, a, :left, :straight)
+check(tr_close?(rel, a.transformation.inverse * b.transformation) && CH.component(graph_now, a).size == 2,
+      'P7 a Lumen chain stays one piece when it is joined to Fabric')
+check(snaps.zip([a, b]).all? { |t, w| tr_close?(t, w.transformation) }, 'P7 the smaller Fabric row is the side that moved')
+
+check(Digest::MD5.hexdigest(File.read(File.join(base, 'products/lumen/follow_live.rb'))) == '9345bd1bc8114223b5376f33c856ef8f',
+      'LOCK follow_live.rb (v0.1.137: timer 16 ms, otherwise the v0.1.135 text)')
 guard_src = File.read(File.join(base, 'products/lumen/join_guard.rb'))
 check(guard_src.include?('return false if JoinGuard.active?') && guard_src.include?('return 0 if JoinGuard.active?') && guard_src.include?('JoinGuard.activate'),
       'N the guard wraps poll!, run! and Docking.join! without editing the locked files')
