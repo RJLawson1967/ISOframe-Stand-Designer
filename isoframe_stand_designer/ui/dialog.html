@@ -237,12 +237,12 @@
     <button type="button" data-tab="lumen" onclick="isoShowTab('lumen')">Lumen</button>
     <button type="button" data-tab="ripple" onclick="isoShowTab('ripple')">Ripple</button>
     <button type="button" data-tab="isobar" onclick="isoShowTab('isobar')">ISObar</button>
-    <button type="button" data-tab="express" onclick="isoShowTab('express')">Express</button>
   </div>
 
   <div id="panel-wave" class="panel active" role="tabpanel">
     <button type="button" class="action" onclick="isoRun('run_starter')">Place Starter</button>
     <button type="button" class="action" onclick="isoRun('run_extension')">Place Extension</button>
+    <button type="button" class="action" onclick="isoRun('run_wave_join')">Join…</button>
     <button type="button" class="action" onclick="isoRun('run_flex')">Flex…</button>
     <button type="button" class="action" onclick="isoRun('run_height')">Height…</button>
     <button type="button" class="action" onclick="isoRun('run_artwork')">Add Artwork…</button>
@@ -268,7 +268,11 @@
     </div>
     <p class="hint">
       Floorspace first, then place a Wave starter. Place Extension grows to the
-      right. Add Artwork paints the blue-frame selection (wall, table, or counter
+      right. Join… sticks a starter and an extension, or several modules to
+      several modules, into one wall. Two modules already joined: choose Straight
+      or External 90° (the right-hand module turns about the same 37 mm post).
+      One Wave module and one Lumen module: Join… uses the same Lumen dock
+      (18.5 mm strip, graphics in one plane). Add Artwork paints the blue-frame selection (wall, table, or counter
       wrap). Add Light Left/Right toggles the SKP LED flood on that post top.
       Row 1: table attachments on a straight bay. Row 2: freestanding counters —
       click the floor to place; they slide on the floor (Z locked). Media Screen
@@ -333,9 +337,6 @@
   </div>
   <div id="panel-isobar" class="panel" role="tabpanel">
     <div class="shell">ISObar — coming soon</div>
-  </div>
-  <div id="panel-express" class="panel" role="tabpanel">
-    <div class="shell">Express — coming soon</div>
   </div>
 </body>
 </html>
