@@ -1,9 +1,10 @@
 # frozen_string_literal: true
-# Lumen ↔ Fabric and Fabric ↔ Wave (v0.1.138). Products::Lumen only.
+# Lumen ↔ Fabric and Fabric ↔ Wave (v0.1.139). Products::Lumen only.
 #
-# Lumen to Fabric uses the Fabric-to-Fabric join (same pose, same post, no
-# strip). External 90 is not offered. An 18.5 mm shift after that pose puts the
-# 74 mm Lumen front on the 37 mm Fabric front so the sheets share one plane.
+# Lumen to Fabric uses the Fabric-to-Fabric join. Straight has no post: the
+# frames meet. Internal 90 keeps the 37 mm post. External 90 is not offered.
+# An 18.5 mm shift after that pose puts the 74 mm Lumen front on the 37 mm
+# Fabric front so the sheets share one plane.
 #   Either free end. First click stays, second click moves, as Fabric to Fabric
 #   does. A Lumen chain stays one piece when that Lumen is the wall that moves.
 # Fabric to Wave: Straight, Internal 90 and External 90. The Wave post keeps the
@@ -15,8 +16,10 @@
 #
 # External 90 uses the same directions Fabric already publishes for its own
 # external corner (the moving wall runs along −front, its graphic faces
-# outward). Nothing here edits Fabric join/bend code, Wave flex, chains, feet
-# or the Lumen Internal 90 functions. Those are only read.
+# outward). v0.1.139 edits two Fabric functions, and only for Straight:
+# pose_straight_180_dynamic! (frames meet) and join_walls_at_type! (no post
+# on Straight). Wave flex, chains, feet and the Lumen Internal 90 functions
+# are not edited.
 
 module ISOframe
   module StandDesigner
@@ -561,11 +564,11 @@ module ISOframe
 
           # Same call Fabric-to-Fabric uses. First click stays, second click moves.
           # External 90 never reaches this (kind is Straight or Internal only).
-          # The locked pose functions are not edited. The Lumen is 74 mm deep and
-          # a Fabric post is 37 mm, so after that pose the dynamic wall (and the
-          # post, when the Fabric is the one that moved) is shifted 18.5 mm along
-          # the Lumen graphic normal. That puts both front faces, and both sheets,
-          # on one plane. A Lumen chain moves with the module the Fabric join moved.
+          # Straight returns the moving wall (no post). Internal returns the post.
+          # The Lumen is 74 mm deep and a Fabric post is 37 mm, so after that pose
+          # the dynamic wall (and the post, when there is one and the Fabric moved)
+          # is shifted 18.5 mm along the Lumen graphic normal. A Lumen chain moves
+          # with the module the Fabric join moved.
           def join_lumen_fabric!(wall_a, end_a, wall_b, end_b, kind)
             model = wall_a.model
             end_a = resolve_end(model, wall_a, end_a, wall_b)
@@ -588,15 +591,26 @@ module ISOframe
             unless join && join.respond_to?(:valid?) && join.valid?
               return CH.fail_with('Join failed.')
             end
-            align_graphic_planes!(lumen, wall_b, join)
+            post = fabric_join_post?(join) ? join : nil
+            align_graphic_planes!(lumen, wall_b, post)
             if chain
               delta = wall_b.transformation * old_b.inverse
               graph, group = chain
               CH.carry!(group, CH.connectors_inside(graph, group), wall_b, delta)
             end
+            fabric = fabric_wall?(wall_a) ? wall_a : wall_b
+            fabric_end = fabric.equal?(wall_a) ? end_a : end_b
+            lumen_end = lumen.equal?(wall_a) ? end_a : end_b
+            write_link!(lumen, :lumen, lumen_end, pid(fabric), fabric_end, kind)
+            write_link!(fabric, :fabric, fabric_end, pid(lumen), lumen_end, kind)
             Follow.snapshot!(model)
             snapshot!(model)
-            join
+            post || wall_b
+          end
+
+          def fabric_join_post?(ent)
+            G.entity_alive?(ent) && ent.is_a?(Sketchup::ComponentInstance) &&
+              Attributes.get(ent, SD::KEY_TYPE).to_s == SD::TYPE_FABRIC_JOIN
           end
 
           # Lumen front is HALF_DEPTH from its centre; Fabric front is HALF_POST.
@@ -608,7 +622,9 @@ module ISOframe
             vec.length = (C::HALF_DEPTH_MM - FC::HALF_POST_MM).mm
             tr = Geom::Transformation.translation(vec)
             dynamic.transform!(tr) if G.entity_alive?(dynamic)
-            join.transform!(tr) if !lumen.equal?(dynamic) && G.entity_alive?(join)
+            if fabric_join_post?(join) && !lumen.equal?(dynamic) && !join.equal?(dynamic)
+              join.transform!(tr)
+            end
             true
           rescue StandardError => e
             puts "[ISOframe][Lumen] graphic plane align failed: #{e.message}"
@@ -632,6 +648,55 @@ module ISOframe
             type = prompt_lumen_fabric_type!
             return nil unless type
             [type, FC::JOIN_VARIANT_SQUARE_POST]
+          end
+
+          # Fabric grows to the viewer-right (:right, local x=0). A Lumen on that
+          # end moves with the new tip and keeps the pose it was joined with.
+          # A Lumen on the left is left where it is.
+          def follow_fabric_length!(fabric)
+            return false unless fabric_wall?(fabric)
+            info = read_link(fabric, :right, :fabric)
+            return false unless info
+            lumen = find_pid(fabric.model, info[:pid])
+            return false unless lumen?(lumen)
+            with_merged_op(fabric.model, 'Lumen follows Fabric length') do
+              join_lumen_fabric!(fabric, :right, lumen, info[:end], info[:kind])
+            end
+            true
+          rescue StandardError => e
+            puts "[ISOframe][Lumen] fabric length follow failed: #{e.message}"
+            false
+          end
+
+          # Lumen width changes on the viewer-right. Every Fabric linked to this
+          # module is posed again so it stays on the end it was joined to.
+          def follow_lumen_width!(lumen)
+            return false unless lumen?(lumen)
+            moved = false
+            %i[left right].each do |en|
+              info = read_link(lumen, en, :lumen)
+              next unless info
+              fabric = find_pid(lumen.model, info[:pid])
+              next unless fabric_wall?(fabric)
+              with_merged_op(lumen.model, 'Fabric stays on Lumen') do
+                join_lumen_fabric!(lumen, en, fabric, info[:end], info[:kind])
+              end
+              moved = true
+            end
+            moved
+          rescue StandardError => e
+            puts "[ISOframe][Lumen] lumen width follow failed: #{e.message}"
+            false
+          end
+
+          def with_merged_op(model, name)
+            return yield unless model && model.respond_to?(:start_operation)
+            model.start_operation(name, true, false, true)
+            yield
+            model.commit_operation if model.respond_to?(:commit_operation)
+          rescue StandardError
+            model.abort_operation if model && model.respond_to?(:abort_operation)
+            raise
           end
 
           def lumen_in_selection?(model)
@@ -666,10 +731,6 @@ module ISOframe
               wave = find_pid(model, Attributes.get(s, KEY_WAVE, ''))
               next unless wave
               @frames[[:wave, pid(wave), strip_wave_end(s)]] = D.end_frame(wave, strip_wave_end(s))[:frame]
-            end
-            lumen_links(model).each do |lk|
-              @frames[[:fabric, pid(lk[:fabric]), lk[:fabric_end]]] =
-                fabric_frame(lk[:fabric], lk[:fabric_end])[:frame]
             end
             true
           end
@@ -728,42 +789,9 @@ module ISOframe
                   progress = true
                 end
               end
-              lumen_links(model).each do |lk|
-                fabric = lk[:fabric]
-                lumen = lk[:lumen]
-                next unless G.entity_alive?(fabric) && G.entity_alive?(lumen)
-                target = lumen_from_fabric(fabric, lk[:fabric_end], lumen, lk[:lumen_end], lk[:kind])
-                next if Follow.exact_close?(lumen.transformation, target)
-                graph = CH.build_graph(model)
-                group = CH.component(graph, lumen)
-                row = fabric_row(model, fabric)
-                key = [:fabric, pid(fabric), lk[:fabric_end]]
-                frame = fabric_frame(fabric, lk[:fabric_end])[:frame]
-                lumen_busy = group.any? { |m| done[m.entityID] }
-                lumen_self = group.any? { |m| moved_ids[m.entityID] }
-                frame_did = frame_moved?(key, frame)
-                if frame_did && !lumen_busy && !lumen_self
-                  grp = move_lumen!(model, lumen, target)
-                  grp.each { |m| done[m.entityID] = true }
-                  remember!(grp)
-                  n += 1
-                  progress = true
-                elsif lumen_self || lumen_busy
-                  next if row.any? { |m| done[m.entityID] }
-                  desired = lumen.transformation * (frame.inverse * target).inverse
-                  move_members!(row, fabric, fabric_transform_for_frame(fabric, lk[:fabric_end], desired))
-                  row.each { |m| done[m.entityID] = true }
-                  remember!(row)
-                  n += 1
-                  progress = true
-                elsif !live
-                  grp = move_lumen!(model, lumen, target)
-                  grp.each { |m| done[m.entityID] = true }
-                  remember!(grp)
-                  n += 1
-                  progress = true
-                end
-              end
+              # Lumen↔Fabric is not live-followed. The old pose would pull the
+              # frames apart. Length changes re-seat through follow_fabric_length!
+              # and follow_lumen_width! instead.
               break unless progress
             end
             if live
@@ -799,11 +827,7 @@ module ISOframe
 
           def pending?(model)
             return false unless model
-            return true if strips(model).any? { |s| strip_state(model, s) != :ok }
-            lumen_links(model).any? do |lk|
-              target = lumen_from_fabric(lk[:fabric], lk[:fabric_end], lk[:lumen], lk[:lumen_end], lk[:kind])
-              !Follow.exact_close?(lk[:lumen].transformation, target)
-            end
+            strips(model).any? { |s| strip_state(model, s) != :ok }
           rescue StandardError
             false
           end
@@ -818,12 +842,6 @@ module ISOframe
               key = [:wave, pid(wave), wend]
               target = fabric_from_wave(wave, wend, fabric, strip_fabric_end(s), strip_kind(s))
               frame_moved?(key, frame) && !Follow.exact_close?(fabric.transformation, target)
-            end || lumen_links(model).any? do |lk|
-              frame = fabric_frame(lk[:fabric], lk[:fabric_end])[:frame]
-              key = [:fabric, pid(lk[:fabric]), lk[:fabric_end]]
-              target = lumen_from_fabric(lk[:fabric], lk[:fabric_end], lk[:lumen], lk[:lumen_end], lk[:kind])
-              (frame_moved?(key, frame) || moved?(lk[:lumen])) &&
-                !Follow.exact_close?(lk[:lumen].transformation, target)
             end
           rescue StandardError
             false
@@ -903,7 +921,31 @@ module ISOframe
           def install!
             install_docking!
             install_follow!
+            install_resize!
             install_tools!
+          end
+
+          # Frame Size stays in its own file. After it commits, reseat the partner.
+          def install_resize!
+            return if @resize_hooked
+            @resize_hooked = true
+            class << G
+              alias_method :apply_size_without_fabric!, :apply_size!
+              def apply_size!(inst, width_mm, height_key, front: nil, rear: nil)
+                ok = apply_size_without_fabric!(inst, width_mm, height_key, front: front, rear: rear)
+                Bridges.follow_lumen_width!(inst) if ok
+                ok
+              end
+            end
+            return unless defined?(Products::Fabric::FrameSize)
+            class << Products::Fabric::FrameSize
+              alias_method :apply_without_lumen!, :apply!
+              def apply!(wall, height_key, width_mm)
+                ok = apply_without_lumen!(wall, height_key, width_mm)
+                Bridges.follow_fabric_length!(wall) if ok
+                ok
+              end
+            end
           end
 
           def install_docking!

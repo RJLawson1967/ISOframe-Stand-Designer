@@ -33,6 +33,9 @@ module ISOframe
           # graphic and the 18.5 mm strip (local Z = foot height, not the floor).
           FOOT_HEIGHT_MM = 10.0
           FOOT_DIAMETER_MM = 20.0
+          # First disc is 250 mm in from the outer end so it clears end feet
+          # Richard will add later. Further discs every FOOT_PITCH_MM.
+          FOOT_START_MM = 250.0
           FOOT_PITCH_MM = 500.0
           FOOT_SEGMENTS = 16
           GRAPHIC_Z_BOT_MM = FOOT_HEIGHT_MM
