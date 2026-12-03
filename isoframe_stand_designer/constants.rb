@@ -7,6 +7,8 @@ module ISOframe
       RANGE_FABRIC = 'fabric'
       TYPE_STARTER = 'starter'
       TYPE_EXTENSION = 'extension'
+      # Straight Wave extension baked from Oval_Shelving_Extension_Module.skp.
+      KEY_OVAL_SHELVING = 'oval_shelving'
       TYPE_FLOORSPACE = 'floorspace'
       TYPE_COUNTER = 'counter'
       TYPE_FABRIC_WALL = 'fabric_wall'
