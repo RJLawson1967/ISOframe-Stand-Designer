@@ -21,8 +21,16 @@ module ISOframe
           Sketchup.active_model.select_tool(Tools::PlaceExtensionTool.new)
         end
 
-        def run_join!
-          Join.run!
+        def run_oval_shelving!
+          Sketchup.active_model.select_tool(OvalShelving::PlaceTool.new)
+        end
+
+        def run_external!
+          Join.run_external!
+        end
+
+        def run_product_join!
+          Join.run_product_join!
         end
 
         def run_flex!

@@ -94,7 +94,9 @@ module ISOframe
         # Wave tab — Products::Wave facade (firewall).
         bind.call('run_starter') { Products::Wave.run_starter! }
         bind.call('run_extension') { Products::Wave.run_extension! }
-        bind.call('run_wave_join') { Products::Wave.run_join! }
+        bind.call('run_oval_shelving') { Products::Wave.run_oval_shelving! }
+        bind.call('run_wave_external') { Products::Wave.run_external! }
+        bind.call('run_wave_product_join') { Products::Wave.run_product_join! }
         bind.call('run_flex') { Products::Wave.run_flex! }
         bind.call('run_height') { Products::Wave.run_height! }
         bind.call('run_artwork') { Products::Wave.run_artwork! }
