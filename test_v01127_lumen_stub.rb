@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# v0.1.127/128/129/130/131/132/133/134/135 Lumen — numeric check of join/pose/build/snap maths against a tiny
+# v0.1.127/128/129/130/131/132/133/134/135/136 Lumen — numeric check of join/pose/build/snap maths against a tiny
 # SketchUp API stub (NOT a SketchUp run). Run: ruby test_v01127_lumen_stub.rb
 
 require 'stringio'
@@ -321,10 +321,12 @@ module Sketchup
 
     def transformation=(tr)
       @transformation = tr
+      $modify_hook&.call(self)
     end
 
     def transform!(tr)
       @transformation = tr * @transformation
+      $modify_hook&.call(self)
     end
 
     def model
@@ -424,7 +426,7 @@ module ISOframe
 end
 
 base = File.join(ROOT, 'isoframe_stand_designer')
-%w[constants attributes geometry products/lumen/constants products/lumen/geometry products/lumen/feet products/lumen/chains products/lumen/docking products/lumen/look products/lumen/follow products/lumen/follow_live].each do |f|
+%w[constants attributes geometry products/lumen/constants products/lumen/geometry products/lumen/feet products/lumen/chains products/lumen/docking products/lumen/look products/lumen/follow products/lumen/follow_live products/lumen/join_guard].each do |f|
   load File.join(base, "#{f}.rb")
 end
 
@@ -2551,6 +2553,136 @@ LOCK_FOLLOW = {
 LOCK_FOLLOW.each { |fn, dig| b = lock_body(fsrc2, fn); check(b && Digest::MD5.hexdigest(b) == dig, "LOCK Follow.#{fn} (follow engine / delete+undo clean-up) text-identical (LOCKED)") }
 check(!File.read(File.join(base, 'products/lumen/follow_live.rb')).match?(/start_operation|abort_operation|erase!|erase_strip!|\.sync!\(model\)\s*$/),
       'M follow_live.rb never opens an operation and never erases anything')
+
+
+# =====================================================================
+# N  v0.1.136  join must not be rewritten by the live follow / strip clean-up
+# =====================================================================
+JG = L::JoinGuard
+
+def front_ys(frame, lumen)
+  g = lumen.definition.entities.grep(Sketchup::Group).find { |x| x.name == 'LumenGraphicFront' }
+  ys = []
+  g.entities.grep(Sketchup::Face).each do |f|
+    f.pts.each { |q| ys << in_frame(frame, lumen.transformation.apply(q))[1] }
+  end
+  [ys.min, ys.max]
+end
+
+# The v0.1.134 contract Richard called perfect: 20 mm from the post CENTRE to the
+# Lumen frame, graphics coplanar (Wave graphic y 19.5..22.5), strip bottom at z=10.
+# The 37 mm post face is 18.5 mm from the centre, so the frame clears it by 1.5 mm.
+def contract!(tag, wave, wave_end, lumen)
+  en = wave_end.to_sym
+  fr = DK.end_frame(wave, en)[:frame]
+  st = DK.strip_for_wave_end($model, wave, en)
+  check(st && DK.strip?(st), "#{tag}: the 20 mm strip is on the joined post")
+  return unless st
+  box = strip_box_in_frame(st, fr)
+  h = ISOframe::StandDesigner::Constants::HEIGHTS_MM[DK.wave_height_key(wave)]
+  check(near(box[2][0], 10.0, 0.01) && near(box[2][1] - box[2][0], h, 0.05) && near((box[0][1] - box[0][0]).abs, 20.0, 0.05),
+        "#{tag}: strip bottom z=10 (not on the floor), full height, 20 mm wide #{box.inspect}")
+  sign = en == :left ? 1.0 : -1.0
+  check(near(box[0][0], sign < 0 ? -20.0 : 0.0, 0.05) && near(box[0][1], sign < 0 ? 0.0 : 20.0, 0.05),
+        "#{tag}: strip runs from the post centre out 20 mm (onto that post)")
+  check(near(box[1][0], 19.5, 0.05) && near(box[1][1], 22.5, 0.05), "#{tag}: strip is in the Wave graphic plane")
+  tip = in_frame(fr, G.tip_world_for_end(lumen, DK::OPP[en]))
+  check(near(tip[0], sign * 20.0, 0.05) && near(tip[1], -18.5, 0.05) && near(tip[2], 0.0, 0.05),
+        "#{tag}: Lumen frame is 20 mm from the post centre and 18.5 mm behind (tip #{tip.map { |v| v.round(3) }})")
+  fys = front_ys(fr, lumen)
+  check(near(fys[0], 19.5, 0.05) && near(fys[1], 22.5, 0.05),
+        "#{tag}: Lumen fabric is in the same plane as the Wave graphic (y #{fys.map { |v| v.round(3) }})")
+  check(DK.docked_pose_ok?(wave, en, lumen), "#{tag}: pair still on the dock pose")
+end
+
+def join_with_observers(wave_end, order, yaw, flex)
+  clear_all!
+  LV.model = $model
+  LV.enabled = true
+  LV.triggers = LV::ALL_TRIGGERS
+  LV.gate_select = true
+  LV.reset_stats!
+  FO.snapshot!($model)
+  LV.mark_dirty!
+  $model.tools.active_tool_id = 50_000
+  wave = new_wave(0, 0, yaw_deg: yaw, flex: flex)
+  lm = new_module(6000, 4000, 25.0)
+  fires = 0
+  engine = 0
+  deferred = false
+  ops = []
+  $model.define_singleton_method(:start_operation) { |*a| ops << a[0] }
+  $model.define_singleton_method(:commit_operation) { ops << :commit }
+  $model.define_singleton_method(:abort_operation) { ops << :abort }
+  $modify_hook = lambda do |_e|
+    before = LV.stats[:timer][:fires]
+    LV.poll!(:timer)
+    LV.poll!(:view)
+    LV.poll!(:entities)
+    LV.poll!(:tool)
+    fires += 1 if LV.stats[:timer][:fires] > before
+    # What the commit-time clean-up does if its timer runs mid-join.
+    engine += 1 unless FO.run_in_operation!($model) == 0 && ops.empty?
+    deferred = true if JG.instance_variable_get(:@deferred_model)
+  end
+  st = if order == :lumen_first
+         DK.join_pair!(lm, DK::OPP[wave_end], wave, wave_end)
+       else
+         DK.join_pair!(wave, wave_end, lm, DK::OPP[wave_end])
+       end
+  $modify_hook = nil
+  %i[start_operation commit_operation abort_operation].each { |m| $model.singleton_class.send(:remove_method, m) }
+  [wave, lm, st, fires, engine, ops, deferred]
+end
+
+[
+  [:left, :wave_first, 0.0, 0.0, 'open end, Wave picked first'],
+  [:right, :lumen_first, 0.0, 20.0, 'hinge end, Lumen picked first'],
+  [:left, :lumen_first, 35.0, -15.0, 'flexed open end, Lumen picked first'],
+  [:right, :wave_first, -30.0, 40.0, 'flexed hinge end, Wave picked first']
+].each do |en, order, flex, yaw, label|
+  wv, lm, st, fires, engine, ops, deferred = join_with_observers(en, order, yaw, flex)
+  check(fires.zero? && engine.zero? && ops.empty? && deferred,
+        "N #{label}: live triggers do not run during the join, and the strip clean-up is deferred (fires=#{fires} engine=#{engine} deferred=#{deferred})")
+  contract!("N #{label}", wv, en, lm)
+  # release-time follow still attaches, and a later flex keeps the strip
+  FO.snapshot!($model)
+  LV.mark_dirty!
+  sim_flex!(wv, flex + (en == :left ? 20.0 : -20.0), en == :left ? SDC::HINGE_LEFT : SDC::HINGE_RIGHT, [])
+  LV.poll!(:timer)
+  FO.run_in_operation!($model)
+  contract!("N #{label} after a flex", wv, en, lm)
+end
+
+# Lumen already in a chain, Wave rotated and flexed
+clear_all!
+LV.model = $model
+LV.reset_stats!
+FO.snapshot!($model)
+wv = new_wave(0, 0, yaw_deg: 55.0, flex: 28.0)
+mods = build_row(3, 8000, 5000, 12.0)
+entry, _e = CH.free_ends(graph_now, mods).find { |_w, e| e == :right }
+$modify_hook = lambda do |_e|
+  LV.poll!(:timer)
+  FO.run_in_operation!($model)
+end
+DK.join!(wv, :left, entry)
+$modify_hook = nil
+contract!('N chain onto a flexed, rotated Wave', wv, :left, entry)
+check(CH.component(graph_now, entry).size == 3, 'N the chain stayed one piece')
+
+# clean-up AFTER the join still removes a strip whose module was deleted (undo-safe path)
+FO.run_in_operation!($model)
+entry.erase!
+check(FO.pending?($model), 'N deleting the Lumen after the join is still detected')
+FO.run_in_operation!($model)
+check(DK.strips($model).empty?, 'N the strip is deleted with the Lumen module, once the join is over')
+
+check(Digest::MD5.hexdigest(File.read(File.join(base, 'products/lumen/follow_live.rb'))) == '72b62acdcb41c04f462cee0bc6ae5440',
+      'LOCK follow_live.rb is text-identical to v0.1.135 (LOCKED, live flex follow)')
+guard_src = File.read(File.join(base, 'products/lumen/join_guard.rb'))
+check(guard_src.include?('return false if JoinGuard.active?') && guard_src.include?('return 0 if JoinGuard.active?') && guard_src.include?('JoinGuard.activate'),
+      'N the guard wraps poll!, run! and Docking.join! without editing the locked files')
 
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)
