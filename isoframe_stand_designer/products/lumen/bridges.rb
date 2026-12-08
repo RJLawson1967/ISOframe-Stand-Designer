@@ -569,43 +569,151 @@ module ISOframe
           # the dynamic wall (and the post, when there is one and the Fabric moved)
           # is shifted 18.5 mm along the Lumen graphic normal. A Lumen chain moves
           # with the module the Fabric join moved.
+          CORNER_MSG = 'That Lumen corner is already joined. Attach to a free end of the run.'
+
+          # A run of two or more Lumens only offers its outer ends. An Internal 90
+          # (or any end already mated) is not one of them. Returns [lumen, end]
+          # or nil when the run has no free end.
+          def free_lumen_mate(model, lumen, lumen_end, incoming, incoming_end)
+            graph = CH.build_graph(model)
+            group = CH.component(graph, lumen)
+            lumen_end = lumen_end.to_sym == :left ? :left : :right
+            return [lumen, lumen_end] if group.size < 2
+            if lumen_end_open?(model, graph, lumen, lumen_end)
+              return [lumen, lumen_end]
+            end
+            frees = []
+            group.each do |w|
+              %i[left right].each do |en|
+                frees << [w, en] if lumen_end_open?(model, graph, w, en)
+              end
+            end
+            return nil if frees.empty?
+            tip = tip_of(incoming, incoming_end)
+            frees.min_by { |w, en| tip_of(w, en).distance(tip) }
+          rescue StandardError
+            [lumen, lumen_end]
+          end
+
+          def wave_strip_for?(model, wall)
+            id = pid(wall)
+            D.strips(model).any? { |s| D.strip_lumen_pid(s) == id || D.strip_wave_pid(s) == id }
+          rescue StandardError
+            false
+          end
+
+          def lumen_end_open?(model, graph, lumen, end_sym)
+            return false if CH.end_taken?(graph, lumen, end_sym)
+            return false if read_link(lumen, end_sym, :lumen)
+            strip = D.strip_for_lumen_end(model, lumen, end_sym)
+            strip.nil?
+          rescue StandardError
+            true
+          end
+
+          # Already attached to something other than `partner`. A link that only
+          # ties these two together does not freeze them: length follow re-poses
+          # that same pair. A Lumen run, a Wave dock, or another Fabric does.
+          def line_member?(model, wall, partner = nil)
+            return false unless wall && G.entity_alive?(wall)
+            if lumen?(wall)
+              graph = CH.build_graph(model)
+              return true if CH.component(graph, wall).size >= 2
+              return true if wave_strip_for?(model, wall)
+              %i[left right].each do |en|
+                info = read_link(wall, en, :lumen)
+                next unless info
+                next if partner && info[:pid] == pid(partner)
+                return true
+              end
+            elsif wave?(wall)
+              waves = D.wave_row(model, wall).select { |e| wave?(e) }
+              return true if waves.size >= 2
+              return true if wave_strip_for?(model, wall)
+            elsif fabric_wall?(wall)
+              return true if fabric_row(model, wall).count { |e| fabric_wall?(e) } >= 2
+              %i[left right].each do |en|
+                info = read_link(wall, en, :fabric)
+                next unless info
+                next if partner && info[:pid] == pid(partner)
+                return true
+              end
+              return true if strips(model).any? { |s| Attributes.get(s, KEY_FABRIC, '').to_s == pid(wall) }
+            end
+            false
+          rescue StandardError
+            false
+          end
+
           def join_lumen_fabric!(wall_a, end_a, wall_b, end_b, kind)
             model = wall_a.model
             end_a = resolve_end(model, wall_a, end_a, wall_b)
             end_b = resolve_end(model, wall_b, end_b, wall_a)
             return CH.fail_with('That end is already joined.') if end_a.nil? || end_b.nil?
-            lumen = lumen?(wall_a) ? wall_a : wall_b
+            if lumen?(wall_a)
+              lumen, lumen_end, other, other_end = wall_a, end_a, wall_b, end_b
+            else
+              lumen, lumen_end, other, other_end = wall_b, end_b, wall_a, end_a
+            end
+            mate = free_lumen_mate(model, lumen, lumen_end, other, other_end)
+            return CH.fail_with(CORNER_MSG) unless mate
+            lumen, lumen_end = mate
+            lumen_fixed = line_member?(model, lumen, other)
+            other_fixed = line_member?(model, other, lumen)
+            if lumen_fixed && other_fixed
+              return CH.fail_with('Both sides are already in a line, so neither can move.')
+            end
+            if lumen_fixed && !other_fixed
+              static, static_end = lumen, lumen_end
+              moving, moving_end = other, other_end
+            elsif other_fixed && !lumen_fixed
+              static, static_end = other, other_end
+              moving, moving_end = lumen, lumen_end
+            elsif lumen.equal?(wall_a)
+              static, static_end = lumen, lumen_end
+              moving, moving_end = other, other_end
+            else
+              static, static_end = other, other_end
+              moving, moving_end = lumen, lumen_end
+            end
             Attributes.set(lumen, SD::KEY_FABRIC_WIDTH_MM, G.wall_width_mm(lumen))
             chain = nil
-            old_b = wall_b.transformation
-            if lumen?(wall_b)
+            old_moving = moving.transformation
+            if lumen?(moving)
               graph = CH.build_graph(model)
-              chain = [graph, CH.component(graph, wall_b)]
+              chain = [graph, CH.component(graph, moving)]
             end
+            fabric_members = fabric_wall?(moving) ? fabric_row(model, moving) : nil
             type = kind == INTERNAL ? FC::JOIN_TYPE_INTERNAL_90 : FC::JOIN_TYPE_STRAIGHT_180
             join = Products::Fabric::Geometry.join_walls_at_type!(
-              wall_a, wall_b,
-              join_type: type, end_a: end_a, end_b: end_b,
+              static, moving,
+              join_type: type, end_a: static_end, end_b: moving_end,
               join_variant: FC::JOIN_VARIANT_SQUARE_POST
             )
             unless join && join.respond_to?(:valid?) && join.valid?
               return CH.fail_with('Join failed.')
             end
             post = fabric_join_post?(join) ? join : nil
-            align_graphic_planes!(lumen, wall_b, post)
+            align_graphic_planes!(lumen, moving, post)
             if chain
-              delta = wall_b.transformation * old_b.inverse
+              delta = moving.transformation * old_moving.inverse
               graph, group = chain
-              CH.carry!(group, CH.connectors_inside(graph, group), wall_b, delta)
+              CH.carry!(group, CH.connectors_inside(graph, group), moving, delta)
+            elsif fabric_members && fabric_members.size > 1
+              delta = moving.transformation * old_moving.inverse
+              fabric_members.each do |m|
+                next if m.equal?(moving) || !G.entity_alive?(m)
+                m.transform!(delta)
+              end
             end
-            fabric = fabric_wall?(wall_a) ? wall_a : wall_b
-            fabric_end = fabric.equal?(wall_a) ? end_a : end_b
-            lumen_end = lumen.equal?(wall_a) ? end_a : end_b
-            write_link!(lumen, :lumen, lumen_end, pid(fabric), fabric_end, kind)
-            write_link!(fabric, :fabric, fabric_end, pid(lumen), lumen_end, kind)
+            fabric = fabric_wall?(static) ? static : moving
+            fabric_end = fabric.equal?(static) ? static_end : moving_end
+            used_lumen_end = lumen.equal?(static) ? static_end : moving_end
+            write_link!(lumen, :lumen, used_lumen_end, pid(fabric), fabric_end, kind)
+            write_link!(fabric, :fabric, fabric_end, pid(lumen), used_lumen_end, kind)
             Follow.snapshot!(model)
             snapshot!(model)
-            post || wall_b
+            post || moving
           end
 
           def fabric_join_post?(ent)
