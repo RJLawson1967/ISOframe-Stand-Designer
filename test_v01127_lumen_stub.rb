@@ -3214,6 +3214,28 @@ caps << [800.0, 20.0, 0.0]
 cap_post = OS.post_anchor_mm(caps)
 check(cap_post && cap_post[0] > 600, "W5 the end with the foot is the post when no column is found (#{cap_post.inspect})")
 
+clear_all!
+pa = new_module(0, 28000)
+pb = new_module(4000, 28000)
+post = G.join_walls_with_feet!(pa, pb, join_type: :internal_90, end_a: :right)
+check(post && post.respond_to?(:valid?) && post.valid?, 'W7 an Internal 90 places a joining post')
+BR.snapshot!($model)
+held = Geom::Point3d.new(post.transformation.origin.x, post.transformation.origin.y, post.transformation.origin.z)
+shift = Geom::Transformation.translation(Geom::Vector3d.new(120.mm, -40.mm, 0))
+pa.transform!(shift)
+pb.transform!(shift)
+BR.carry_join_posts!($model)
+moved_post = post.transformation.origin
+check((moved_post.x - held.x - 120.mm).abs < 0.5.mm && (moved_post.y - held.y + 40.mm).abs < 0.5.mm,
+      'W7 both modules moving carries the joining post with them')
+BR.snapshot!($model)
+held2 = Geom::Point3d.new(post.transformation.origin.x, post.transformation.origin.y, post.transformation.origin.z)
+pa.transform!(shift)
+BR.carry_join_posts!($model)
+stay_post = post.transformation.origin
+check((stay_post.x - held2.x).abs < 0.5.mm && (stay_post.y - held2.y).abs < 0.5.mm,
+      'W7 one module moving leaves the joining post where it is')
+
 # The uploaded shelf lies on its back (height along Y). A quarter turn about
 # the bay axis stands it up: foot on the floor, post on the right, open end
 # toward the neighbour, shelf front toward the viewer.
@@ -3248,6 +3270,15 @@ check((placed_post.x * 25.4 - SDC::HALF_POST_MM).abs < 0.5 && placed_post.y.abs 
 check(placed_open.x > placed_post.x + 100.mm, 'W5 the open end stays toward the neighbour')
 check(placed_front.y > placed_post.y + 50.mm, 'W5 the shelf front faces the viewer')
 check(placed_post.z.abs * 25.4 < 1.0, 'W5 the foot stays on the floor')
+spin = OS.plan_spin
+corner = Geom::Point3d.new(SDC::POST_MM.mm, -SDC::HALF_POST_MM.mm, 0)
+stay = spin.apply(corner)
+check(stay.distance(corner) < 0.01.mm, 'W5 the 4.7° turn pivots on the inner rear corner of the right-hand post')
+ahead = Geom::Point3d.new(corner.x + 200.mm, corner.y, corner.z)
+swung = spin.apply(ahead)
+check(swung.y < corner.y - 5.mm && swung.z.abs < 0.01.mm,
+      'W5 looking from above, the shelving turns clockwise and stays upright')
+check(OS::PLAN_SPIN_DEG == -4.7, 'W5 the plan turn is 4.7 degrees')
 
 # A Fabric must not land in an existing Lumen Internal 90. The run stays.
 # The Fabric moves to an outer free end.

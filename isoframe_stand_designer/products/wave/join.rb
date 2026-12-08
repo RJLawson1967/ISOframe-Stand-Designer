@@ -47,6 +47,7 @@ module ISOframe
             lumens = sel.select { |e| lumen_module?(e) }
             fabrics = sel.select { |e| fabric_wall?(e) }
             if waves.size == 1 && lumens.size == 1 && fabrics.empty?
+              return true if dock_wave_lumen!(waves.first, lumens.first)
               return Products::Lumen.run_join!
             end
             if waves.size == 1 && fabrics.size == 1 && lumens.empty?
@@ -55,6 +56,29 @@ module ISOframe
             fail('Select one Wave module and one Lumen module, or one Wave module and one Fabric module.')
           rescue StandardError => e
             fail("Join failed: #{e.message}")
+          end
+
+          # The locked Lumen dock: 18.5 mm strip, bottom 10 mm up, graphics coplanar.
+          # Called directly so the strip is placed in this operation.
+          def dock_wave_lumen!(wave, lumen)
+            model = wave.model
+            wave_end, = Products::Lumen::Docking.best_mating_ends(wave, lumen)
+            model.start_operation('Join Wave to Lumen', true)
+            strip = Products::Lumen::Docking.join!(wave, wave_end, lumen)
+            unless strip && strip.respond_to?(:valid?) && strip.valid?
+              model.abort_operation if model.respond_to?(:abort_operation)
+              return false
+            end
+            model.commit_operation if model.respond_to?(:commit_operation)
+            status!('Wave joined to Lumen. The strip fills the outer half of the post.')
+            true
+          rescue StandardError => e
+            begin
+              model.abort_operation if model && model.respond_to?(:abort_operation)
+            rescue StandardError
+              nil
+            end
+            false
           end
 
           # Turn `mod_b` relative to `mod_a` when they already share a join.
