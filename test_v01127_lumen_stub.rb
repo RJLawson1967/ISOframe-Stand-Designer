@@ -3214,6 +3214,41 @@ caps << [800.0, 20.0, 0.0]
 cap_post = OS.post_anchor_mm(caps)
 check(cap_post && cap_post[0] > 600, "W5 the end with the foot is the post when no column is found (#{cap_post.inspect})")
 
+# The uploaded shelf lies on its back (height along Y). A quarter turn about
+# the bay axis stands it up: foot on the floor, post on the right, open end
+# toward the neighbour, shelf front toward the viewer.
+lying = []
+[0, 37].each do |dx|
+  [0, 37].each do |dz|
+    [0.0, 800.0, 1600.0, 2200.0].each do |y|
+      lying << [1000.0 + dx, y, 200.0 + dz]
+    end
+  end
+end
+[0.0, 400.0, 800.0].each { |y| lying << [200.0, y, 200.0] }
+lying << [600.0, 1100.0, 400.0]
+rot = OS.upright_rotation(lying)
+check(rot, 'W5 a module on its back is given the quarter turn')
+risen = rot.apply(Geom::Point3d.new(0, 100, 0))
+check(risen.z > 99 && risen.y.abs < 0.1 && risen.x.abs < 0.1, 'W5 the height axis stands up')
+check(OS.upright_rotation([[0, 0, 0], [800, 0, 0], [0, 0, 2200]]).nil?,
+      'W5 an upright mesh is not turned again')
+up = lying.map { |x, y, z| p = rot.apply(Geom::Point3d.new(x, y, z)); [p.x, p.y, p.z] }
+post_up = OS.upright_post_mm(up)
+check(post_up && (post_up[0] - 1018.5).abs < 30, "W5 the dense column is the post (#{post_up.inspect})")
+bay_up = OS.bay_point_mm(up, post_up)
+tr_up = OS.alignment_transform(post_up, bay_up, up.map { |p| p[2] }.min)
+placed_post = tr_up.apply(Geom::Point3d.new(post_up[0].mm, post_up[1].mm, up.map { |p| p[2] }.min.mm))
+open_src = rot.apply(Geom::Point3d.new(200, 800, 200))
+placed_open = tr_up.apply(Geom::Point3d.new(open_src.x.mm, open_src.y.mm, open_src.z.mm))
+front_src = rot.apply(Geom::Point3d.new(600, 1100, 400))
+placed_front = tr_up.apply(Geom::Point3d.new(front_src.x.mm, front_src.y.mm, front_src.z.mm))
+check((placed_post.x * 25.4 - SDC::HALF_POST_MM).abs < 0.5 && placed_post.y.abs * 25.4 < 0.5,
+      "W5 the stood-up post stays on the right-hand hinge (#{(placed_post.x * 25.4).round(2)}, #{(placed_post.y * 25.4).round(2)})")
+check(placed_open.x > placed_post.x + 100.mm, 'W5 the open end stays toward the neighbour')
+check(placed_front.y > placed_post.y + 50.mm, 'W5 the shelf front faces the viewer')
+check(placed_post.z.abs * 25.4 < 1.0, 'W5 the foot stays on the floor')
+
 # A Fabric must not land in an existing Lumen Internal 90. The run stays.
 # The Fabric moves to an outer free end.
 clear_all!
