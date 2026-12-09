@@ -1215,6 +1215,25 @@ module ISOframe
           end
 
           def try_preload_from_selection!
+            walls = @preset_walls
+            if walls && walls.size >= 2
+              wave = walls.find { |e| Bridges.wave?(e) }
+              lumen = walls.find { |e| Bridges.lumen?(e) }
+              if wave && lumen && walls.none? { |e| Bridges.fabric_wall?(e) }
+                dock = Products::Wave::Join.wall_free_dock(wave) rescue nil
+                if dock
+                  @wall_a = dock[0]
+                  @wall_b = lumen
+                  @end_a = dock[1]
+                  @end_b = dock[1] == :right ? :left : :right
+                  UI.start_timer(0.0, false) do
+                    next unless @wall_a && @wall_a.valid? && @wall_b && @wall_b.valid?
+                    finish_join!
+                  end
+                  return
+                end
+              end
+            end
             pair = Bridges.selected_cross(Sketchup.active_model) rescue nil
             if pair
               other = pair.find { |e| !Bridges.fabric_wall?(e) }
