@@ -18,6 +18,10 @@ class Numeric
     self / 25.4
   end
 
+  def radians
+    self * 180.0 / Math::PI
+  end
+
   def degrees
     self * Math::PI / 180.0
   end
@@ -80,6 +84,10 @@ module Geom
     end
 
     # Rotation about a vertical (Z) axis through `pt`.
+    def self.axes(origin, x, y, z)
+      new(x, y, z, origin)
+    end
+
     def self.rotation(pt, axis, ang)
       raise 'stub supports Z axis only' unless axis.x.abs < 1e-12 && axis.y.abs < 1e-12
       c = Math.cos(ang)
@@ -309,12 +317,18 @@ module Sketchup
     def xaxis; end
   end
 
+  class Tools
+    attr_accessor :active_tool_id
+  end
+
   class Model
-    attr_reader :active_entities, :definitions, :materials
+    attr_reader :active_entities, :definitions, :materials, :tools
     def initialize
       @active_entities = Entities.new
       @definitions = Defs.new
       @materials = Materials.new
+      @tools = Tools.new
+      @tools.active_tool_id = 50_000
     end
   end
 
@@ -345,8 +359,35 @@ module ISOframe
     module Constraints
       module_function
 
-      def mark_floor_slide!(_e); end
-      def snap_floor_sitting_to_floor!(_e); end
+      # Mirrors the real freestanding rule (constraints.rb): an instance flagged floor_slide=1
+      # that is not a Wave module is clamped so its WORLD BOUNDS MIN Z sits on the floor top.
+      # Only the Wave strip is modelled here (other stub instances are not floor-flagged).
+      def mark_floor_slide!(e)
+        ISOframe::StandDesigner::Attributes.set(e, 'floor_slide', '1')
+      end
+
+      def floor_flagged_strip?(e)
+        a = ISOframe::StandDesigner::Attributes
+        e.valid? && a.get(e, 'floor_slide', '').to_s == '1' &&
+          a.get(e, 'type').to_s == ISOframe::StandDesigner::Products::Lumen::Constants::TYPE_WAVE_STRIP
+      end
+
+      def snap_floor_sitting_to_floor!(e)
+        return false unless floor_flagged_strip?(e)
+        zs = []
+        e.definition.entities.grep(Sketchup::Group).each do |g|
+          g.entities.grep(Sketchup::Face).each { |f| f.pts.each { |q| zs << e.transformation.apply(q).z } }
+        end
+        return false if zs.empty?
+        dz = ISOframe::StandDesigner::Floorspace.module_base_z - zs.min
+        return false if dz.abs <= 0.01.mm
+        e.transform!(Geom::Transformation.translation(Geom::Vector3d.new(0, 0, dz)))
+        true
+      end
+
+      def snap_all_floor_sitting!(model)
+        model.active_entities.grep(Sketchup::ComponentInstance).each { |e| snap_floor_sitting_to_floor!(e) }
+      end
     end
     module Floorspace
       module_function
@@ -1484,6 +1525,7 @@ tl = in_frame(fr, tip_l)
 check(near(tl[0], -20.0, 0.01) && near(tl[1], -18.5, 0.01), "I1 Lumen left tip is 20 mm out along the wall, 18.5 mm behind (#{tl.map { |v| v.round(3) }})")
 check(near(lm.transformation.xaxis.x, wv.transformation.xaxis.x, 1e-9) && near(lm.transformation.yaxis.y, wv.transformation.yaxis.y, 1e-9),
       'I1 Lumen axes = Wave axes (same front, parallel)')
+ISOframe::StandDesigner::Constraints.snap_all_floor_sitting!($model) # floor clamp that runs on every commit
 box = strip_box_in_frame(strip, fr)
 check(near(box[0][0], -20.0, 0.01) && near(box[0][1], 0.0, 0.01), "I1 strip spans 20 mm: Wave graphic end to Lumen edge (#{box[0].map { |v| v.round(3) }})")
 check(near(box[1][0], 19.5, 0.01) && near(box[1][1], 22.5, 0.01), "I1 strip face y 19.5..22.5 = Wave graphic plane (#{box[1].map { |v| v.round(3) }})")
@@ -1491,8 +1533,8 @@ check(near(box[2][0], 10.0, 0.01) && near(box[2][1], 10.0 + 2270.0, 0.01), "I1 s
 check(near(-18.5 + C::HALF_DEPTH_MM + C::GRAPHIC_CLEARANCE_MM + C::GRAPHIC_THICKNESS_MM, 22.5), 'I1 Lumen front sheet outer face is flush with Wave graphic outer face')
 check(near(WGEO::GRAPHIC_PLAIN_RGB[0], 230), 'I1 strip colour comes from the Wave graphic tint (read-only)')
 a = ISOframe::StandDesigner::Attributes
-check(a.get(strip, SDC::KEY_FLOOR_SLIDE) == '1' && a.get(strip, C::KEY_STRIP_WAVE_END) == 'right' &&
-      a.get(strip, C::KEY_STRIP_LUMEN_PID) == G.persistent_id_str(lm), 'I1 strip: floor lock + links stored')
+check(a.get(strip, SDC::KEY_FLOOR_SLIDE, '').to_s.empty? && a.get(strip, C::KEY_STRIP_WAVE_END) == 'right' &&
+      a.get(strip, C::KEY_STRIP_LUMEN_PID) == G.persistent_id_str(lm), 'I1 strip: links stored, NOT floor-flagged (the floor clamp would lower it by 10 mm)')
 check(strip.name == 'ISOframe Wave Strip' && strip.definition.name.start_with?('ISOframe Wave Strip'), 'I1 clearly named strip component')
 check(CH.component(graph_now, lm).size == 1, 'I1 Wave module is not part of the Lumen chain graph')
 
@@ -1842,9 +1884,9 @@ DK.join!(wa1, :left, x)
 FO.snapshot!($model)
 w_before = [wa1, wa2].map(&:transformation)
 x.transform!(Geom::Transformation.translation(Geom::Vector3d.new(400.mm, 0, 0)))
-check(!FO.pending?($model) && FO.run!($model) == 0 && w_before.zip([wa1, wa2]).all? { |t, w| tr_close?(t, w.transformation) },
+check(FO.pending?($model) && FO.run!($model) == 0 && w_before.zip([wa1, wa2]).all? { |t, w| tr_close?(t, w.transformation) },
       'K3 Lumen moved by hand: Wave stays, no follow')
-check(DK.sync!($model) == 1 && all_strips.empty?, 'K3 the mismatching strip is dropped by the normal sync')
+check(all_strips.empty?, 'K3 the strip left behind is cleaned up by the commit run (no stray strip)')
 
 # K4 Wave and Lumen both moved in one step -> nothing is dragged twice
 clear_all!
@@ -1871,7 +1913,7 @@ DK.join!(wa1, :left, x)
 FO.snapshot!($model)
 spin(wa1, DK.end_frame(wa1, :right)[:tip], 20.0)
 ops.clear
-check(FO.run_in_operation!($model) == 1 && ops.first == ['Lumen follows Wave', true, false, true] && ops.last == :commit,
+check(FO.run_in_operation!($model) == 1 && ops.first == ['Lumen strip / follow', true, false, true] && ops.last == :commit,
       "K5 follow = one TRANSPARENT operation merged into the flex step (#{ops.first.inspect})")
 mdl.singleton_class.send(:remove_method, :start_operation)
 mdl.singleton_class.send(:remove_method, :commit_operation)
@@ -1880,6 +1922,331 @@ mdl.singleton_class.send(:remove_method, :commit_operation)
 fsrc = File.read(File.join(base, 'products/lumen/follow.rb'))
 check(%w[apply_flex rebuild_definition! FlexTool WallGraph Tables Screens].none? { |t| fsrc.include?(t) }, 'K6 follow.rb never calls Wave flex/tables/graph code')
 check(fsrc.include?('onTransactionCommit') && !fsrc.match?(/def onTransactionCommit.*start_operation/m), 'K6 the observer only schedules; the operation runs from a timer, never inside the callback')
+
+
+# =====================================================================
+# L  v0.1.134  strip height, strip clean-up, Wave flex with Lumen docked
+#    (cases a / b / c reproduced with the REAL Wave flex math)
+# =====================================================================
+WG = ISOframe::StandDesigner::Geometry
+
+def wave_ext_after(prev, x_hint = nil)
+  hinge = DK.end_frame(prev, :right)
+  tr = Geom::Transformation.new(
+    hinge[:xa], hinge[:ya], hinge[:za],
+    Geom::Point3d.new(hinge[:tip].x - hinge[:xa].x * 818.5.mm, hinge[:tip].y - hinge[:xa].y * 818.5.mm, 10.0.mm)
+  )
+  e = $model.active_entities.add_instance(wave_defn, tr)
+  ISOframe::StandDesigner::Attributes.set_many(e, { SDC::KEY_RANGE => SDC::RANGE_WAVE, SDC::KEY_TYPE => 'extension', SDC::KEY_HEIGHT => 'midi',
+                                                    SDC::KEY_FLEX => 0.0, SDC::KEY_MODULE_ID => "mod_x#{e.entityID}" })
+  e
+end
+
+# row of n Wave modules: [starter, ext1, ext2, ...]; wall ends = starter :left and last ext :right
+def wave_row_n(n, x, y, yaw)
+  s = new_wave(x, y, yaw_deg: yaw)
+  ISOframe::StandDesigner::Attributes.set(s, SDC::KEY_MODULE_ID, "mod_s#{s.entityID}")
+  row = [s]
+  (n - 1).times { row << wave_ext_after(row.last) }
+  row
+end
+
+# Lumen chain of n straight modules, docked to wave end `end_sym`; returns [mods, entry_module, strip]
+def dock_chain!(wave, end_sym, n = 2)
+  mods = [new_module(30000, 30000, 20.0)]
+  (n - 1).times do |i|
+    m = new_module(30000 + 7000 + 300 * i, 30000 + 4000, 57.0 * (i + 1))
+    G.join_walls_with_feet!(mods.last, m, join_type: :straight, end_a: :left)
+    mods << m
+  end
+  want = DK::OPP[end_sym]
+  entry, _e = CH.free_ends(graph_now, mods).find { |_w, e| e == want }
+  strip = DK.join!(wave, end_sym, entry)
+  [mods, entry, strip]
+end
+
+# Mirrors FlexTool#apply_session_flex! (real Geometry math; the definition rebuild is not needed
+# for poses). `live` is called after every model change, like an EntityObserver would be.
+def copy_tr(t)
+  Geom::Transformation.new(t.xaxis, t.yaxis, t.zaxis, t.origin)
+end
+
+def sim_flex!(inst, angle, side, free_mods, live: nil)
+  a = ISOframe::StandDesigner::Attributes
+  base = a.get(inst, SDC::KEY_FLEX, 0.0).to_f
+  tr0 = copy_tr(inst.transformation)
+  posts0 = WG.semantic_posts(inst, base, side)
+  pin = Geom::Point3d.new(posts0[:hinge_pt].x, posts0[:hinge_pt].y, 0)
+  pin_yaw = posts0[:hinge_yaw]
+  free0 = copy_tr(WG.semantic_free_frame(inst, base, side))
+  chain0 = free_mods.map { |m| [m, copy_tr(m.transformation)] }
+  inst.transformation = copy_tr(tr0)
+  live&.call
+  a.set(inst, SDC::KEY_FLEX, angle.to_f)
+  live&.call
+  WG.pin_world_right_post!(inst, angle, pin, pin_yaw) if side == SDC::HINGE_RIGHT
+  live&.call
+  free1 = WG.semantic_free_frame(inst, angle, side)
+  chain0.each do |m, t0|
+    m.transformation = free1 * free0.inverse * t0
+    live&.call
+  end
+end
+
+def strip_exact?(strip, wave, end_sym)
+  want = DK.strip_pose(wave, end_sym)
+  tr_close?(strip.transformation, want, 0.01)
+end
+
+def attached?(wave, end_sym, mods, entry, rels0, strip_n = 1)
+  DK.lumen_target(wave, end_sym, entry).origin.distance(entry.transformation.origin) < 0.01.mm &&
+    tr_close?(entry.transformation, DK.lumen_target(wave, end_sym, entry), 0.01) &&
+    rels0.zip(rel_poses(mods)).all? { |p, q| tr_close?(p, q, 0.01) } &&
+    all_strips.size == strip_n && all_strips.all? { |st| DK.strip_wave_end(st) == end_sym ? strip_exact?(st, wave, end_sym) : true }
+end
+
+def flex_scenario(name, row_n, dock_idx, dock_end, flex_idx, side, angle, free_idx, expect_move: true)
+  clear_all!
+  row = wave_row_n(row_n, 0, 0, 40.0)
+  mods, entry, strip = dock_chain!(row[dock_idx], dock_end, 2)
+  FO.snapshot!($model)
+  rels0 = rel_poses(mods)
+  before = entry.transformation
+  yield(row, mods, entry) if block_given?
+  free_mods = free_idx.map { |i| row[i] }
+  sim_flex!(row[flex_idx], angle, side, free_mods)
+  moved = DK.lumen_target(row[dock_idx], dock_end, entry).origin.distance(before.origin) > 0.5.mm
+  FO.run_in_operation!($model)
+  ok = attached?(row[dock_idx], dock_end, mods, entry, rels0) && DK.strips($model).size == 1
+  check(moved == expect_move, "L #{name}: Wave end #{expect_move ? 'moves' : 'stays'} with this flex (scenario sanity)")
+  check(ok, "L #{name}: Lumen chain attached after release (no gap, rigid, one strip)")
+  [ok, row, mods, entry, rels0]
+end
+
+# a) Lumen chain on the flexed module's FREE end
+flex_scenario('a1 lone starter, Fix Left, Lumen at free open end', 1, 0, :left, 0, SDC::HINGE_LEFT, 35.0, [])
+flex_scenario('a1b same, negative bend', 1, 0, :left, 0, SDC::HINGE_LEFT, -30.0, [])
+flex_scenario('a2 extension, Fix Right, Lumen at its hinge end (free)', 2, 1, :right, 1, SDC::HINGE_RIGHT, 40.0, [])
+# b) Lumen chain on the FIXED end
+flex_scenario('b1 lone starter, Fix Left, Lumen at fixed hinge end', 1, 0, :right, 0, SDC::HINGE_LEFT, 35.0, [], expect_move: false)
+flex_scenario('b2 lone starter, Fix Right, Lumen at fixed open end', 1, 0, :left, 0, SDC::HINGE_RIGHT, 35.0, [], expect_move: false)
+# c) flexed module in the MIDDLE of a Wave row, Lumen beyond the row's free end
+flex_scenario('c1 row of 3, flex middle Fix Left, Lumen at starter end (free side)', 3, 0, :left, 1, SDC::HINGE_LEFT, 30.0, [0])
+flex_scenario('c2 row of 3, flex middle Fix Right, Lumen at last extension (free side)', 3, 2, :right, 1, SDC::HINGE_RIGHT, 30.0, [2])
+flex_scenario('c3 row of 3, flex middle Fix Left, Lumen at fixed row end', 3, 2, :right, 1, SDC::HINGE_LEFT, 30.0, [0], expect_move: false)
+
+
+# ---- L strip height: bottom edge exactly 10 mm above the floor (= Wave graphic bottom) -------------
+CONS = ISOframe::StandDesigner::Constraints
+SDA = ISOframe::StandDesigner::Attributes
+%w[mini midi maxi].each do |hk|
+  clear_all!
+  wv = new_wave(0, 0, height: hk)
+  lm = new_module(5000, 3000, 40.0)
+  st = DK.join!(wv, :left, lm)
+  CONS.snap_all_floor_sitting!($model)
+  fr = DK.end_frame(wv, :left)[:frame]
+  bx = strip_box_in_frame(st, fr)
+  hh = ISOframe::StandDesigner::Constants::HEIGHTS_MM[hk]
+  check(near(bx[2][0], 10.0, 0.001) && near(bx[2][1] - bx[2][0], hh, 0.001) && near(bx[0][1] - bx[0][0], 20.0, 0.001),
+        "L1 #{hk}: strip bottom exactly +10 mm above the floor, height #{hh}, width 20 (#{bx[2].map { |v| v.round(4) }})")
+  check(near(bx[2][0], WG::GRAPHIC_Z_BOT_MM, 0.001), "L1 #{hk}: strip bottom = Wave graphic bottom")
+end
+# the strip is not a floor-sitter any more, so the clamp cannot pull it back down
+clear_all!
+wv = new_wave(0, 0)
+lm = new_module(5000, 3000, 40.0)
+st = DK.join!(wv, :left, lm)
+check(!CONS.floor_flagged_strip?(st) && CONS.snap_floor_sitting_to_floor!(st) == false, 'L1 strip is not floor-flagged: clamp leaves it alone')
+# legacy strip from v0.1.132/133 (floor-flagged, dropped 10 mm, old definition) is migrated by the commit run
+old_defn = $model.definitions.add('ISOframe Wave Strip v130 midi h2270')
+G.add_box!(old_defn.entities, Geom::Point3d.new(0, 20.5.mm, 10.0.mm), Geom::Point3d.new(20.mm, 22.5.mm, 2280.0.mm), Sketchup::Color.new(1, 2, 3), 'WaveStripGraphic')
+st.definition = old_defn
+SDA.set(st, SDC::KEY_FLOOR_SLIDE, '1')
+st.transform!(Geom::Transformation.translation(Geom::Vector3d.new(0, 0, -10.0.mm)))
+check(DK.strips_stale?($model) && FO.pending?($model), 'L1 legacy strip (flagged, lowered, old definition) is detected')
+FO.run_in_operation!($model)
+CONS.snap_all_floor_sitting!($model)
+fr = DK.end_frame(wv, :left)[:frame]
+bx = strip_box_in_frame(st, fr)
+check(st.definition.name.end_with?('z10') && SDA.get(st, SDC::KEY_FLOOR_SLIDE, '').to_s.empty? && near(bx[2][0], 10.0, 0.001) && near(bx[2][1], 2280.0, 0.001) && !DK.strips_stale?($model),
+      "L1 legacy strip migrated: current definition, unflagged, z 10..2280 (#{bx[2].map { |v| v.round(3) }})")
+
+# ---- L strip clean-up when a module is deleted / orphaned -----------------------------------------
+def docked_pair(wave_end = :left, n = 1)
+  clear_all!
+  wv = new_wave(0, 0)
+  lm = new_module(5000, 3000, 40.0)
+  st = DK.join!(wv, wave_end, lm)
+  FO.snapshot!($model)
+  [wv, lm, st]
+end
+
+def opened_ops
+  ops = []
+  $model.define_singleton_method(:start_operation) { |*a| ops << a }
+  $model.define_singleton_method(:commit_operation) { ops << :commit }
+  $model.define_singleton_method(:abort_operation) { ops << :abort }
+  ops
+end
+
+def drop_ops!
+  %i[start_operation commit_operation abort_operation].each { |m| $model.singleton_class.send(:remove_method, m) if $model.singleton_methods.include?(m) }
+end
+
+wv, lm, st = docked_pair
+ops = opened_ops
+lm.erase!
+check(DK.strips($model).size == 1 && FO.pending?($model), 'L2 Lumen module deleted: the strip is now orphaned and detected')
+FO.run_in_operation!($model)
+check(DK.strips($model).empty? && wv.valid?, 'L2 Lumen module deleted -> strip deleted (Wave module untouched)')
+check(ops.first == ['Lumen strip / follow', true, false, true] && ops.last == :commit && ops.count(:commit) == 1,
+      'L2 clean-up = ONE transparent operation (merged into the delete step, so Undo restores module and strip together)')
+drop_ops!
+
+wv, lm, st = docked_pair
+wv.erase!
+FO.run_in_operation!($model)
+check(DK.strips($model).empty? && lm.valid?, 'L2 Wave module deleted -> strip deleted (Lumen module untouched)')
+
+wv, lm, st = docked_pair(:right)
+wv.erase!
+lm.erase!
+FO.run_in_operation!($model)
+check(DK.strips($model).empty?, 'L2 both deleted -> strip deleted')
+
+# a strip left orphaned by earlier actions (dead links) and a duplicate strip
+wv, lm, st = docked_pair
+dead = DK.build_strip!($model, wv, :left, lm)
+SDA.set(dead, C::KEY_STRIP_LUMEN_PID, '999999')
+dup = DK.build_strip!($model, wv, :left, lm)
+check(DK.strips($model).size == 3 && FO.pending?($model), 'L2 orphan + duplicate strips detected')
+FO.run_in_operation!($model)
+check(DK.strips($model).size == 1 && DK.strips($model)[0].equal?(st) && DK.docked_pose_ok?(wv, :left, lm), 'L2 only the one good strip remains (orphan and duplicate removed)')
+
+# Undo / Redo safety: nothing orphaned -> no operation at all (an operation after Undo would wipe Redo)
+wv, lm, st = docked_pair
+ops = opened_ops
+FO.snapshot!($model) # what onTransactionUndo / Redo does
+check(!FO.pending?($model) && FO.run_in_operation!($model) == 0 && ops.empty?, 'L2 after an Undo/Redo that restored a consistent model: no operation is opened, Redo stack untouched')
+# undo restored the module but the strip was erased in a separate step -> nothing is invented
+st.erase!
+check(!FO.pending?($model) && FO.run_in_operation!($model) == 0 && ops.empty? && DK.strips($model).empty?, 'L2 a missing strip is never re-created by the observer')
+# undo brought back only the strip (module still deleted): the stray strip is removed once
+wv, lm, st = docked_pair
+lm.erase!
+ops.clear
+FO.snapshot!($model)
+FO.run_in_operation!($model)
+check(DK.strips($model).empty? && ops.count(:commit) == 1, 'L2 stray strip left by a partial Undo is cleaned in one operation')
+drop_ops!
+obs_src = File.read(File.join(base, 'products/lumen/follow.rb'))
+check(obs_src =~ /def onTransactionUndo.*?Follow\.snapshot!.*?Follow\.schedule!/m && obs_src =~ /def onTransactionRedo.*?Follow\.snapshot!.*?Follow\.schedule!/m &&
+      !obs_src.match?(/def onTransaction(Commit|Undo|Redo)[^\n]*\n(?:(?!\n\s+end\n).)*start_operation/m),
+      'L2 Undo/Redo/Commit callbacks only snapshot/schedule - the model is never edited inside a callback')
+
+# ---- L live follow during the drag (same Wave flex, observer-style callbacks) ---------------------
+def live_flex(name, row_n, dock_idx, dock_end, flex_idx, side, angle, free_idx, tool_id: 50_000)
+  clear_all!
+  row = wave_row_n(row_n, 0, 0, 40.0)
+  mods, entry, strip = dock_chain!(row[dock_idx], dock_end, 2)
+  FO.snapshot!($model)
+  $model.tools.active_tool_id = tool_id
+  watched = [row[dock_idx]]
+  rels0 = rel_poses(mods)
+  counts = []
+  hook = lambda do |ent|
+    FO.live!(ent) if watched.include?(ent)
+    counts << DK.strips($model).size
+  end
+  # emulate: every change of the flexed module / moved free-side module notifies its observer
+  inst = row[flex_idx]
+  free_mods = free_idx.map { |i| row[i] }
+  a = SDA
+  base_flex = a.get(inst, SDC::KEY_FLEX, 0.0).to_f
+  tr0 = copy_tr(inst.transformation)
+  posts0 = WG.semantic_posts(inst, base_flex, side)
+  pin = Geom::Point3d.new(posts0[:hinge_pt].x, posts0[:hinge_pt].y, 0)
+  pin_yaw = posts0[:hinge_yaw]
+  free0 = copy_tr(WG.semantic_free_frame(inst, base_flex, side))
+  chain0 = free_mods.map { |m| [m, copy_tr(m.transformation)] }
+  inst.transformation = copy_tr(tr0); hook.call(inst)
+  a.set(inst, SDC::KEY_FLEX, angle.to_f); hook.call(inst)
+  if side == SDC::HINGE_RIGHT
+    WG.pin_world_right_post!(inst, angle, pin, pin_yaw); hook.call(inst)
+  end
+  free1 = WG.semantic_free_frame(inst, angle, side)
+  chain0.each { |m, t0| m.transformation = free1 * free0.inverse * t0; hook.call(m) }
+  live_ok = attached?(row[dock_idx], dock_end, mods, entry, rels0)
+  [row, mods, entry, rels0, live_ok, counts]
+end
+
+row, mods, entry, rels0, live_ok, counts = live_flex('a1', 1, 0, :left, 0, SDC::HINGE_LEFT, 35.0, [])
+check(live_ok, 'L3 a1 live: Lumen chain already attached at the end of the drag, BEFORE the mouse is released')
+check(counts.all? { |c| c == 1 }, 'L3 live follow never erases the strip mid-drag')
+FO.run_in_operation!($model)
+check(attached?(row[0], :left, mods, entry, rels0) && DK.strips($model).size == 1 && !FO.pending?($model), 'L3 a1 release: still attached, nothing more to do')
+
+row, mods, entry, rels0, live_ok, counts = live_flex('c1', 3, 0, :left, 1, SDC::HINGE_LEFT, 30.0, [0])
+check(live_ok && counts.all? { |c| c == 1 }, 'L3 c1 live: flexed middle module, Lumen on the moving row end follows during the drag')
+row, mods, entry, rels0, live_ok, counts = live_flex('c2', 3, 2, :right, 1, SDC::HINGE_RIGHT, 30.0, [2])
+check(live_ok && counts.all? { |c| c == 1 }, 'L3 c2 live: Fix Right, Lumen on the moving row end follows during the drag')
+row, mods, entry, rels0, live_ok, _c = live_flex('b1', 1, 0, :right, 0, SDC::HINGE_LEFT, 35.0, [])
+check(live_ok, 'L3 b1 live: Lumen on the fixed end stays attached')
+# the Select tool (Undo/Redo happen there): live follow stays out of it, the release run still attaches
+row, mods, entry, rels0, live_ok, _c = live_flex('a1-select', 1, 0, :left, 0, SDC::HINGE_LEFT, 35.0, [], tool_id: 21_022)
+check(!live_ok, 'L3 live follow does nothing while the Select tool is active (Undo/Redo safety)')
+FO.run_in_operation!($model)
+check(attached?(row[0], :left, mods, entry, rels0), 'L3 ... and the release run still attaches it with no gap')
+$model.tools.active_tool_id = 50_000
+
+# Wave A - Lumen X - Wave B: flexing A's own free end drags X and B live, and on release
+clear_all!
+wa = new_wave(0, 0, yaw_deg: 20.0)
+x = new_module(9000, 4000, 33.0)
+DK.join!(wa, :left, x)
+wb1, wb2, tb = new_wave_row(14000, 9000, 77.0)
+DK.join!(wb2, :right, x)
+FO.snapshot!($model)
+b_rel = [wb1.transformation.inverse * wb2.transformation, wb1.transformation.inverse * tb.transformation]
+x_to_b = x.transformation.inverse * wb1.transformation
+sim_flex!(wa, 35.0, SDC::HINGE_LEFT, [], live: -> { FO.live!(wa) })
+check(DK.docked_pose_ok?(wa, :left, x) && tr_close?(DK.lumen_target(wa, :left, x), x.transformation, 0.01) && DK.strips($model).size == 2,
+      'L3 A-X-B live: X follows the free end of the flexed Wave A during the drag')
+check(tr_close?(x_to_b, x.transformation.inverse * wb1.transformation) && tr_close?(b_rel[0], wb1.transformation.inverse * wb2.transformation),
+      'L3 A-X-B live: Wave B (with its table) follows X: one wall')
+FO.run_in_operation!($model)
+check(DK.strips($model).size == 2 && DK.strips($model).all? { |sx| DK.docked_pose_ok?(DK.wave_instances($model).find { |w| G.persistent_id_str(w) == DK.strip_wave_pid(sx) }, DK.strip_wave_end(sx), x) },
+      'L3 A-X-B release: both strips still match')
+
+# live mode only re-poses; it never erases a stray strip mid-drag (poses are transient), the commit run does
+clear_all!
+wv = new_wave(0, 0)
+lm = new_module(5000, 3000, 40.0)
+st = DK.join!(wv, :left, lm)
+dead = DK.build_strip!($model, wv, :left, lm)
+SDA.set(dead, C::KEY_STRIP_LUMEN_PID, '999999')
+FO.snapshot!($model)
+sim_flex!(wv, 35.0, SDC::HINGE_LEFT, [])
+check(FO.run!($model, live: true) == 1 && DK.strips($model).size == 2 && tr_close?(lm.transformation, DK.lumen_target(wv, :left, lm), 0.01),
+      'L3 live run follows but does not erase anything')
+check(FO.run!($model) == 0 && DK.strips($model).size == 1 && DK.strips($model)[0].equal?(st), 'L3 the commit run then removes the stray strip')
+
+# live path failure switches itself off, the release run still works
+clear_all!
+row = wave_row_n(1, 0, 0, 40.0)
+mods, entry, strip = dock_chain!(row[0], :left, 2)
+FO.snapshot!($model)
+rels0 = rel_poses(mods)
+boom = FO.singleton_class
+FO.singleton_class.send(:alias_method, :run_orig!, :run!)
+FO.singleton_class.send(:define_method, :run!) { |model, live: false| raise 'boom' if live; run_orig!(model, live: live) }
+sim_flex!(row[0], 35.0, SDC::HINGE_LEFT, [], live: -> { FO.live!(row[0]) })
+FO.singleton_class.send(:alias_method, :run!, :run_orig!)
+check(FO.instance_variable_get(:@live_failed) == true, 'L3 an error in the live path disables it (no crash, no repeated errors)')
+FO.run_in_operation!($model)
+check(attached?(row[0], :left, mods, entry, rels0), 'L3 ... the release run still attaches the chain')
+FO.instance_variable_set(:@live_failed, false)
 
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)
