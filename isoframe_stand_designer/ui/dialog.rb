@@ -132,6 +132,7 @@ module ISOframe
         bind.call('run_lumen_place') { Products::Lumen.run_place_midi! }
         bind.call('run_lumen_frame_size') { Products::Lumen.run_frame_size! }
         bind.call('run_lumen_join') { Products::Lumen.run_join! }
+        bind.call('run_lumen_feet') { Products::Lumen.run_feet! }
       end
     end
   end

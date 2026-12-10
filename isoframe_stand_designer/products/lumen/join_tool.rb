@@ -210,7 +210,7 @@ module ISOframe
           end
 
           def run_join
-            Lumen::Geometry.join_walls!(
+            Lumen::Geometry.join_walls_with_feet!(
               @wall_a, @wall_b, join_type: @join_type, end_a: @end_a
             )
           end
