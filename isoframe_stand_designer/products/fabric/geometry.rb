@@ -381,6 +381,35 @@ module ISOframe
             0
           end
 
+          # Drop the connector that belongs to this pair, even if a length change
+          # has carried the corner away from where that post was placed.
+          def erase_pair_joins!(model, wall_a, wall_b)
+            return 0 unless model
+            pa = persistent_id_str(wall_a)
+            pb = persistent_id_str(wall_b)
+            return 0 if pa.empty? || pb.empty?
+            removed = 0
+            model.active_entities.grep(Sketchup::ComponentInstance).to_a.each do |ent|
+              begin
+                next unless ent && ent.valid?
+                type = Attributes.get(
+                  ent, ::ISOframe::StandDesigner::Constants::KEY_TYPE
+                ).to_s
+                next unless type == ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_JOIN
+                a_pid = Attributes.get(ent, C::KEY_JOIN_WALL_A_PID, '').to_s
+                b_pid = Attributes.get(ent, C::KEY_JOIN_WALL_B_PID, '').to_s
+                next unless (a_pid == pa && b_pid == pb) || (a_pid == pb && b_pid == pa)
+                ent.erase!
+                removed += 1
+              rescue StandardError
+                next
+              end
+            end
+            removed
+          rescue StandardError
+            0
+          end
+
           # Clear every Fabric connector at this junction (tip / centre / optional
           # quadrant corner) before placing the replacement. One connector only.
           def replace_fabric_joins_at_junction!(model, *points)
@@ -673,7 +702,9 @@ module ISOframe
           end
 
           # Straight 180 only: Static stays; Dynamic translates/rotates (RH) so its
-          # mating tip butts the OPPOSITE face of one 37mm post from Static's tip.
+          # mating tip butts the Static tip. No 37 mm post and no gap.
+          # v0.1.139 (Richard): Fabric Straight and Lumen Straight both use this.
+          # The 37 mm post is Internal 90 and External 90 only.
           # Fabric size unchanged; graphic same side (+ya); never mirror.
           def pose_straight_180_dynamic!(static_wall, dynamic_wall,
                                          end_static: :right, end_dynamic: :right)
@@ -694,44 +725,32 @@ module ISOframe
               ya = Geom::Vector3d.new(0, -1, 0)
             end
 
-            half = C::HALF_POST_MM
-            post = C::POST_MM
             wb = wall_local_width_mm(dynamic_wall)
             tip = frame[:tip]
             z = frame[:z]
 
-            # Single post centre just past Static tip; Static butts the near face.
-            join_centre = Geom::Point3d.new(
-              tip.x + outward.x * half.mm,
-              tip.y + outward.y * half.mm,
-              z
-            )
-            # Dynamic butts the opposite face of that same post.
-            opposite_face = Geom::Point3d.new(
-              tip.x + outward.x * post.mm,
-              tip.y + outward.y * post.mm,
-              z
-            )
+            # Frames meet. The mating face is the Static tip itself.
+            mate_face = Geom::Point3d.new(tip.x, tip.y, z)
 
             xb, yb, zb = rh_wall_axes_for_graphic(outward, ya)
             return nil unless right_handed_axes?(xb, yb, zb)
 
             origin_b = origin_for_straight_opposite_face(
-              opposite_face, xb, wb.mm, outward, end_dynamic
+              mate_face, xb, wb.mm, outward, end_dynamic
             )
             dynamic_wall.transformation = Geom::Transformation.new(
               xb, yb, zb, origin_b
             )
             Constraints.snap_floor_sitting_to_floor!(dynamic_wall)
 
-            # Nudge if mating tip drifted off the opposite face (Z snap only).
+            # Nudge if mating tip drifted off the Static tip (Z snap only).
             left = viewer_left_tip_world(dynamic_wall)
             right = viewer_right_tip_world(dynamic_wall)
-            d_left = Math.hypot(left.x - opposite_face.x, left.y - opposite_face.y)
-            d_right = Math.hypot(right.x - opposite_face.x, right.y - opposite_face.y)
+            d_left = Math.hypot(left.x - mate_face.x, left.y - mate_face.y)
+            d_right = Math.hypot(right.x - mate_face.x, right.y - mate_face.y)
             mate_tip = d_left <= d_right ? left : right
-            dx = opposite_face.x - mate_tip.x
-            dy = opposite_face.y - mate_tip.y
+            dx = mate_face.x - mate_tip.x
+            dy = mate_face.y - mate_tip.y
             if Math.hypot(dx, dy) > 0.5.mm
               dynamic_wall.transform!(
                 Geom::Transformation.translation(Geom::Vector3d.new(dx, dy, 0))
@@ -739,7 +758,7 @@ module ISOframe
               Constraints.snap_floor_sitting_to_floor!(dynamic_wall)
             end
 
-            join_centre
+            mate_face
           end
 
           # Yaw 180° about vertical plan centre if graphic faces away from target.
@@ -911,11 +930,16 @@ module ISOframe
                   model, wall_a, wall_b, join_centre, opposite, tip
                 )
               else
+                erase_pair_joins!(model, wall_a, wall_b)
                 replace_fabric_joins_at_junction!(
                   model, tip, join_centre, quadrant_corner
                 )
               end
               return false unless entity_alive?(wall_a) && entity_alive?(wall_b)
+
+              # v0.1.139: Straight has no connector. Internal 90 and External 90
+              # still place the 37 mm post (or the quadrant) below.
+              return wall_b if type == C::JOIN_TYPE_STRAIGHT_180
 
               min_key = join_min_height_key(wall_a, wall_b)
               tip_h = post_tip_mm(min_key)
@@ -1160,25 +1184,19 @@ module ISOframe
             )
           end
 
-          # Centres along the bottom-rail centreline. Pitch is 500 mm measured
-          # from the outer ends; each disc stays fully under the profile
-          # (inset by the radius) so a joined neighbour does not stack on it.
+          # Centres along the bottom-rail centreline. The first disc is 250 mm
+          # from local x=0, then every 500 mm, and only while the disc stays
+          # fully under the profile.
           def foot_centres_mm(width_mm)
             width = width_mm.to_f
             radius = C::FOOT_DIAMETER_MM / 2.0
+            x = C::FOOT_START_MM.to_f
             pitch = C::FOOT_PITCH_MM.to_f
-            return [width / 2.0] if width <= (radius * 2.0) + 0.5
             xs = []
-            x = 0.0
-            while x <= width + 0.5
-              centre = x
-              centre = radius if centre < radius
-              centre = width - radius if centre > width - radius
-              xs << centre if xs.empty? || centre > xs.last + 0.5
+            while x <= width - radius + 0.5
+              xs << x if x >= radius - 0.5
               x += pitch
             end
-            far = width - radius
-            xs << far if far > xs.last + 0.5
             xs
           end
 

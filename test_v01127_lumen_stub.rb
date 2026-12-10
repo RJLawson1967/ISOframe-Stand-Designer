@@ -2819,13 +2819,31 @@ def planes_flush?(fabric, lumen)
   a && b && (a - b).abs < 0.2
 end
 
-# Fabric clicked first: it stays, the Lumen moves. Sheets share one plane. No strip.
+# Separation along the static wall's outward axis. The 18.5 mm graphic shift
+# is across that axis, so a meeting frame has a run gap of about 0.
+def run_gap_mm(static_wall, static_end, dynamic_wall)
+  fr = FG.join_frame_at_end(static_wall, static_end)
+  return nil unless fr && fr[:tip] && fr[:outward]
+  tips = [FG.viewer_left_tip_world(dynamic_wall), FG.viewer_right_tip_world(dynamic_wall)]
+  mate = tips.min_by { |t| t.distance(fr[:tip]) }
+  dx = mate.x - fr[:tip].x
+  dy = mate.y - fr[:tip].y
+  (dx * fr[:outward].x + dy * fr[:outward].y) * 25.4
+end
+
+def join_count
+  $model.active_entities.grep(Sketchup::ComponentInstance).count { |e| fabric_join?(e) }
+end
+
+# Fabric clicked first: it stays, the Lumen moves. Frames meet. No post. No strip.
 clear_all!
 fb = new_fabric(0, 0)
 lm = new_module(5000, 4000)
 held = fb.transformation
 res = BR.join_pair!(fb, :right, lm, :left, :straight)
-check(fabric_join?(res) && BR.strips($model).empty? && DK.strips($model).empty?, 'P4 straight: Fabric join post, no strip')
+check(res.equal?(lm) && !fabric_join?(res) && join_count == 0 && BR.strips($model).empty? && DK.strips($model).empty?,
+      'P4 straight: frames meet, no 37 mm post, no strip')
+check(run_gap_mm(fb, :right, lm).abs < 0.3, "P4 straight run gap is zero (#{run_gap_mm(fb, :right, lm).to_f.round(2)} mm)")
 check(tr_close?(held, fb.transformation), 'P4 the first click stays put')
 check(axis_dot(lm.transformation.yaxis, fb.transformation.yaxis) > 0.999, 'P4 graphics face the same way')
 check(planes_flush?(fb, lm), "P4 sheets share one plane (#{sheet_plane_mm(fb, 19.5).to_f.round(2)} vs #{sheet_plane_mm(lm, 38).to_f.round(2)})")
@@ -2836,7 +2854,9 @@ fb = new_fabric(3000, 1000)
 lm = new_module(0, 0)
 held = lm.transformation
 res = BR.join_pair!(lm, :left, fb, :right, :straight_180)
-check(fabric_join?(res) && BR.strips($model).empty?, 'P4 other order: still a Fabric join, no strip')
+check(res.equal?(fb) && !fabric_join?(res) && join_count == 0 && BR.strips($model).empty?,
+      'P4 other order: still no post, no strip')
+check(run_gap_mm(lm, :left, fb).abs < 0.3, 'P4 other order: the frames meet')
 check(tr_close?(held, lm.transformation), 'P4 other order: the first click stays put')
 check(planes_flush?(fb, lm), 'P4 other order: sheets share one plane')
 
@@ -2844,7 +2864,24 @@ clear_all!
 fb = new_fabric(0, 2000)
 lm = new_module(4000, 2000)
 res = BR.join_pair!(fb, :left, lm, :right, :straight)
-check(fabric_join?(res) && planes_flush?(fb, lm), 'P4 either free end: left-to-right still shares one plane')
+check(res.equal?(lm) && !fabric_join?(res) && run_gap_mm(fb, :left, lm).abs < 0.3 && planes_flush?(fb, lm),
+      'P4 either free end: left-to-right meets with no post')
+
+# Fabric to Fabric straight is the same rule. Internal still places the post.
+clear_all!
+fa = new_fabric(0, 0)
+fb = new_fabric(4000, 0)
+held = fa.transformation
+res = FG.join_walls_at_type!(fa, fb, join_type: :straight_180, end_a: :right, end_b: :left)
+check(res.equal?(fb) && !fabric_join?(res) && join_count == 0 && tr_close?(held, fa.transformation),
+      'P4 Fabric to Fabric straight returns the moving wall and adds no post')
+check(run_gap_mm(fa, :right, fb).abs < 0.3, "P4 Fabric to Fabric frames meet (#{run_gap_mm(fa, :right, fb).to_f.round(2)} mm)")
+
+clear_all!
+fa = new_fabric(0, 0)
+fb = new_fabric(4000, 4000)
+res = FG.join_walls_at_type!(fa, fb, join_type: :internal_90, end_a: :right, end_b: :right)
+check(fabric_join?(res) && join_count == 1, 'P4 Fabric to Fabric internal 90 still places the 37 mm post')
 
 clear_all!
 fb = new_fabric(0, 0)
@@ -2900,6 +2937,92 @@ ensure
   fg.send(:alias_method, :join_walls_at_type!, :join_walls_at_type_real!)
 end
 
+def widen_fabric!(wall, new_mm)
+  old = FG.wall_local_width_mm(wall)
+  ISOframe::StandDesigner::Attributes.set(wall, SDC::KEY_FABRIC_WIDTH_MM, new_mm)
+  FG.shift_for_widen_right!(wall, old, new_mm)
+end
+
+def widen_lumen!(wall, new_mm)
+  old = G.wall_width_mm(wall)
+  ISOframe::StandDesigner::Attributes.set(wall, C::KEY_WIDTH_MM, new_mm)
+  ISOframe::StandDesigner::Attributes.set(wall, SDC::KEY_FABRIC_WIDTH_MM, new_mm)
+  G.shift_for_widen_right!(wall, old, new_mm)
+end
+
+# A Lumen on the Fabric's right end follows a length change and keeps its pose.
+clear_all!
+fb = new_fabric(0, 0)
+lm = new_module(5000, 0)
+BR.join_pair!(fb, :right, lm, :left, :straight)
+before = lm.transformation
+widen_fabric!(fb, 1400)
+BR.follow_fabric_length!(fb)
+check(!tr_close?(before, lm.transformation, 1.0), 'P8 a right-end Lumen moves when the Fabric grows')
+check(run_gap_mm(fb, :right, lm).abs < 0.3 && planes_flush?(fb, lm) && join_count == 0,
+      "P8 the straight frames still meet (#{run_gap_mm(fb, :right, lm).to_f.round(2)} mm)")
+
+clear_all!
+fb = new_fabric(0, 0)
+lm = new_module(5000, 4000)
+BR.join_pair!(fb, :right, lm, :right, :internal_90)
+before = lm.transformation
+widen_fabric!(fb, 1400)
+BR.follow_fabric_length!(fb)
+check(!tr_close?(before, lm.transformation, 1.0) && join_count == 1, 'P8 internal 90 on the right follows and keeps one post')
+check(axis_dot(lm.transformation.xaxis, fb.transformation.xaxis).abs < 0.02, 'P8 the followed corner is still 90 degrees')
+
+# A Lumen on the left is not moved. Fabric always grows to the right.
+clear_all!
+fb = new_fabric(0, 0)
+lm = new_module(-5000, 0)
+BR.join_pair!(fb, :left, lm, :right, :straight)
+before = lm.transformation
+widen_fabric!(fb, 1400)
+BR.follow_fabric_length!(fb)
+check(tr_close?(before, lm.transformation), 'P8 a left-end Lumen stays put when the Fabric grows')
+check(run_gap_mm(fb, :left, lm).abs < 0.3, 'P8 the left join is still closed')
+
+# Lumen width, larger or smaller: the Fabric stays on the Lumen.
+clear_all!
+lm = new_module(0, 0)
+fb = new_fabric(5000, 0)
+BR.join_pair!(lm, :right, fb, :left, :straight)
+widen_lumen!(lm, 1000)
+held = lm.transformation
+moved = fb.transformation
+BR.follow_lumen_width!(lm)
+check(tr_close?(held, lm.transformation), 'P9 enlarging the Lumen does not slide the Lumen itself')
+check(!tr_close?(moved, fb.transformation, 1.0) && run_gap_mm(lm, :right, fb).abs < 0.3 && planes_flush?(fb, lm),
+      "P9 the Fabric stays on the enlarged Lumen (#{run_gap_mm(lm, :right, fb).to_f.round(2)} mm)")
+
+clear_all!
+lm = new_module(0, 0)
+widen_lumen!(lm, 1000)
+fb = new_fabric(6000, 0)
+BR.join_pair!(lm, :right, fb, :left, :straight)
+widen_lumen!(lm, 800)
+held = lm.transformation
+BR.follow_lumen_width!(lm)
+check(tr_close?(held, lm.transformation) && run_gap_mm(lm, :right, fb).abs < 0.3,
+      "P9 the Fabric stays on the reduced Lumen (#{run_gap_mm(lm, :right, fb).to_f.round(2)} mm)")
+
+# Mutation: a no-op follow leaves the right-end Lumen at the old tip.
+clear_all!
+fb = new_fabric(0, 0)
+lm = new_module(5000, 0)
+BR.join_pair!(fb, :right, lm, :left, :straight)
+sc = class << BR; self; end
+sc.send(:alias_method, :follow_fabric_length_real!, :follow_fabric_length!)
+sc.send(:define_method, :follow_fabric_length!) { |_wall| false }
+begin
+  widen_fabric!(fb, 1400)
+  BR.follow_fabric_length!(fb)
+  check(run_gap_mm(fb, :right, lm).abs > 100, "P mutation: without the follow the Lumen is left behind (#{run_gap_mm(fb, :right, lm).to_f.round(1)} mm)")
+ensure
+  sc.send(:alias_method, :follow_fabric_length!, :follow_fabric_length_real!)
+end
+
 # v0.1.138 graphic lift and round feet. The whole sheet moves up 10 mm.
 def named_zs(defn, prefix)
   zs = []
@@ -2910,11 +3033,11 @@ def named_zs(defn, prefix)
   zs
 end
 
-check(FG.foot_centres_mm(900) == [10.0, 500.0, 890.0], "feet on 900: #{FG.foot_centres_mm(900).inspect}")
-check(FG.foot_centres_mm(1000) == [10.0, 500.0, 990.0], "feet on 1000: #{FG.foot_centres_mm(1000).inspect}")
-check(FG.foot_centres_mm(750) == [10.0, 500.0, 740.0], "feet on 750: #{FG.foot_centres_mm(750).inspect}")
-check(FG.foot_centres_mm(500) == [10.0, 490.0], "feet on 500: #{FG.foot_centres_mm(500).inspect}")
-check(FG.foot_centres_mm(250) == [10.0, 240.0], "feet on 250: #{FG.foot_centres_mm(250).inspect}")
+check(FG.foot_centres_mm(900) == [250.0, 750.0], "feet on 900: #{FG.foot_centres_mm(900).inspect}")
+check(FG.foot_centres_mm(1000) == [250.0, 750.0], "feet on 1000: #{FG.foot_centres_mm(1000).inspect}")
+check(FG.foot_centres_mm(750) == [250.0], "feet on 750: #{FG.foot_centres_mm(750).inspect}")
+check(FG.foot_centres_mm(500) == [250.0], "feet on 500: #{FG.foot_centres_mm(500).inspect}")
+check(FG.foot_centres_mm(250) == [], "feet on 250: #{FG.foot_centres_mm(250).inspect}")
 
 wall = FG.definition_for!($model, 900, 'midi')
 gz = named_zs(wall, FC::GROUP_GRAPHIC)
@@ -2928,7 +3051,7 @@ check(rz.any? && near(rz.min, 10.0, 0.05), "bottom profile underside is at 10 mm
 check(fz.any? && near(fz.min, 0.0, 0.05) && near(fz.max, 10.0, 0.05),
       "feet are 10 mm high under the profile (#{fz.min.round(2)}..#{fz.max.round(2)})")
 foot_groups = wall.entities.grep(Sketchup::Group).select { |g| g.name.to_s.start_with?(FC::GROUP_FOOT) }
-check(foot_groups.size == 3, "a 900 mm wall has a foot every 500 mm (#{foot_groups.size})")
+check(foot_groups.size == 2, "a 900 mm wall starts its feet at 250 mm (#{foot_groups.size})")
 radii = []
 centres_y = []
 foot_groups.each do |g|
