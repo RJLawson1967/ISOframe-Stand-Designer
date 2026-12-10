@@ -832,7 +832,7 @@ module ISOframe
             @frames = {}
             @poses = {}
             return unless model
-            (fabric_walls(model) + instances(model).select { |e| lumen?(e) }).each do |e|
+            (fabric_walls(model) + instances(model).select { |e| lumen?(e) } + join_posts(model)).each do |e|
               @poses[e.entityID] = e.transformation
             end
             strips(model).each do |s|
@@ -857,8 +857,60 @@ module ISOframe
             list.each { |m| poses[m.entityID] = m.transformation if G.entity_alive?(m) }
           end
 
+          # A joining post is its own instance. When the modules either side of
+          # it both move by the same motion, the post moves with them. One side
+          # moving does not drag the post; that is still the follow / re-join rule.
+          def carry_join_posts!(model)
+            join_posts(model).each do |post|
+              a, b = post_partners(model, post)
+              next unless a && b
+              oa = poses[a.entityID]
+              ob = poses[b.entityID]
+              op = poses[post.entityID]
+              next unless oa && ob && op
+              next unless moved?(a) && moved?(b)
+              da = a.transformation * oa.inverse
+              db = b.transformation * ob.inverse
+              next unless same_motion?(da, db)
+              want = da * op
+              next if Follow.same_pose?(post.transformation, want)
+              post.transformation = want
+            end
+            true
+          rescue StandardError => e
+            puts "[ISOframe][Lumen] join post carry failed: #{e.message}"
+            false
+          end
+
+          def join_posts(model)
+            instances(model).select { |e| fabric_join_post?(e) || lumen_join_post?(e) }
+          end
+
+          def lumen_join_post?(ent)
+            G.entity_alive?(ent) && ent.is_a?(Sketchup::ComponentInstance) &&
+              Attributes.get(ent, SD::KEY_TYPE).to_s == C::TYPE_JOIN
+          end
+
+          def post_partners(model, post)
+            keys = if lumen_join_post?(post)
+                     [C::KEY_JOIN_WALL_A_PID, C::KEY_JOIN_WALL_B_PID]
+                   else
+                     [FC::KEY_JOIN_WALL_A_PID, FC::KEY_JOIN_WALL_B_PID]
+                   end
+            keys.map { |key| find_pid(model, Attributes.get(post, key, '')) }
+          end
+
+          def same_motion?(da, db)
+            return false unless da && db
+            return false if da.origin.distance(db.origin) > 2.mm
+            ax = da.xaxis.x * db.xaxis.x + da.xaxis.y * db.xaxis.y + da.xaxis.z * db.xaxis.z
+            ay = da.yaxis.x * db.yaxis.x + da.yaxis.y * db.yaxis.y + da.yaxis.z * db.yaxis.z
+            ax > 0.9999 && ay > 0.9999
+          end
+
           def follow!(model, live: false)
             return 0 unless model
+            carry_join_posts!(model)
             moved_ids = {}
             (fabric_walls(model) + instances(model).select { |e| lumen?(e) }).each do |e|
               moved_ids[e.entityID] = true if moved?(e)
@@ -1109,6 +1161,16 @@ module ISOframe
                 return false if JoinGuard.active?
                 Bridges.live_tick!(trigger)
               end
+            end
+            class << Follow
+              alias_method :attach_without_bridge_snapshot!, :attach!
+              def attach!(model)
+                attach_without_bridge_snapshot!(model)
+                Bridges.snapshot!(model)
+              end
+            end
+            if defined?(Sketchup) && Sketchup.respond_to?(:active_model) && Sketchup.active_model
+              Bridges.snapshot!(Sketchup.active_model)
             end
           end
 

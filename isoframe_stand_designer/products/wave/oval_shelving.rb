@@ -5,8 +5,10 @@
 # runs along Y and only the depth is vertical. Placement gives it a quarter
 # turn about the bay axis so the foot stays on the floor and the post stands
 # upright, then the same extension yaw as before: post on the graphic-front
-# right, open end against the module on the left. Straight only. Height moves
-# the top pelmet by the Midi difference (Mini −200 mm, Maxi +200 mm).
+# right, open end against the module on the left. Looking from above it then
+# turns clockwise 4.7° about the inner rear corner of that post, and the
+# edges are softened. Straight only. Height moves the top pelmet by the Midi
+# difference (Mini −200 mm, Maxi +200 mm).
 # Flex, join, and artwork files are not edited. The SKP file is not rewritten.
 
 module ISOframe
@@ -25,6 +27,8 @@ module ISOframe
           POST_CELL_MM = 40.0
           POST_SPAN_MM = 1500.0
           UPRIGHT_KEY = 'oval_upright'
+          # Clockwise when looking down. Negative about +Z.
+          PLAN_SPIN_DEG = -4.7
 
           class PlaceTool
             def activate
@@ -294,7 +298,7 @@ module ISOframe
           def definition_for!(model, height_key)
             height_key = height_key.to_s.downcase
             height_key = SD::DEFAULT_HEIGHT unless SD::HEIGHTS_MM.key?(height_key)
-            name = "#{DEFN_PREFIX} #{height_key}"
+            name = "#{DEFN_PREFIX} #{height_key} c47"
             existing = model.definitions[name]
             return existing if existing && !existing.image? && existing.entities.size > 0
 
@@ -304,10 +308,18 @@ module ISOframe
             inst = defn.entities.add_instance(src, alignment_for(src))
             copy = unique_definition!(model, inst)
             shift_pelmet!(copy, pelmet_shift_mm(height_key))
+            soften_placed!(defn)
             Attributes.set(defn, SD::KEY_OVAL_SHELVING, '1')
             Attributes.set(defn, SD::KEY_HEIGHT, height_key)
             defn.name = name if defn.respond_to?(:name=)
             defn
+          end
+
+          def soften_placed!(defn)
+            return unless GEO.respond_to?(:soften_definition_edges!)
+            GEO.soften_definition_edges!(defn)
+          rescue StandardError
+            nil
           end
 
           def apply_height!(inst, height_key)
@@ -379,7 +391,18 @@ module ISOframe
             raise 'Oval shelving geometry has no points to place.' unless post
             bay = bay_point_mm(pts, post)
             min_z = pts.map { |p| p[2] }.min
-            alignment_transform(post, bay, min_z)
+            plan_spin * alignment_transform(post, bay, min_z)
+          end
+
+          # Inner face of the right-hand post is toward the bay (+X). Rear face
+          # is away from the viewer (−Y). The post centre sits on the hinge.
+          def plan_spin
+            corner = Geom::Point3d.new(SD::POST_MM.mm, -SD::HALF_POST_MM.mm, 0)
+            Geom::Transformation.rotation(
+              corner,
+              Geom::Vector3d.new(0, 0, 1),
+              PLAN_SPIN_DEG.degrees
+            )
           end
 
           def points_mm(defn)
