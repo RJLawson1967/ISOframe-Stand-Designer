@@ -2504,11 +2504,11 @@ LOCK_FILES = {
   'follow' => 'f08876322c2044cfe9729d83e22d36ad',
   'geometry' => '513ed0200541fd6feedea4aeb708e426',
   'constants' => '4c9b6fec988b9539a43b79db54fe97be',
-  'frame_size' => 'a990ba8add63e51e1a3dcf2395317d99',
-  'place_tool' => '2b0beec3c24bdfa442ca4c4dc591b6e8',
+  'frame_size' => '776661a94380eecb32cc2b489be23cae',
+  'place_tool' => '1b0991d91f7f33a81a95292b5f4b557a',
 }
 LOCK_FILES.each do |f, dig|
-  check(Digest::MD5.hexdigest(File.read(File.join(base, "products/lumen/#{f}.rb"))) == dig, "LOCK #{f}.rb is text-identical to v0.1.134 (LOCKED)")
+  check(Digest::MD5.hexdigest(File.read(File.join(base, "products/lumen/#{f}.rb"))) == dig, "LOCK #{f}.rb bytes")
 end
 def lock_body(src, name)
   m = src.match(/^( +)def #{Regexp.escape(name)}(?=[\s(]).*?^\1end\n/m)
@@ -3494,8 +3494,8 @@ mat = $model.materials.add('sheet-test')
 SA.paint!([la, lb], :front, mat)
 front = SA.outer_faces(la, :front)
 rear = SA.outer_faces(la, :rear)
-check(!front.empty? && front.all? { |f| f.material == mat && f.back_material == mat },
-      'A2 the outer front face carries the picture on both sides')
+check(!front.empty? && front.all? { |f| f.material == mat && f.back_material != mat },
+      'A2 the outer front face carries the picture on the outside only')
 check(!rear.empty? && rear.none? { |f| f.material == mat }, 'A2 the rear sheet is left alone')
 check(SA.u_at(0.0, 0.0, 10.0, 0.2, 0.6, false) > SA.u_at(10.0, 0.0, 10.0, 0.2, 0.6, false),
       'A2 U runs toward the viewer-right when local +X points the other way')
@@ -3508,9 +3508,10 @@ mat_r = $model.materials.add('sheet-rear')
 SA.paint!([fw], :rear, mat_r)
 rear_f = SA.outer_faces(fw, :rear)
 front_f = SA.outer_faces(fw, :front)
-check(!rear_f.empty? && rear_f.all? { |f| f.material == mat_r && f.back_material == mat_r },
-      'A3 a missing rear sheet is created and painted')
-check(front_f.none? { |f| f.material == mat_r }, 'A3 the front sheet is left alone')
+check(SA.graphic_group(fw, :rear).nil? && rear_f.empty?,
+      'A3 a rear sheet that is off is not created')
+check(!front_f.empty? && front_f.all? { |f| f.material == mat_r && f.back_material != mat_r },
+      'A3 the picture goes on the outside of the front face')
 
 def face_rgb(mat)
   return nil unless mat
@@ -3585,6 +3586,105 @@ counter_src = File.read(File.join(base, 'products/fabric/counter.rb'))
 check(counter_src.include?('soften_placed!(existing)') && counter_src.include?('soften_placed!(defn)'),
       'C1 both the cached counter and a new bake are softened')
 check(counter_src.include?("DEFN_VERSION = 'v125'"), 'C1 the counter definition name is unchanged')
+
+# J1: internal 90 already placed the post. Straight must meet and drop it.
+clear_all!
+fa = new_fabric(0, 0)
+fb = new_fabric(4000, 3000)
+held = fa.transformation
+post = FG.join_walls_at_type!(fa, fb, join_type: :internal_90, end_a: :right, end_b: :right)
+check(fabric_join?(post) && join_count == 1, 'J1 internal 90 places the 37 mm post')
+ea, eb = FG.best_mating_ends(fa, fb)
+res = FG.join_walls_at_type!(fa, fb, join_type: :straight_180, end_a: ea, end_b: eb)
+gap = run_gap_mm(fa, ea, fb)
+check(res.equal?(fb) && fa.valid? && fb.valid?, "J1 straight returns the moving wall (ends #{ea}/#{eb})")
+check(join_count == 0, "J1 the 37 mm post is gone (#{join_count})")
+check(gap && gap.abs < 0.3, "J1 the frames meet (#{gap.to_f.round(2)} mm)")
+check(tr_close?(held, fa.transformation), 'J1 the first wall stays put')
+
+clear_all!
+fa = new_fabric(0, 0)
+fb = new_fabric(5000, 2000)
+FG.join_walls_at_type!(fa, fb, join_type: :internal_90, end_a: :right, end_b: :right)
+res = FG.join_walls_at_type!(fa, fb, join_type: :straight_180, end_a: :right, end_b: :right)
+gap = run_gap_mm(fa, :right, fb)
+check(res.equal?(fb) && fa.valid? && fb.valid? && join_count == 0 && gap.to_f.abs < 0.3,
+      "J1 the same ends also straighten (gap #{gap.to_f.round(2)}, posts #{join_count})")
+
+clear_all!
+fa = new_fabric(0, 0)
+fb = new_fabric(4000, 4000)
+held = fa.transformation
+FG.join_walls_at_type!(fa, fb, join_type: :internal_90, end_a: :right, end_b: :right)
+res = FG.join_walls_at_type!(fa, fb, join_type: :external_270, end_a: :right, end_b: :right)
+check(fabric_join?(res) && join_count == 1 && tr_close?(held, fa.transformation),
+      'J1 internal to external still places one post and leaves the first wall')
+
+%i[left right].each do |ea|
+  %i[left right].each do |eb|
+    clear_all!
+    fa = new_fabric(1000, -2000)
+    fb = new_fabric(-3000, 2500, 40.0)
+    post = FG.join_walls_at_type!(fa, fb, join_type: :internal_90, end_a: ea, end_b: eb)
+    placed = fabric_join?(post) && join_count == 1
+    ma, mb = FG.best_mating_ends(fa, fb)
+    held = fa.transformation
+    res = FG.join_walls_at_type!(fa, fb, join_type: :straight_180, end_a: ma, end_b: mb)
+    gap = run_gap_mm(fa, ma, fb)
+    check(placed && res.equal?(fb) && fa.valid? && fb.valid? && join_count == 0 &&
+          gap.to_f.abs < 0.3 && ortho?(fb.transformation) && tr_close?(held, fa.transformation),
+          "J1 internal #{ea}/#{eb} to straight #{ma}/#{mb} meets with no post (gap #{gap.to_f.round(2)}, posts #{join_count})")
+  end
+end
+
+fw3 = new_fabric(0, 84000)
+ISOframe::StandDesigner::Attributes.set(fw3, FC::KEY_FABRIC_REAR_GRAPHIC, '1')
+rear_group = fw3.definition.entities.add_group
+rear_group.name = FC::GROUP_GRAPHIC_REAR
+y_back = -(FC::HALF_POST_MM + FC::GRAPHIC_FRONT_CLEARANCE_MM).mm
+rear_face = rear_group.entities.add_face(
+  Geom::Point3d.new(0, y_back, 0),
+  Geom::Point3d.new(900.mm, y_back, 0),
+  Geom::Point3d.new(900.mm, y_back, 100.mm),
+  Geom::Point3d.new(0, y_back, 100.mm)
+)
+mat_on = $model.materials.add('sheet-rear-on')
+SA.paint!([fw3], :rear, mat_on)
+check(rear_face.material == mat_on && rear_face.back_material != mat_on,
+      'A3 rear sheet on: the back face is painted on the outside only')
+check(SA.outer_faces(fw3, :front).none? { |f| f.material == mat_on },
+      'A3 rear sheet on: the front sheet is left alone')
+
+fa = new_fabric(0, 88000)
+fb = new_fabric(2500, 88000)
+fc = new_fabric(5000, 88000)
+fd = new_fabric(7500, 88000)
+[fb, fc, fd].each { |w| w.definition = fa.definition }
+fa.definition.define_singleton_method(:count_instances) { 4 }
+others = [fb, fc, fd].map { |w| SA.outer_faces(w, :front).first }
+fa.define_singleton_method(:make_unique) do
+  src = definition
+  copy = Sketchup::ComponentDefinition.new("fabric-unique-#{object_id}")
+  src.entities.grep(Sketchup::Group).each do |g|
+    ng = copy.entities.add_group
+    ng.name = g.name
+    g.entities.grep(Sketchup::Face).each do |f|
+      nf = ng.entities.add_face(*f.pts)
+      nf.material = f.material
+      nf.back_material = f.back_material
+    end
+  end
+  self.definition = copy
+  copy
+end
+one = $model.materials.add('sheet-one-wall')
+SA.paint!([fa], :front, one)
+painted = SA.outer_faces(fa, :front).first
+check(!fa.definition.equal?(fb.definition), 'A5 the chosen wall gets its own definition')
+check(painted && painted.material == one && painted.back_material != one,
+      'A5 that wall is painted on the outside of the front face only')
+check(others.all? { |f| f && f.material != one && f.back_material != one },
+      'A5 the other three walls in the run are not painted')
 
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)

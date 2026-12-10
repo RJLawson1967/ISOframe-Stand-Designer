@@ -28,14 +28,21 @@ module ISOframe
               UI.messagebox('Select a Lumen module, then Height / Width.')
               return false
             end
-            wall = walls.first
+            prompt_wall!(walls.first, count: walls.size)
+          end
+
+          # One module, already chosen. Cancel leaves the size it has.
+          def prompt_wall!(wall, count: 1)
+            return false unless License.require_active!
+            return false unless wall && wall.valid?
             cur_h = label_for_height(Lumen::Geometry.wall_height_key(wall))
             cur_w = Lumen::Geometry.wall_width_mm(wall).to_i.to_s
+            title = count.to_i <= 1 ? 'Lumen Frame Size' : "Lumen Frame Size (#{count} modules — first used)"
             input = UI.inputbox(
               ['Height', 'Width (mm)'],
               [cur_h, cur_w],
               [HEIGHT_CHOICES.map { |_, lab| lab }.join('|'), WIDTH_CHOICES.join('|')],
-              walls.size == 1 ? 'Lumen Frame Size' : "Lumen Frame Size (#{walls.size} modules — first used)"
+              title
             )
             return false unless input
             height_key = height_key_from_label(input[0])

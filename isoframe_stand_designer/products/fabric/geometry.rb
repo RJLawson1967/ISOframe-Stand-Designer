@@ -427,9 +427,34 @@ module ISOframe
           # Straight 180: erase ALL Fabric joins tied to either wall (by PID) and
           # any join near either tip of either wall. Catches a stray connector
           # left on the far Midi tip (~900 mm from the real junction).
+          # A selected connector cannot be erased inside the join operation:
+          # SketchUp aborts the operation and the tool reports Fabric Join failed.
+          def drop_selected_fabric_joins!(model)
+            return 0 unless model && model.respond_to?(:selection)
+            sel = model.selection
+            return 0 unless sel && sel.respond_to?(:to_a) && sel.respond_to?(:remove)
+            n = 0
+            sel.to_a.each do |ent|
+              next unless ent && ent.valid? && ent.is_a?(Sketchup::ComponentInstance)
+              type = Attributes.get(
+                ent, ::ISOframe::StandDesigner::Constants::KEY_TYPE
+              ).to_s
+              next unless type == ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_JOIN
+              sel.remove(ent)
+              n += 1
+            end
+            n
+          rescue StandardError
+            0
+          end
+
           def erase_straight_join_strays!(model, wall_a, wall_b, *extra_points)
             return 0 unless model
             total = 0
+            drop_selected_fabric_joins!(model)
+            wall_ids = []
+            wall_ids << wall_a.entityID if wall_a && wall_a.respond_to?(:entityID)
+            wall_ids << wall_b.entityID if wall_b && wall_b.respond_to?(:entityID)
             pids = []
             begin
               pids << persistent_id_str(wall_a) if wall_a && wall_a.valid?
@@ -445,11 +470,13 @@ module ISOframe
                   ent, ::ISOframe::StandDesigner::Constants::KEY_TYPE
                 ).to_s
                 next unless type == ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_JOIN
+                next if wall_ids.include?(ent.entityID)
                 a_pid = Attributes.get(ent, C::KEY_JOIN_WALL_A_PID, '').to_s
                 b_pid = Attributes.get(ent, C::KEY_JOIN_WALL_B_PID, '').to_s
                 linked = pids.any? { |p| p == a_pid || p == b_pid }
                 next unless linked
                 next unless ent.valid?
+                drop_selected_fabric_joins!(model)
                 ent.erase!
                 total += 1
               rescue StandardError
@@ -929,6 +956,9 @@ module ISOframe
                 erase_straight_join_strays!(
                   model, wall_a, wall_b, join_centre, opposite, tip
                 )
+                # The moving wall is the result. A false reading from a just-erased
+                # connector must not abort the butt that was just posed.
+                return wall_b
               else
                 erase_pair_joins!(model, wall_a, wall_b)
                 replace_fabric_joins_at_junction!(
@@ -937,9 +967,7 @@ module ISOframe
               end
               return false unless entity_alive?(wall_a) && entity_alive?(wall_b)
 
-              # v0.1.139: Straight has no connector. Internal 90 and External 90
-              # still place the 37 mm post (or the quadrant) below.
-              return wall_b if type == C::JOIN_TYPE_STRAIGHT_180
+              # Internal 90 and External 90 still place the 37 mm post (or the quadrant).
 
               min_key = join_min_height_key(wall_a, wall_b)
               tip_h = post_tip_mm(min_key)

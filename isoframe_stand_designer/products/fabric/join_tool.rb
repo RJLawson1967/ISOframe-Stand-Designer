@@ -177,6 +177,9 @@ module ISOframe
               update_status
               return
             end
+            if @join_type == Fabric::Constants::JOIN_TYPE_STRAIGHT_180
+              Fabric::Geometry.drop_selected_fabric_joins!(model)
+            end
             model.start_operation("Fabric Join #{type_label}", true)
             begin
               join = Fabric::Geometry.join_walls_at_type!(
@@ -209,18 +212,30 @@ module ISOframe
                   return
                 end
               end
-              model.selection.clear
-              model.selection.add(@wall_a) if @wall_a && @wall_a.valid?
-              model.selection.add(@wall_b) if @wall_b && @wall_b.valid?
-              model.selection.add(join) if join && join.valid?
-              vtxt = if @join_type == Fabric::Constants::JOIN_TYPE_EXTERNAL_270 &&
-                        @join_variant == Fabric::Constants::JOIN_VARIANT_QUADRANT
-                       'quadrant profile (soft edges)'
-                     else
-                       'square post'
-                     end
-              Sketchup.status_text =
-                "Fabric Join: #{type_label} placed (Static fixed, Dynamic moved; #{vtxt}; no mirror)."
+              begin
+                model.selection.clear
+                model.selection.add(@wall_a) if @wall_a && @wall_a.valid?
+                model.selection.add(@wall_b) if @wall_b && @wall_b.valid?
+                connector = join && join.valid? &&
+                            join.entityID != @wall_a.entityID &&
+                            join.entityID != @wall_b.entityID
+                model.selection.add(join) if connector
+              rescue StandardError
+                nil
+              end
+              if @join_type == Fabric::Constants::JOIN_TYPE_STRAIGHT_180
+                Sketchup.status_text =
+                  'Fabric Join: Straight 180° — the frames meet and the post is removed.'
+              else
+                vtxt = if @join_type == Fabric::Constants::JOIN_TYPE_EXTERNAL_270 &&
+                          @join_variant == Fabric::Constants::JOIN_VARIANT_QUADRANT
+                         'quadrant profile (soft edges)'
+                       else
+                         'square post'
+                       end
+                Sketchup.status_text =
+                  "Fabric Join: #{type_label} placed (Static fixed, Dynamic moved; #{vtxt}; no mirror)."
+              end
               model.commit_operation
               @wall_a = nil
               @end_a = nil
