@@ -1,11 +1,12 @@
 # frozen_string_literal: true
-# Wave Join (v0.1.141). Products::Wave only.
+# Wave joins (v0.1.142). Products::Wave only.
 #
-# Straight: separate modules or groups are seated end to end on the graphic-front
-# right and linked into one wall, using the same post and axes Place Extension
-# already uses. External 90: the right-hand module of an existing straight join
-# swings about that shared 37 mm post until its run points along the graphic
-# front (the outside of the corner). Straight puts that run back in line.
+# A straight wall is built by Place Extension. This file does not snap a
+# starter to an extension, or snap separated Wave modules into a line.
+# External 90 turns two modules that are already in one wall: the shared
+# 37 mm post stays, and looking from the front the graphic rotates backwards
+# 90 degrees (away from the viewer). Modules beyond that module turn with it.
+# Join to Lumen / Fabric calls the existing Lumen and Fabric docks.
 # Flex angle is not changed. geometry.rb, flex_tool.rb and wall_graph.rb are
 # only called.
 
@@ -20,56 +21,52 @@ module ISOframe
           WG = ::ISOframe::StandDesigner::WallGraph
           GEO = ::ISOframe::StandDesigner::Geometry
 
-          def run!
+          def run_external!
             return false if defined?(License) && !License.require_active!
             model = Sketchup.active_model
             return false unless model
-            if defined?(Products::Lumen::Docking)
-              pair = Products::Lumen::Docking.selected_pair(model)
-              return Products::Lumen.run_join! if pair
-            end
             waves = selected_waves(model)
-            if waves.size < 2
-              UI.messagebox('Select Wave modules to join, or one Wave module and one Lumen module.')
-              return false
-            end
-            parts = components(waves)
-            if parts.size == 1 && waves.size == 2
-              kind = prompt_corner!
-              return false unless kind
-              with_op(model, 'Wave Join') { pose_corner!(waves[0], waves[1], kind) }
-            elsif parts.size == 1
-              UI.messagebox(
-                'These modules are already one wall. Select the two modules either side of a join, ' \
-                'then choose Straight or External 90.'
+            unless waves.size == 2
+              return fail(
+                'Select the two Wave modules either side of a join. ' \
+                'External 90 only. Place Extension already attaches a module to the wall.'
               )
-              false
-            else
-              with_op(model, 'Wave Join') { join_straight!(waves) }
             end
+            with_op(model, 'Wave External 90') { pose_external!(waves[0], waves[1]) }
           end
 
-          # Seat every separate group onto the one to its graphic-front left.
-          # Returns the number of groups that moved, or false.
-          def join_straight!(modules)
-            parts = components(modules)
-            return fail('Select two or more Wave modules that are not already one wall.') if parts.size < 2
-            right = GEO.graphic_front_right_vector(parts.first.first)
-            parts = parts.sort_by { |comp| GEO.plan_dot(centroid(comp), right) }
-            moved = 0
-            static = parts.shift
-            parts.each do |moving|
-              return false unless seat!(static, moving)
-              static += moving
-              moved += 1
+          # One selected Wave module plus one Lumen or one Fabric module.
+          # Lumen uses the Wave dock (18.5 mm strip, graphics in one plane).
+          # Fabric uses its own Straight, Internal 90 and External 90 docks.
+          def run_product_join!
+            return false if defined?(License) && !License.require_active!
+            model = Sketchup.active_model
+            return false unless model
+            sel = model.selection.grep(Sketchup::ComponentInstance)
+            waves = sel.select { |e| wave?(e) }
+            lumens = sel.select { |e| lumen_module?(e) }
+            fabrics = sel.select { |e| fabric_wall?(e) }
+            if waves.size == 1 && lumens.size == 1 && fabrics.empty?
+              return Products::Lumen.run_join!
             end
-            status!("Wave Join: #{moved + 1} groups in one straight wall (undo = one step).")
-            moved
+            if waves.size == 1 && fabrics.size == 1 && lumens.empty?
+              return Products::Fabric.run_join!
+            end
+            fail('Select one Wave module and one Lumen module, or one Wave module and one Fabric module.')
+          rescue StandardError => e
+            fail("Join failed: #{e.message}")
           end
 
-          # kind :straight keeps the run along the wall. :external turns the
-          # right-hand module 90° about the shared post, toward the graphic front.
-          def pose_corner!(mod_a, mod_b, kind)
+          # Turn `mod_b` relative to `mod_a` when they already share a join.
+          # The module on the graphic-front right swings about the shared post
+          # until its run points backwards (opposite the graphic front).
+          def pose_external!(mod_a, mod_b)
+            unless neighbours?(mod_a, mod_b)
+              return fail(
+                'Those two modules are not already in one wall. ' \
+                'Place Extension attaches a module. External 90 does not snap separated modules together.'
+              )
+            end
             left, right = order_pair(mod_a, mod_b)
             return fail('Select the two Wave modules either side of the join.') unless left && right
             _d, lend, lpt, rend, rpt = closest_tips(left, right)
@@ -77,28 +74,14 @@ module ISOframe
             far_pt = tip_point(right, far)
             run = Geom::Vector3d.new(far_pt.x - lpt.x, far_pt.y - lpt.y, 0)
             return fail('Those two modules have no length to turn.') if run.length < 1.0.mm
-            target = kind.to_sym == :external ? front_vector(left) : GEO.graphic_front_right_vector(left)
-            delta = signed_deg(run, target)
+            delta = signed_deg(run, back_vector(left))
             members = side_members(right, left)
             map = GEO.chain_rigid_map(rpt, lpt, delta)
             apply_map!(members, map)
-            return fail('That end is already joined.') unless link_pair!(left, lend, right, rend)
+            return fail('That end is already joined to something else.') unless link_pair!(left, lend, right, rend)
             share_wall!(left, [left] + members)
-            label = kind.to_sym == :external ? 'External 90' : 'Straight'
-            status!("Wave Join: #{label}. The right-hand module uses the same post.")
+            status!('Wave External 90. The post stays. Looking from the front, the graphic turned backwards.')
             true
-          end
-
-          def prompt_corner!
-            labels = ['Straight', 'External 90°']
-            unless defined?(UI) && UI.respond_to?(:inputbox)
-              return nil
-            end
-            input = UI.inputbox(['Join'], [labels.first], [labels.join('|')], 'Wave Join')
-            return nil unless input && input[0]
-            input[0].to_s.include?('External') ? :external : :straight
-          rescue StandardError
-            nil
           end
 
           def selected_waves(model)
@@ -114,51 +97,23 @@ module ISOframe
             Attributes.get(ent, SD::KEY_RANGE) == SD::RANGE_WAVE
           end
 
+          def lumen_module?(ent)
+            return false unless ent && ent.valid? && defined?(Products::Lumen::Geometry)
+            Products::Lumen::Geometry.lumen_module?(ent)
+          rescue StandardError
+            false
+          end
+
+          def fabric_wall?(ent)
+            return false unless ent && ent.valid?
+            Attributes.get(ent, SD::KEY_TYPE).to_s == SD::TYPE_FABRIC_WALL
+          rescue StandardError
+            false
+          end
+
           def neighbours?(a, b)
+            return false unless wave?(a) && wave?(b) && !a.equal?(b)
             touch?(a, b) || linked?(a, b)
-          end
-
-          def components(modules)
-            pending = modules.select { |m| wave?(m) }.uniq
-            out = []
-            until pending.empty?
-              seed = pending.shift
-              group = [seed]
-              guard = 0
-              i = 0
-              while i < group.size && guard < 500
-                cur = group[i]
-                i += 1
-                guard += 1
-                pending.dup.each do |other|
-                  next unless neighbours?(cur, other)
-                  group << other
-                  pending.delete(other)
-                end
-              end
-              out << group
-            end
-            out
-          end
-
-          def seat!(static_mods, moving)
-            s_mod, s_end, s_pt = open_tip(static_mods, :right)
-            m_mod, m_end, = open_tip(moving, :left)
-            return fail('No open end to join. A wall may already be closed.') unless s_mod && m_mod
-            xa, ya, za = axes_at(s_mod, s_end)
-            local = local_point(m_mod, m_end)
-            z = Floorspace.module_base_z(s_mod.model)
-            origin = Geom::Point3d.new(
-              s_pt.x - xa.x * local.x - ya.x * local.y,
-              s_pt.y - xa.y * local.x - ya.y * local.y,
-              z
-            )
-            target = Geom::Transformation.new(xa, ya, za, origin)
-            delta = target * m_mod.transformation.inverse
-            apply_map!(moving, delta)
-            return fail('That end is already joined.') unless link_pair!(s_mod, s_end, m_mod, m_end)
-            share_wall!(s_mod, static_mods + moving)
-            true
           end
 
           def link_pair!(static_mod, static_end, moving_mod, moving_end)
@@ -253,21 +208,6 @@ module ISOframe
             end
           end
 
-          def open_tip(mods, which)
-            tips = []
-            mods.each do |m|
-              %i[hinge free].each do |en|
-                pt = tip_point(m, en)
-                next if mods.any? { |o| !o.equal?(m) && near_module?(o, pt) }
-                tips << [m, en, pt]
-              end
-            end
-            return nil if tips.empty?
-            right = GEO.graphic_front_right_vector(tips.first[0])
-            pick = which == :right ? tips.max_by { |(_, _, pt)| GEO.plan_dot(pt, right) } : tips.min_by { |(_, _, pt)| GEO.plan_dot(pt, right) }
-            pick
-          end
-
           def closest_tips(a, b)
             best = nil
             %i[hinge free].each do |ea|
@@ -289,40 +229,21 @@ module ISOframe
             en == :hinge ? GEO.world_hinge_end(mod) : GEO.world_open_end(mod)
           end
 
-          def local_point(mod, en)
-            if en == :hinge
-              GEO.hinge_center_local
-            else
-              GEO.end_post_center_local(Attributes.get(mod, SD::KEY_FLEX, 0.0).to_f)
-            end
-          end
-
-          def axes_at(mod, en)
-            tr = mod.transformation
-            if en == :hinge
-              [unit(tr.xaxis), unit(tr.yaxis), unit(tr.zaxis)]
-            else
-              flex = Attributes.get(mod, SD::KEY_FLEX, 0.0).to_f
-              xl, yl, zl = GEO.outgoing_local_axes(flex)
-              [unit(xl.transform(tr)), unit(yl.transform(tr)), unit(zl.transform(tr))]
-            end
-          end
-
           def front_vector(mod)
             ya = mod.transformation.yaxis
             unit(Geom::Vector3d.new(ya.x, ya.y, 0))
+          end
+
+          # Away from the viewer who is looking at the graphic.
+          def back_vector(mod)
+            front = front_vector(mod)
+            Geom::Vector3d.new(-front.x, -front.y, 0)
           end
 
           def midpoint(mod)
             h = GEO.world_hinge_end(mod)
             f = GEO.world_open_end(mod)
             Geom::Point3d.new((h.x + f.x) * 0.5, (h.y + f.y) * 0.5, 0)
-          end
-
-          def centroid(mods)
-            pts = mods.map { |m| midpoint(m) }
-            n = pts.size.to_f
-            Geom::Point3d.new(pts.sum(&:x) / n, pts.sum(&:y) / n, 0)
           end
 
           def touch?(a, b)
@@ -337,10 +258,6 @@ module ISOframe
             [SD::KEY_NEXT_ID, SD::KEY_PREV_ID].any? do |key|
               Attributes.get(a, key).to_s == ib || Attributes.get(b, key).to_s == ia
             end
-          end
-
-          def near_module?(mod, pt)
-            %i[hinge free].any? { |en| tip_point(mod, en).distance(pt) <= SD::POST_JOIN_TOL_MM.mm }
           end
 
           def post_key(en)
@@ -372,7 +289,7 @@ module ISOframe
                 ok
               rescue StandardError => e
                 model.abort_operation if model.respond_to?(:abort_operation)
-                UI.messagebox("Wave Join failed:\n#{e.message}")
+                UI.messagebox("Wave External 90 failed:\n#{e.message}")
                 false
               end
             else

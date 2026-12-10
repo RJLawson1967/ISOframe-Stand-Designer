@@ -242,7 +242,9 @@
   <div id="panel-wave" class="panel active" role="tabpanel">
     <button type="button" class="action" onclick="isoRun('run_starter')">Place Starter</button>
     <button type="button" class="action" onclick="isoRun('run_extension')">Place Extension</button>
-    <button type="button" class="action" onclick="isoRun('run_wave_join')">Join…</button>
+    <button type="button" class="action" onclick="isoRun('run_oval_shelving')">Oval Shelving</button>
+    <button type="button" class="action" onclick="isoRun('run_wave_external')">External 90°</button>
+    <button type="button" class="action" onclick="isoRun('run_wave_product_join')">Join to Lumen / Fabric</button>
     <button type="button" class="action" onclick="isoRun('run_flex')">Flex…</button>
     <button type="button" class="action" onclick="isoRun('run_height')">Height…</button>
     <button type="button" class="action" onclick="isoRun('run_artwork')">Add Artwork…</button>
@@ -268,11 +270,15 @@
     </div>
     <p class="hint">
       Floorspace first, then place a Wave starter. Place Extension grows to the
-      right. Join… sticks a starter and an extension, or several modules to
-      several modules, into one wall. Two modules already joined: choose Straight
-      or External 90° (the right-hand module turns about the same 37 mm post).
-      One Wave module and one Lumen module: Join… uses the same Lumen dock
-      (18.5 mm strip, graphics in one plane). Add Artwork paints the blue-frame selection (wall, table, or counter
+      right and attaches to that wall. A line has one starter. Oval Shelving is
+      a straight extension in that same place: its post is on the right, and the
+      left post belongs to the module beside it. The file is Midi; Height moves
+      only the top pelmet (Mini 200 mm shorter, Maxi 200 mm taller). External 90°
+      is for two modules already in the wall: the post stays, and looking from
+      the front the graphic rotates backwards 90°. Modules beyond that bend turn
+      with it. Join to Lumen / Fabric uses the existing docks. Lumen: 18.5 mm
+      strip, graphics in one plane. Fabric: Straight, Internal 90, or External 90.
+      Add Artwork paints the blue-frame selection (wall, table, or counter
       wrap). Add Light Left/Right toggles the SKP LED flood on that post top.
       Row 1: table attachments on a straight bay. Row 2: freestanding counters —
       click the floor to place; they slide on the floor (Z locked). Media Screen
