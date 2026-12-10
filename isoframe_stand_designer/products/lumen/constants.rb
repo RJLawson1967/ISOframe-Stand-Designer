@@ -31,7 +31,7 @@ module ISOframe
           FOOT_THICKNESS_MM = 10.0
           FRAME_BOTTOM_Z_MM = FOOT_THICKNESS_MM
 
-          # ---- Base supports (v0.1.129: 4 foldable arms per module) ----
+          # ---- Base supports (4 independent foldable feet per module) ----
           # ASSUMPTION: "set in 75 mm from the edge" = the CENTRE LINE of each
           # support is 75 mm from the module's left / right edge.
           FOOT_INSET_MM = 75.0
@@ -44,18 +44,19 @@ module ISOframe
             [-10.4, 187.0], [-5.0, 196.9]
           ].freeze
 
-          # The Wave foot (370 mm long, 60 wide) is cut into a FRONT arm
-          # (Y >= ARM_FRONT_Y0) and a REAR arm (Y <= ARM_REAR_Y1). The 15 mm
-          # slice between them is hidden under the 74 mm frame and gives each
-          # arm room to swing 45 deg without touching its neighbour.
-          ARM_FRONT_Y0_MM = 23.0
-          ARM_REAR_Y1_MM = 8.0
-          # Vertical pivot axis of each arm (module Y, mm). Rear 7 mm behind
-          # centre: a 90 deg rear fold then lies inside the 74 mm frame depth
-          # (frame can sit tight to a wall). Front 53 mm in front: a 90 deg
-          # front fold lies beside, never on, the folded rear arm.
-          ARM_PIVOT_FRONT_Y_MM = 53.0
-          ARM_PIVOT_REAR_Y_MM = -7.0
+          # v0.1.130: all four supports are the SAME foot (the Wave front foot),
+          # narrowed to 37 mm wide. Rear feet are the same foot turned 180 deg.
+          # Frame depth 74 = 18.5 + 37 + 18.5: each foot pivots on a vertical
+          # axis 18.5 mm in from its frame face (so the two pivots are 37 mm
+          # apart) and the foot starts at its pivot. Folded 90 deg it lies
+          # exactly inside the 74 mm depth; front and rear never meet.
+          FOOT_WIDTH_MM = 37.0
+          FOOT_PIVOT_IN_MM = 18.5
+          ARM_PIVOT_FRONT_Y_MM = HALF_DEPTH_MM - FOOT_PIVOT_IN_MM
+          ARM_PIVOT_REAR_Y_MM = -(HALF_DEPTH_MM - FOOT_PIVOT_IN_MM)
+          # Wave front-foot mesh is kept from this Y (module frame) outward;
+          # it is moved so the pivot is the foot's origin.
+          FOOT_MESH_CUT_Y_MM = ARM_PIVOT_FRONT_Y_MM
           FOLD_CORNER_DEG = 45.0
           FOLD_FULL_DEG = 90.0
 
@@ -90,10 +91,9 @@ module ISOframe
           GRAPHIC_RGB = [238, 242, 247].freeze # plain, ready to be painted
 
           # ---- Names / attribute keys (shared ISOframe dictionary) ----
-          DEFN_VERSION = 'v129'
+          DEFN_VERSION = 'v130'
           DEFN_PREFIX = "ISOframe Lumen Module #{DEFN_VERSION}"
-          DEFN_ARM_FRONT = "ISOframe Lumen Foot Front #{DEFN_VERSION}"
-          DEFN_ARM_REAR = "ISOframe Lumen Foot Rear #{DEFN_VERSION}"
+          DEFN_FOOT = "ISOframe Lumen Foot #{DEFN_VERSION}"
           JOIN_DEFN_PREFIX = "ISOframe Lumen Join Post #{DEFN_VERSION}"
           INSTANCE_NAME = 'ISOframe Lumen Module'
           JOIN_INSTANCE_NAME = 'ISOframe Lumen Join'
