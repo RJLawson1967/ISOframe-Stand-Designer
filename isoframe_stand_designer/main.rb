@@ -46,6 +46,7 @@ module ISOframe
         products/lumen/docking
         products/lumen/look
         products/lumen/follow
+        products/lumen/follow_live
         products/lumen/place_tool
         products/lumen/frame_size
         products/lumen/join_tool
