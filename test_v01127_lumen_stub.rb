@@ -3367,5 +3367,169 @@ check(tr_close?(held_wv, wv.transformation) && tr_close?(held_la, la.transformat
       'W6 the Wave and the docked Lumen stay put')
 check(!tr_close?(held2, wv2.transformation, 1.0), 'W6 the Wave added on the free end is the one that moves')
 
+# v0.1.147: a Fabric stays straight and follows the end it is joined to
+# while a Wave starter or extension is flexed. A Fabric on a Lumen takes
+# that Lumen's motion. Artwork is one picture, not a copy on each bay.
+# Fabric counters soften on place.
+
+def ortho?(tr)
+  ax = tr.xaxis
+  ay = tr.yaxis
+  near((ax.x * ay.x) + (ax.y * ay.y) + (ax.z * ay.z), 0.0, 1e-6) &&
+    near((ax.x * ax.x) + (ax.y * ax.y) + (ax.z * ax.z), 1.0, 1e-6)
+end
+
+def arm_live!
+  LV.model = $model
+  LV.enabled = true
+  LV.triggers = LV::ALL_TRIGGERS
+end
+
+# sim_flex! uses WG, which the Wave Join section later points at WallGraph.
+# The bend itself still lives on Geometry.
+def flex_wave!(inst, angle, side)
+  geo = ISOframe::StandDesigner::Geometry
+  a = ISOframe::StandDesigner::Attributes
+  base_ang = a.get(inst, SDC::KEY_FLEX, 0.0).to_f
+  tr0 = copy_tr(inst.transformation)
+  posts0 = geo.semantic_posts(inst, base_ang, side)
+  pin = Geom::Point3d.new(posts0[:hinge_pt].x, posts0[:hinge_pt].y, 0)
+  pin_yaw = posts0[:hinge_yaw]
+  a.set(inst, SDC::KEY_FLEX, angle.to_f)
+  inst.transformation = tr0
+  geo.pin_world_right_post!(inst, angle, pin, pin_yaw) if side == SDC::HINGE_RIGHT
+  inst
+end
+
+clear_all!
+wv = new_wave(0, 40000)
+fb = new_fabric(4000, 40000)
+st = BR.join_pair!(wv, :left, fb, :right, :straight_180)
+was = fb.transformation.origin
+arm_live!
+flex_wave!(wv, 28.0, SDC::HINGE_LEFT)
+check(LV.poll!(:timer) == true, 'F1 a Fabric on a Wave starter follows live')
+kind = BR.strip_kind(st)
+want = BR.fabric_from_wave(wv, :left, fb, :right, kind)
+check(fb.transformation.origin.distance(was) > 10.mm, 'F1 the joined end is the end that swings')
+check(tr_close?(fb.transformation, want, 0.5), 'F1 the Fabric stays on the Wave end')
+check(ortho?(fb.transformation), 'F1 the Fabric stays straight')
+flex_wave!(wv, 52.0, SDC::HINGE_LEFT)
+check(LV.poll!(:timer) == true, 'F1 a second flex still follows')
+want = BR.fabric_from_wave(wv, :left, fb, :right, kind)
+check(tr_close?(fb.transformation, want, 0.5), 'F1 the second flex does not stack the motion')
+
+clear_all!
+wv = new_wave(0, 44000, type: 'extension')
+fb = new_fabric(4000, 44000)
+st = BR.join_pair!(wv, :right, fb, :left, :straight_180)
+was = fb.transformation.origin
+arm_live!
+flex_wave!(wv, 24.0, SDC::HINGE_RIGHT)
+check(LV.poll!(:timer) == true, 'F2 a Fabric on a Wave extension follows live')
+kind = BR.strip_kind(st)
+want = BR.fabric_from_wave(wv, :right, fb, :left, kind)
+check(fb.transformation.origin.distance(was) > 10.mm, 'F2 the post end swings with the extension')
+check(tr_close?(fb.transformation, want, 0.5), 'F2 the Fabric stays on that post')
+check(ortho?(fb.transformation), 'F2 the Fabric stays straight')
+
+clear_all!
+wv = new_wave(0, 48000)
+lm = new_module(6000, 48000)
+DK.join!(wv, :left, lm)
+fb = new_fabric(12000, 48000)
+joined = BR.join_pair!(lm, :left, fb, :right, :straight)
+check(joined, 'F3 Fabric joins the free end of the Lumen')
+rel = lm.transformation.inverse * fb.transformation
+gap0 = BR.fabric_tip(fb, :right).distance(BR.tip_of(lm, :left))
+was = lm.transformation.origin
+arm_live!
+flex_wave!(wv, 30.0, SDC::HINGE_LEFT)
+check(LV.poll!(:timer) == true, 'F3 live follow runs for a Fabric on a Lumen')
+check(lm.transformation.origin.distance(was) > 10.mm, 'F3 the Lumen is the part that swings')
+check(tr_close?(lm.transformation.inverse * fb.transformation, rel, 0.5),
+      'F3 the Fabric keeps its pose on the Lumen')
+gap1 = BR.fabric_tip(fb, :right).distance(BR.tip_of(lm, :left))
+check((gap1 - gap0).abs < 1.mm, "F3 the join gap stays (#{(gap0 * 25.4).round(2)} -> #{(gap1 * 25.4).round(2)} mm)")
+check(ortho?(fb.transformation), 'F3 the Fabric stays straight')
+check(LV.poll!(:timer) == false, 'F3 a second tick does not move it again')
+flex_wave!(wv, 55.0, SDC::HINGE_LEFT)
+check(LV.poll!(:timer) == true, 'F3 a further flex follows again')
+check(tr_close?(lm.transformation.inverse * fb.transformation, rel, 0.5),
+      'F3 the further flex does not stack the motion')
+check(ortho?(fb.transformation), 'F3 the Fabric is still straight after the second flex')
+
+clear_all!
+wv = new_wave(0, 52000)
+lm = new_module(6000, 52000)
+DK.join!(wv, :left, lm)
+fb = new_fabric(12000, 52000)
+BR.join_pair!(lm, :left, fb, :right, :straight)
+held_l = lm.transformation
+held = fb.transformation
+fb.transform!(Geom::Transformation.translation(Geom::Vector3d.new(80.mm, 40.mm, 0)))
+arm_live!
+flex_wave!(wv, 20.0, SDC::HINGE_LEFT)
+LV.poll!(:timer)
+nudge = Geom::Transformation.translation(Geom::Vector3d.new(80.mm, 40.mm, 0)) * held
+rigid = (lm.transformation * held_l.inverse) * held
+check(lm.transformation.origin.distance(held_l.origin) > 10.mm, 'F4 the Lumen still follows the Wave')
+check(tr_close?(fb.transformation, nudge, 1.0), 'F4 a Fabric Richard moved is not pulled back')
+check(!tr_close?(fb.transformation, rigid, 1.0), 'F4 that Fabric is no longer on the Lumen pose')
+
+load File.join(base, 'products/sheet_artwork.rb')
+SA = ISOframe::StandDesigner::Products::SheetArtwork
+wins = SA.u_windows([800.0, 900.0])
+check(wins[0] != wins[1] && near(wins[0][0], 0.0, 1e-9) && near(wins[1][1], 1.0, 1e-9),
+      'A1 two bays share one picture, they do not each get the whole image')
+check(near(wins[0][1], 800.0 / 1700.0, 1e-9) && near(wins[1][0], 800.0 / 1700.0, 1e-9),
+      'A1 the split follows the widths')
+la = new_module(0, 56000)
+lb = new_module(3000, 56000)
+plan = SA.plan([lb, la], :front)
+check(plan[0][:wall].equal?(la) && plan[1][:wall].equal?(lb), 'A2 modules run viewer-left to viewer-right')
+check(!plan[0][:viewer_right_is_positive_x], 'A2 local +X is the viewer-left side')
+check(plan[0][:u0] < plan[1][:u0] && plan[0][:u1] <= plan[1][:u0] + 1e-9, 'A2 the windows meet and do not repeat')
+mat = $model.materials.add('sheet-test')
+SA.paint!([la, lb], :front, mat)
+front = SA.outer_faces(la, :front)
+rear = SA.outer_faces(la, :rear)
+check(!front.empty? && front.all? { |f| f.material == mat && f.back_material == mat },
+      'A2 the outer front face carries the picture on both sides')
+check(!rear.empty? && rear.none? { |f| f.material == mat }, 'A2 the rear sheet is left alone')
+check(SA.u_at(0.0, 0.0, 10.0, 0.2, 0.6, false) > SA.u_at(10.0, 0.0, 10.0, 0.2, 0.6, false),
+      'A2 U runs toward the viewer-right when local +X points the other way')
+u_la = ISOframe::StandDesigner::Attributes.get(la, SA::KEY_U0).to_f
+u_lb = ISOframe::StandDesigner::Attributes.get(lb, SA::KEY_U0).to_f
+check(u_la < u_lb, 'A2 each module keeps its own slice of the picture')
+fw = new_fabric(0, 60000)
+check(SA.graphic_group(fw, :rear).nil?, 'A3 the Fabric has no rear sheet yet')
+mat_r = $model.materials.add('sheet-rear')
+SA.paint!([fw], :rear, mat_r)
+rear_f = SA.outer_faces(fw, :rear)
+front_f = SA.outer_faces(fw, :front)
+check(!rear_f.empty? && rear_f.all? { |f| f.material == mat_r && f.back_material == mat_r },
+      'A3 a missing rear sheet is created and painted')
+check(front_f.none? { |f| f.material == mat_r }, 'A3 the front sheet is left alone')
+
+class Sketchup::Edge < Sketchup::Entity
+  attr_accessor :soft, :smooth, :hidden
+end
+load File.join(base, 'products/fabric/counter.rb')
+FCNT = ISOframe::StandDesigner::Products::Fabric::Counter
+edge = Sketchup::Edge.new
+nested = Sketchup::ComponentDefinition.new('fc-soft-part')
+nested.entities.instance_variable_get(:@list) << edge
+holder = Sketchup::ComponentDefinition.new('fc-soft')
+part = Sketchup::ComponentInstance.new(nested, Geom::Transformation.new)
+holder.entities.instance_variable_get(:@list) << part
+FCNT.soften_placed!(holder)
+check(edge.soft == true && edge.smooth == true && edge.hidden == true,
+      'C1 Fabric counter edges are softened, including nested parts')
+counter_src = File.read(File.join(base, 'products/fabric/counter.rb'))
+check(counter_src.include?('soften_placed!(existing)') && counter_src.include?('soften_placed!(defn)'),
+      'C1 both the cached counter and a new bake are softened')
+check(counter_src.include?("DEFN_VERSION = 'v125'"), 'C1 the counter definition name is unchanged')
+
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)

@@ -121,6 +121,8 @@ module ISOframe
         bind.call('run_fabric_height') { Products::Fabric.run_frame_size! }
         bind.call('run_fabric_join') { Products::Fabric.run_join! }
         bind.call('run_fabric_rear_graphic') { Products::Fabric.run_rear_graphic! }
+        bind.call('run_fabric_art_front') { Products::Fabric.run_artwork_front! }
+        bind.call('run_fabric_art_rear') { Products::Fabric.run_artwork_rear! }
         # Fabric counter accessory (v0.1.125): options come from the panel.
         bind.call('run_fabric_counter') { |_ctx, payload| Products::Fabric.run_counter!(payload) }
         bind.call('fabric_counter_state') do |*_|
@@ -136,6 +138,8 @@ module ISOframe
         bind.call('run_lumen_frame_size') { Products::Lumen.run_frame_size! }
         bind.call('run_lumen_join') { Products::Lumen.run_join! }
         bind.call('run_lumen_feet') { Products::Lumen.run_feet! }
+        bind.call('run_lumen_art_front') { Products::Lumen.run_artwork_front! }
+        bind.call('run_lumen_art_rear') { Products::Lumen.run_artwork_rear! }
       end
     end
   end

@@ -99,7 +99,7 @@ def md5_file(path: str) -> str:
 
 def main() -> int:
     lean = "--full" not in sys.argv
-    version = "0.1.146"
+    version = "0.1.147"
     suffix = "" if lean else "-full"
     zip_name = f"isoframe-sketchup-plugins-v{version}{suffix}.zip"
     out_path = os.path.join(STORE_DOCS, zip_name)

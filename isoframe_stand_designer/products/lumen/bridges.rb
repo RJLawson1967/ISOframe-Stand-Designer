@@ -949,11 +949,11 @@ module ISOframe
                   progress = true
                 end
               end
-              # Lumen↔Fabric is not live-followed. The old pose would pull the
-              # frames apart. Length changes re-seat through follow_fabric_length!
-              # and follow_lumen_width! instead.
               break unless progress
             end
+            # A Fabric on a Lumen stays straight and rides that Lumen. Only the
+            # Fabric moves. Length changes still re-seat through the resize path.
+            n += follow_fabric_with_lumen!(model, moved_ids, done)
             if live
               sync!(model, erase: false) if n.positive?
             else
@@ -993,7 +993,7 @@ module ISOframe
           end
 
           def needs_live?(model)
-            strips(model).any? do |s|
+            wave_moved = strips(model).any? do |s|
               wave = find_pid(model, Attributes.get(s, KEY_WAVE, ''))
               fabric = find_pid(model, Attributes.get(s, KEY_FABRIC, ''))
               next false unless wave && fabric
@@ -1002,6 +1002,65 @@ module ISOframe
               key = [:wave, pid(wave), wend]
               target = fabric_from_wave(wave, wend, fabric, strip_fabric_end(s), strip_kind(s))
               frame_moved?(key, frame) && !Follow.exact_close?(fabric.transformation, target)
+            end
+            wave_moved || fabric_lumen_needs?(model)
+          rescue StandardError
+            false
+          end
+
+          # The Fabric is a rigid instance. It takes the same motion as the
+          # Lumen it is joined to, and only when that Lumen moved and the
+          # Fabric did not (a drag of the Fabric itself is left alone).
+          def follow_fabric_with_lumen!(model, moved_ids, done)
+            n = 0
+            groups = {}
+            lumen_links(model).each do |link|
+              id = link[:lumen].entityID
+              (groups[id] ||= { lumen: link[:lumen], links: [] })[:links] << link
+            end
+            groups.each_value do |pack|
+              lumen = pack[:lumen]
+              next unless moved_ids[lumen.entityID]
+              old_l = poses[lumen.entityID]
+              next unless old_l
+              delta = lumen.transformation * old_l.inverse
+              ready = true
+              pack[:links].each do |link|
+                fabric = link[:fabric]
+                next unless fabric && G.entity_alive?(fabric)
+                next if done[fabric.entityID] || moved_ids[fabric.entityID]
+                old_f = poses[fabric.entityID]
+                unless old_f
+                  ready = false
+                  next
+                end
+                target = delta * old_f
+                next if Follow.exact_close?(fabric.transformation, target)
+                row = fabric_row(model, fabric)
+                next if row.any? { |m| fabric_wall?(m) && m.entityID != fabric.entityID && moved_ids[m.entityID] }
+                move_members!(row, fabric, target)
+                remember!(row)
+                row.each { |m| done[m.entityID] = true }
+                n += 1
+              end
+              remember!([lumen]) if ready
+            end
+            n
+          rescue StandardError => e
+            puts "[ISOframe][Lumen] fabric on lumen follow failed: #{e.message}"
+            0
+          end
+
+          def fabric_lumen_needs?(model)
+            lumen_links(model).any? do |link|
+              lumen = link[:lumen]
+              fabric = link[:fabric]
+              next false unless lumen && fabric && moved?(lumen) && !moved?(fabric)
+              old_l = poses[lumen.entityID]
+              old_f = poses[fabric.entityID]
+              next false unless old_l && old_f
+              target = (lumen.transformation * old_l.inverse) * old_f
+              !Follow.exact_close?(fabric.transformation, target)
             end
           rescue StandardError
             false

@@ -131,6 +131,14 @@ module ISOframe
           Counter.panel_state_json
         end
 
+        def run_artwork_front!
+          SheetArtwork.prompt!(:fabric, :front)
+        end
+
+        def run_artwork_rear!
+          SheetArtwork.prompt!(:fabric, :rear)
+        end
+
         # Select a Fabric wall → toggle rear graphic (add if absent, remove if present).
         def run_rear_graphic!
           return unless License.require_active!
