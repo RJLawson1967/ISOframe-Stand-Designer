@@ -85,6 +85,20 @@ module ISOframe
             Lumen::Geometry.snap_preview(@scene, @ip.position, Floorspace.module_base_z(model))
           end
 
+          def schedule_frame_size(inst)
+            opener = proc do
+              next unless inst && inst.valid?
+              FrameSize.prompt_wall!(inst)
+            end
+            if defined?(UI) && UI.respond_to?(:start_timer)
+              UI.start_timer(0.0, false, &opener)
+            else
+              opener.call
+            end
+          rescue StandardError
+            nil
+          end
+
           def place_at(point)
             return unless License.require_active!
             return unless Floorspace.require_defined!
@@ -96,11 +110,12 @@ module ISOframe
               model.selection.clear
               model.selection.add(inst)
               Sketchup.status_text = if snapped
-                                       'Lumen Midi 800 placed and snapped Straight — use Join… to change the connection.'
+                                       'Lumen Midi 800 placed and snapped Straight — set height and width, or Cancel to keep this size.'
                                      else
-                                       'Lumen Midi 800 placed — select it, then Height / Width… to change size.'
+                                       'Lumen Midi 800 placed — set height and width. Cancel keeps this size.'
                                      end
               model.commit_operation
+              schedule_frame_size(inst)
               refresh_scene!
               @preview = nil
             rescue StandardError => e

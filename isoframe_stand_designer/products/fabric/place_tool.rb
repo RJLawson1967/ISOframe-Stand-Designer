@@ -77,12 +77,27 @@ module ISOframe
               model.selection.clear
               model.selection.add(inst)
               Sketchup.status_text =
-                'Fabric Midi 900×2270 placed — select it, then Frame Size to set height/width.'
+                'Fabric Midi 900×2270 placed — set height and width. Cancel keeps this size.'
               model.commit_operation
+              schedule_frame_size(inst)
             rescue StandardError => e
               model.abort_operation
               UI.messagebox("Place Fabric failed:\n#{e.message}")
             end
+          end
+
+          def schedule_frame_size(inst)
+            opener = proc do
+              next unless inst && inst.valid?
+              FrameSize.prompt_wall!(inst)
+            end
+            if defined?(UI) && UI.respond_to?(:start_timer)
+              UI.start_timer(0.0, false, &opener)
+            else
+              opener.call
+            end
+          rescue StandardError
+            nil
           end
 
           def write_attrs!(inst, width, height)

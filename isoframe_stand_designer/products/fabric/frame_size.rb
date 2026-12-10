@@ -30,16 +30,23 @@ module ISOframe
               )
               return false
             end
-            wall = walls.first
+            prompt_wall!(walls.first, count: walls.size)
+          end
+
+          # One wall, already chosen. Cancel leaves the size it has.
+          def prompt_wall!(wall, count: 1)
+            return false unless License.require_active!
+            return false unless wall && wall.valid?
             cur_h = Fabric::Geometry.wall_height_key(wall)
             cur_w = Fabric::Geometry.wall_local_width_mm(wall).to_i
             cur_label = label_for_height(cur_h)
             labels = HEIGHT_CHOICES.map { |_, lab| lab }
+            title = count.to_i <= 1 ? 'Fabric Frame Size' : "Fabric Frame Size (#{count} walls — first used)"
             input = UI.inputbox(
               ['Height', 'Width (mm)'],
               [cur_label, cur_w],
               [labels.join('|'), ''],
-              walls.size == 1 ? 'Fabric Frame Size' : "Fabric Frame Size (#{walls.size} walls — first used)"
+              title
             )
             return false unless input
 

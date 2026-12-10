@@ -61,17 +61,44 @@ module ISOframe
           rows.each do |row|
             wall = row[:wall]
             unique!(wall)
-            next unless ensure_sheet!(wall, side)
+            use = effective_side(wall, side)
+            next unless ensure_sheet!(wall, use)
             Attributes.set(wall, KEY_U0, format('%.6f', row[:u0]))
             Attributes.set(wall, KEY_U1, format('%.6f', row[:u1]))
-            outer_faces(wall, side).each do |face|
+            outer_faces(wall, use).each do |face|
               remember_plain!(face, wall)
-              face.material = material
-              face.back_material = material
-              map_face!(face, material, row)
+              paint_outward!(face, material, use, row)
             end
           end
           !rows.empty?
+        end
+
+        # Fabric rear artwork needs the rear sheet switched on. Otherwise the
+        # picture goes on the front face and no sheet is created.
+        def effective_side(wall, side)
+          return :front if side.to_sym == :rear && fabric?(wall) && !rear_sheet_on?(wall)
+          side.to_sym == :rear ? :rear : :front
+        end
+
+        def rear_sheet_on?(wall)
+          fabric?(wall) &&
+            Products::Fabric::Geometry.rear_graphic_enabled?(wall) &&
+            graphic_group(wall, :rear)
+        rescue StandardError
+          false
+        end
+
+        # The outer side of that one face. The inside of the sheet stays plain.
+        def paint_outward!(face, material, side, row)
+          ny = face.respond_to?(:normal) ? face.normal.y.to_f : 0.0
+          outward_is_positive_y = side.to_sym != :rear
+          front_of_face = ny.abs < 1.0e-6 || ((ny > 0.0) == outward_is_positive_y)
+          if front_of_face
+            face.material = material
+          else
+            face.back_material = material
+          end
+          map_face!(face, material, row, front_of_face)
         end
 
         def outer_faces(inst, side)
@@ -96,13 +123,11 @@ module ISOframe
             return false
           end
           size_texture!(mat, walls, side)
-          missing = walls.select { |w| fabric?(w) && side.to_sym == :rear && graphic_group(w, :rear).nil? }
           ok = paint!(walls, side, mat)
-          if fabric?(walls.first) && side.to_sym == :rear && missing.any? && missing.any? { |w| graphic_group(w, :rear).nil? }
-            UI.messagebox('Turn Rear Graphic on for that Fabric wall, then place the artwork.')
-            return false
-          end
           label = side.to_sym == :rear ? 'rear' : 'front'
+          if side.to_sym == :rear && walls.all? { |w| fabric?(w) && !rear_sheet_on?(w) }
+            label = 'front'
+          end
           Sketchup.status_text = "Artwork #{label}: one picture across #{walls.size} #{walls.size == 1 ? 'module' : 'modules'}"
           ok
         end
@@ -318,12 +343,7 @@ module ISOframe
         end
 
         def ensure_sheet!(inst, side)
-          return true if graphic_group(inst, side)
-          return false unless side.to_sym == :rear && fabric?(inst)
-          Products::Fabric::Geometry.ensure_rear_graphic_on_definition!(
-            inst.definition, width_mm(inst), Products::Fabric::Geometry.wall_height_key(inst)
-          )
-          !graphic_group(inst, :rear).nil?
+          !graphic_group(inst, side).nil?
         rescue StandardError
           false
         end
@@ -361,7 +381,7 @@ module ISOframe
           pts.sum { |p| p.y.to_f } / pts.size
         end
 
-        def map_face!(face, material, row)
+        def map_face!(face, material, row, front_of_face = true)
           return unless face.respond_to?(:position_material)
           tex = material.respond_to?(:texture) ? material.texture : nil
           return unless tex
@@ -379,8 +399,7 @@ module ISOframe
           ub = u_at(b.x, x0, x1, row[:u0], row[:u1], row[:viewer_right_is_positive_x]) * tw
           za = z_frac(a.z, z0, z1) * th
           zb = z_frac(b.z, z0, z1) * th
-          face.position_material(material, [a, Geom::Point3d.new(ua, za, 1), b, Geom::Point3d.new(ub, zb, 1)], true)
-          face.position_material(material, [a, Geom::Point3d.new(ua, za, 1), b, Geom::Point3d.new(ub, zb, 1)], false)
+          face.position_material(material, [a, Geom::Point3d.new(ua, za, 1), b, Geom::Point3d.new(ub, zb, 1)], front_of_face)
         rescue StandardError
           nil
         end
