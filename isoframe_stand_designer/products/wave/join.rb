@@ -74,14 +74,30 @@ module ISOframe
             far_pt = tip_point(right, far)
             run = Geom::Vector3d.new(far_pt.x - lpt.x, far_pt.y - lpt.y, 0)
             return fail('Those two modules have no length to turn.') if run.length < 1.0.mm
-            delta = signed_deg(run, back_vector(left))
+            # Already turned backwards: the same button puts the run straight
+            # again, along the graphic-front right. He builds left to right, so
+            # the right-hand module is the one that swings.
+            target, label = turn_target(run, left)
+            delta = signed_deg(run, target)
             members = side_members(right, left)
             map = GEO.chain_rigid_map(rpt, lpt, delta)
             apply_map!(members, map)
             return fail('That end is already joined to something else.') unless link_pair!(left, lend, right, rend)
             share_wall!(left, [left] + members)
-            status!('Wave External 90. The post stays. Looking from the front, the graphic turned backwards.')
+            status!("Wave #{label}. The post stays. The right-hand module turned.")
             true
+          end
+
+          # [:backwards, 'External 90'] or the straight run. Closer angle wins,
+          # so a second press on an External 90 straightens it.
+          def turn_target(run, left)
+            back = back_vector(left)
+            straight = GEO.graphic_front_right_vector(left)
+            if signed_deg(run, back).abs <= signed_deg(run, straight).abs
+              [straight, 'Straight']
+            else
+              [back, 'External 90']
+            end
           end
 
           def selected_waves(model)

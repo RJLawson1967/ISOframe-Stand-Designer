@@ -2917,11 +2917,15 @@ b = new_module(2000, 8000)
 G.join_walls_with_feet!(a, b, join_type: :straight, end_a: :right)
 rel = a.transformation.inverse * b.transformation
 fb = new_fabric(0, 0)
-held = fb.transformation
+held_a = a.transformation
+held_b = b.transformation
+held_f = fb.transformation
 BR.join_pair!(fb, :left, a, :left, :straight)
+check(tr_close?(held_a, a.transformation) && tr_close?(held_b, b.transformation),
+      'P7 a Lumen run stays put when a Fabric is added')
 check(tr_close?(rel, a.transformation.inverse * b.transformation) && CH.component(graph_now, a).size == 2,
-      'P7 a Lumen chain stays one piece when the Lumen is the wall that moves')
-check(tr_close?(held, fb.transformation), 'P7 the Fabric that was clicked first stays put')
+      'P7 the Lumen modules stay joined to each other')
+check(!tr_close?(held_f, fb.transformation, 1.0), 'P7 the Fabric is the module that moves')
 
 # Mutation: if the Fabric join path is skipped, the join does not succeed.
 clear_all!
@@ -3136,6 +3140,14 @@ check(Math.hypot(sh[0] - ef2[0], sh[1] - ef2[1]) < 0.5, "W2 the extension still 
 check(eh2[1] > 700 && eh2[0].abs < 40, "W2 the graphic turns backwards, away from the front (#{eh2.inspect})")
 ff = tip_mm(further, :free)
 check(Math.hypot(ff[0] - eh2[0], ff[1] - eh2[1]) < 0.5, "W2 the module beyond the corner stays attached (#{ff.inspect})")
+check(WJ.pose_external!(starter, ext), 'W2 pressing External 90 again straightens the join')
+eh_back = tip_mm(ext, :hinge)
+check(eh_back[0] > 700 && eh_back[1].abs < 1.0, "W2 the right-hand module is back in line (#{eh_back.inspect})")
+check(Math.hypot(sh[0] - tip_mm(ext, :free)[0], sh[1] - tip_mm(ext, :free)[1]) < 0.5,
+      'W2 the shared post is the same one after the straighten')
+check(WJ.pose_external!(ext, starter), 'W2 a third press turns backwards again')
+eh_again = tip_mm(ext, :hinge)
+check(eh_again[1] > 700 && eh_again[0].abs < 40, "W2 the backwards turn still works (#{eh_again.inspect})")
 check(ISOframe::StandDesigner::Attributes.get(starter, SDC::KEY_FLEX).to_f == flex_before[0].to_f &&
       ISOframe::StandDesigner::Attributes.get(ext, SDC::KEY_FLEX).to_f == flex_before[1].to_f,
       'W2 flex angles are not changed')
@@ -3185,6 +3197,63 @@ check(bay.x > post.x + 100.mm, 'W5 the bay runs toward the open end, where the n
 oval_src = File.read(File.join(base, 'products/wave/oval_shelving.rb'))
 check(!oval_src.include?('join_straight') && oval_src.include?('Oval_Shelving_Extension_Module.skp'),
       'W5 shelving uses the uploaded module and does not snap Wave modules')
+check(!oval_src.include?('no full-height post'), 'W5 place does not require a full-height post')
+short_post = []
+[0, 36].each do |x|
+  [0, 36].each do |y|
+    [0.0, 900.0].each { |z| short_post << [x.to_f, y.to_f, z] }
+  end
+end
+(120..800).step(80) { |x| short_post << [x.to_f, 10.0, 700.0] }
+anchor = OS.post_anchor_mm(short_post)
+check(anchor && anchor[0] < 80, "W5 a post shorter than 1500 mm is still the right-hand end (#{anchor.inspect})")
+caps = []
+4.times { |i| caps << [10.0, i * 20.0, 900.0] }
+[0.0, 40.0, 900.0, 1800.0].each { |z| caps << [780.0, 10.0, z] }
+caps << [800.0, 20.0, 0.0]
+cap_post = OS.post_anchor_mm(caps)
+check(cap_post && cap_post[0] > 600, "W5 the end with the foot is the post when no column is found (#{cap_post.inspect})")
+
+# A Fabric must not land in an existing Lumen Internal 90. The run stays.
+# The Fabric moves to an outer free end.
+clear_all!
+la = new_module(0, 26000)
+lb = new_module(4000, 26000)
+G.join_walls_with_feet!(la, lb, join_type: :internal_90, end_a: :right)
+held_la = la.transformation
+held_lb = lb.transformation
+corner = G.tip_world_for_end(la, :right)
+graph = CH.build_graph($model)
+free_tips = []
+[la, lb].each do |w|
+  %i[left right].each do |en|
+    free_tips << G.tip_world_for_end(w, en) unless CH.end_taken?(graph, w, en)
+  end
+end
+fb = new_fabric(200, 26000)
+BR.join_pair!(la, :right, fb, :left, :straight)
+check(tr_close?(held_la, la.transformation) && tr_close?(held_lb, lb.transformation),
+      'W6 an Internal 90 Lumen run stays put when a Fabric is joined')
+fb_tips = [BR.fabric_tip(fb, :left), BR.fabric_tip(fb, :right)]
+corner_d = fb_tips.map { |t| t.distance(corner) }.min * 25.4
+free_d = free_tips.map { |ft| fb_tips.map { |t| t.distance(ft) }.min }.min * 25.4
+check(corner_d > 200 && free_d < 80, "W6 the Fabric meets a free end, not the corner (corner #{corner_d.round} mm, free #{free_d.round} mm)")
+
+# Lumen already on a Wave. Another Wave on the free end moves; the line does not.
+clear_all!
+wv = new_wave(0, 32000)
+la = new_module(5000, 32000)
+DK.join!(wv, :right, la)
+lb = new_module(9000, 32000)
+G.join_walls_with_feet!(la, lb, join_type: :straight, end_a: :right)
+held_wv = wv.transformation
+held_la = la.transformation
+wv2 = new_wave(14000, 32000)
+held2 = wv2.transformation
+DK.join!(wv2, :left, lb)
+check(tr_close?(held_wv, wv.transformation) && tr_close?(held_la, la.transformation),
+      'W6 the Wave and the docked Lumen stay put')
+check(!tr_close?(held2, wv2.transformation, 1.0), 'W6 the Wave added on the free end is the one that moves')
 
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)

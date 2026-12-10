@@ -143,23 +143,68 @@ module ISOframe
             got - midi
           end
 
-          # Full-height column. Returns [x_mm, y_mm] or nil.
-          def post_center_mm(points)
-            bins = {}
-            points.each do |x, y, z|
-              key = [(x / POST_CELL_MM).floor, (y / POST_CELL_MM).floor]
-              (bins[key] ||= []) << z
-            end
+          # The right-hand post, in source millimetres. A full-height column is
+          # preferred. A shorter post and foot still count: the open left end
+          # has neither, so the end that reaches the floor wins. Never raises
+          # when the mesh has points.
+          def post_anchor_mm(points)
+            return nil if points.nil? || points.empty?
+            post_column_mm(points) || post_from_end_cap(points)
+          end
+
+          def post_column_mm(points)
+            floor_z = points.map { |p| p[2] }.min
             best = nil
-            bins.each do |(kx, ky), zs|
-              next if zs.size < 6
-              span = zs.max - zs.min
-              next if span < POST_SPAN_MM
-              cx = (kx + 0.5) * POST_CELL_MM
-              cy = (ky + 0.5) * POST_CELL_MM
-              best = [span, cx, cy] if best.nil? || span > best[0]
+            [POST_CELL_MM, POST_CELL_MM * 2.0].each do |cell|
+              bins = {}
+              points.each do |x, y, z|
+                key = [(x / cell).floor, (y / cell).floor]
+                (bins[key] ||= []) << [x, y, z]
+              end
+              bins.each do |(kx, ky), pts|
+                next if pts.size < 4
+                zs = pts.map { |p| p[2] }
+                span = zs.max - zs.min
+                next if span < 400.0
+                next if zs.min > floor_z + 250.0
+                cx = pts.sum { |p| p[0] } / pts.size.to_f
+                cy = pts.sum { |p| p[1] } / pts.size.to_f
+                score = span + (zs.min <= floor_z + 40.0 ? 500.0 : 0.0)
+                best = [score, cx, cy] if best.nil? || score > best[0]
+              end
+              break if best
             end
             best ? [best[1], best[2]] : nil
+          end
+
+          # Looking along the long axis, the post end is the cap that reaches
+          # the floor. The other cap is the open end (no post, no foot).
+          def post_from_end_cap(points)
+            xs = points.map { |p| p[0] }
+            ys = points.map { |p| p[1] }
+            axis = (xs.max - xs.min) >= (ys.max - ys.min) ? 0 : 1
+            vals = points.map { |p| p[axis] }
+            lo = vals.min
+            hi = vals.max
+            span = hi - lo
+            return centroid_xy(points) if span < 50.0
+            band = [span * 0.18, 60.0].max
+            left = points.select { |p| p[axis] <= lo + band }
+            right = points.select { |p| p[axis] >= hi - band }
+            pick = end_cap_score(left) >= end_cap_score(right) ? left : right
+            pick = points if pick.empty?
+            centroid_xy(pick)
+          end
+
+          def end_cap_score(pts)
+            return -1.0 if pts.nil? || pts.size < 2
+            zs = pts.map { |p| p[2] }
+            zs.max - zs.min + (zs.min < (zs.max - 200.0) ? 400.0 : 0.0)
+          end
+
+          def centroid_xy(pts)
+            n = pts.size.to_f
+            [pts.sum { |p| p[0] } / n, pts.sum { |p| p[1] } / n]
           end
 
           def bay_point_mm(points, post)
@@ -248,8 +293,9 @@ module ISOframe
           def alignment_for(defn)
             pts = points_mm(defn)
             pts = normalize_units(pts)
-            post = post_center_mm(pts)
-            raise 'Oval shelving has no full-height post to place on the right.' unless post
+            raise 'Oval shelving geometry was empty.' if pts.empty?
+            post = post_anchor_mm(pts)
+            raise 'Oval shelving geometry has no points to place.' unless post
             bay = bay_point_mm(pts, post)
             min_z = pts.map { |p| p[2] }.min
             alignment_transform(post, bay, min_z)
@@ -257,8 +303,7 @@ module ISOframe
 
           def points_mm(defn)
             out = []
-            walk_vertices(defn.entities) do |v|
-              p = v.position
+            walk_points(defn.entities) do |p|
               out << [p.x * 25.4, p.y * 25.4, p.z * 25.4]
             end
             out
@@ -271,17 +316,21 @@ module ISOframe
             points.map { |x, y, z| [x / 25.4, y / 25.4, z / 25.4] }
           end
 
-          def walk_vertices(entities, depth = 0, &block)
+          # Nested groups are included in the parent definition's space, so a
+          # post that lives inside the imported mesh is still found.
+          def walk_points(entities, tr = nil, depth = 0, &block)
             return if entities.nil? || depth > 8
             entities.each do |e|
-              if e.is_a?(Sketchup::Edge)
-                e.vertices.each { |v| block.call(v) }
-              elsif e.is_a?(Sketchup::Face)
-                e.vertices.each { |v| block.call(v) }
-              elsif e.is_a?(Sketchup::Group)
-                walk_vertices(e.entities, depth + 1, &block)
-              elsif e.is_a?(Sketchup::ComponentInstance)
-                walk_vertices(e.definition.entities, depth + 1, &block)
+              if e.is_a?(Sketchup::Edge) || e.is_a?(Sketchup::Face)
+                e.vertices.each do |v|
+                  p = v.position
+                  p = tr.apply(p) if tr
+                  block.call(p)
+                end
+              elsif e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)
+                child = e.is_a?(Sketchup::Group) ? e.entities : e.definition.entities
+                local = e.transformation
+                walk_points(child, tr ? (tr * local) : local, depth + 1, &block)
               end
             end
           end
