@@ -125,12 +125,12 @@ module ISOframe
           JOIN_TYPE_STRAIGHT = :straight
           JOIN_TYPE_INTERNAL_90 = :internal_90
 
-          # ---- Wave <-> Lumen join (v0.1.132) ----
+          # ---- Wave <-> Lumen join (v0.1.132, width v0.1.137) ----
           # A Wave graphic stops at the centre of its end post, so the outer
-          # half of the end post (18.5 mm) shows no graphic. A Lumen module joined
-          # there gets a plain graphic strip of this width between the Wave
-          # graphic end and the Lumen edge (Lumen sits exactly this far out).
-          WAVE_STRIP_WIDTH_MM = 20.0
+          # half of that post (18.5 mm) shows no graphic. The infill strip is
+          # exactly that wide: the next panel's aluminium meets the post face
+          # (clearance zero) and the strip fills the graphic-less half.
+          WAVE_STRIP_WIDTH_MM = 18.5
           # Lumen graphic faces sit flush with the Wave graphic face: the Lumen
           # centre line is this far behind the Wave centre line (41 - 22.5).
           WAVE_FRONT_SHIFT_MM = 18.5
