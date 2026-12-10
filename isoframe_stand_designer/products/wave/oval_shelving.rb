@@ -1,11 +1,13 @@
 # frozen_string_literal: true
-# Wave Oval Shelving extension (v0.1.142).
+# Wave Oval Shelving extension.
 #
-# The bundled SKP is used as-is (Midi). It is placed with the same transform as
-# a normal extension: its post is the graphic-front right post, and the open
-# end meets the module on the left. Straight only. Height moves the top pelmet
-# by the Midi difference (Mini −200 mm, Maxi +200 mm) and leaves the rest.
-# Flex, join, and artwork files are not edited.
+# The bundled SKP is used as-is (Midi). The export lies on its back: the height
+# runs along Y and only the depth is vertical. Placement gives it a quarter
+# turn about the bay axis so the foot stays on the floor and the post stands
+# upright, then the same extension yaw as before: post on the graphic-front
+# right, open end against the module on the left. Straight only. Height moves
+# the top pelmet by the Midi difference (Mini −200 mm, Maxi +200 mm).
+# Flex, join, and artwork files are not edited. The SKP file is not rewritten.
 
 module ISOframe
   module StandDesigner
@@ -22,6 +24,7 @@ module ISOframe
           PELMET_BAND_MM = 180.0
           POST_CELL_MM = 40.0
           POST_SPAN_MM = 1500.0
+          UPRIGHT_KEY = 'oval_upright'
 
           class PlaceTool
             def activate
@@ -216,6 +219,52 @@ module ISOframe
             [far.sum { |p| p[0] } / n, far.sum { |p| p[1] } / n]
           end
 
+          # The export's long axis is Y (the height) and Z is only the depth, so a
+          # plan yaw leaves the module on its back. +90° about X lifts +Y onto +Z.
+          # The low end of Y is the foot, so it stays on the floor. Nil when Z is
+          # already the long axis.
+          def upright_rotation(points)
+            return nil if points.nil? || points.size < 2
+            spans = (0..2).map do |axis|
+              vals = points.map { |p| p[axis] }
+              vals.max - vals.min
+            end
+            return nil unless spans[1] > spans[0] && spans[1] > spans[2]
+            Geom::Transformation.axes(
+              Geom::Point3d.new(0, 0, 0),
+              Geom::Vector3d.new(1, 0, 0),
+              Geom::Vector3d.new(0, 0, 1),
+              Geom::Vector3d.new(0, -1, 0)
+            )
+          end
+
+          # After the quarter turn, the post is the densest column that runs
+          # nearly the full height and reaches the floor. The open end is thinner.
+          def upright_post_mm(points)
+            return nil if points.nil? || points.size < 4
+            zs = points.map { |p| p[2] }
+            zmin = zs.min
+            height = zs.max - zmin
+            return nil if height < 400.0
+            bins = {}
+            points.each do |x, y, z|
+              key = [(x / POST_CELL_MM).floor, (y / POST_CELL_MM).floor]
+              (bins[key] ||= []) << [x, y, z]
+            end
+            best = nil
+            bins.each_value do |pts|
+              next if pts.size < 8
+              pzs = pts.map { |p| p[2] }
+              span = pzs.max - pzs.min
+              next if span < height * 0.7
+              next if pzs.min > zmin + 80.0
+              next if best && pts.size <= best[0]
+              n = pts.size.to_f
+              best = [pts.size, pts.sum { |p| p[0] } / n, pts.sum { |p| p[1] } / n]
+            end
+            best ? [best[1], best[2]] : nil
+          end
+
           # Maps source millimetres into the extension definition: the post sits
           # on the hinge (graphic-front right) and the bay runs toward local +X
           # (the open end, where the module on the left supplies the post).
@@ -250,6 +299,7 @@ module ISOframe
             return existing if existing && !existing.image? && existing.entities.size > 0
 
             src = source_definition!(model)
+            ensure_upright!(src)
             defn = existing || model.definitions.add(name)
             inst = defn.entities.add_instance(src, alignment_for(src))
             copy = unique_definition!(model, inst)
@@ -281,6 +331,36 @@ module ISOframe
             found
           end
 
+          # Bakes the quarter turn into the loaded definition (not the SKP file)
+          # so the pelmet, which is the top of Z, is the real top of the module.
+          def ensure_upright!(defn)
+            return defn if %w[1 turned].include?(Attributes.get(defn, UPRIGHT_KEY, '').to_s)
+            pts = normalize_units(points_mm(defn))
+            tr = upright_rotation(pts)
+            if tr
+              bake_rotation!(defn, tr)
+              Attributes.set(defn, UPRIGHT_KEY, 'turned')
+            else
+              Attributes.set(defn, UPRIGHT_KEY, '1')
+            end
+            defn
+          end
+
+          def bake_rotation!(defn, tr)
+            ents = defn.entities
+            groups = []
+            verts = []
+            ents.each do |e|
+              if e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)
+                groups << e
+              elsif e.respond_to?(:vertices)
+                e.vertices.each { |v| verts << v }
+              end
+            end
+            ents.transform_entities(tr, groups) unless groups.empty?
+            ents.transform_entities(tr, verts.uniq) unless verts.empty?
+          end
+
           def find_shelf_definition(model)
             model.definitions.find do |defn|
               next false if defn.image?
@@ -294,7 +374,8 @@ module ISOframe
             pts = points_mm(defn)
             pts = normalize_units(pts)
             raise 'Oval shelving geometry was empty.' if pts.empty?
-            post = post_anchor_mm(pts)
+            turned = Attributes.get(defn, UPRIGHT_KEY, '').to_s == 'turned'
+            post = (turned ? upright_post_mm(pts) : nil) || post_anchor_mm(pts)
             raise 'Oval shelving geometry has no points to place.' unless post
             bay = bay_point_mm(pts, post)
             min_z = pts.map { |p| p[2] }.min
