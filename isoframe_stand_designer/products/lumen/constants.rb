@@ -59,6 +59,15 @@ module ISOframe
           POST_MM = 37.0
           HALF_POST_MM = POST_MM / 2.0
 
+          # ---- Auto-snap on Place (v0.1.128) ----
+          # Placing within this plan distance (mm) of a free module end snaps the
+          # new module Straight (collinear, tips touching, same front side).
+          # The pointer click and either tip of the new module both count.
+          SNAP_DISTANCE_MM = 200.0
+          # A module end counts as taken when another module's tip is this close,
+          # or an Internal 90 connector sits within 1.5 posts of it.
+          SNAP_OCCUPIED_TOL_MM = 5.0
+
           # ---- Colours ----
           FRAME_RGB = [196, 200, 204].freeze   # silver aluminium
           POST_RGB = [196, 200, 204].freeze

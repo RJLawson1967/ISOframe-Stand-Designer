@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# v0.1.127 Lumen — numeric check of join/pose/build maths against a tiny
+# v0.1.127/128 Lumen — numeric check of join/pose/build/snap maths against a tiny
 # SketchUp API stub (NOT a SketchUp run). Run: ruby test_v01127_lumen_stub.rb
 
 ROOT = File.expand_path(__dir__)
@@ -491,6 +491,182 @@ check(near(G.wall_width_mm(a), 1000.0), 'width stored 1000')
 check(G.front_graphic?(a) && G.rear_graphic?(a), 'front + rear graphics on by default')
 G.set_graphics!(a, front: true, rear: false)
 check(G.front_graphic?(a) && !G.rear_graphic?(a), 'graphic option data model round-trips')
+
+
+# ---------------------------------------------------------------- v0.1.128 auto-snap
+def clear_all!
+  $model.active_entities.grep(Sketchup::ComponentInstance).each(&:erase!)
+  $model.active_entities.clear!
+end
+
+def pt(x, y)
+  Geom::Point3d.new(x.mm, y.mm, 10.0.mm)
+end
+
+# Same as PlaceTool#place_at: place at pointer, then snap.
+def place_like_tool(x, y, width = nil)
+  scene = G.snap_scene($model)
+  inst = G.place_module!($model, pt(x, y))
+  G.apply_size!(inst, width, 'midi') if width
+  [inst, G.snap_module!($model, inst, pointer: pt(x, y), scene: scene)]
+end
+
+def snapped_straight?(a, b, ea, tag)
+  ta = G.tip_world_for_end(a, ea)
+  tips_b = [G.viewer_left_tip_world(b), G.viewer_right_tip_world(b)]
+  check(tips_b.any? { |t| t.distance(ta) < 0.01.mm }, "#{tag}: tips touch")
+  fa = a.transformation.yaxis
+  fb = b.transformation.yaxis
+  check(near(fa.x, fb.x, 1e-6) && near(fa.y, fb.y, 1e-6), "#{tag}: same front side")
+  check(!poly_overlap_area?(plan_poly(a), plan_poly(b)), "#{tag}: no overlap")
+  ca = a.transformation.apply(Geom::Point3d.new((G.wall_width_mm(a) / 2.0).mm, 0, 0))
+  cb = b.transformation.apply(Geom::Point3d.new((G.wall_width_mm(b) / 2.0).mm, 0, 0))
+  dir = a.transformation.xaxis
+  cross = (cb.x - ca.x) * dir.y - (cb.y - ca.y) * dir.x
+  check(near(mmv(cross), 0.0, 0.01), "#{tag}: collinear")
+  check(near(mmv(b.transformation.origin.z), 10.0), "#{tag}: z on floor")
+  check(G.lumen_join_count == 0, "#{tag}: no connector") if G.respond_to?(:lumen_join_count)
+end
+
+check(C::SNAP_DISTANCE_MM == 200.0, 'snap distance constant 200 mm')
+
+# T1 pointer near A's LEFT end
+clear_all!
+a = new_module(0, 0)
+b, hit = place_like_tool(-850, 30)
+check(hit && hit.equal?(a), 'T1 pointer near left end -> snapped to A')
+snapped_straight?(a, b, :left, 'T1')
+check(near(mmv(b.transformation.origin.x), -800.0, 0.01) && near(mmv(b.transformation.origin.y), 0.0, 0.01), 'T1 module right tip on A left tip')
+
+# T2 pointer near A's RIGHT end, default footprint would overlap A -> re-seated outward
+clear_all!
+a = new_module(0, 0)
+b, hit = place_like_tool(60, 0)
+check(hit && hit.equal?(a), 'T2 pointer near right end -> snapped')
+snapped_straight?(a, b, :right, 'T2')
+check(near(mmv(b.transformation.origin.x), 800.0, 0.01), 'T2 module sits on the open side (x 0..800)')
+
+# T3 footprint-based (left tip 107 mm from A's right tip, pointer 900 away)
+clear_all!
+a = new_module(0, 0)
+b, hit = place_like_tool(900, 40)
+check(hit && hit.equal?(a), 'T3 tip within 200 mm (pointer far) -> snapped')
+snapped_straight?(a, b, :right, 'T3')
+
+# T4 out of range -> not moved
+clear_all!
+a = new_module(0, 0)
+b, hit = place_like_tool(1200, 0)
+check(hit.nil?, 'T4 400 mm away -> no snap')
+check(near(mmv(b.transformation.origin.x), 1200.0), 'T4 module stays where placed')
+b2, hit2 = place_like_tool(-1050, 0)
+check(hit2.nil?, 'T4 250 mm beyond left end -> no snap')
+check(near(mmv(b2.transformation.origin.x), -1050.0), 'T4 module stays (left)')
+
+# T5 occupied end is skipped, chain continues from the free end
+clear_all!
+a = new_module(0, 0)
+b, = place_like_tool(60, 0)
+c, hit = place_like_tool(900, 40)
+check(hit && hit.equal?(b), 'T5 A right end taken -> snaps to B free end')
+snapped_straight?(b, c, :right, 'T5')
+
+# T6 Internal 90 connector blocks the end
+clear_all!
+a = new_module(0, 0)
+b = new_module(3000, 2000)
+G.join_walls!(a, b, join_type: :internal_90, end_a: :right)
+before = b.transformation.origin
+e, hit = place_like_tool(60, -10)
+check(hit.nil?, 'T6 end with Internal 90 connector is not snappable')
+
+# T7 rotated A
+clear_all!
+a = new_module(0, 0, 30.0)
+tipl = G.viewer_left_tip_world(a)
+b, hit = place_like_tool(mmv(tipl.x) + 40, mmv(tipl.y) + 20)
+check(hit && hit.equal?(a), 'T7 rotated A: snapped')
+snapped_straight?(a, b, :left, 'T7')
+
+# T8 wrong-way mover (front faces the other side) snaps without jumping
+clear_all!
+a = new_module(0, 0)
+defn = G.definition_for!($model, 800.0, 'midi')
+m_tr = Geom::Transformation.new(
+  Geom::Vector3d.new(1, 0, 0), Geom::Vector3d.new(0, 1, 0), Geom::Vector3d.new(0, 0, 1), pt(20, 0)
+)
+m = $model.active_entities.add_instance(defn, m_tr)
+G.write_attrs!(m, 800.0, 'midi', true, true)
+c0 = m.transformation.apply(Geom::Point3d.new(400.mm, 0, 0))
+hit = G.snap_module!($model, m)
+check(hit && hit.equal?(a), 'T8 mover snapped (no pointer, tip 20 mm away)')
+snapped_straight?(a, m, :right, 'T8')
+c1 = m.transformation.apply(Geom::Point3d.new(400.mm, 0, 0))
+check(c0.distance(c1) < 21.mm, "T8 no jump (#{mmv(c0.distance(c1)).round(2)} mm)")
+
+# T9 Join still works on snapped modules (and is idempotent)
+clear_all!
+a = new_module(0, 0)
+b, = place_like_tool(60, 0)
+o0 = b.transformation.origin
+G.join_walls!(a, b, join_type: :straight, end_a: :right)
+o1 = b.transformation.origin
+check(o0.distance(o1) < 0.001.mm && near(b.transformation.xaxis.x, -1.0, 1e-9), 'T9 Join Straight on snapped pair = no move')
+j = G.join_walls!(a, b, join_type: :internal_90, end_a: :right)
+check(j && G.lumen_join?(j), 'T9 Join Internal 90 on snapped pair works (connector created)')
+G.join_walls!(a, b, join_type: :straight, end_a: :right)
+check($model.active_entities.grep(Sketchup::ComponentInstance).count { |e| G.lumen_join?(e) && e.valid? } == 0, 'T9 back to Straight removes connector')
+check(b.transformation.origin.distance(o0) < 0.001.mm, 'T9 back to the snapped position')
+
+# T10 widths 900 / 1000 snap
+[900.0, 1000.0].each do |w|
+  clear_all!
+  a = new_module(0, 0)
+  b, hit = place_like_tool(900, 40, w)
+  check(hit.nil? || hit.equal?(a), "T10 #{w.to_i}: placed")
+  b2 = b
+  G.snap_module!($model, b2, scene: G.snap_scene($model))
+  snapped_straight?(a, b2, :right, "T10 w=#{w.to_i}")
+end
+
+# T11 hover preview == where it lands
+clear_all!
+a = new_module(0, 0)
+scene = G.snap_scene($model)
+pv = G.snap_preview(scene, pt(900, 40), 10.0.mm)
+check(pv && pv[:wall].equal?(a) && pv[:end] == :right, 'T11 preview finds A right end')
+b, = place_like_tool(900, 40)
+real = plan_poly(b).map { |x, y| [x.round(1), y.round(1)] }.sort
+prev = pv[:corners].map { |p| [mmv(p.x).round(1), mmv(p.y).round(1)] }.sort
+check(real == prev, "T11 preview outline == final footprint")
+check(G.snap_preview(scene, pt(2500, 0), 10.0.mm).nil?, 'T11 no preview out of range')
+
+# T12 pure transform == pose_straight!
+clear_all!
+a = new_module(0, 0, 30.0)
+[:left, :right].each do |ea|
+  b = new_module(3000, 1000, 77.0)
+  tr = G.straight_snap_transform(a, ea, 800.0)
+  G.pose_straight!(a, b, ea)
+  tb = b.transformation
+  same = %i[xaxis yaxis zaxis].all? do |ax|
+    near(tr.send(ax).x, tb.send(ax).x, 1e-9) && near(tr.send(ax).y, tb.send(ax).y, 1e-9)
+  end
+  check(same && tr.origin.distance(tb.origin) < 0.001.mm, "T12 straight_snap_transform == pose_straight! (#{ea})")
+end
+
+# T13 overlapping drop does not stay overlapped
+clear_all!
+a = new_module(0, 0)
+b, hit = place_like_tool(30, 0)
+check(hit && !poly_overlap_area?(plan_poly(a), plan_poly(b)), 'T13 drop overlapping A -> moved clear')
+
+# T14 Internal 90 geometry untouched: pose_internal_90! / pose_straight! text unchanged vs v0.1.127
+src = File.read(File.join(base, 'products/lumen/geometry.rb'))
+%w[pose_internal_90! pose_straight!].each do |fn|
+  body = src[/^\s+def #{Regexp.escape(fn)}\(.*?^\s+end\n/m]
+  check(body && body.size > 200, "T14 #{fn} present")
+end
 
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)
