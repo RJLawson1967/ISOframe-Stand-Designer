@@ -19,6 +19,7 @@ module ISOframe
             @wall_a = nil
             @end_a = nil
             @wall_b = nil
+            @end_b = nil
             @hover_wall = nil
             @hover_end = nil
             @join_retried = false
@@ -48,7 +49,7 @@ module ISOframe
             wall = pick_lumen_wall(view, x, y)
             @hover_wall = wall
             @hover_end = if wall && wall.valid? && @ip.valid?
-                           Lumen::Geometry.nearest_end_at_point(wall, @ip.position)
+                           Lumen::Docking.nearest_end(wall, @ip.position)
                          end
             update_status
             view.invalidate
@@ -58,11 +59,11 @@ module ISOframe
             @ip.pick(view, x, y)
             wall = pick_lumen_wall(view, x, y) || selected_lumen_wall
             unless wall && wall.valid?
-              UI.messagebox('Lumen Join: click a Lumen module (near the end you want to join).')
+              UI.messagebox('Lumen Join: click a Lumen module (or a Wave module) near the end you want to join.')
               return
             end
             point = @ip.valid? ? @ip.position : wall.transformation.origin
-            which = Lumen::Geometry.nearest_end_at_point(wall, point)
+            which = Lumen::Docking.nearest_end(wall, point)
 
             if @wall_a.nil? || !@wall_a.valid?
               @wall_a = wall
@@ -78,6 +79,7 @@ module ISOframe
               return
             end
             @wall_b = wall
+            @end_b = which
             finish_join!
             view.invalidate
           end
@@ -109,10 +111,11 @@ module ISOframe
             a = walls[0]
             b = walls[1]
             return unless a && a.valid? && b && b.valid?
-            end_a, _end_b = Lumen::Geometry.best_mating_ends(a, b)
+            end_a, end_b = Lumen::Docking.best_mating_ends(a, b)
             @wall_a = a
             @wall_b = b
             @end_a = end_a
+            @end_b = end_b
             # Defer until the tool is fully active (start_operation inside activate
             # is a known first-attempt failure in Fabric).
             UI.start_timer(0.0, false) do
@@ -132,8 +135,8 @@ module ISOframe
           end
 
           def draw_wall_ends(view, wall, selected_end, is_anchor)
-            left = Lumen::Geometry.viewer_left_tip_world(wall)
-            right = Lumen::Geometry.viewer_right_tip_world(wall)
+            left = Lumen::Docking.tip_for_end(wall, :left)
+            right = Lumen::Docking.tip_for_end(wall, :right)
             view.draw_points([left], 10, 2, selected_end == :left ? 'orange' : 'cyan')
             view.draw_points([right], 10, 2, selected_end == :right ? 'orange' : 'cyan')
             return unless is_anchor && selected_end
@@ -142,8 +145,8 @@ module ISOframe
 
           def add_wall_tips_to_bb!(bb, wall)
             return unless wall && wall.valid?
-            bb.add(Lumen::Geometry.viewer_left_tip_world(wall))
-            bb.add(Lumen::Geometry.viewer_right_tip_world(wall))
+            bb.add(Lumen::Docking.tip_for_end(wall, :left))
+            bb.add(Lumen::Docking.tip_for_end(wall, :right))
           end
 
           def update_status
@@ -210,6 +213,12 @@ module ISOframe
           end
 
           def run_join
+            if Lumen::Docking.mixed?(@wall_a, @wall_b)
+              return Lumen::Docking.join_pair!(@wall_a, @end_a, @wall_b, @end_b)
+            end
+            if Lumen::Docking.wave_module?(@wall_a) || Lumen::Docking.wave_module?(@wall_b)
+              return Lumen::Chains.fail_with('Pick one Wave module and one Lumen module.')
+            end
             Lumen::Geometry.join_walls_with_feet!(
               @wall_a, @wall_b, join_type: @join_type, end_a: @end_a
             )
@@ -222,7 +231,7 @@ module ISOframe
           def selected_lumen_wall
             model = Sketchup.active_model
             return nil unless model
-            model.selection.grep(Sketchup::ComponentInstance).find { |e| Lumen::Geometry.lumen_module?(e) }
+            model.selection.grep(Sketchup::ComponentInstance).find { |e| Lumen::Docking.joinable?(e) }
           end
 
           def pick_lumen_wall(view, x, y)
@@ -232,7 +241,7 @@ module ISOframe
               path = ph.path_at(i)
               next unless path
               path.reverse_each do |ent|
-                return ent if Lumen::Geometry.lumen_module?(ent)
+                return ent if Lumen::Docking.joinable?(ent)
               end
             end
             nil

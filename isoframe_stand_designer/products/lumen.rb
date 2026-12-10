@@ -54,6 +54,14 @@ module ISOframe
 
         def run_join!
           return unless License.require_active!
+          pair = Docking.selected_pair(Sketchup.active_model)
+          if pair
+            # One Wave module + one Lumen module: always Straight (plus the 20 mm strip).
+            Sketchup.active_model.select_tool(
+              JoinTool.new(join_type: Constants::JOIN_TYPE_STRAIGHT, preset_walls: pair)
+            )
+            return true
+          end
           walls = FrameSize.lumen_walls_in_selection
           # 3 or more modules selected: Straight only, snapped end to end in one line.
           return Chains.run_multi_join!(walls) if walls.size >= 3

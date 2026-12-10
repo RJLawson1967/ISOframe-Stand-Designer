@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# v0.1.127/128/129/130/131 Lumen — numeric check of join/pose/build/snap maths against a tiny
+# v0.1.127/128/129/130/131/132 Lumen — numeric check of join/pose/build/snap maths against a tiny
 # SketchUp API stub (NOT a SketchUp run). Run: ruby test_v01127_lumen_stub.rb
 
 ROOT = File.expand_path(__dir__)
@@ -16,6 +16,10 @@ end
 class Numeric
   def mm
     self / 25.4
+  end
+
+  def degrees
+    self * Math::PI / 180.0
   end
 end
 
@@ -49,6 +53,14 @@ module Geom
       k = length
       raise 'zero' if k < 1e-12
       @x *= l / k; @y *= l / k; @z *= l / k
+    end
+
+    def transform(tr)
+      tr.apply_vec(self)
+    end
+
+    def cross(o)
+      Vector3d.new(y * o.z - z * o.y, z * o.x - x * o.z, x * o.y - y * o.x)
     end
   end
 
@@ -119,7 +131,40 @@ end
 
 module Sketchup
   class Color
-    def initialize(*_a); end
+    attr_reader :rgb
+    def initialize(*a)
+      @rgb = a
+    end
+  end
+
+  class Material
+    attr_accessor :name, :color, :alpha
+    def initialize(name)
+      @name = name
+      @alpha = 1.0
+    end
+  end
+
+  class Materials
+    def initialize
+      @h = {}
+    end
+
+    def [](n)
+      @h[n]
+    end
+
+    def add(n)
+      @h[n] = Material.new(n)
+    end
+
+    def size
+      @h.size
+    end
+
+    def names
+      @h.keys
+    end
   end
 
   class Entity
@@ -265,10 +310,11 @@ module Sketchup
   end
 
   class Model
-    attr_reader :active_entities, :definitions
+    attr_reader :active_entities, :definitions, :materials
     def initialize
       @active_entities = Entities.new
       @definitions = Defs.new
+      @materials = Materials.new
     end
   end
 
@@ -320,7 +366,7 @@ module ISOframe
 end
 
 base = File.join(ROOT, 'isoframe_stand_designer')
-%w[constants attributes products/lumen/constants products/lumen/geometry products/lumen/feet products/lumen/chains].each do |f|
+%w[constants attributes geometry products/lumen/constants products/lumen/geometry products/lumen/feet products/lumen/chains products/lumen/docking products/lumen/look].each do |f|
   load File.join(base, "#{f}.rb")
 end
 
@@ -1178,15 +1224,17 @@ snap_ab = snapshot([a, b])
 res = G.join_walls_with_feet!(b, c, join_type: :straight, end_a: :left)
 check(res && snap_ab.zip([a, b]).all? { |t, w| tr_close?(t, w.transformation) } && CH.component(graph_now, c).size == 3,
       'H5 clicked chain first: single still moves, chain stays')
-# wrong end (already joined end) refused, nothing moves
+# v0.1.132 (INTENDED CHANGE 1): clicking the already joined end of an end module
+# attaches to that module's FREE end instead of refusing.
 clear_all!
 a = new_module(0, 0); b = new_module(4000, 0)
 G.join_walls_with_feet!(a, b, join_type: :straight, end_a: :left)
 d = new_module(-3000, 2500, 77.0)
-snap_all = snapshot([a, b, d])
+snap_ab = snapshot([a, b])
 res = G.join_walls_with_feet!(a, d, join_type: :straight, end_a: :left)
-check(res == false && CH.last_error.to_s.include?('already joined') && snap_all.zip([a, b, d]).all? { |t, w| tr_close?(t, w.transformation) },
-      "H5 joining onto an already joined end is refused, nothing moves (#{CH.last_error.inspect})")
+check(res && snap_ab.zip([a, b]).all? { |t, w| tr_close?(t, w.transformation) } && CH.component(graph_now, d).size == 3 &&
+      G.viewer_right_tip_world(a).distance(G.viewer_left_tip_world(d)) < 0.01.mm,
+      "H5 clicked the joined end of an end module: attaches to its FREE end (#{CH.last_error.inspect})")
 res = G.join_walls_with_feet!(a, b, join_type: :straight, end_a: :left)
 check(res, 'H5 re-joining the same two modules still works')
 
@@ -1253,6 +1301,88 @@ nb = G.place_module!($model, click)
 hit = G.snap_module!($model, nb, pointer: click)
 check(hit && pre_ch.zip(ch).all? { |t, w| tr_close?(t, w.transformation) } && CH.component(graph_now, nb).size == 4, 'H9 Place snap to a chain end: chain stays, new module joins it')
 
+
+OPP_E = { left: :right, right: :left }.freeze
+# H11 (v0.1.132) attach to either free end of a row of 3, from either click order,
+# whichever end was clicked; smallest chain moves; middle module still refused
+[[0, :right], [2, :left]].each do |idx, free_e|
+  %i[left right].each do |clicked|
+    %w[row_first single_first].each do |order|
+      clear_all!
+      row = build_row(3, 0, 0, 5.0)
+      sn = snapshot(row)
+      s1 = new_module(-2500, 3500, 71.0)
+      endm = row[idx]
+      res = if order == 'row_first'
+              G.join_walls_with_feet!(endm, s1, join_type: :straight, end_a: clicked)
+            else
+              G.join_walls_with_feet!(s1, endm, join_type: :straight, end_a: clicked)
+            end
+      tipw = G.tip_world_for_end(endm, free_e)
+      touch = [G.viewer_left_tip_world(s1), G.viewer_right_tip_world(s1)].any? { |t| t.distance(tipw) < 0.01.mm }
+      tag = "H11 row end #{idx} (free #{free_e}), clicked #{clicked}, #{order}"
+      check(res && sn.zip(row).all? { |t, w| tr_close?(t, w.transformation) }, "#{tag}: row stays put (#{CH.last_error.inspect})")
+      check(touch && CH.component(graph_now, s1).size == 4 && collinear_all?(row + [s1]) && same_front?(row + [s1]) &&
+            no_frame_overlaps?(row + [s1]), "#{tag}: single attached at the free end, in line, same front")
+    end
+  end
+end
+# middle module has no free end: still refused, nothing moves
+clear_all!
+row = build_row(3, 0, 0, 5.0)
+s1 = new_module(-2500, 3500, 71.0)
+sn = snapshot(row + [s1])
+res = G.join_walls_with_feet!(row[1], s1, join_type: :straight, end_a: :left)
+check(res == false && CH.last_error.to_s.include?('already joined') && sn.zip(row + [s1]).all? { |t, w| tr_close?(t, w.transformation) },
+      "H11 middle module of a row: both ends joined, refused (#{CH.last_error.inspect})")
+# the right end of a row of 2 also takes a module on its free side, then the row can keep growing both ways
+clear_all!
+row = build_row(2, 0, 0)
+x1 = new_module(-2000, 3000, 20.0)
+x2 = new_module(6000, -2000, 99.0)
+G.join_walls_with_feet!(row[0], x1, join_type: :straight, end_a: :right)
+G.join_walls_with_feet!(row[1], x2, join_type: :straight, end_a: :left)
+all4 = row + [x1, x2]
+check(CH.component(graph_now, x1).size == 4 && collinear_all?(all4) && same_front?(all4) && no_frame_overlaps?(all4), 'H11 modules attached to BOTH ends of a row -> one line of 4')
+
+# H12 (v0.1.132, INTENDED CHANGE 2) the group with the FEWEST modules moves
+clear_all!
+big = build_row(4, 0, 0, 12.0)
+small = build_row(2, 6000, 6000, 41.0)
+sb = snapshot(big)
+free_big = CH.free_ends(graph_now, big)
+(wa, ea) = free_big.first
+wb, _eb = CH.free_ends(graph_now, small).find { |_w, e| e == OPP_E[ea] }
+res = G.join_walls_with_feet!(wa, wb, join_type: :straight, end_a: ea)
+check(res && sb.zip(big).all? { |t, w| tr_close?(t, w.transformation) } && CH.component(graph_now, big[0]).size == 6,
+      'H12 chain of 2 clicked second: the 2-chain moves, the 4-chain stays')
+clear_all!
+big = build_row(4, 0, 0, 12.0)
+small = build_row(2, 6000, 6000, 41.0)
+sb = snapshot(big)
+(wa, ea) = CH.free_ends(graph_now, small).first
+wb, _eb = CH.free_ends(graph_now, big).find { |_w, e| e == OPP_E[ea] }
+res = G.join_walls_with_feet!(wa, wb, join_type: :straight, end_a: ea)
+check(res && sb.zip(big).all? { |t, w| tr_close?(t, w.transformation) } && CH.component(graph_now, big[0]).size == 6,
+      'H12 chain of 2 clicked FIRST: still the 2-chain moves, the 4-chain stays')
+clear_all!
+c1 = build_row(3, 0, 0, 12.0)
+c2 = build_row(3, 6000, 6000, 41.0)
+s1 = snapshot(c1)
+(wa, ea) = CH.free_ends(graph_now, c1).first
+(wb, _eb) = CH.free_ends(graph_now, c2).find { |_w, e| e == OPP_E[ea] }
+res = G.join_walls_with_feet!(wa, wb, join_type: :straight, end_a: ea)
+check(res && s1.zip(c1).all? { |t, w| tr_close?(t, w.transformation) } && CH.component(graph_now, c1[0]).size == 6,
+      'H12 tie (3 + 3): second-clicked chain moves, first stays')
+clear_all!
+r5 = build_row(5, 0, 0, 12.0)
+one = new_module(-3000, 3000, 55.0)
+s5 = snapshot(r5)
+(wa, ea) = CH.free_ends(graph_now, r5).first
+res = G.join_walls_with_feet!(one, wa, join_type: :straight, end_a: OPP_E[ea])
+check(res && s5.zip(r5).all? { |t, w| tr_close?(t, w.transformation) } && CH.component(graph_now, one).size == 6,
+      'H12 single vs chain unchanged: the single moves')
+
 # H10 locked code: feet.rb and the join/pose functions are byte-identical to v0.1.130 / v0.1.127
 require 'digest'
 def fn_src(src, name)
@@ -1278,6 +1408,364 @@ geo_src = File.read(File.join(base, 'products/lumen/geometry.rb'))
   body = fn_src(geo_src, fn)
   check(body && Digest::MD5.hexdigest(body) == dig, "H10 #{fn} is text-identical to v0.1.130 (LOCKED)")
 end
+
+
+# =====================================================================
+# I  v0.1.132  Wave <-> Lumen docking + 20 mm graphic strip
+# =====================================================================
+DK = L::Docking
+SDC = ISOframe::StandDesigner::Constants
+WGEO = ISOframe::StandDesigner::Geometry
+
+def wave_defn
+  $model.definitions['dummy wave'] || $model.definitions.add('dummy wave')
+end
+
+def new_wave(x, y, type: 'starter', height: 'midi', flex: 0.0, yaw_deg: 0.0, mid: nil)
+  tr = Geom::Transformation.new(
+    Geom::Vector3d.new(-1, 0, 0), Geom::Vector3d.new(0, -1, 0), Geom::Vector3d.new(0, 0, 1),
+    Geom::Point3d.new(x.mm, y.mm, 10.0.mm)
+  )
+  if yaw_deg != 0.0
+    a = yaw_deg * Math::PI / 180.0
+    rot = Geom::Transformation.new(
+      Geom::Vector3d.new(Math.cos(a), Math.sin(a), 0), Geom::Vector3d.new(-Math.sin(a), Math.cos(a), 0),
+      Geom::Vector3d.new(0, 0, 1), Geom::Point3d.new(0, 0, 0)
+    )
+    tr = rot * tr
+  end
+  inst = $model.active_entities.add_instance(wave_defn, tr)
+  ISOframe::StandDesigner::Attributes.set_many(inst, {
+    SDC::KEY_RANGE => SDC::RANGE_WAVE, SDC::KEY_TYPE => type, SDC::KEY_HEIGHT => height,
+    SDC::KEY_FLEX => flex, SDC::KEY_MODULE_ID => (mid || "mod_#{inst.entityID}")
+  })
+  inst
+end
+
+def wave_snap(w)
+  w.transformation
+end
+
+# Wave end frame in plain numbers (independent of Docking): hinge = local x 18.5, open = 818.5
+def wave_local_to_world(w, lx, ly = 0.0)
+  w.transformation.apply(Geom::Point3d.new(lx.mm, ly.mm, 0))
+end
+
+def in_frame(frame_tr, pt)
+  p = frame_tr.inverse.apply(pt)
+  [mmv(p.x), mmv(p.y), mmv(p.z)]
+end
+
+def strip_box_in_frame(strip, frame_tr)
+  pts = []
+  strip.definition.entities.grep(Sketchup::Group).each do |g|
+    g.entities.grep(Sketchup::Face).each do |f|
+      f.pts.each { |q| pts << in_frame(frame_tr, strip.transformation.apply(q)) }
+    end
+  end
+  [0, 1, 2].map { |i| [pts.map { |q| q[i] }.min, pts.map { |q| q[i] }.max] }
+end
+
+def all_strips
+  DK.strips($model)
+end
+
+# I1 hinge (viewer-right) end of a Wave module
+clear_all!
+wv = new_wave(0, 0)
+lm = new_module(5000, 3000, 40.0)
+wsnap = wave_snap(wv)
+strip = DK.join!(wv, :right, lm)
+check(strip && DK.strip?(strip), 'I1 join returns the strip instance')
+check(tr_close?(wsnap, wv.transformation), 'I1 Wave module never moves')
+fr = DK.end_frame(wv, :right)[:frame]
+tip_l = G.viewer_left_tip_world(lm)
+tl = in_frame(fr, tip_l)
+check(near(tl[0], -20.0, 0.01) && near(tl[1], -18.5, 0.01), "I1 Lumen left tip is 20 mm out along the wall, 18.5 mm behind (#{tl.map { |v| v.round(3) }})")
+check(near(lm.transformation.xaxis.x, wv.transformation.xaxis.x, 1e-9) && near(lm.transformation.yaxis.y, wv.transformation.yaxis.y, 1e-9),
+      'I1 Lumen axes = Wave axes (same front, parallel)')
+box = strip_box_in_frame(strip, fr)
+check(near(box[0][0], -20.0, 0.01) && near(box[0][1], 0.0, 0.01), "I1 strip spans 20 mm: Wave graphic end to Lumen edge (#{box[0].map { |v| v.round(3) }})")
+check(near(box[1][0], 19.5, 0.01) && near(box[1][1], 22.5, 0.01), "I1 strip face y 19.5..22.5 = Wave graphic plane (#{box[1].map { |v| v.round(3) }})")
+check(near(box[2][0], 10.0, 0.01) && near(box[2][1], 10.0 + 2270.0, 0.01), "I1 strip z = Wave graphic z (10..2280) (#{box[2].map { |v| v.round(3) }})")
+check(near(-18.5 + C::HALF_DEPTH_MM + C::GRAPHIC_CLEARANCE_MM + C::GRAPHIC_THICKNESS_MM, 22.5), 'I1 Lumen front sheet outer face is flush with Wave graphic outer face')
+check(near(WGEO::GRAPHIC_PLAIN_RGB[0], 230), 'I1 strip colour comes from the Wave graphic tint (read-only)')
+a = ISOframe::StandDesigner::Attributes
+check(a.get(strip, SDC::KEY_FLOOR_SLIDE) == '1' && a.get(strip, C::KEY_STRIP_WAVE_END) == 'right' &&
+      a.get(strip, C::KEY_STRIP_LUMEN_PID) == G.persistent_id_str(lm), 'I1 strip: floor lock + links stored')
+check(strip.name == 'ISOframe Wave Strip' && strip.definition.name.start_with?('ISOframe Wave Strip'), 'I1 clearly named strip component')
+check(CH.component(graph_now, lm).size == 1, 'I1 Wave module is not part of the Lumen chain graph')
+
+# I2 open (viewer-left) end of a starter
+clear_all!
+wv = new_wave(0, 0)
+lm = new_module(5000, 3000, 40.0)
+strip = DK.join!(wv, :left, lm)
+fr = DK.end_frame(wv, :left)[:frame]
+tr_pt = in_frame(fr, G.viewer_right_tip_world(lm))
+check(strip && near(tr_pt[0], 20.0, 0.01) && near(tr_pt[1], -18.5, 0.01), "I2 open end: Lumen right tip 20 mm out (#{tr_pt.map { |v| v.round(3) }})")
+box = strip_box_in_frame(strip, fr)
+check(near(box[0][0], 0.0, 0.01) && near(box[0][1], 20.0, 0.01), 'I2 open end strip spans Wave graphic end .. Lumen edge')
+w_open = WGEO.world_open_end(wv)
+check(near(mmv(w_open.x), 0.0 - 818.5, 0.01), 'I2 open end = local x 818.5 (Wave graphic end at post centre)')
+
+# I3 flexed free end follows the post yaw
+clear_all!
+wv = new_wave(0, 0, flex: 30.0)
+lm = new_module(5000, 3000, 40.0)
+strip = DK.join!(wv, :left, lm)
+th = 30.0 * Math::PI / 180.0
+xl = Geom::Vector3d.new(Math.cos(th), Math.sin(th), 0).transform(wv.transformation)
+check(strip && near(lm.transformation.xaxis.x * xl.x + lm.transformation.xaxis.y * xl.y, 1.0, 1e-6), 'I3 flexed free end: Lumen runs along the outgoing post direction')
+fr = DK.end_frame(wv, :left)[:frame]
+tr_pt = in_frame(fr, G.viewer_right_tip_world(lm))
+check(near(tr_pt[0], 20.0, 0.01) && near(tr_pt[1], -18.5, 0.01), 'I3 flexed: same 20 mm / 18.5 mm relation in the end frame')
+
+# I4 heights
+%w[mini midi maxi].each do |hk|
+  clear_all!
+  wv = new_wave(0, 0, height: hk)
+  lm = new_module(4000, 2000)
+  st = DK.join!(wv, :right, lm)
+  fr = DK.end_frame(wv, :right)[:frame]
+  zb = strip_box_in_frame(st, fr)[2]
+  want_top = 10.0 + SDC::HEIGHTS_MM[hk]
+  check(st && near(zb[0], 10.0, 0.01) && near(zb[1], want_top, 0.01) && near(zb[1], WGEO.graphic_z_top_mm(SDC::HEIGHTS_MM[hk]), 0.01),
+        "I4 #{hk}: strip height = Wave graphic height (top #{zb[1].round(2)})")
+end
+# height change on the Wave module -> strip refreshed on sync
+clear_all!
+wv = new_wave(0, 0, height: 'midi')
+lm = new_module(4000, 2000)
+st = DK.join!(wv, :right, lm)
+a.set(wv, SDC::KEY_HEIGHT, 'maxi')
+DK.sync!($model)
+fr = DK.end_frame(wv, :right)[:frame]
+check(all_strips.size == 1 && near(strip_box_in_frame(all_strips[0], fr)[2][1], 10.0 + 2470.0, 0.01), 'I4 Wave height change: strip follows on sync')
+
+# I5 a Lumen chain docks as a whole (rigid), Wave stays
+clear_all!
+wv = new_wave(0, 0)
+ch = build_row(3, 3000, 2500, 33.0)
+rel0 = [ch[0].transformation.inverse * ch[1].transformation, ch[1].transformation.inverse * ch[2].transformation]
+wsnap = wave_snap(wv)
+# dock the chain by its END module (chain end facing the Wave hinge end)
+cand = nil
+%i[left right].each do |e|
+  m = ch.find { |w| CH.free_ends(graph_now, [w]).any? { |_, ee| ee == e } && CH.free_ends(graph_now, ch).any? { |ww, ee| ww.entityID == w.entityID && ee == e } }
+  cand = [m, e] if m && e == :left
+end
+mod, _e = cand
+st = DK.join!(wv, :right, mod)
+rel1 = [ch[0].transformation.inverse * ch[1].transformation, ch[1].transformation.inverse * ch[2].transformation]
+check(st && tr_close?(wsnap, wv.transformation), 'I5 chain docked, Wave unmoved')
+check(rel0.zip(rel1).all? { |x, y| tr_close?(x, y) } && CH.component(graph_now, ch[0]).size == 3, 'I5 the whole chain moved rigidly (still one group, same relative poses)')
+fr = DK.end_frame(wv, :right)[:frame]
+tl = in_frame(fr, G.viewer_left_tip_world(mod))
+check(near(tl[0], -20.0, 0.01) && near(tl[1], -18.5, 0.01), 'I5 docked module sits 20 mm out, flush')
+check(no_frame_overlaps?(ch), 'I5 no Lumen overlaps after the move')
+
+# I6 Lumen docked to Wave row A, then joined to Wave row B: row B (+ its table) moves
+clear_all!
+wa = new_wave(0, 0)
+lm = new_module(5000, 3000, 12.0)
+DK.join!(wa, :right, lm)
+
+def new_wave_row(x, y, yaw)
+  w1 = new_wave(x, y, yaw_deg: yaw)
+  a = ISOframe::StandDesigner::Attributes
+  a.set(w1, SDC::KEY_MODULE_ID, "mod_s#{w1.entityID}")
+  hinge = DK.end_frame(w1, :right)
+  tr = Geom::Transformation.new(
+    hinge[:xa], hinge[:ya], hinge[:za],
+    Geom::Point3d.new(hinge[:tip].x - hinge[:xa].x * 818.5.mm, hinge[:tip].y - hinge[:xa].y * 818.5.mm, 10.0.mm)
+  )
+  w2 = $model.active_entities.add_instance(wave_defn, tr)
+  a.set_many(w2, { SDC::KEY_RANGE => SDC::RANGE_WAVE, SDC::KEY_TYPE => 'extension', SDC::KEY_HEIGHT => 'midi',
+                   SDC::KEY_FLEX => 0.0, SDC::KEY_MODULE_ID => "mod_e#{w2.entityID}" })
+  table = $model.active_entities.add_instance(wave_defn, Geom::Transformation.new(nil, nil, nil, Geom::Point3d.new((x + 100).mm, (y + 100).mm, 10.0.mm)))
+  a.set(table, SDC::KEY_TABLE_HOST, a.get(w1, SDC::KEY_MODULE_ID))
+  [w1, w2, table]
+end
+
+wb1, wb2, table = new_wave_row(9000, 7000, 70.0)
+row_b = DK.wave_row($model, wb1)
+check(row_b.map(&:entityID).sort == [wb1, wb2, table].map(&:entityID).sort, 'I6 Wave row = connected Wave modules + hosted table')
+check(DK.wave_end_taken?($model, wb1, :right) && !DK.wave_end_taken?($model, wb1, :left) && !DK.wave_end_taken?($model, wb2, :right),
+      'I6 row ends: inner joint taken, both wall ends open')
+row_rel = wb1.transformation.inverse * wb2.transformation
+tab_rel = wb1.transformation.inverse * table.transformation
+l_snap = lm.transformation
+a_snap = wa.transformation
+st2 = DK.join!(wb1, :left, lm)
+check(st2 && DK.strip?(st2) && all_strips.size == 2, 'I6 second join made a second strip (Lumen between two Wave rows)')
+check(tr_close?(l_snap, lm.transformation) && tr_close?(a_snap, wa.transformation), 'I6 docked Lumen and Wave row A stayed put')
+check(tr_close?(row_rel, wb1.transformation.inverse * wb2.transformation) && tr_close?(tab_rel, wb1.transformation.inverse * table.transformation),
+      'I6 Wave row B moved rigidly (modules + hosted table keep their relative poses)')
+fr = DK.end_frame(wb1, :left)[:frame]
+tr_pt = in_frame(fr, G.viewer_right_tip_world(lm))
+check(near(tr_pt[0], 20.0, 0.01) && near(tr_pt[1], -18.5, 0.01), "I6 row B open end is 20 mm from Lumen right tip, flush (#{tr_pt.map { |v| v.round(3) }})")
+check(all_strips.all? { |s| DK.docked_pose_ok?(DK.wave_instances($model).find { |w| G.persistent_id_str(w) == DK.strip_wave_pid(s) }, DK.strip_wave_end(s), lm) },
+      'I6 both strips match their Wave/Lumen pairs')
+# wave axes are parallel: Wave A, Lumen and Wave B share one straight line
+check(near(wa.transformation.xaxis.x * wb1.transformation.xaxis.x + wa.transformation.xaxis.y * wb1.transformation.xaxis.y, 1.0, 1e-6),
+      'I6 Wave A, Lumen, Wave B run on one line (same front)')
+
+# I6b both sides docked elsewhere -> refused, nothing moves
+clear_all!
+wp = new_wave(0, 0)
+lp = new_module(5000, 3000)
+DK.join!(wp, :right, lp)
+wq = new_wave(0, 6000)
+lq = new_module(5000, 9000)
+DK.join!(wq, :right, lq)
+snaps = [wp, lp, wq, lq].map(&:transformation)
+res = DK.join!(wq, :left, lp)
+check(res == false && CH.last_error.to_s.include?('cannot move') && [wp, lp, wq, lq].map(&:transformation).zip(snaps).all? { |x, y| tr_close?(x, y) },
+      "I6b both rows docked elsewhere: refused, nothing moves (#{CH.last_error.inspect})")
+
+# I7 re-join restores / sync erases when moved apart
+clear_all!
+wv = new_wave(0, 0)
+lm = new_module(5000, 3000, 20.0)
+DK.join!(wv, :right, lm)
+check(all_strips.size == 1, 'I7 one strip')
+lm.transform!(Geom::Transformation.translation(Geom::Vector3d.new(300.mm, 0, 0)))
+check(DK.sync!($model) == 1 && all_strips.empty?, 'I7 module moved apart: strip removed on sync')
+st = DK.join!(wv, :right, lm)
+check(st && all_strips.size == 1, 'I7 joined again: strip back, exactly one')
+st_again = DK.join!(wv, :right, lm)
+check(st_again && all_strips.size == 1, 'I7 joining the same pair twice replaces the strip (one strip)')
+before = lm.transformation
+DK.join!(wv, :right, lm)
+check(tr_close?(before, lm.transformation), 'I7 already in place: nothing moves')
+wv.erase!
+check(DK.sync!($model) == 1 && all_strips.empty?, 'I7 Wave module deleted: strip removed')
+
+# I8 refusals
+clear_all!
+wv = new_wave(0, 0)
+l1 = new_module(5000, 3000)
+l2 = new_module(8000, 3000)
+DK.join!(wv, :right, l1)
+res = DK.join!(wv, :right, l2)
+check(res == false && CH.last_error.to_s.include?('already has a Lumen'), "I8 Wave end already docked: refused (#{CH.last_error.inspect})")
+# Lumen end already joined to another Lumen
+G.join_walls_with_feet!(l1, l2, join_type: :straight, end_a: :right)
+wv2 = new_wave(0, 6000)
+res = DK.join!(wv2, :right, l2)
+check(res == false, "I8 chain end free check (l2 :left is joined to l1): #{CH.last_error.inspect}")
+res = DK.join!(wv2, :left, l2)
+check(res && DK.strip?(res), 'I8 free chain end of l2 can dock (single module joined to a chain end)')
+ext = new_wave(0, 12000, type: 'extension')
+lx = new_module(5000, 14000)
+res = DK.join!(ext, :left, lx)
+check(res == false && CH.last_error.to_s.include?('continues into the next Wave'), "I8 extension open end has no post: refused (#{CH.last_error.inspect})")
+w_a = new_wave(0, 20000)
+w_b = new_wave(0, 20000)
+fr_b = DK.end_frame(w_a, :right)
+w_b.transformation = Geom::Transformation.new(fr_b[:xa], fr_b[:ya], fr_b[:za], Geom::Point3d.new(fr_b[:tip].x - fr_b[:xa].x * 818.5.mm, fr_b[:tip].y - fr_b[:xa].y * 818.5.mm, 10.0.mm))
+lz = new_module(5000, 22000)
+res = DK.join!(w_a, :right, lz)
+check(res == false && CH.last_error.to_s.include?('joined to another Wave'), "I8 Wave end joined to another Wave module: refused (#{CH.last_error.inspect})")
+check(DK.join_pair!(l1, :left, l2, :right) == false, 'I8 two Lumen modules are not a Wave join')
+
+# I9 Chains moves never drag a docked row away
+clear_all!
+wv = new_wave(0, 0)
+ld = new_module(5000, 3000)
+DK.join!(wv, :right, ld)
+free = new_module(2000, 9000, 30.0)
+snaps = [wv, ld].map(&:transformation)
+res = G.join_walls_with_feet!(free, ld, join_type: :straight, end_a: :left)
+check(res && snaps.zip([wv, ld]).all? { |t, w| tr_close?(t, w.transformation) } && CH.component(graph_now, ld).size == 2 && all_strips.size == 1,
+      'I9 single module joined to a docked one: the single module moves (roles swapped), strip stays')
+free2 = new_module(2000, 12000, 30.0)
+res = CH.join!(free2, ld, join_type: :straight, end_a: :left, allow_swap: false)
+check(res == false && CH.last_error.to_s.include?('cannot move'), "I9 moving a docked row is refused when roles are fixed (#{CH.last_error.inspect})")
+
+# I10 helpers used by the Join tool
+clear_all!
+wv = new_wave(0, 0)
+lm = new_module(5000, 3000)
+check(DK.mixed?(wv, lm) && DK.mixed?(lm, wv) && !DK.mixed?(lm, lm) && !DK.mixed?(wv, wv), 'I10 mixed? = exactly one Wave + one Lumen')
+check(DK.joinable?(wv) && DK.joinable?(lm), 'I10 Join tool can pick Wave and Lumen modules')
+near_hinge = WGEO.world_hinge_end(wv)
+near_open = WGEO.world_open_end(wv)
+check(DK.nearest_end(wv, near_hinge) == :right && DK.nearest_end(wv, near_open) == :left, 'I10 Wave ends: hinge = viewer-right, open = viewer-left')
+check(DK.tip_for_end(wv, :right).distance(near_hinge) < 1e-9 && DK.tip_for_end(wv, :left).distance(near_open) < 1e-9, 'I10 Wave tips read from the Wave hinge/open end points')
+check(DK.best_mating_ends(wv, lm).size == 2, 'I10 best mating ends for a pair')
+model_sel = Struct.new(:sel) do
+  def selection
+    self
+  end
+
+  def grep(k)
+    sel.select { |e| k === e }
+  end
+end
+check(DK.selected_pair(model_sel.new([wv, lm])) == [wv, lm] && DK.selected_pair(model_sel.new([lm])).nil? && DK.selected_pair(model_sel.new([wv, lm, new_module(0, 0)])).nil?,
+      'I10 selected_pair: exactly one Wave + one Lumen')
+res = DK.join_pair!(lm, :right, wv, :right)
+check(res && DK.strip?(res), 'I10 join_pair! works in either click order (Lumen first, Wave end clicked second)')
+
+# I11 undo / observers / locked code
+dock_src = File.read(File.join(base, 'products/lumen/docking.rb'))
+check(!dock_src.include?('start_operation') && !dock_src.include?('commit_operation') && !dock_src.include?('Observer'),
+      'I11 docking opens no undo operation of its own (join tool owns the one undo step) and adds no observer')
+check(Digest::MD5.hexdigest(File.read(File.join(base, 'products/lumen/feet.rb'))) == '9b342877cef72dcd0e428eb8b9d72e59', 'I11 feet.rb still text-identical to v0.1.130 (LOCKED)')
+
+
+# H13 chains.rb is LOCKED (v0.1.131 behaviour Richard approved): every function is
+# text-identical to v0.1.131 except join!, which differs ONLY by the intended edits.
+chains_src = File.read(File.join(base, 'products/lumen/chains.rb'))
+{
+  'last_error' => '8c74fd6469768e7600f722da627ce041', 'failure_message' => '47cd79d94974c76f14c50dccea9a57f3',
+  'fail_with' => '4ab30a60a17913f6f1761748b97d7984', 'same?' => 'e515ee9bf590486f0a70c3b270ca810b',
+  'plan_unit' => '89dc8d31d1cb60c7336879f8623c894f', 'parallel?' => '6d5532f5842071d802c1290d9ead335e',
+  'nearest_end_plan' => 'ced0b20a87d87ec9faec76d02da2111b', 'build_graph' => '8c805bdec4047ec9285d47e7f8bbcee1',
+  'other_wall' => '0ed59308d448c441fea0cddec9ea27d6', 'edges_between?' => '69353a9818fe7e6246da10161ed1fe4b',
+  'edge_between?' => 'f73bc7ecf19debd4a03abf60cffce132', 'component' => '117ec89820309ab300f4d20e4c2221bf',
+  'includes?' => 'ca0c9250b30fde764214db3eda77ddbd', 'end_taken?' => 'c6318cdbb7e7aba282974110272389fd',
+  'free_ends' => 'eba119164cff1ed452bc4719aa99a0bc', 'connectors_inside' => '98563af0e2841e52e1986fefed727986',
+  'stash_ties!' => '81888094b3ba6d57f2b15b39477efb64', 'restore_ties!' => '35ba154e45c32c5b1aaaf5fecf59762c',
+  'carry!' => '80d86ebbe19c48f0841eafa2a1e8e2fa', 'module_centre' => '6afc5f7ebc6c462f3b44699d1a4531ae',
+  'line_axis' => 'ba4c0e221e1bbca873a119ad13255f16', 'ordered_units' => 'fa050de744e776e6bf6fc86bc3608bbf',
+  'best_pair' => '1533cc73d13d2cd8ad112dbef4a11e5d', 'join_selected_straight!' => 'f0ae9d30afa605da003081245ef35c0f',
+  'run_multi_join!' => 'dc2c3f2c8ebab3a9b389b506fc79d204'
+}.each do |fn, dig|
+  body = fn_src(chains_src, fn)
+  check(body && Digest::MD5.hexdigest(body) == dig, "H13 Chains.#{fn} is text-identical to v0.1.131 (LOCKED)")
+end
+jb = fn_src(chains_src, 'join!')
+undone = jb.sub('swap_roles?(model, ga, gb)', 'ga.size == 1 && gb.size > 1')
+           .sub("            end_a = free_mating_end(graph, a, b, end_a) unless adjacent\n", '')
+           .sub("            if defined?(Docking) && Docking.docked?(model, moving)\n              return fail_with(Docking::MOVE_REFUSAL)\n            end\n", '')
+check(Digest::MD5.hexdigest(undone) == 'fa27ecb01eb2259b651fdcf45aaf26b2',
+      'H13 Chains.join! = v0.1.131 + ONLY the 3 intended edits (smallest chain moves, free-end attach, docked-row guard)')
+
+
+# J v0.1.132 light-box look: dedicated 'Lumen_Backlit' material on the graphic sheets only
+clear_all!
+dj = G.definition_for!($model, 800.0, 'midi')
+mat = $model.materials[C::BACKLIT_MATERIAL]
+sheets = dj.entities.grep(Sketchup::Group).select { |g| g.name.start_with?('LumenGraphic') }
+frame = dj.entities.grep(Sketchup::Group).select { |g| g.name.start_with?('LumenFrame') }
+check(mat && mat.name == 'Lumen_Backlit' && mat.color.rgb == [235, 245, 255] && mat.alpha == 1.0, 'J1 material Lumen_Backlit, opaque, RGB 235,245,255')
+check(sheets.size == 2 && sheets.all? { |g| g.entities.grep(Sketchup::Face).all? { |f| f.material.equal?(mat) && f.back_material.equal?(mat) } },
+      'J2 front and rear sheets use the one Lumen_Backlit material')
+check(frame.all? { |g| g.entities.grep(Sketchup::Face).none? { |f| f.material.equal?(mat) } }, 'J3 frame bars keep the aluminium colour')
+G.definition_for!($model, 800.0, 'midi')
+check($model.materials.size == 1, 'J4 repeated calls reuse the single material (idempotent)')
+d3 = G.definition_for!($model, 900.0, 'maxi', front: true, rear: false)
+check(d3.entities.grep(Sketchup::Group).select { |g| g.name.start_with?('LumenGraphic') }.all? { |g| g.entities.grep(Sketchup::Face).all? { |f| f.material.equal?(mat) } } && $model.materials.size == 1,
+      'J5 other sizes/graphic options share the same material')
+wave_rgb = ISOframe::StandDesigner::Geometry::GRAPHIC_PLAIN_RGB
+fab_rgb = File.read(File.join(base, 'products/fabric/constants.rb'))[/GRAPHIC_RGB = \[(\d+), (\d+), (\d+)\]/].scan(/\d+/).map(&:to_i)
+brighter = ->(x, y) { x.zip(y).all? { |p, q| p >= q } && x.zip(y).any? { |p, q| p - q >= 5 } }
+check(brighter.call(C::BACKLIT_RGB, wave_rgb) && brighter.call(C::BACKLIT_RGB, fab_rgb) && C::BACKLIT_RGB != wave_rgb,
+      "J6 Lumen tint #{C::BACKLIT_RGB} is brighter/cooler than Wave #{wave_rgb} and Fabric #{fab_rgb}")
+check(C::GRAPHIC_RGB == C::BACKLIT_RGB, 'J7 one constant drives the sheet colour')
 
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)

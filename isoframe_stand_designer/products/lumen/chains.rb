@@ -155,12 +155,35 @@ module ISOframe
             out
           end
 
+          # v0.1.132 (Richard): the group with the FEWEST modules moves, the bigger
+          # one stays; a tie keeps the clicked order (second-clicked moves). A group
+          # tied to a Wave wall never moves (Docking) - unless both are tied.
+          def swap_roles?(model, group_a, group_b)
+            da = defined?(Docking) ? Docking.docked?(model, group_a) : false
+            db = defined?(Docking) ? Docking.docked?(model, group_b) : false
+            return db && !da if da != db
+            group_a.size < group_b.size
+          end
+
+          # v0.1.132 (Richard): attach to the FREE end of an end module. The clicked
+          # end wins when it is free; when it is already joined (the click landed on
+          # the joined side) the other, free, mating pair is used instead.
+          def free_mating_end(graph, wall_a, wall_b, end_a)
+            [end_a, OPP[end_a]].each do |ea|
+              next if end_taken?(graph, wall_a, ea, wall_b)
+              next if end_taken?(graph, wall_b, OPP[ea], wall_a)
+              return ea
+            end
+            end_a
+          end
+
           # ------------------------------------------------------------------
           # Join: static A + end, dynamic B. Moves B's WHOLE group rigidly.
           #   - A and B already adjacent (e.g. bend a straight row): B's side
           #     moves, A's side stays; refuses if it would break a loop.
-          #   - A single module joined to a chain: the single module moves, the
-          #     chain stays (roles swap if the clicks were the other way round).
+          #   - Otherwise the group with the FEWEST modules moves and the bigger one
+          #     stays (single module vs chain: the single moves); a tie keeps the
+          #     clicked order. Attaches to the free end of an end module.
           # Always poses through the locked join_walls! (same corner geometry).
           # ------------------------------------------------------------------
           def join!(wall_a, wall_b, join_type: C::JOIN_TYPE_STRAIGHT, end_a: :right,
@@ -185,7 +208,7 @@ module ISOframe
                 return fail_with('Those two modules are already in the same connected group. ' \
                                  'Pick two modules that sit next to each other to change their join.')
               end
-              if allow_swap && ga.size == 1 && gb.size > 1
+              if allow_swap && swap_roles?(model, ga, gb)
                 a, b = b, a
                 end_a = OPP[end_a]
               end
@@ -193,6 +216,10 @@ module ISOframe
 
             moving = component(graph, b, [a, b])
             return fail_with('That would break a closed loop of modules.') if includes?(moving, a)
+            if defined?(Docking) && Docking.docked?(model, moving)
+              return fail_with(Docking::MOVE_REFUSAL)
+            end
+            end_a = free_mating_end(graph, a, b, end_a) unless adjacent
             end_b = OPP[end_a]
             if end_taken?(graph, a, end_a, b) || end_taken?(graph, b, end_b, a)
               return fail_with('That end is already joined to another module. ' \
