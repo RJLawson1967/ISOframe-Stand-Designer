@@ -3167,6 +3167,50 @@ ensure
   wj.send(:alias_method, :back_vector, :back_vector_real)
 end
 
+# v0.1.146: a Lumen joins the posted free end of the Wave wall (graphic-front
+# right). The joint where an extension continues into the previous bay is not
+# that end. Picking that joint on purpose still refuses.
+clear_all!
+starter = new_wave(0, 0, type: 'starter')
+ext = plant_extension!(starter)
+lm = new_module(5000, 3000)
+res = DK.join!(ext, :left, lm)
+check(res == false && CH.last_error.to_s.include?('continues into the next Wave'),
+      "W8 a joint that continues into the previous Wave bay is still refused (#{CH.last_error.inspect})")
+open_pt = WGEO.world_open_end(ext)
+lm.transformation = Geom::Transformation.new(
+  lm.transformation.xaxis, lm.transformation.yaxis, lm.transformation.zaxis, open_pt
+)
+check(DK.best_mating_ends(ext, lm)[0] == :left,
+      'W8 the closest tips are the joint, which is what used to be refused')
+dock = WJ.wall_free_dock(ext)
+check(dock && dock[0].equal?(ext) && dock[1] == :right,
+      "W8 the free end is the post on the right (#{dock.inspect})")
+from_starter = WJ.wall_free_dock(starter)
+check(from_starter && from_starter[0].equal?(ext) && from_starter[1] == :right,
+      'W8 selecting the starter still uses the free end of the wall')
+held_s = starter.transformation
+held_e = ext.transformation
+before_l = lm.transformation
+check(WJ.dock_wave_lumen!(ext, lm), 'W8 the Lumen joins that free end')
+check(tr_close?(held_s, starter.transformation) && tr_close?(held_e, ext.transformation),
+      'W8 the Wave wall stays; the Lumen is the module that moves')
+check(!tr_close?(before_l, lm.transformation), 'W8 the Lumen moved onto the wall')
+st = DK.strip_for_wave_end($model, ext, :right)
+check(st && DK.strip?(st) && all_strips.size == 1, 'W8 the 18.5 mm strip is on the free post')
+check(DK.strip_for_wave_end($model, ext, :left).nil?, 'W8 no strip is placed on the joint')
+
+clear_all!
+lone = new_wave(0, 0, type: 'extension')
+lone_l = new_module(4000, 2500)
+lone_open = WGEO.world_open_end(lone)
+lone_l.transformation = Geom::Transformation.new(
+  lone_l.transformation.xaxis, lone_l.transformation.yaxis, lone_l.transformation.zaxis, lone_open
+)
+lone_dock = WJ.wall_free_dock(lone)
+check(lone_dock && lone_dock[1] == :right, 'W8 a lone extension is not treated as continuing at its open tip')
+check(WJ.dock_wave_lumen!(lone, lone_l) && all_strips.size == 1, 'W8 a lone extension still takes the Lumen on its post')
+
 join_src = File.read(File.join(base, 'products/wave/join.rb'))
 check(join_src.include?('Products::Lumen.run_join!') && join_src.include?('Products::Fabric.run_join!'),
       'W3 the second button calls the Lumen dock and the Fabric dock')
@@ -3198,6 +3242,8 @@ oval_src = File.read(File.join(base, 'products/wave/oval_shelving.rb'))
 check(!oval_src.include?('join_straight') && oval_src.include?('Oval_Shelving_Extension_Module.skp'),
       'W5 shelving uses the uploaded module and does not snap Wave modules')
 check(!oval_src.include?('no full-height post'), 'W5 place does not require a full-height post')
+check(Digest::MD5.hexdigest(oval_src) == '9752573dd6938729c806516041cdff0c',
+      'LOCK oval shelving placement (v0.1.145)')
 short_post = []
 [0, 36].each do |x|
   [0, 36].each do |y|

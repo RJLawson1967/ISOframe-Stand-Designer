@@ -58,12 +58,36 @@ module ISOframe
             fail("Join failed: #{e.message}")
           end
 
+          # The posted end of the wall on the graphic-front right. He builds left to
+          # right, so that is where the next module goes. An extension's other end
+          # meets the previous bay; that joint is not this end.
+          def wall_free_dock(wave)
+            dock = Products::Lumen::Docking
+            model = wave.model
+            row = dock.wave_row(model, wave).select { |e| dock.wave_module?(e) }
+            row = [wave] if row.empty?
+            right = GEO.graphic_front_right_vector(wave)
+            cands = []
+            row.each do |mod|
+              %i[right left].each do |en|
+                next unless dock.end_has_post?(mod, en)
+                next if dock.wave_end_taken?(model, mod, en)
+                cands << [mod, en]
+              end
+            end
+            return nil if cands.empty?
+            cands.max_by { |mod, en| GEO.plan_dot(dock.tip_for_end(mod, en), right) }
+          rescue StandardError
+            nil
+          end
+
           # The locked Lumen dock: 18.5 mm strip, bottom 10 mm up, graphics coplanar.
-          # Called directly so the strip is placed in this operation.
+          # The Lumen moves to the free end of the Wave wall.
           def dock_wave_lumen!(wave, lumen)
             model = wave.model
-            wave_end, = Products::Lumen::Docking.best_mating_ends(wave, lumen)
-            model.start_operation('Join Wave to Lumen', true)
+            dock = wall_free_dock(wave)
+            wave, wave_end = dock if dock
+            model.start_operation('Join Wave to Lumen', true) if model.respond_to?(:start_operation)
             strip = Products::Lumen::Docking.join!(wave, wave_end, lumen)
             unless strip && strip.respond_to?(:valid?) && strip.valid?
               model.abort_operation if model.respond_to?(:abort_operation)
