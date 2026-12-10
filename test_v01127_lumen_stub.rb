@@ -3087,5 +3087,85 @@ guard_src = File.read(File.join(base, 'products/lumen/join_guard.rb'))
 check(guard_src.include?('return false if JoinGuard.active?') && guard_src.include?('return 0 if JoinGuard.active?') && guard_src.include?('JoinGuard.activate'),
       'N the guard wraps poll!, run! and Docking.join! without editing the locked files')
 
+# v0.1.141 Wave Join. Flex files are not loaded for editing; this only calls them.
+load File.join(base, 'wall_graph.rb')
+load File.join(base, 'products/wave/join.rb')
+WJ = ISOframe::StandDesigner::Products::Wave::Join
+
+def tip_mm(mod, en)
+  pt = en == :hinge ? WGEO.world_hinge_end(mod) : WGEO.world_open_end(mod)
+  [pt.x * 25.4, pt.y * 25.4]
+end
+
+clear_all!
+starter = new_wave(0, 0, type: 'starter')
+ext = new_wave(5000, 0, type: 'extension')
+further = new_wave(9000, 0, type: 'extension')
+held = starter.transformation
+flex_before = [
+  ISOframe::StandDesigner::Attributes.get(starter, SDC::KEY_FLEX),
+  ISOframe::StandDesigner::Attributes.get(ext, SDC::KEY_FLEX)
+]
+check(WJ.join_straight!([starter, ext, further]), 'W1 three separate Wave modules join into one wall')
+check(tr_close?(held, starter.transformation), 'W1 the left-hand module stays put')
+sh = tip_mm(starter, :hinge)
+ef = tip_mm(ext, :free)
+eh = tip_mm(ext, :hinge)
+check(Math.hypot(sh[0] - ef[0], sh[1] - ef[1]) < 0.5, "W1 extension meets the starter post (#{ef.inspect} vs #{sh.inspect})")
+check(eh[0] > sh[0] + 700, "W1 the extension runs to the right (#{eh.inspect})")
+want = WGEO.world_extension_placement_at_hinge(starter)
+check(tr_close?(want, ext.transformation, 0.2), 'W1 the extension uses the Place Extension pose')
+same_post = ISOframe::StandDesigner::Attributes.get(starter, SDC::KEY_POST_HINGE).to_s
+check(!same_post.empty? && same_post == ISOframe::StandDesigner::Attributes.get(ext, SDC::KEY_POST_FREE).to_s,
+      'W1 they share the starter hinge post')
+check(ISOframe::StandDesigner::Attributes.get(ext, SDC::KEY_NEXT_ID).to_s == ISOframe::StandDesigner::Attributes.get(starter, SDC::KEY_MODULE_ID).to_s,
+      'W1 the graph links the extension to the starter')
+bf = tip_mm(further, :free)
+bh = tip_mm(ext, :hinge)
+check(Math.hypot(bf[0] - bh[0], bf[1] - bh[1]) < 0.5, "W1 the next module meets the extension post (#{bf.inspect})")
+
+check(WJ.pose_corner!(starter, ext, :external), 'W2 external 90 runs')
+check(tr_close?(held, starter.transformation), 'W2 the left module stays on the same post')
+ef2 = tip_mm(ext, :free)
+eh2 = tip_mm(ext, :hinge)
+check(Math.hypot(sh[0] - ef2[0], sh[1] - ef2[1]) < 0.5, "W2 the extension still meets that post (#{ef2.inspect})")
+check(eh2[1] < -700 && eh2[0].abs < 40, "W2 the right-hand module turns to the graphic front (#{eh2.inspect})")
+ff = tip_mm(further, :free)
+check(Math.hypot(ff[0] - eh2[0], ff[1] - eh2[1]) < 0.5, "W2 the module beyond the corner stays attached (#{ff.inspect})")
+check(ISOframe::StandDesigner::Attributes.get(starter, SDC::KEY_FLEX).to_f == flex_before[0].to_f &&
+      ISOframe::StandDesigner::Attributes.get(ext, SDC::KEY_FLEX).to_f == flex_before[1].to_f,
+      'W2 flex angles are not changed')
+
+check(WJ.pose_corner!(ext, starter, :straight), 'W3 straight puts them back in line')
+eh3 = tip_mm(ext, :hinge)
+check(eh3[0] > 700 && eh3[1].abs < 1.0, "W3 the right-hand module is in line again (#{eh3.inspect})")
+check(Math.hypot(sh[0] - tip_mm(ext, :free)[0], sh[1] - tip_mm(ext, :free)[1]) < 0.5, 'W3 the shared post is the same one')
+
+# Mutation: a no-op corner leaves the extension in line, so the front-turn check fails closed.
+clear_all!
+starter = new_wave(0, 0, type: 'starter')
+ext = new_wave(4000, 0, type: 'extension')
+WJ.join_straight!([starter, ext])
+wj = class << WJ; self; end
+wj.send(:alias_method, :pose_corner_real!, :pose_corner!)
+wj.send(:define_method, :pose_corner!) { |_a, _b, _k| true }
+begin
+  WJ.pose_corner!(starter, ext, :external)
+  stayed = tip_mm(ext, :hinge)
+  check(stayed[0] > 700 && stayed[1].abs < 1.0, "W mutation: without the turn the module stays in line (#{stayed.inspect})")
+ensure
+  wj.send(:alias_method, :pose_corner!, :pose_corner_real!)
+end
+
+join_src = File.read(File.join(base, 'products/wave/join.rb'))
+check(join_src.include?('Products::Lumen.run_join!') && join_src.include?(':external') && !join_src.include?('internal'),
+      'W4 Wave Join reuses the Lumen dock and has no Internal 90')
+check(!join_src.include?('apply_flex') && !join_src.include?('FlexTool'),
+      'W4 Wave Join does not call the flex tool')
+html = File.read(File.join(base, 'ui/dialog.html'))
+check(html.include?("isoRun('run_wave_join')") && !html.include?('data-tab="express"') && !html.include?('panel-express'),
+      'W5 the Wave panel has Join, and the Express tab is gone')
+check(File.exist?(File.join(base, 'products/express.rb')), 'W5 Express product code is still in the plugin')
+
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)
