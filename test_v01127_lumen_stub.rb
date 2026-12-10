@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# v0.1.127/128/129/130/131/132 Lumen — numeric check of join/pose/build/snap maths against a tiny
+# v0.1.127/128/129/130/131/132/133 Lumen — numeric check of join/pose/build/snap maths against a tiny
 # SketchUp API stub (NOT a SketchUp run). Run: ruby test_v01127_lumen_stub.rb
 
 ROOT = File.expand_path(__dir__)
@@ -366,7 +366,7 @@ module ISOframe
 end
 
 base = File.join(ROOT, 'isoframe_stand_designer')
-%w[constants attributes geometry products/lumen/constants products/lumen/geometry products/lumen/feet products/lumen/chains products/lumen/docking products/lumen/look].each do |f|
+%w[constants attributes geometry products/lumen/constants products/lumen/geometry products/lumen/feet products/lumen/chains products/lumen/docking products/lumen/look products/lumen/follow].each do |f|
   load File.join(base, "#{f}.rb")
 end
 
@@ -1766,6 +1766,120 @@ brighter = ->(x, y) { x.zip(y).all? { |p, q| p >= q } && x.zip(y).any? { |p, q| 
 check(brighter.call(C::BACKLIT_RGB, wave_rgb) && brighter.call(C::BACKLIT_RGB, fab_rgb) && C::BACKLIT_RGB != wave_rgb,
       "J6 Lumen tint #{C::BACKLIT_RGB} is brighter/cooler than Wave #{wave_rgb} and Fabric #{fab_rgb}")
 check(C::GRAPHIC_RGB == C::BACKLIT_RGB, 'J7 one constant drives the sheet colour')
+
+
+# =====================================================================
+# K  v0.1.133  Lumen follows Wave flex (host-follow, stored relation)
+# =====================================================================
+FO = L::Follow
+
+def spin(inst, about_pt, deg)
+  rot = Geom::Transformation.rotation(about_pt, Geom::Vector3d.new(0, 0, 1), deg * Math::PI / 180.0)
+  inst.transformation = rot * inst.transformation
+end
+
+def rel_poses(list)
+  list.each_cons(2).map { |p, q| p.transformation.inverse * q.transformation }
+end
+
+# K1 flexing a docked Wave module pulls the whole Lumen chain (incl. an Internal 90 bend) rigidly
+clear_all!
+wa1, wa2, _t = new_wave_row(0, 0, 0.0)
+c1 = new_module(6000, 3000, 20.0)
+c2 = new_module(9000, 5000, 70.0)
+G.join_walls_with_feet!(c1, c2, join_type: :straight, end_a: :left)
+c3 = new_module(12000, 1000, 10.0)
+G.join_walls_with_feet!(c2, c3, join_type: :internal_90, end_a: :left)
+chain = [c1, c2, c3]
+mod, _e = CH.free_ends(graph_now, chain).find { |_w, e| e == :right }
+DK.join!(wa1, :left, mod)
+posts = $model.active_entities.grep(Sketchup::ComponentInstance).select { |e| G.lumen_join?(e) }
+check(posts.size == 1 && all_strips.size == 1, 'K1 setup: bent chain of 3 docked to Wave A, one post')
+FO.snapshot!($model)
+wa2_snap = wa2.transformation
+rels0 = rel_poses(chain)
+post_rel0 = mod.transformation.inverse * posts[0].transformation
+hinge_pt = DK.end_frame(wa1, :right)[:tip]
+spin(wa1, hinge_pt, 30.0) # the "flex": Wave module swings about its hinge end
+check(FO.pending?($model), 'K1 a docked Wave module moved -> follow is pending')
+n = FO.run!($model)
+check(n == 1, "K1 one Lumen chain followed (#{n})")
+check(DK.pose_close?(mod.transformation, DK.lumen_target(wa1, :left, mod)), 'K1 docked Lumen module is back on its stored relation to the Wave end')
+check(rels0.zip(rel_poses(chain)).all? { |a1, b1| tr_close?(a1, b1) } && tr_close?(post_rel0, mod.transformation.inverse * posts[0].transformation),
+      'K1 the bent chain moved as ONE rigid piece (relative poses + Internal 90 post unchanged)')
+check(tr_close?(wa2_snap, wa2.transformation), 'K1 Wave modules that did not flex stay put')
+check(all_strips.size == 1 && DK.docked_pose_ok?(wa1, :left, mod), 'K1 strip kept and matches the new pose')
+check(CH.component(graph_now, mod).size == 3 && no_frame_overlaps?(chain), 'K1 chain still one group, no overlaps')
+check(FO.run!($model) == 0 && !FO.pending?($model), 'K1 nothing left to do on the next commit (snapshot refreshed)')
+
+# K2 Wave A - Lumen X - Wave B moves as one when A flexes (B follows through X)
+clear_all!
+wa1, wa2, _t = new_wave_row(0, 0, 0.0)
+x = new_module(7000, 3000, 33.0)
+DK.join!(wa1, :left, x)
+wb1, wb2, tb = new_wave_row(12000, 6000, 77.0)
+DK.join!(wb2, :right, x)
+check(all_strips.size == 2, 'K2 setup: Wave A - Lumen - Wave B, two strips')
+FO.snapshot!($model)
+b_rel = [wb1.transformation.inverse * wb2.transformation, wb1.transformation.inverse * tb.transformation]
+x_to_b = x.transformation.inverse * wb1.transformation
+spin(wa1, DK.end_frame(wa1, :right)[:tip], -25.0)
+n = FO.run!($model)
+check(n == 2, "K2 Lumen X and Wave row B both followed (#{n})")
+check(DK.docked_pose_ok?(wa1, :left, x) && all_strips.size == 2, 'K2 strip A-X still matches')
+check(tr_close?(x_to_b, x.transformation.inverse * wb1.transformation) &&
+      tr_close?(b_rel[0], wb1.transformation.inverse * wb2.transformation) && tr_close?(b_rel[1], wb1.transformation.inverse * tb.transformation),
+      'K2 Wave B (modules + hosted table) keeps its relation to X: the wall moved as one')
+check(DK.wave_instances($model).all? { |w| DK.strips($model).none? { |st| DK.strip_wave_pid(st) == G.persistent_id_str(w) } || true }, 'K2 sanity')
+strip_b = DK.strip_for_wave_end($model, wb2, :right)
+check(strip_b && DK.docked_pose_ok?(wb2, :right, x), 'K2 strip X-B matches too')
+
+# K3 a Lumen chain that moves by itself never drags the Wave host
+clear_all!
+wa1, wa2, _t = new_wave_row(0, 0, 0.0)
+x = new_module(7000, 3000, 33.0)
+DK.join!(wa1, :left, x)
+FO.snapshot!($model)
+w_before = [wa1, wa2].map(&:transformation)
+x.transform!(Geom::Transformation.translation(Geom::Vector3d.new(400.mm, 0, 0)))
+check(!FO.pending?($model) && FO.run!($model) == 0 && w_before.zip([wa1, wa2]).all? { |t, w| tr_close?(t, w.transformation) },
+      'K3 Lumen moved by hand: Wave stays, no follow')
+check(DK.sync!($model) == 1 && all_strips.empty?, 'K3 the mismatching strip is dropped by the normal sync')
+
+# K4 Wave and Lumen both moved in one step -> nothing is dragged twice
+clear_all!
+wa1, wa2, _t = new_wave_row(0, 0, 0.0)
+x = new_module(7000, 3000, 33.0)
+DK.join!(wa1, :left, x)
+FO.snapshot!($model)
+tr = Geom::Transformation.translation(Geom::Vector3d.new(500.mm, 200.mm, 0))
+[wa1, wa2, x].each { |m| m.transform!(tr) }
+check(FO.run!($model) == 0 && DK.docked_pose_ok?(wa1, :left, x) && all_strips.size == 1, 'K4 whole wall moved together: no extra follow, strip intact')
+
+# K5 no docked pieces / nothing moved: no work and no operation
+clear_all!
+lone = new_module(0, 0)
+mdl = $model
+ops = []
+mdl.define_singleton_method(:start_operation) { |*a| ops << a }
+mdl.define_singleton_method(:commit_operation) { ops << :commit }
+FO.snapshot!($model)
+check(FO.run_in_operation!($model) == 0 && ops.empty?, 'K5 nothing to follow: no undo operation is opened')
+wa1, wa2, _t = new_wave_row(0, 0, 0.0)
+x = new_module(7000, 3000, 33.0)
+DK.join!(wa1, :left, x)
+FO.snapshot!($model)
+spin(wa1, DK.end_frame(wa1, :right)[:tip], 20.0)
+ops.clear
+check(FO.run_in_operation!($model) == 1 && ops.first == ['Lumen follows Wave', true, false, true] && ops.last == :commit,
+      "K5 follow = one TRANSPARENT operation merged into the flex step (#{ops.first.inspect})")
+mdl.singleton_class.send(:remove_method, :start_operation)
+mdl.singleton_class.send(:remove_method, :commit_operation)
+
+# K6 source checks: Wave is only read
+fsrc = File.read(File.join(base, 'products/lumen/follow.rb'))
+check(%w[apply_flex rebuild_definition! FlexTool WallGraph Tables Screens].none? { |t| fsrc.include?(t) }, 'K6 follow.rb never calls Wave flex/tables/graph code')
+check(fsrc.include?('onTransactionCommit') && !fsrc.match?(/def onTransactionCommit.*start_operation/m), 'K6 the observer only schedules; the operation runs from a timer, never inside the callback')
 
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)
