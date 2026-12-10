@@ -84,6 +84,10 @@ module ISOframe
         def run_artwork_rear!
           SheetArtwork.prompt!(:lumen, :rear)
         end
+
+        def run_clear_artwork!
+          SheetArtwork.clear_selected!
+        end
       end
     end
   end

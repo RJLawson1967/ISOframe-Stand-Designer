@@ -3512,6 +3512,61 @@ check(!rear_f.empty? && rear_f.all? { |f| f.material == mat_r && f.back_material
       'A3 a missing rear sheet is created and painted')
 check(front_f.none? { |f| f.material == mat_r }, 'A3 the front sheet is left alone')
 
+def face_rgb(mat)
+  return nil unless mat
+  if mat.respond_to?(:rgb) && mat.rgb
+    mat.rgb.flatten[0, 3].map(&:to_i)
+  elsif mat.respond_to?(:red)
+    [mat.red.to_i, mat.green.to_i, mat.blue.to_i]
+  end
+end
+
+lc = new_module(0, 64000)
+front_face = SA.outer_faces(lc, :front).first
+rear_face = SA.outer_faces(lc, :rear).first
+ISOframe::StandDesigner::Attributes.set(front_face, SA::KEY_PLAIN, '')
+ISOframe::StandDesigner::Attributes.set(rear_face, SA::KEY_PLAIN, '')
+front_face.material = Sketchup::Color.new(9, 8, 7)
+front_face.back_material = Sketchup::Color.new(6, 5, 4)
+frame = lc.definition.entities.grep(Sketchup::Group).find { |g| g.name.to_s.start_with?('LumenFrame') }
+frame_face = frame && frame.entities.grep(Sketchup::Face).first
+held_frame = frame_face && frame_face.material
+sheet = $model.materials.add('ISOframe Sheet clear-test')
+SA.paint!([lc], :front, sheet)
+SA.paint!([lc], :rear, sheet)
+check(SA.artwork_faces(lc).size >= 2, 'A4 front and rear both carry the picture')
+check(SA.clear!([lc]) >= 2, 'A4 one Clear Artwork removes both sides')
+check(face_rgb(front_face.material) == [9, 8, 7] && face_rgb(front_face.back_material) == [6, 5, 4],
+      'A4 the front sheet returns to the colour it had, on both sides')
+check(face_rgb(rear_face.material) == [235, 245, 255] && face_rgb(rear_face.back_material) == [235, 245, 255],
+      'A4 the rear sheet returns to the plain Lumen colour')
+check(SA.artwork_faces(lc).empty?, 'A4 no plugin picture remains')
+check(frame_face.nil? || frame_face.material.equal?(held_frame), 'A4 a frame face is left alone')
+check(ISOframe::StandDesigner::Attributes.get(lc, SA::KEY_U0).to_s.empty?, 'A4 the slice mark is cleared')
+
+old = new_module(0, 68000)
+old_face = SA.outer_faces(old, :front).first
+old_face.material = sheet
+old_face.back_material = sheet
+ISOframe::StandDesigner::Attributes.set(old_face, SA::KEY_PLAIN, '')
+SA.clear!([old])
+check(face_rgb(old_face.material) == [235, 245, 255] && face_rgb(old_face.back_material) == [235, 245, 255],
+      'A4 a picture placed earlier still returns to the plain sheet')
+wave_mat = $model.materials.add('ISOframe Artwork bay0')
+old_face.material = wave_mat
+old_face.back_material = wave_mat
+check(SA.clear!([old]).zero? && old_face.material.equal?(wave_mat),
+      'A4 Wave Apply Artwork is not cleared')
+
+fw2 = new_fabric(0, 72000)
+ff = SA.outer_faces(fw2, :front).first
+ff.material = Sketchup::Color.new(11, 12, 13)
+ff.back_material = Sketchup::Color.new(14, 15, 16)
+SA.paint!([fw2], :front, sheet)
+check(SA.clear!([fw2]) >= 1, 'A4 Clear Artwork works on a Fabric wall')
+check(face_rgb(ff.material) == [11, 12, 13] && face_rgb(ff.back_material) == [14, 15, 16],
+      'A4 the Fabric sheet returns to the colour it had')
+
 class Sketchup::Edge < Sketchup::Entity
   attr_accessor :soft, :smooth, :hidden
 end

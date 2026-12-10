@@ -139,6 +139,10 @@ module ISOframe
           SheetArtwork.prompt!(:fabric, :rear)
         end
 
+        def run_clear_artwork!
+          SheetArtwork.clear_selected!
+        end
+
         # Select a Fabric wall → toggle rear graphic (add if absent, remove if present).
         def run_rear_graphic!
           return unless License.require_active!

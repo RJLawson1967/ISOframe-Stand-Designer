@@ -73,6 +73,7 @@ module ISOframe
         fabric.add_item('Rear Graphic') { Products::Fabric.run_rear_graphic! }
         fabric.add_item('Artwork Front') { Products::Fabric.run_artwork_front! }
         fabric.add_item('Artwork Rear') { Products::Fabric.run_artwork_rear! }
+        fabric.add_item('Clear Artwork') { Products::Fabric.run_clear_artwork! }
         fabric.add_separator
         install_fabric_counter_menu!(fabric)
       end
@@ -85,6 +86,7 @@ module ISOframe
         lumen.add_item('Feet…') { Products::Lumen.run_feet! }
         lumen.add_item('Artwork Front') { Products::Lumen.run_artwork_front! }
         lumen.add_item('Artwork Rear') { Products::Lumen.run_artwork_rear! }
+        lumen.add_item('Clear Artwork') { Products::Lumen.run_clear_artwork! }
       end
 
       # Counter ▸ Small / Medium / Large ▸ Enclosed / Shelf / Door.

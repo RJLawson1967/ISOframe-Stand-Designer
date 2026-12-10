@@ -299,6 +299,7 @@
       <button type="button" class="action" onclick="isoRun('run_fabric_art_front')">Artwork Front</button>
       <button type="button" class="action" onclick="isoRun('run_fabric_art_rear')">Artwork Rear</button>
     </div>
+    <button type="button" class="action" onclick="isoRun('run_fabric_art_clear')">Clear Artwork</button>
     <div class="counter" id="fabric-counter">
       <h2>Counter</h2>
       <div class="row compact" id="fc-sizes"></div>
@@ -315,7 +316,8 @@
       same size as the front, or select a wall that already has one to remove it
       (front and joins unchanged). Artwork Front and Artwork Rear place one JPEG
       across the selected walls of that side. It is one picture, not a copy on
-      each wall. Counter: press Small, Medium or Large, then pick Enclosed, Shelf or
+      each wall. Clear Artwork takes that picture off the selected walls and puts
+      the plain sheet back. Counter: press Small, Medium or Large, then pick Enclosed, Shelf or
       Door and click the floor. Greyed items are coming soon.
     </p>
   </div>
@@ -328,6 +330,7 @@
       <button type="button" class="action" onclick="isoRun('run_lumen_art_front')">Artwork Front</button>
       <button type="button" class="action" onclick="isoRun('run_lumen_art_rear')">Artwork Rear</button>
     </div>
+    <button type="button" class="action" onclick="isoRun('run_lumen_art_clear')">Clear Artwork</button>
     <p class="hint">
       Floorspace first, then Place Midi 800 and click the floor. Place it
       within 200 mm of another module's end and it snaps Straight (a green
@@ -350,7 +353,9 @@
       Internal 90° keeps the post. External 90° is not offered for Lumen.
       Fabric to Wave: Straight, Internal 90° or External 90°, same 18.5 mm strip.
       Artwork Front and Artwork Rear place one JPEG across the selected modules
-      of that side. It is one picture, not a copy on each module. A Fabric wall
+      of that side. It is one picture, not a copy on each module. Clear Artwork
+      takes that picture off the selected modules and puts the plain sheet back.
+      A Fabric wall
       joined to a Lumen or a Wave stays straight and follows that end while the
       Wave is flexed.
     </p>

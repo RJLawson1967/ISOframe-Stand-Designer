@@ -10,8 +10,10 @@ module ISOframe
         module_function
 
         IMAGE_FILTER = 'JPEG Image|*.jpg;*.jpeg;*.JPG;*.JPEG|Image Files|*.jpg;*.jpeg;*.png;*.tif;*.tiff||'
+        MATERIAL_PREFIX = 'ISOframe Sheet'
         KEY_U0 = 'sheet_u0'
         KEY_U1 = 'sheet_u1'
+        KEY_PLAIN = 'sheet_plain'
 
         def prompt!(product, side)
           return false unless License.require_active!
@@ -63,6 +65,7 @@ module ISOframe
             Attributes.set(wall, KEY_U0, format('%.6f', row[:u0]))
             Attributes.set(wall, KEY_U1, format('%.6f', row[:u1]))
             outer_faces(wall, side).each do |face|
+              remember_plain!(face, wall)
               face.material = material
               face.back_material = material
               map_face!(face, material, row)
@@ -104,6 +107,42 @@ module ISOframe
           ok
         end
 
+        # One action for every selected Lumen module and Fabric wall.
+        # Front and rear are both cleared. Faces that were never painted stay.
+        def clear_selected!(model = nil)
+          return false unless License.require_active!
+          model ||= Sketchup.active_model
+          walls = selected_sheets(model)
+          if walls.empty?
+            UI.messagebox('Select the Lumen modules or Fabric walls, then choose Clear Artwork.')
+            return false
+          end
+          with_operation(model, 'Clear Artwork') do
+            n = clear!(walls)
+            if n.zero?
+              UI.messagebox('Those modules have no artwork to clear.')
+              false
+            else
+              Sketchup.status_text = "Clear Artwork: plain sheet restored on #{walls.size} #{walls.size == 1 ? 'module' : 'modules'}"
+              true
+            end
+          end
+        end
+
+        def clear!(walls)
+          n = 0
+          Array(walls).each do |wall|
+            next unless alive?(wall) && (lumen?(wall) || fabric?(wall))
+            artwork_faces(wall).each do |face|
+              restore_face!(face, wall)
+              n += 1
+            end
+            Attributes.set(wall, KEY_U0, '')
+            Attributes.set(wall, KEY_U1, '')
+          end
+          n
+        end
+
         def selected(model, product)
           return [] unless model && model.respond_to?(:selection)
           model.selection.grep(Sketchup::ComponentInstance).select do |ent|
@@ -130,6 +169,94 @@ module ISOframe
           t = 1.0 if t > 1.0
           t = 1.0 - t unless positive_x_is_right
           u0 + (t * (u1 - u0))
+        end
+
+        def selected_sheets(model)
+          return [] unless model && model.respond_to?(:selection)
+          model.selection.grep(Sketchup::ComponentInstance).select { |ent| lumen?(ent) || fabric?(ent) }
+        end
+
+        def artwork_faces(wall)
+          return [] unless wall && wall.definition
+          seen = {}
+          collect_faces(wall.definition, seen).select do |face|
+            plugin_artwork?(face.material) || plugin_artwork?(face.back_material)
+          end
+        end
+
+        def collect_faces(ent, seen, out = [])
+          defn = ent.is_a?(Sketchup::ComponentDefinition) ? ent : (ent.respond_to?(:definition) ? ent.definition : nil)
+          if defn
+            return out if seen[defn.object_id]
+            seen[defn.object_id] = true
+          end
+          ents = ent.respond_to?(:entities) ? ent.entities : (defn && defn.entities)
+          return out unless ents
+          ents.each do |e|
+            next unless e && e.valid?
+            if e.is_a?(Sketchup::Face)
+              out << e
+            elsif e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)
+              collect_faces(e, seen, out)
+            end
+          end
+          out
+        end
+
+        def plugin_artwork?(mat)
+          material_label(mat).start_with?(MATERIAL_PREFIX)
+        end
+
+        def material_label(mat)
+          return '' if mat.nil?
+          mat.respond_to?(:name) ? mat.name.to_s : ''
+        end
+
+        def remember_plain!(face, wall)
+          return if Attributes.get(face, KEY_PLAIN).to_s.include?(',')
+          front = rgb_of(face.material) || plain_rgb(wall)
+          back = rgb_of(face.back_material) || front
+          Attributes.set(face, KEY_PLAIN, "#{front.join(',')}|#{back.join(',')}")
+        end
+
+        def restore_face!(face, wall)
+          front, back = decode_plain(Attributes.get(face, KEY_PLAIN))
+          front ||= plain_rgb(wall)
+          back ||= front
+          face.material = Sketchup::Color.new(*front)
+          face.back_material = Sketchup::Color.new(*back)
+          Attributes.set(face, KEY_PLAIN, '')
+        end
+
+        def decode_plain(raw)
+          a, b = raw.to_s.split('|', 2)
+          [parse_rgb(a), parse_rgb(b)]
+        end
+
+        def parse_rgb(text)
+          parts = text.to_s.split(',').map { |n| Integer(n) }
+          return nil unless parts.size == 3
+          parts
+        rescue StandardError
+          nil
+        end
+
+        def rgb_of(mat)
+          return nil if mat.nil? || plugin_artwork?(mat)
+          c = mat.respond_to?(:color) && mat.color ? mat.color : mat
+          if c.respond_to?(:red)
+            [c.red.to_i, c.green.to_i, c.blue.to_i]
+          elsif c.respond_to?(:rgb) && c.rgb
+            c.rgb.flatten[0, 3].map(&:to_i)
+          end
+        end
+
+        def plain_rgb(wall)
+          if lumen?(wall)
+            Products::Lumen::Constants::GRAPHIC_RGB.to_a[0, 3]
+          else
+            Products::Fabric::Constants::GRAPHIC_RGB.to_a[0, 3]
+          end
         end
 
         def sheet_wall?(wall, _side)
