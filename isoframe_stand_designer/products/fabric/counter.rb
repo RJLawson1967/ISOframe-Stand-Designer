@@ -20,7 +20,7 @@
 # 500 × 1000 mm, upright Z-up, origin at the (x=0,y=0,z=0) corner of the
 # footprint, feet on z=0. Root holds the counter instance ("Medium Counter",
 # def "Group1", identity) plus an "ISOframe Floorspace" slab that is skipped.
-# Edges stay hard. Fabric faces are left intact so artwork can be added later.
+# Edges are softened on place so the mesh reads clean. Fabric faces stay.
 # v0.1.126: panel/menu redesign only — place, pose, orientation, floor lock
 # are exactly as tested in v0.1.125.
 
@@ -205,6 +205,7 @@ module ISOframe
             name = defn_name(size, variant)
             existing = model.definitions[name]
             if existing && existing.valid? && !existing.image? && existing.entities.size > 0
+              soften_placed!(existing)
               return existing
             end
 
@@ -229,7 +230,18 @@ module ISOframe
             puts "[ISOframe] Fabric counter bake #{name} skp=#{skp} parts=#{parts.size} " \
                  "size_mm=#{(db.width / 1.mm).round(1)}x#{(db.depth / 1.mm).round(1)}x#{(db.height / 1.mm).round(1)} " \
                  "minZ_mm=#{(db.min.z / 1.mm).round(2)}"
+            soften_placed!(defn)
             defn
+          end
+
+          # Soft, smooth, and hidden edges on the placed mesh and its nested
+          # parts. The SKP file on disk is not rewritten.
+          def soften_placed!(defn)
+            geo = ::ISOframe::StandDesigner::Geometry
+            return unless defn && geo.respond_to?(:soften_definition_edges!)
+            geo.soften_definition_edges!(defn)
+          rescue StandardError
+            nil
           end
 
           # Top-level groups/components of the loaded SKP minus floorspace/scene

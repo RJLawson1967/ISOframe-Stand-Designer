@@ -76,6 +76,14 @@ module ISOframe
           end
           true
         end
+
+        def run_artwork_front!
+          SheetArtwork.prompt!(:lumen, :front)
+        end
+
+        def run_artwork_rear!
+          SheetArtwork.prompt!(:lumen, :rear)
+        end
       end
     end
   end

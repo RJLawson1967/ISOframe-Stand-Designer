@@ -55,6 +55,7 @@ module ISOframe
         products/lumen/join_tool
         products/lumen/bridges
         products/lumen
+        products/sheet_artwork
         products/ripple
         products/isobar
         products/express

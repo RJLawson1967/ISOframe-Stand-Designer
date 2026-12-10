@@ -1,0 +1,388 @@
+# frozen_string_literal: true
+# One JPEG across the selected Lumen modules or Fabric walls.
+# Front and rear are separate. The picture runs left to right once.
+# Wave Apply Artwork is a different path and is not used here.
+
+module ISOframe
+  module StandDesigner
+    module Products
+      module SheetArtwork
+        module_function
+
+        IMAGE_FILTER = 'JPEG Image|*.jpg;*.jpeg;*.JPG;*.JPEG|Image Files|*.jpg;*.jpeg;*.png;*.tif;*.tiff||'
+        KEY_U0 = 'sheet_u0'
+        KEY_U1 = 'sheet_u1'
+
+        def prompt!(product, side)
+          return false unless License.require_active!
+          model = Sketchup.active_model
+          walls = selected(model, product)
+          if walls.empty?
+            UI.messagebox(empty_message(product))
+            return false
+          end
+          path = UI.openpanel(panel_title(side), '', IMAGE_FILTER)
+          return false if path.nil? || path.to_s.strip.empty?
+          name = side.to_sym == :rear ? 'Artwork Rear' : 'Artwork Front'
+          with_operation(model, name) { apply!(model, walls, side, path) }
+        end
+
+        # Fractions of one picture, in the same order as the widths.
+        # Two bays never both receive 0..1.
+        def u_windows(widths)
+          parts = widths.map { |w| w.to_f.abs }
+          total = parts.sum
+          total = 1.0 if total <= 1e-6
+          acc = 0.0
+          parts.map do |w|
+            a = acc / total
+            acc += w
+            [a, acc / total]
+          end
+        end
+
+        def plan(walls, side)
+          ordered = order_walls(Array(walls).select { |w| alive?(w) && sheet_wall?(w, side) })
+          wins = u_windows(ordered.map { |w| width_mm(w) })
+          ordered.zip(wins).map do |wall, span|
+            {
+              wall: wall,
+              u0: span[0],
+              u1: span[1],
+              viewer_right_is_positive_x: viewer_right_is_positive_x?(wall)
+            }
+          end
+        end
+
+        def paint!(walls, side, material)
+          rows = plan(walls, side)
+          rows.each do |row|
+            wall = row[:wall]
+            unique!(wall)
+            next unless ensure_sheet!(wall, side)
+            Attributes.set(wall, KEY_U0, format('%.6f', row[:u0]))
+            Attributes.set(wall, KEY_U1, format('%.6f', row[:u1]))
+            outer_faces(wall, side).each do |face|
+              face.material = material
+              face.back_material = material
+              map_face!(face, material, row)
+            end
+          end
+          !rows.empty?
+        end
+
+        def outer_faces(inst, side)
+          group = graphic_group(inst, side)
+          return [] unless group
+          faces = group.entities.grep(Sketchup::Face).select { |f| f.valid? }
+          return [] if faces.empty?
+          ys = faces.map { |f| face_y(f) }
+          target = side.to_sym == :rear ? ys.min : ys.max
+          faces.select { |f| (face_y(f) - target).abs < 0.05.mm }
+        end
+
+        def apply!(model, walls, side, path)
+          load_path = safe_image_path(normalize_image_path(path))
+          unless load_path && File.file?(load_path)
+            UI.messagebox("Image file not found:\n#{path}")
+            return false
+          end
+          mat = model.materials.add(material_name(walls, side))
+          unless attach_texture!(mat, load_path)
+            UI.messagebox("SketchUp could not load that image:\n#{path}")
+            return false
+          end
+          size_texture!(mat, walls, side)
+          missing = walls.select { |w| fabric?(w) && side.to_sym == :rear && graphic_group(w, :rear).nil? }
+          ok = paint!(walls, side, mat)
+          if fabric?(walls.first) && side.to_sym == :rear && missing.any? && missing.any? { |w| graphic_group(w, :rear).nil? }
+            UI.messagebox('Turn Rear Graphic on for that Fabric wall, then place the artwork.')
+            return false
+          end
+          label = side.to_sym == :rear ? 'rear' : 'front'
+          Sketchup.status_text = "Artwork #{label}: one picture across #{walls.size} #{walls.size == 1 ? 'module' : 'modules'}"
+          ok
+        end
+
+        def selected(model, product)
+          return [] unless model && model.respond_to?(:selection)
+          model.selection.grep(Sketchup::ComponentInstance).select do |ent|
+            product.to_sym == :lumen ? lumen?(ent) : fabric?(ent)
+          end
+        end
+
+        def order_walls(walls)
+          return walls if walls.size < 2
+          right = ::ISOframe::StandDesigner::Geometry.graphic_front_right_vector(walls.first)
+          walls.sort_by { |w| plan_dot(w.transformation.origin, right) }
+        end
+
+        def viewer_right_is_positive_x?(inst)
+          right = ::ISOframe::StandDesigner::Geometry.graphic_front_right_vector(inst)
+          x = inst.transformation.xaxis
+          (x.x * right.x) + (x.y * right.y) >= 0.0
+        end
+
+        def u_at(x, x0, x1, u0, u1, positive_x_is_right)
+          span = x1 - x0
+          t = span.abs < 1e-9 ? 0.0 : (x - x0) / span
+          t = 0.0 if t < 0.0
+          t = 1.0 if t > 1.0
+          t = 1.0 - t unless positive_x_is_right
+          u0 + (t * (u1 - u0))
+        end
+
+        def sheet_wall?(wall, _side)
+          lumen?(wall) || fabric?(wall)
+        end
+
+        def lumen?(ent)
+          Products::Lumen::Geometry.lumen_module?(ent)
+        rescue StandardError
+          false
+        end
+
+        def fabric?(ent)
+          return false unless ent && ent.valid? && ent.is_a?(Sketchup::ComponentInstance)
+          Attributes.get(ent, Constants::KEY_TYPE).to_s == Constants::TYPE_FABRIC_WALL
+        rescue StandardError
+          false
+        end
+
+        def alive?(ent)
+          ent && ent.valid?
+        rescue StandardError
+          false
+        end
+
+        def width_mm(inst)
+          if lumen?(inst)
+            Products::Lumen::Geometry.wall_width_mm(inst)
+          else
+            Products::Fabric::Geometry.wall_local_width_mm(inst)
+          end
+        end
+
+        def height_mm(inst)
+          if lumen?(inst)
+            key = Products::Lumen::Geometry.wall_height_key(inst)
+            Products::Lumen::Constants::HEIGHTS_MM[key] || Products::Lumen::Constants::HEIGHTS_MM[Products::Lumen::Constants::DEFAULT_HEIGHT]
+          else
+            key = Products::Fabric::Geometry.wall_height_key(inst)
+            Products::Fabric::Constants::HEIGHTS_MM[key] || 2270.0
+          end
+        end
+
+        def graphic_group(inst, side)
+          return nil unless inst && inst.definition
+          name = group_name(inst, side)
+          inst.definition.entities.grep(Sketchup::Group).find { |g| g.valid? && g.name.to_s == name }
+        rescue StandardError
+          nil
+        end
+
+        def group_name(inst, side)
+          rear = side.to_sym == :rear
+          if lumen?(inst)
+            rear ? Products::Lumen::Constants::GROUP_GRAPHIC_REAR : Products::Lumen::Constants::GROUP_GRAPHIC_FRONT
+          else
+            rear ? Products::Fabric::Constants::GROUP_GRAPHIC_REAR : Products::Fabric::Constants::GROUP_GRAPHIC
+          end
+        end
+
+        def ensure_sheet!(inst, side)
+          return true if graphic_group(inst, side)
+          return false unless side.to_sym == :rear && fabric?(inst)
+          Products::Fabric::Geometry.ensure_rear_graphic_on_definition!(
+            inst.definition, width_mm(inst), Products::Fabric::Geometry.wall_height_key(inst)
+          )
+          !graphic_group(inst, :rear).nil?
+        rescue StandardError
+          false
+        end
+
+        def unique!(inst)
+          return unless inst.respond_to?(:make_unique)
+          defn = inst.definition
+          count = if defn.respond_to?(:count_instances)
+                    defn.count_instances
+                  elsif defn.respond_to?(:instances)
+                    defn.instances.size
+                  else
+                    1
+                  end
+          inst.make_unique if count.to_i > 1
+        rescue StandardError
+          nil
+        end
+
+        def face_points(face)
+          raw = face.respond_to?(:pts) ? face.pts : []
+          list = raw.respond_to?(:flatten) ? raw.flatten : Array(raw)
+          list.filter_map do |p|
+            if p.respond_to?(:y)
+              p
+            elsif p.is_a?(Array) && p.size >= 3
+              Geom::Point3d.new(p[0], p[1], p[2])
+            end
+          end
+        end
+
+        def face_y(face)
+          pts = face_points(face)
+          return 0.0 if pts.empty?
+          pts.sum { |p| p.y.to_f } / pts.size
+        end
+
+        def map_face!(face, material, row)
+          return unless face.respond_to?(:position_material)
+          tex = material.respond_to?(:texture) ? material.texture : nil
+          return unless tex
+          pts = face_points(face)
+          return if pts.size < 2
+          xs = pts.map { |p| p.x.to_f }
+          zs = pts.map { |p| p.z.to_f }
+          x0, x1 = xs.min, xs.max
+          z0, z1 = zs.min, zs.max
+          a = pts.min_by { |p| [p.x.to_f, p.z.to_f] }
+          b = pts.max_by { |p| [p.x.to_f, p.z.to_f] }
+          return if a.distance(b) < 1e-6
+          tw, th = texture_wh(tex)
+          ua = u_at(a.x, x0, x1, row[:u0], row[:u1], row[:viewer_right_is_positive_x]) * tw
+          ub = u_at(b.x, x0, x1, row[:u0], row[:u1], row[:viewer_right_is_positive_x]) * tw
+          za = z_frac(a.z, z0, z1) * th
+          zb = z_frac(b.z, z0, z1) * th
+          face.position_material(material, [a, Geom::Point3d.new(ua, za, 1), b, Geom::Point3d.new(ub, zb, 1)], true)
+          face.position_material(material, [a, Geom::Point3d.new(ua, za, 1), b, Geom::Point3d.new(ub, zb, 1)], false)
+        rescue StandardError
+          nil
+        end
+
+        def z_frac(z, z0, z1)
+          span = z1 - z0
+          return 0.0 if span.abs < 1e-9
+          t = (z - z0) / span
+          t = 0.0 if t < 0.0
+          t = 1.0 if t > 1.0
+          t
+        end
+
+        def texture_wh(tex)
+          size = tex.size
+          w = size.respond_to?(:x) ? size.x.to_f : size[0].to_f
+          h = size.respond_to?(:y) ? size.y.to_f : size[1].to_f
+          w = 1.0 if w <= 1e-9
+          h = 1.0 if h <= 1e-9
+          [w, h]
+        rescue StandardError
+          [1.0, 1.0]
+        end
+
+        def size_texture!(mat, walls, side)
+          return unless mat.respond_to?(:texture) && mat.texture
+          widths = plan(walls, side).map { |row| width_mm(row[:wall]) }
+          total = widths.sum
+          total = 1.0 if total <= 1e-6
+          tall = walls.map { |w| height_mm(w) }.max || 2270.0
+          mat.texture.size = [total.mm, tall.to_f.mm]
+        rescue StandardError
+          nil
+        end
+
+        def attach_texture!(mat, path)
+          if mat.respond_to?(:texture=)
+            begin
+              mat.texture = path
+              return true if mat.respond_to?(:texture) && mat.texture
+            rescue StandardError
+              nil
+            end
+          end
+          return false unless defined?(Sketchup::ImageRep)
+          rep = Sketchup::ImageRep.new
+          return false unless load_rep(rep, path)
+          mat.texture = rep
+          mat.respond_to?(:texture) && mat.texture
+        rescue StandardError
+          false
+        end
+
+        def load_rep(rep, path)
+          return false unless rep && path && File.file?(path)
+          result = rep.load_file(path)
+          result != false && rep.width.to_i > 0
+        rescue StandardError
+          false
+        end
+
+        def material_name(walls, side)
+          ids = walls.map { |w| w.respond_to?(:persistent_id) ? w.persistent_id : w.object_id }.join('-')
+          "ISOframe Sheet #{side} #{ids} #{Time.now.to_i}"
+        end
+
+        def panel_title(side)
+          side.to_sym == :rear ? 'Artwork Rear' : 'Artwork Front'
+        end
+
+        def empty_message(product)
+          name = product.to_sym == :lumen ? 'Lumen modules' : 'Fabric walls'
+          "Select the #{name}, then choose Artwork Front or Artwork Rear."
+        end
+
+        def plan_dot(point, vec)
+          (point.x.to_f * vec.x.to_f) + (point.y.to_f * vec.y.to_f)
+        end
+
+        def normalize_image_path(path)
+          return nil if path.nil?
+          s = path.to_s.strip
+          return nil if s.empty?
+          s = s[1..-2] if (s.start_with?('"') && s.end_with?('"')) || (s.start_with?("'") && s.end_with?("'"))
+          s = s.tr('\\', '/')
+          begin
+            s = File.expand_path(s)
+          rescue StandardError
+            nil
+          end
+          s
+        end
+
+        def safe_image_path(path)
+          return nil unless path && File.file?(path)
+          ext = File.extname(path).downcase
+          return path unless ext == '.jpeg' || path.include?(' ')
+          require 'fileutils'
+          require 'tmpdir'
+          dir = File.join(Dir.tmpdir, 'isoframe_sheet_artwork')
+          FileUtils.mkdir_p(dir)
+          dest = File.join(dir, "sheet_#{Process.pid}_#{Time.now.to_i}_#{rand(100_000)}.jpg")
+          FileUtils.cp(path, dest)
+          dest
+        rescue StandardError
+          path
+        end
+
+        def with_operation(model, name)
+          if model.respond_to?(:start_operation)
+            model.start_operation(name, true)
+            begin
+              result = yield
+              if result == false
+                model.abort_operation if model.respond_to?(:abort_operation)
+              elsif model.respond_to?(:commit_operation)
+                model.commit_operation
+              end
+              result
+            rescue StandardError => e
+              model.abort_operation if model.respond_to?(:abort_operation)
+              UI.messagebox("#{name} failed:\n#{e.message}")
+              false
+            end
+          else
+            yield
+          end
+        end
+      end
+    end
+  end
+end
