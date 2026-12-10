@@ -39,6 +39,11 @@ module ISOframe
         products/fabric/join_tool
         products/fabric/counter
         products/fabric
+        products/lumen/constants
+        products/lumen/geometry
+        products/lumen/place_tool
+        products/lumen/frame_size
+        products/lumen/join_tool
         products/lumen
         products/ripple
         products/isobar
