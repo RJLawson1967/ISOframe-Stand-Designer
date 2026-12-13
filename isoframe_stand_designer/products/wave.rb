@@ -13,8 +13,34 @@ module ISOframe
           Floorspace.prompt_and_draw!
         end
 
+        # Mini, Midi, or Maxi only. Cancel does not start the tool, so nothing
+        # is placed. Extensions copy the starter's height and do not ask again.
         def run_starter!
-          Sketchup.active_model.select_tool(Tools::PlaceStarterTool.new)
+          height = prompt_starter_height
+          return false unless height
+          Sketchup.active_model.select_tool(Tools::PlaceStarterTool.new(height))
+          true
+        rescue StandardError => e
+          UI.messagebox("Wave Starter failed:\n#{e.message}") if defined?(UI)
+          false
+        end
+
+        def prompt_starter_height
+          input = UI.inputbox(
+            ['Height'],
+            ['Midi'],
+            ['Mini|Midi|Maxi'],
+            'Wave Starter Height'
+          )
+          return nil unless input
+          accept_starter_height(input[0])
+        end
+
+        def accept_starter_height(raw)
+          key = raw.to_s.strip.downcase
+          return nil unless %w[mini midi maxi].include?(key)
+          return nil unless Constants::HEIGHTS_MM.key?(key)
+          key
         end
 
         def run_extension!

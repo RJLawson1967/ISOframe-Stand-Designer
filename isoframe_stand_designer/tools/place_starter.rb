@@ -3,8 +3,12 @@ module ISOframe
   module StandDesigner
     module Tools
       class PlaceStarterTool
+        def initialize(height = Constants::DEFAULT_HEIGHT)
+          key = height.to_s.strip.downcase
+          @height = %w[mini midi maxi].include?(key) ? key : Constants::DEFAULT_HEIGHT
+        end
+
         def activate
-          @height = Constants::DEFAULT_HEIGHT
           @ip = Sketchup::InputPoint.new
           update_status
         end
@@ -49,13 +53,15 @@ module ISOframe
         private
 
         def update_status
+          name = @height.to_s.capitalize
           Sketchup.status_text =
-            'ISOframe: click to place Wave Starter (2 posts + beam). Esc to cancel.'
+            "Wave: click to place a #{name} starter. Extensions keep this height. Esc cancels."
           Sketchup.vcb_label = 'Height'
-          Sketchup.vcb_value = @height
+          Sketchup.vcb_value = name
         end
 
         def place_at(point)
+          return unless @height
           return unless License.require_active!
           return unless Floorspace.require_defined!
           model = Sketchup.active_model
