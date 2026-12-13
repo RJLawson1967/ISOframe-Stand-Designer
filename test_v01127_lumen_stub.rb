@@ -3930,5 +3930,15 @@ check(src.include?('transform_entities') && src.include?('REAR_GROUP') && !src.i
       'R2 the sheet is turned in place and the link is still not a Wave module')
 check(html.include?('run_ripple_rear'), 'R2 Rear Graphic is on the Ripple tab')
 
+# ---- v0.1.156: place the next panel on the right; keep a live definition ----
+axis = Geom::Vector3d.new(1, 0, 0)
+left_key = RP.run_axis_key(Geom::Point3d.new(0, 0, 0), axis)
+right_key = RP.run_axis_key(Geom::Point3d.new(800.mm, 0, 0), axis)
+check(left_key < right_key, 'R3 the run grows toward the right')
+check(src.include?('PANEL_DEF_NAME') && src.include?('def panel_definition') && src.include?('valid?'),
+      'R3 each place uses a definition that is still alive')
+check(html.include?('Insert FlexiLink'), 'R3 Insert FlexiLink is on the Ripple tab')
+check(src.include?('z_top:') && src.include?('face_path'), 'R3 the flex sheet stays upright and uses the Wave bend')
+
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)

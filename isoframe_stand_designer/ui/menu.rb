@@ -118,7 +118,7 @@ module ISOframe
         ripple = menu.add_submenu(Products.label_for('ripple'))
         ripple.add_item('Place…') { Products::Ripple.prompt_place! }
         ripple.add_item('Straight Join') { Products::Ripple.run_straight! }
-        ripple.add_item('Graphic Link') { Products::Ripple.run_link! }
+        ripple.add_item('Insert FlexiLink') { Products::Ripple.run_link! }
         ripple.add_item('Flex Link') { Products::Ripple.run_flex! }
         ripple.add_item('Rear Graphic') { Products::Ripple.run_rear! }
       end

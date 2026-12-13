@@ -5,11 +5,12 @@
 # In the component the graphic sheet lies flat. The file's own placement
 # turns that sheet up with the frame. We keep that turn. If the sheet is
 # still flat, it is rotated 90° clockwise about its base as seen from the
-# right, so it stands with the frame.
+# right, so it stands with the frame. The copy lives in our own definition,
+# so placing the next panel does not touch a deleted one.
 #
-# A straight join butts two rigid panels. The graphic link between them is
-# 2.2 mm, 800 mm wide, with no aluminium and no flexi-link. Its curve is the
-# Wave face_path bend. Wave's own flex tool is not used and not changed.
+# Place grows a run to the right. Insert FlexiLink puts the upright flexible
+# sheet between the two panels you selected. Its bend is the Wave face_path.
+# Wave's own flex tool is not used and not changed.
 # Rear graphic is a second rigid sheet on the back, and only when frames
 # join straight to each other. A graphic link blocks it.
 
@@ -37,6 +38,7 @@ module ISOframe
         LINK = 'link'
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
+        PANEL_DEF_NAME = 'ISOframe Ripple Panel'
         REAR_GROUP = 'Ripple Rear Graphic'
         REAR_LINK_MSG = 'A graphic link is already on that run. You cannot have two flexible graphics.'
         REAR_STRAIGHT_MSG = 'Rear graphic is only for a straight run where the frames join each other.'
@@ -146,10 +148,15 @@ module ISOframe
           return false unless License.require_active!
           panels = selected(PANEL)
           unless panels.size == 2
-            UI.messagebox('Select two Ripple panels, then place the graphic link.')
+            UI.messagebox('Select the two Ripple panels, left and right, then Insert FlexiLink.')
             return false
           end
-          place_link!(panels[0], panels[1])
+          if panels.any? { |panel| link_for(panel) }
+            UI.messagebox(REAR_LINK_MSG)
+            return false
+          end
+          left, right = order_left_to_right(panels[0], panels[1])
+          place_link!(left, right)
         end
 
         def run_rear!
@@ -234,7 +241,7 @@ module ISOframe
           height = Attributes.get(panel_a, Constants::KEY_HEIGHT, AUTHORED_MM).to_f
           height = AUTHORED_MM if height < 100
           width = width_mm_of(panel_a)
-          model.start_operation('Ripple Graphic Link', true)
+          model.start_operation('Insert FlexiLink', true)
           begin
             defn = definition_named(model, link_definition_name(height, 0))
             rebuild_link!(defn, 0, height)
@@ -255,13 +262,14 @@ module ISOframe
             true
           rescue StandardError => e
             model.abort_operation
-            UI.messagebox("Ripple graphic link failed:\n#{e.message}")
+            UI.messagebox("Insert FlexiLink failed:\n#{e.message}")
             false
           end
         end
 
         def rebuild_link!(defn, angle, height_mm)
           defn.entities.clear! if defn.entities.size > 0
+          # Upright sheet: the path is the plan, and Z runs from the floor to the top.
           Geometry.add_continuous_slab_along!(
             defn.entities,
             link_plan(angle),
@@ -358,16 +366,82 @@ module ISOframe
           })
         end
 
+        def live?(ent)
+          ent && (!ent.respond_to?(:valid?) || ent.valid?)
+        rescue StandardError
+          false
+        end
+
         def load_panel(model)
-          @loaded ||= nil
-          return @loaded if @loaded
+          if @loaded.is_a?(Array) && live?(@loaded[0])
+            return @loaded
+          end
+          @loaded = nil
           path = MeshImport.model_path!(SKP_NAME)
           root = model.definitions.load(path)
-          raise "Could not load #{SKP_NAME}" unless root
+          raise "Could not load #{SKP_NAME}" unless root && root.valid?
           found = find_panel(root.entities, Geom::Transformation.new)
           raise "No Ripple panel in #{SKP_NAME}" unless found
+          raise "Ripple panel definition was deleted." unless found[0] && found[0].valid?
           @loaded = found
           found
+        end
+
+        # Our own definition. The loaded SKP definition is only copied, never
+        # rewritten, so a later place cannot hit a deleted definition.
+        def panel_definition(model)
+          existing = model.definitions[PANEL_DEF_NAME]
+          return existing if live?(existing) && panel_standing?(existing)
+          build_panel_definition(model)
+        end
+
+        def build_panel_definition(model)
+          src_defn, src_tr = load_panel(model)
+          defn = model.definitions[PANEL_DEF_NAME]
+          defn = model.definitions.add(PANEL_DEF_NAME) unless live?(defn)
+          defn.entities.clear! if defn.entities.size > 0
+          copy = defn.entities.add_instance(src_defn, src_tr)
+          copy.explode if copy
+          raise 'Could not copy the Ripple panel.' if defn.entities.grep(Sketchup::Face).empty?
+          raise_graphic_if_flat!(defn)
+          paint_panel!(defn)
+          Geometry.soften_definition_edges!(defn) if Geometry.respond_to?(:soften_definition_edges!)
+          defn
+        end
+
+        def run_axis_key(origin, axis)
+          origin.x * axis.x + origin.y * axis.y + origin.z * axis.z
+        end
+
+        def order_left_to_right(panel_a, panel_b)
+          axis = panel_a.transformation.xaxis
+          ka = run_axis_key(panel_a.transformation.origin, axis)
+          kb = run_axis_key(panel_b.transformation.origin, axis)
+          ka <= kb ? [panel_a, panel_b] : [panel_b, panel_a]
+        end
+
+        def ripple_panels(model)
+          return [] unless model
+          model.active_entities.grep(Sketchup::ComponentInstance).select do |ent|
+            ent.valid? &&
+              Attributes.get(ent, Constants::KEY_RANGE).to_s == PRODUCT_ID &&
+              Attributes.get(ent, KEY_KIND).to_s == PANEL
+          end
+        rescue StandardError
+          []
+        end
+
+        def open_right_panel(model)
+          panels = ripple_panels(model)
+          return nil if panels.empty?
+          free = panels.select do |panel|
+            tip = end_point(panel)
+            panels.none? do |other|
+              other != panel && other.transformation.origin.distance(tip) < 8.mm
+            end
+          end
+          free = panels if free.empty?
+          free.max_by { |panel| run_axis_key(end_point(panel), panel.transformation.xaxis) }
         end
 
         def find_panel(entities, parent_tr, depth = 0)
@@ -721,7 +795,15 @@ module ISOframe
 
           def activate
             @ip = Sketchup::InputPoint.new
-            Sketchup.status_text = "Ripple: click the floor to place a #{@height.to_i} mm panel. Esc cancels."
+            Sketchup.status_text = place_status
+          end
+
+          def place_status
+            if Ripple.open_right_panel(Sketchup.active_model)
+              'Ripple: click to add the next panel on the right. Esc cancels.'
+            else
+              "Ripple: click the floor to place the first #{@height.to_i} mm panel. Esc cancels."
+            end
           end
 
           def deactivate(view)
@@ -749,23 +831,31 @@ module ISOframe
             model = Sketchup.active_model
             model.start_operation('Place Ripple', true)
             begin
-              defn, src = Ripple.load_panel(model)
-              Ripple.prepare_panel!(defn, src)
+              defn = Ripple.panel_definition(model)
+              raise 'Could not prepare the Ripple panel.' unless Ripple.live?(defn)
               shift, authored = Ripple.fit_shift(defn, Geom::Transformation.new)
-              Ripple.paint_panel!(defn)
-              Geometry.soften_definition_edges!(defn) if Geometry.respond_to?(:soften_definition_edges!)
-              scale = Ripple.z_scale_for(@height, authored)
-              zlift = Geom::Transformation.scaling(Geom::Point3d.new(0, 0, 0), 1, 1, scale)
-              origin = Geom::Point3d.new(point.x, point.y, Floorspace.module_base_z(model))
-              world = Geom::Transformation.translation(Geom::Vector3d.new(origin.x, origin.y, origin.z))
-              inst = model.active_entities.add_instance(defn, world * zlift * shift)
+              anchor = Ripple.open_right_panel(model)
+              if anchor && anchor.valid?
+                tr = Ripple.straight_on_end(anchor.transformation, Ripple.width_mm_of(anchor))
+                height = Attributes.get(anchor, Constants::KEY_HEIGHT, @height).to_f
+                height = @height if height < 100
+              else
+                scale = Ripple.z_scale_for(@height, authored)
+                zlift = Geom::Transformation.scaling(Geom::Point3d.new(0, 0, 0), 1, 1, scale)
+                origin = Geom::Point3d.new(point.x, point.y, Floorspace.module_base_z(model))
+                world = Geom::Transformation.translation(Geom::Vector3d.new(origin.x, origin.y, origin.z))
+                tr = world * zlift * shift
+                height = @height
+              end
+              inst = model.active_entities.add_instance(defn, tr)
               inst.name = INSTANCE_PANEL
-              Ripple.tag!(inst, PANEL, @height, WIDTH_MM)
+              Ripple.tag!(inst, PANEL, height, WIDTH_MM)
               Constraints.mark_floor_slide!(inst)
               Constraints.snap_floor_sitting_to_floor!(inst)
               model.selection.clear
               model.selection.add(inst)
               model.commit_operation
+              Sketchup.status_text = place_status
             rescue StandardError => e
               model.abort_operation
               UI.messagebox("Place Ripple failed:\n#{e.message}")
