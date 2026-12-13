@@ -187,11 +187,6 @@ module ISOframe
           (x.x * right.x) + (x.y * right.y) >= 0.0
         end
 
-        def orient_u(ua, ub, wall)
-          return [ua, ub] unless fabric?(wall)
-          [ub, ua]
-        end
-
         def u_at(x, x0, x1, u0, u1, positive_x_is_right)
           span = x1 - x0
           t = span.abs < 1e-9 ? 0.0 : (x - x0) / span
@@ -402,9 +397,6 @@ module ISOframe
           tw, th = texture_wh(tex)
           ua = u_at(a.x, x0, x1, row[:u0], row[:u1], row[:viewer_right_is_positive_x]) * tw
           ub = u_at(b.x, x0, x1, row[:u0], row[:u1], row[:viewer_right_is_positive_x]) * tw
-          # Fabric is seen from the other side of this mapping, so the JPEG is
-          # swapped left-right on the one face being painted. Lumen is unchanged.
-          ua, ub = orient_u(ua, ub, row[:wall])
           za = z_frac(a.z, z0, z1) * th
           zb = z_frac(b.z, z0, z1) * th
           face.position_material(material, [a, Geom::Point3d.new(ua, za, 1), b, Geom::Point3d.new(ub, zb, 1)], front_of_face)

@@ -42,6 +42,22 @@ module ISOframe
     module Dialog
       module_function
 
+      # Edit > Select All, and Ctrl/Cmd+A, while the panel is focused must
+      # select the model. The panel itself has no text selection.
+      def select_model_all!
+        model = Sketchup.active_model
+        return false unless model
+        model.selection.clear
+        model.active_entities.each do |ent|
+          next if ent.respond_to?(:visible?) && !ent.visible?
+          model.selection.add(ent)
+        end
+        true
+      rescue StandardError => e
+        puts "[ISOframe] select all failed: #{e.message}"
+        false
+      end
+
       def show!
         if @dialog && @dialog.visible?
           @dialog.bring_to_front
@@ -124,6 +140,11 @@ module ISOframe
         bind.call('run_fabric_art_front') { Products::Fabric.run_artwork_front! }
         bind.call('run_fabric_art_rear') { Products::Fabric.run_artwork_rear! }
         bind.call('run_fabric_art_clear') { Products::Fabric.run_clear_artwork! }
+        bind.call('run_fabric_side_double_left') { Products::Fabric.run_side_double_left! }
+        bind.call('run_fabric_side_double_right') { Products::Fabric.run_side_double_right! }
+        bind.call('run_fabric_side_wall_left') { Products::Fabric.run_side_wall_left! }
+        bind.call('run_fabric_side_wall_right') { Products::Fabric.run_side_wall_right! }
+        bind.call('run_model_select_all') { Dialog.select_model_all! }
         # Fabric counter accessory (v0.1.125): options come from the panel.
         bind.call('run_fabric_counter') { |_ctx, payload| Products::Fabric.run_counter!(payload) }
         bind.call('fabric_counter_state') do |*_|

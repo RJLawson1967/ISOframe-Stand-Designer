@@ -38,6 +38,7 @@ module ISOframe
         products/fabric/geometry
         products/fabric/place_tool
         products/fabric/frame_size
+        products/fabric/side_feet
         products/fabric/join_tool
         products/fabric/counter
         products/fabric
