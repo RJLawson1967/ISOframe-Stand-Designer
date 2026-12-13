@@ -3912,5 +3912,23 @@ sf = Sketchup::Face.new([])
 sf.material = sheet
 check(RP.face_role(ff) == :frame && RP.face_role(sf) == :graphic, 'R1 frame and graphic faces keep their roles')
 
+# ---- v0.1.155: stand the Ripple graphic; rear graphic on a straight run ----
+flat = RP.graphic_stand_spec(43.8.mm, 2243.8.mm, 308.1.mm, 310.3.mm)
+check(flat && (flat[:angle] + (Math::PI / 2)).abs < 1e-9 && flat[:axis] == :x,
+      'R2 a flat graphic turns 90° clockwise from the right')
+check((flat[:pivot_y] - 2243.8.mm).abs < 1e-6 && (flat[:pivot_z] - 308.1.mm).abs < 1e-6,
+      'R2 the turn is about the base edge')
+check(RP.graphic_stand_spec(186.mm, 191.mm, 31.mm, 2231.mm).nil?,
+      'R2 a sheet that already stands is left alone')
+check(RP.rear_block_reason(true, 2, true) == :link, 'R2 a graphic link blocks a rear graphic')
+check(RP.rear_block_reason(false, 1, true) == :straight, 'R2 one panel is not a straight run')
+check(RP.rear_block_reason(false, 2, false) == :straight, 'R2 rear graphic needs frames joined straight')
+check(RP.rear_block_reason(false, 2, true).nil?, 'R2 a straight frame-to-frame run can take a rear graphic')
+y0, y1 = RP.rear_y_limits(188.mm, 0.mm, 470.mm, 2.2.mm)
+check((y0 - 470.mm).abs < 1e-6 && (y1 - 472.2.mm).abs < 1e-4, 'R2 the rear sheet sits on the far side of the frame')
+check(src.include?('transform_entities') && src.include?('REAR_GROUP') && !src.include?('apply_flex_to_instance!'),
+      'R2 the sheet is turned in place and the link is still not a Wave module')
+check(html.include?('run_ripple_rear'), 'R2 Rear Graphic is on the Ripple tab')
+
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)

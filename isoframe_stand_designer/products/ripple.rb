@@ -1,10 +1,17 @@
 # frozen_string_literal: true
-# Ripple. The 2200 mm panel SKP is placed as exported. Nothing in that mesh
+# Ripple. The 2200 mm panel SKP is placed as exported. Nothing in that file
 # is rebuilt. 2000 mm is the same panel scaled in height only.
+#
+# In the component the graphic sheet lies flat. The file's own placement
+# turns that sheet up with the frame. We keep that turn. If the sheet is
+# still flat, it is rotated 90° clockwise about its base as seen from the
+# right, so it stands with the frame.
 #
 # A straight join butts two rigid panels. The graphic link between them is
 # 2.2 mm, 800 mm wide, with no aluminium and no flexi-link. Its curve is the
 # Wave face_path bend. Wave's own flex tool is not used and not changed.
+# Rear graphic is a second rigid sheet on the back, and only when frames
+# join straight to each other. A graphic link blocks it.
 
 module ISOframe
   module StandDesigner
@@ -30,6 +37,9 @@ module ISOframe
         LINK = 'link'
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
+        REAR_GROUP = 'Ripple Rear Graphic'
+        REAR_LINK_MSG = 'A graphic link is already on that run. You cannot have two flexible graphics.'
+        REAR_STRAIGHT_MSG = 'Rear graphic is only for a straight run where the frames join each other.'
 
         def ready?
           true
@@ -140,6 +150,44 @@ module ISOframe
             return false
           end
           place_link!(panels[0], panels[1])
+        end
+
+        def run_rear!
+          return false unless License.require_active!
+          if selected(LINK).any?
+            UI.messagebox(REAR_LINK_MSG)
+            return false
+          end
+          panels = selected(PANEL)
+          if panels.empty?
+            UI.messagebox('Select the Ripple panels in a straight run, then Rear Graphic.')
+            return false
+          end
+          if panels.any? { |panel| link_for(panel) }
+            UI.messagebox(REAR_LINK_MSG)
+            return false
+          end
+          run = straight_run(panels)
+          reason = rear_block_reason(false, run.size, run.size >= 2 && (panels - run).empty?)
+          if reason
+            UI.messagebox(REAR_STRAIGHT_MSG)
+            return false
+          end
+          model = panels.first.model
+          model.start_operation('Ripple Rear Graphic', true)
+          begin
+            if run.all? { |panel| rear_on?(panel) }
+              run.each { |panel| remove_rear!(panel) }
+            else
+              run.each { |panel| add_rear!(panel) }
+            end
+            model.commit_operation
+            true
+          rescue StandardError => e
+            model.abort_operation
+            UI.messagebox("Ripple Rear Graphic failed:\n#{e.message}")
+            false
+          end
         end
 
         def run_flex!
@@ -451,6 +499,221 @@ module ISOframe
           end
         end
 
+        # Flat sheet: thin in Z. From the right (+X looking toward −X), clockwise
+        # is −90° about +X. The pivot is the edge at max Y, so the sheet rises.
+        def graphic_stand_spec(min_y, max_y, min_z, max_z)
+          return nil if (max_z - min_z) >= (max_y - min_y)
+          { axis: :x, angle: -Math::PI / 2, pivot_y: max_y, pivot_z: min_z }
+        end
+
+        def rear_block_reason(linked, panel_count, straight)
+          return :link if linked
+          return :straight unless straight && panel_count.to_i >= 2
+          nil
+        end
+
+        # The rear sheet sits on the frame face farther from the front graphic.
+        def rear_y_limits(graphic_y, frame_min_y, frame_max_y, thickness)
+          if (frame_max_y - graphic_y) >= (graphic_y - frame_min_y)
+            [frame_max_y, frame_max_y + thickness]
+          else
+            [frame_min_y - thickness, frame_min_y]
+          end
+        end
+
+        def prepare_panel!(defn, src)
+          return unless defn
+          return if panel_standing?(defn)
+          bake_source!(defn, src) unless identity_transform?(src)
+          raise_graphic_if_flat!(defn)
+        end
+
+        def panel_standing?(defn)
+          bb = bounds_of(defn.entities)
+          return false unless bb
+          (bb.max.z - bb.min.z) > 1500.mm
+        rescue StandardError
+          false
+        end
+
+        def identity_transform?(tr)
+          return true unless tr
+          x = tr.xaxis
+          y = tr.yaxis
+          z = tr.zaxis
+          o = tr.origin
+          (x.x - 1).abs < 1e-6 && x.y.abs < 1e-6 && x.z.abs < 1e-6 &&
+            y.x.abs < 1e-6 && (y.y - 1).abs < 1e-6 && y.z.abs < 1e-6 &&
+            z.x.abs < 1e-6 && z.y.abs < 1e-6 && (z.z - 1).abs < 1e-6 &&
+            o.x.abs < 1e-6 && o.y.abs < 1e-6 && o.z.abs < 1e-6
+        rescue StandardError
+          false
+        end
+
+        def bake_source!(defn, src)
+          faces = defn.entities.grep(Sketchup::Face)
+          return if faces.empty?
+          defn.entities.transform_entities(src, faces)
+        end
+
+        def raise_graphic_if_flat!(defn)
+          faces = graphic_faces(defn)
+          return if faces.empty?
+          bb = bounds_of_faces(faces)
+          return unless bb
+          spec = graphic_stand_spec(bb.min.y, bb.max.y, bb.min.z, bb.max.z)
+          return unless spec
+          pivot = Geom::Point3d.new(bb.min.x, spec[:pivot_y], spec[:pivot_z])
+          axis = Geom::Vector3d.new(1, 0, 0)
+          tr = Geom::Transformation.rotation(pivot, axis, spec[:angle])
+          defn.entities.transform_entities(tr, faces)
+        end
+
+        def graphic_faces(defn)
+          defn.entities.grep(Sketchup::Face).select { |face| face_role(face) == :graphic }
+        rescue StandardError
+          []
+        end
+
+        def bounds_of(entities)
+          bb = Geom::BoundingBox.new
+          walk_bounds(entities, bb, 0)
+          bb.empty? ? nil : bb
+        rescue StandardError
+          nil
+        end
+
+        def walk_bounds(entities, bb, depth)
+          return if entities.nil? || depth > 8
+          entities.each do |ent|
+            if ent.is_a?(Sketchup::Face)
+              ent.vertices.each { |vertex| bb.add(vertex.position) }
+            elsif ent.is_a?(Sketchup::Group) || ent.is_a?(Sketchup::ComponentInstance)
+              inner = ent.respond_to?(:definition) && ent.definition ? ent.definition.entities : ent.entities
+              walk_bounds(inner, bb, depth + 1)
+            end
+          end
+        end
+
+        def bounds_of_faces(faces)
+          bb = Geom::BoundingBox.new
+          faces.each do |face|
+            face.vertices.each { |vertex| bb.add(vertex.position) }
+          end
+          bb.empty? ? nil : bb
+        rescue StandardError
+          nil
+        end
+
+        def link_for(panel)
+          pid = pid_of(panel)
+          return nil if pid.empty?
+          panel.model.active_entities.grep(Sketchup::ComponentInstance).find do |ent|
+            next false unless ent.valid?
+            Attributes.get(ent, KEY_KIND).to_s == LINK &&
+              [Attributes.get(ent, KEY_FIXED), Attributes.get(ent, KEY_FREE)].map(&:to_s).include?(pid)
+          end
+        rescue StandardError
+          nil
+        end
+
+        def straight_run(panels)
+          pool = panels.select { |panel| panel && panel.valid? }
+          return [] if pool.empty?
+          left = pool.dup
+          run = [left.shift]
+          grew = true
+          while grew
+            grew = false
+            left.dup.each do |panel|
+              next unless run.any? { |other| butted?(other, panel) }
+              run << panel
+              left.delete(panel)
+              grew = true
+            end
+          end
+          run
+        end
+
+        def butted?(panel_a, panel_b)
+          return false unless panel_a && panel_b && panel_a.valid? && panel_b.valid?
+          return false unless axes_aligned?(panel_a, panel_b)
+          a_max = end_point(panel_a)
+          b_max = end_point(panel_b)
+          a_min = panel_a.transformation.origin
+          b_min = panel_b.transformation.origin
+          [[a_max, b_min], [b_max, a_min]].any? { |p, q| p.distance(q) < 8.mm }
+        rescue StandardError
+          false
+        end
+
+        def axes_aligned?(panel_a, panel_b)
+          ax = panel_a.transformation.xaxis
+          bx = panel_b.transformation.xaxis
+          az = panel_a.transformation.zaxis
+          bz = panel_b.transformation.zaxis
+          ax.dot(bx) > 0.99 && az.dot(bz) > 0.99
+        rescue StandardError
+          false
+        end
+
+        def end_point(panel)
+          origin = panel.transformation.origin
+          axis = panel.transformation.xaxis
+          width = width_mm_of(panel).mm
+          Geom::Point3d.new(origin.x + axis.x * width, origin.y + axis.y * width, origin.z + axis.z * width)
+        end
+
+        def rear_on?(panel)
+          return false unless panel && panel.valid? && panel.definition
+          panel.definition.entities.grep(Sketchup::Group).any? { |group| group.name.to_s == REAR_GROUP }
+        rescue StandardError
+          false
+        end
+
+        def add_rear!(panel)
+          return unless panel && panel.valid?
+          panel.make_unique if panel.respond_to?(:make_unique)
+          defn = panel.definition
+          return if rear_on?(panel)
+          graphic = bounds_of_faces(graphic_faces(defn))
+          frame = bounds_of_faces(defn.entities.grep(Sketchup::Face).reject { |face| face_role(face) == :graphic })
+          return unless graphic && frame
+          gy = (graphic.min.y + graphic.max.y) / 2.0
+          y0, y1 = rear_y_limits(gy, frame.min.y, frame.max.y, GRAPHIC_MM.mm)
+          add_rear_box!(defn.entities, graphic.min.x, graphic.max.x, y0, y1, graphic.min.z, graphic.max.z)
+        end
+
+        def remove_rear!(panel)
+          return unless panel && panel.valid?
+          panel.make_unique if panel.respond_to?(:make_unique)
+          panel.definition.entities.grep(Sketchup::Group).each do |group|
+            group.erase! if group.valid? && group.name.to_s == REAR_GROUP
+          end
+        end
+
+        def add_rear_box!(ents, x0, x1, y0, y1, z0, z1)
+          group = ents.add_group
+          group.name = REAR_GROUP
+          ge = group.entities
+          p = lambda do |x, y, z|
+            Geom::Point3d.new(x, y, z)
+          end
+          face = ge.add_face(p.call(x0, y0, z0), p.call(x1, y0, z0), p.call(x1, y0, z1), p.call(x0, y0, z1))
+          face.reverse! if face.normal.y < 0
+          face.pushpull((y1 - y0).abs)
+          model = Sketchup.active_model
+          mat = support_material(model, 'ISOframe Ripple Graphic', graphic_rgb)
+          if mat
+            ge.grep(Sketchup::Face).each do |side|
+              side.material = mat
+              side.back_material = mat
+            end
+          end
+          Geometry.soften_definition_edges!(group.definition) if Geometry.respond_to?(:soften_definition_edges!)
+          group
+        end
+
         class PlaceTool
           def initialize(height_mm)
             @height = height_mm.to_f
@@ -487,14 +750,15 @@ module ISOframe
             model.start_operation('Place Ripple', true)
             begin
               defn, src = Ripple.load_panel(model)
-              shift, authored = Ripple.fit_shift(defn, src)
+              Ripple.prepare_panel!(defn, src)
+              shift, authored = Ripple.fit_shift(defn, Geom::Transformation.new)
               Ripple.paint_panel!(defn)
               Geometry.soften_definition_edges!(defn) if Geometry.respond_to?(:soften_definition_edges!)
               scale = Ripple.z_scale_for(@height, authored)
               zlift = Geom::Transformation.scaling(Geom::Point3d.new(0, 0, 0), 1, 1, scale)
               origin = Geom::Point3d.new(point.x, point.y, Floorspace.module_base_z(model))
               world = Geom::Transformation.translation(Geom::Vector3d.new(origin.x, origin.y, origin.z))
-              inst = model.active_entities.add_instance(defn, world * zlift * shift * src)
+              inst = model.active_entities.add_instance(defn, world * zlift * shift)
               inst.name = INSTANCE_PANEL
               Ripple.tag!(inst, PANEL, @height, WIDTH_MM)
               Constraints.mark_floor_slide!(inst)
