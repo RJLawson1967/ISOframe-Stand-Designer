@@ -3757,5 +3757,57 @@ check(html.include?('user-select: none') && html.include?('run_model_select_all'
 check(html.include?('run_fabric_side_double_left') && html.include?('run_fabric_side_wall_right'),
       'F1 the four side-foot buttons are on the Fabric tab')
 
+# ---- v0.1.152: side-foot nudge, soft edges, no foot on a joined end ----
+def nudge_origin_mm(place_key, width, side, x_mm, y_mm)
+  local = Geom::Transformation.translation(Geom::Vector3d.new(x_mm.mm, y_mm.mm, 0))
+  o = SF.nudged_local(local, place_key, width, side).origin
+  [o.x / 1.mm, o.y / 1.mm]
+end
+
+dr = nudge_origin_mm('double_right', 900, :right, 18.5, 40.0)
+check((dr[0] - (18.5 + 15.5)).abs < 0.02 && (dr[1] - 40.0).abs < 0.02,
+      'F2 double right moves 15.5 mm left and keeps its facing')
+dl = nudge_origin_mm('double_left', 900, :left, 881.5, 40.0)
+check((dl[0] - (881.5 - 15.5)).abs < 0.02 && (dl[1] + 40.0).abs < 0.02,
+      'F2 double left turns 180 degrees then moves 15.5 mm right')
+wl = nudge_origin_mm('wall_left', 900, :left, 881.5, 40.0)
+check((wl[0] - (881.5 - 15.5)).abs < 0.02 && (wl[1] - 35.0).abs < 0.02,
+      'F2 close-to-wall left moves 15.5 mm right and 5 mm back')
+wr = nudge_origin_mm('wall_right', 900, :right, 18.5, 40.0)
+check((wr[0] - (18.5 + 15.5)).abs < 0.02 && (wr[1] - 35.0).abs < 0.02,
+      'F2 close-to-wall right moves 15.5 mm left and 5 mm back')
+
+edge = Sketchup::Edge.new
+nested = Sketchup::ComponentDefinition.new('sf-soft-part')
+nested.entities.instance_variable_get(:@list) << edge
+holder = Sketchup::ComponentDefinition.new('sf-soft')
+part = Sketchup::ComponentInstance.new(nested, Geom::Transformation.new)
+holder.entities.instance_variable_get(:@list) << part
+SF.soften_placed!(holder)
+check(edge.soft == true && edge.smooth == true && edge.hidden == true,
+      'F2 a placed side foot has no hard edges')
+
+clear_all!
+free = new_fabric(5000, 5000)
+check(!SF.end_joined?(free, :left) && !SF.end_joined?(free, :right),
+      'F2 a free end can still take a foot')
+clear_all!
+a = new_fabric(0, 0, 0.0, width: 900.0)
+tip = FG.viewer_right_tip_world(a)
+post = $model.definitions.add('sf-join-post')
+join = $model.active_entities.add_instance(post, Geom::Transformation.translation(Geom::Vector3d.new(tip.x, tip.y, tip.z)))
+ISOframe::StandDesigner::Attributes.set(join, SDC::KEY_TYPE, SDC::TYPE_FABRIC_JOIN)
+check(SF.end_joined?(a, :right), 'F2 an internal or external join blocks that end')
+check(!SF.end_joined?(a, :left), 'F2 the other end of a joined wall stays free')
+clear_all!
+a = new_fabric(0, 0, 0.0, width: 900.0)
+left = FG.viewer_left_tip_world(a)
+b = new_fabric(left.x * 25.4, left.y * 25.4, 0.0, width: 900.0)
+check(SF.end_joined?(a, :left) && SF.end_joined?(b, :right),
+      'F2 a straight butt blocks both meeting ends')
+check(!SF.end_joined?(a, :right) && !SF.end_joined?(b, :left),
+      'F2 the outer ends of a straight run stay free')
+clear_all!
+
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)
