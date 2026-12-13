@@ -90,6 +90,14 @@ module Geom
   class Transformation
     attr_reader :xaxis, :yaxis, :zaxis, :origin
     def initialize(x = nil, y = nil, z = nil, o = nil)
+      # SketchUp accepts a column-major 16-number array.
+      if x.is_a?(Array) && x.length == 16 && y.nil?
+        @xaxis = Vector3d.new(x[0], x[1], x[2])
+        @yaxis = Vector3d.new(x[4], x[5], x[6])
+        @zaxis = Vector3d.new(x[8], x[9], x[10])
+        @origin = Point3d.new(x[12], x[13], x[14])
+        return
+      end
       @xaxis = x || Vector3d.new(1, 0, 0)
       @yaxis = y || Vector3d.new(0, 1, 0)
       @zaxis = z || Vector3d.new(0, 0, 1)
@@ -3807,6 +3815,60 @@ check(SF.end_joined?(a, :left) && SF.end_joined?(b, :right),
       'F2 a straight butt blocks both meeting ends')
 check(!SF.end_joined?(a, :right) && !SF.end_joined?(b, :left),
       'F2 the outer ends of a straight run stay free')
+clear_all!
+
+# ---- v0.1.153: grey base supports, mid feet slide on the rail ----
+load File.join(base, 'products/fabric/mid_feet.rb')
+MF = ISOframe::StandDesigner::Products::Fabric::MidFeet
+pts = [[0.0, -1.0, 0.2], [0.0, 1.0, 0.8], [0.4, 0.0, 0.1]]
+end_slot = SF.local_transform(pts, :double, :right, 900)
+free_slot = SF.slot_transform(pts, :double, SF.post_center_mm(900, :right))
+check((end_slot.origin.x - free_slot.origin.x).abs < 1e-9 && (end_slot.origin.y - free_slot.origin.y).abs < 1e-9,
+      'F3 the end slot is still the post centre before the nudge')
+check(SF::NUDGE_ALONG_MM == 15.5 && SF::NUDGE_BACK_MM == 5.0, 'F3 the 15.5 mm and 5 mm shifts stay')
+face = Sketchup::Face.new([])
+nested = Sketchup::ComponentDefinition.new('mf-paint-part')
+nested.entities.instance_variable_get(:@list) << face
+holder = Sketchup::ComponentDefinition.new('mf-paint')
+part = Sketchup::ComponentInstance.new(nested, Geom::Transformation.new)
+holder.entities.instance_variable_get(:@list) << part
+SF.paint_support!(holder)
+rgb = face.material && face.material.color && face.material.color.rgb
+check(rgb == [178, 178, 178] && face.back_material.equal?(face.material),
+      'F3 a base support is placed RGB 178, 178, 178')
+check(MF.base_component?('Fabric Foot double sided base fix.STL'), 'F3 the double mid foot is the base mesh')
+check(MF.base_component?('fabric foot close to wall base fix.STL'), 'F3 the single mid foot is the base mesh')
+check(!MF.base_component?('fabric foot close to wall right side fix.STL'), 'F3 a side foot left in the file is not the mid foot')
+check(!MF.base_component?('Sree'), 'F3 the sampler is not a foot')
+check((MF.clamp_station(10, 900, 40) - 40).abs < 1e-6, 'F3 the foot stays on the rail at the right')
+check((MF.clamp_station(890, 900, 40) - 860).abs < 1e-6, 'F3 the foot stays on the rail at the left')
+check((MF.clamp_station(450, 900, 40) - 450).abs < 1e-6, 'F3 a mid foot can sit in the middle')
+check((MF.x_after_resize(1200, MF.from_left_mm(900, 200), 30) - 500).abs < 1e-6,
+      'F3 a wider frame keeps the foot the same distance from the left')
+mid_src = File.read(File.join(base, 'products/fabric/mid_feet.rb'))
+check(!mid_src.include?('nudged_local') && !mid_src.include?('NUDGE_ALONG'),
+      'F3 mid feet do not take the end nudge')
+plate = []
+6.times { |i| plate << [0.0, 0.0, i * 10.0] }
+plate << [8.0, 0.0, 0.0] << [-8.0, 0.0, 0.0]
+toe = [[0.0, 200.0, 0.0]]
+mid_single = SF.place_points(plate + toe, kind: :single, post_x: 450.0, rail_back: -18.5)
+check(mid_single[0, plate.size].map { |pt| pt[1] }.all? { |y| (y + 18.5).abs < 0.02 },
+      'F3 a single mid foot starts at the back of the rail')
+check(mid_single[-1][1] > 100 && mid_single.map { |pt| pt[2] }.min.abs < 1e-6,
+      'F3 a single mid foot projects forward and sits on the floor')
+dbl = [[0.0, -150.0, 0.0], [0.0, 150.0, 40.0], [0.0, 0.0, 10.0]]
+mid_double = SF.place_points(dbl, kind: :double, post_x: 450.0, rail_back: -18.5)
+check((mid_double.map { |pt| pt[1] }.min + mid_double.map { |pt| pt[1] }.max).abs < 0.02,
+      'F3 a double mid foot projects both ways')
+xs = mid_double.map { |pt| pt[0] }
+check((((xs.min + xs.max) / 2.0) - 450.0).abs < 0.02, 'F3 the foot centre is the station on the rail')
+wall = new_fabric(0, 0, 0.0, width: 900.0)
+station = MF.station_mm(wall, Geom::Point3d.new(-200.mm, 0, 10.mm), 900, 0)
+check((station - 200).abs < 0.05, 'F3 sliding reads the cursor along the wall')
+html = File.read(File.join(base, 'ui/dialog.html'))
+check(html.include?('run_fabric_mid_double') && html.include?('run_fabric_mid_single'),
+      'F3 Mid Double and Mid Single are on the Fabric tab')
 clear_all!
 
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
