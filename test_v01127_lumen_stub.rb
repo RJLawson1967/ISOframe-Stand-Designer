@@ -3871,5 +3871,46 @@ check(html.include?('run_fabric_mid_double') && html.include?('run_fabric_mid_si
       'F3 Mid Double and Mid Single are on the Fabric tab')
 clear_all!
 
+# ---- v0.1.154: Ripple panel, straight join, Wave bend on the graphic link ----
+load File.join(base, 'products/ripple.rb')
+RP = ISOframe::StandDesigner::Products::Ripple
+G = ISOframe::StandDesigner::Geometry
+check((RP.z_scale_for(2200) - 1.0).abs < 1e-9, 'R1 2200 keeps the exported height')
+check((RP.z_scale_for(2000) - (2000.0 / 2200.0)).abs < 1e-9, 'R1 2000 scales height only')
+check(RP.accept_height('2200') == 2200.0 && RP.accept_height('2000') == 2000.0 && RP.accept_height('2270').nil?,
+      'R1 height is 2000 or 2200')
+check(RP.graphic_rgb == G::GRAPHIC_PLAIN_RGB, 'R1 the sheet uses the Wave graphic colour')
+check(RP::FRAME_RGB == [178, 178, 178], 'R1 the frame is RGB 178, 178, 178')
+check(RP::GRAPHIC_MM == 2.2 && RP::WIDTH_MM == 800.0, 'R1 the link is 2.2 mm and 800 mm wide')
+check(RP.quantize_angle(16) == 15.0 && RP.quantize_angle(0) == 0.0, 'R1 the link uses the Wave angle snaps')
+plan = RP.link_plan(0)
+span = (plan.map(&:x).max - plan.map(&:x).min) / 1.mm
+check((span - 800.0).abs < 0.5 && plan.map(&:y).map(&:abs).max < 0.01.mm, 'R1 a straight link is an 800 mm sheet')
+hinge = G.hinge_center_local
+free = G.end_post_center_local(30)
+raw = G.face_path(hinge, free, 30, 0)
+bent = RP.link_plan(30)
+same = raw.zip(bent).all? { |a, b| ((a.x - hinge.x) - b.x).abs < 1e-6 && ((a.y - hinge.y) - b.y).abs < 1e-6 }
+check(same && bent.map { |p| p.y.abs }.max > 1.mm, 'R1 the bend is the Wave curve, only shifted')
+id = Geom::Transformation.new
+parked = RP.straight_on_end(id, 800)
+check(((parked.origin.x / 1.mm) - 800).abs < 0.01, 'R1 a straight join butts the next panel at 800 mm')
+src = File.read(File.join(base, 'products/ripple.rb'))
+check(src.include?('face_path') && !src.include?('apply_flex_to_instance!') && !src.include?('FlexiBeam'),
+      'R1 the link does not rebuild a Wave module or a flexi-link')
+check(src.include?(RP::SKP_NAME), 'R1 the panel is the exported SketchUp file')
+html = File.read(File.join(base, 'ui/dialog.html'))
+check(html.include?('run_ripple_place') && html.include?('run_ripple_link') && !html.include?('Ripple — coming soon'),
+      'R1 Ripple is on its own tab')
+frame = $model.materials.add('ripple-frame-src')
+frame.color = Sketchup::Color.new(168, 172, 176)
+sheet = $model.materials.add('ripple-sheet-src')
+sheet.color = Sketchup::Color.new(220, 220, 210)
+ff = Sketchup::Face.new([])
+ff.material = frame
+sf = Sketchup::Face.new([])
+sf.material = sheet
+check(RP.face_role(ff) == :frame && RP.face_role(sf) == :graphic, 'R1 frame and graphic faces keep their roles')
+
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)
