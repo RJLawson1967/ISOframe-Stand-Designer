@@ -3954,12 +3954,17 @@ check(RP.flex_vcb_label('right') == 'Angle [R]', 'R4 the measurements box labels
 check(src.include?('def onUserText') && src.include?('vcb_value') && src.include?('enableVCB?'),
       'R4 a typed angle uses the measurements box')
 sx, sy, sz = RP.screen_center_mm
-check((sx - 400.0).abs < 1e-6 && (sz - 1500.0).abs < 1e-6 && sy < (186.815 - 235.0),
-      'R4 the small screen is centred, 1500 mm up, and in front of the graphic')
+old_screen_y = (186.815 - 235.0) - 50.0
+check((sx - 400.0).abs < 1e-6 && (sz - 1500.0).abs < 1e-6,
+      'R4 the small screen is centred and 1500 mm up')
+check((sy - (old_screen_y + 250.0)).abs < 1e-6,
+      'R4 the small screen sits 250 mm further back')
 ox, oy, oz = RP.spotlight_origin_mm
 check(((ox + 26.0) - 400.0).abs < 1e-6, 'R4 the spotlight is centred on the module')
-check(((oy + 265.0) - (218.1 - 235.0)).abs < 1e-6, 'R4 the spotlight clamp is on the rear of the spine')
-check(((oz + 119.0) - 1500.0).abs < 1e-6, 'R4 the spotlight head is at the screen height')
+old_spot_y = (218.1 - 235.0) - 265.0
+old_spot_z = 1500.0 - 119.0
+check((oy - (old_spot_y + 272.0)).abs < 1e-4, 'R4 the spotlight moves 272 mm back')
+check((oz - (old_spot_z + 817.2)).abs < 1e-4, 'R4 the spotlight moves 817.2 mm up')
 check(src.include?(RP::LINK_ONLY_MSG) && html.include?('run_ripple_spotlight') && html.include?('run_ripple_screen'),
       'R4 spotlight and media screen are on the Ripple tab')
 check(!src.include?('apply_flex_with_hinge!') && !src.include?('apply_flex_to_instance!'),
@@ -3985,6 +3990,23 @@ link_body = src[/def place_link!.*?def rebuild_link!/m]
 check(link_body && !link_body.include?('mark_floor_slide!'),
       'R5 the flex sheet is not clamped down onto the floor')
 check(src.include?('flex_stick_snapshot'), 'R5 flex snapshots both modules before the bend')
+
+# ---- v0.1.161: sheet can rise; width stays 800; fittings move ----
+def ripple_path_mm(pts)
+  pts.each_cons(2).sum { |a, b| Math.hypot((a.x - b.x) / 1.mm, (a.y - b.y) / 1.mm) }
+end
+[0, 45, 90, 180, -45, -90, -180].each do |ang|
+  len = ripple_path_mm(RP.link_sheet_plan(ang))
+  check((len - 800.0).abs < 2.0, "R6 the flex sheet stays 800 mm at #{ang}° (#{len.round(1)})")
+end
+check(RP.quantize_angle(400) == 180.0 && RP.quantize_angle(-400) == -180.0,
+      'R6 drag and typed angle stop at plus or minus 180')
+check(RP.quantize_angle(180) == 180.0 && RP.quantize_angle(-180) == -180.0,
+      'R6 180 degrees itself is allowed')
+check(RP.spotlight_rgb == [89, 89, 89], 'R6 the spotlight is 65% black')
+check(src.include?('paint_spotlight!'), 'R6 placing the spotlight paints that colour')
+check(src.include?("kind.to_s == LINK ? '' : '1'"),
+      'R6 the flex sheet is not marked as a floor sitter')
 
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)
