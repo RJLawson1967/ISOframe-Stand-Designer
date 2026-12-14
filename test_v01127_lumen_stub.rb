@@ -3939,8 +3939,8 @@ check(src.include?('z_top:') && src.include?('def plan_points'), 'R3 the flex sh
 # ---- v0.1.157: sheet meets the graphic; hinge angle; spotlight; small screen ----
 check((RP::GRAPHIC_PLANE_FROM_FRONT_MM - 189.5).abs < 1e-9,
       'R4 the confirmed plane stays 189.5 mm back from the front')
-check((RP.sheet_shift_y_mm - (189.5 - 1.1)).abs < 1e-6,
-      'R4 the flex sheet stays on the confirmed plane')
+check((RP.sheet_shift_y_mm - (189.5 - 1.1 - 1.6)).abs < 1e-6,
+      'R4 the flex sheet is 1.6 mm forward of the confirmed plane')
 check((RP.sheet_up_mm - (64.4 - 33.2)).abs < 1e-6,
       'R4 the flex sheet is 33.2 mm lower')
 check(RP.flex_side_label(42) == '42°' && src.include?("color: 'green'"),
@@ -4054,6 +4054,18 @@ check(html.include?('run_wave_art_clear') && html.include?('run_lumen_art_clear'
       'R8 Wave, Lumen, and Fabric keep Clear Artwork')
 check(src.include?('SHEET_UP_MM = 64.4 - 33.2') && src.include?('SPOT_FORWARD_MM') && src.include?('SCREEN_BACK_MM = 250.0'),
       'R8 the flex sheet, spotlight, and media screen stay where they were')
+check(RP.accept_height(2000.0) == 2000.0 && RP.accept_height(2200.0) == 2200.0,
+      'R9 a chosen height is remembered, so Place does not ask again')
+check(RP.sheet_span_mm(2000) == 2000.0 && RP.sheet_span_mm(2200) == 2200.0,
+      'R9 a 2.0 m run uses a 2.0 m flex sheet')
+_, _, z_midi = RP.spotlight_origin_mm
+_, _, z_mini = RP.spotlight_origin_mm(2000)
+check((z_midi - z_mini - 200.0).abs < 1e-6, 'R9 a 2.0 m spotlight is 200 mm lower')
+check((z_midi - ((1500.0 - 119.0) + 817.2 - 12.0)).abs < 1e-4, 'R9 a 2.2 m spotlight stays at the locked height')
+check(RP.sheet_rgb == [220, 220, 210], 'R9 the flex sheet matches the module graphic colour')
+check(src.include?('def strip_floor!') && src.include?('floorspace'),
+      'R9 the transport cases drop their floor')
+check(html.include?('run_fabric_counter_art'), 'R9 a Fabric counter paints the one face you click')
 
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)

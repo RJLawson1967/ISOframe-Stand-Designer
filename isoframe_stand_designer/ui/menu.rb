@@ -105,6 +105,7 @@ module ISOframe
           label = counter::SIZES[size][:label]
           top.add_item(label) { Products::Fabric.run_counter_size!(size) }
         end
+        top.add_item('Apply Artwork') { Products::Fabric.run_counter_artwork! }
       end
 
       def install_ripple_submenu!(menu)

@@ -162,6 +162,7 @@ module ISOframe
         bind.call('run_ripple_screen') { Products::Ripple.run_screen! }
         # Fabric counter accessory (v0.1.125): options come from the panel.
         bind.call('run_fabric_counter') { |_ctx, payload| Products::Fabric.run_counter!(payload) }
+        bind.call('run_fabric_counter_art') { Products::Fabric.run_counter_artwork! }
         bind.call('fabric_counter_state') do |*_|
           begin
             dlg.execute_script("isoFabricCounterState(#{Products::Fabric.counter_panel_state_json})")

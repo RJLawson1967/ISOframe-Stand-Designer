@@ -343,6 +343,27 @@ module ISOframe
           def bake_transform(bb, entry)
             centre_only_transform(bb, entry)
           end
+
+          IMAGE_FILTER = 'JPEG Image|*.jpg;*.jpeg;*.JPG;*.JPEG|Image Files|*.jpg;*.jpeg;*.png;*.tif;*.tiff||'
+
+          def counter_instance?(ent)
+            ent && ent.valid? && ent.is_a?(Sketchup::ComponentInstance) &&
+              Attributes.get(ent, ::ISOframe::StandDesigner::Constants::KEY_TYPE).to_s == TYPE_FABRIC_COUNTER
+          rescue StandardError
+            false
+          end
+
+          # One face. The rest of the counter stays as it was placed.
+          def run_artwork!
+            return false unless License.require_active!
+            path = UI.openpanel('Choose counter artwork image', '', IMAGE_FILTER)
+            return false if path.nil? || path.to_s.strip.empty?
+            Sketchup.active_model.select_tool(FacePaintTool.new(path))
+            true
+          rescue StandardError => e
+            UI.messagebox("Counter artwork failed:\n#{e.message}")
+            false
+          end
         end
 
         # Click the floor to place a counter. Z locked to the floorspace top.
@@ -435,6 +456,88 @@ module ISOframe
               model.abort_operation
               UI.messagebox("Place #{label} failed:\n#{e.message}")
             end
+          end
+        end
+
+        # Click one face on a placed Fabric counter. That face takes the picture.
+        class FacePaintTool
+          def initialize(path)
+            @path = path.to_s
+          end
+
+          def activate
+            Sketchup.status_text = 'Fabric counter: click the one face to paint. Esc cancels.'
+          end
+
+          def deactivate(view)
+            view.invalidate if view
+          end
+
+          def onCancel(_reason, view)
+            view.invalidate if view
+          end
+
+          def onLButtonDown(_flags, x, y, view)
+            ph = view.pick_helper
+            return unless ph
+            ph.do_pick(x, y)
+            inst = nil
+            ph.count.times do |i|
+              path = ph.path_at(i)
+              next unless path
+              found = path.reverse.find { |ent| Counter.counter_instance?(ent) }
+              if found
+                inst = found
+                break
+              end
+            end
+            unless inst
+              UI.messagebox('Click a face on a Fabric counter.')
+              return
+            end
+            model = inst.model
+            model.start_operation('Counter Artwork', true)
+            begin
+              unique_counter!(inst)
+              ph.do_pick(x, y)
+              face = ph.picked_face
+              unless face && face.valid?
+                raise 'Click a face on the counter.'
+              end
+              paint_face!(model, face, @path)
+              model.commit_operation
+              Sketchup.status_text = 'Painted that one face.'
+            rescue StandardError => e
+              model.abort_operation
+              UI.messagebox("Counter artwork failed:\n#{e.message}")
+            end
+          end
+
+          def unique_counter!(inst)
+            inst.make_unique if inst.respond_to?(:make_unique)
+            seen = {}
+            walk = lambda do |defn|
+              return unless defn && defn.respond_to?(:entities)
+              return if seen[defn.object_id]
+              seen[defn.object_id] = true
+              defn.entities.each do |ent|
+                next unless ent && ent.valid?
+                next unless ent.is_a?(Sketchup::Group) || ent.is_a?(Sketchup::ComponentInstance)
+                ent.make_unique if ent.respond_to?(:make_unique)
+                inner = ent.respond_to?(:definition) && ent.definition ? ent.definition : nil
+                walk.call(inner) if inner
+                walk.call(ent) if ent.is_a?(Sketchup::Group)
+              end
+            end
+            walk.call(inst.definition)
+          end
+
+          def paint_face!(model, face, path)
+            name = "ISOframe Fabric Counter Face #{face.entityID}"
+            mat = model.materials[name] || model.materials.add(name)
+            mat.texture = path
+            face.material = mat
+            face.back_material = mat
           end
         end
       end
