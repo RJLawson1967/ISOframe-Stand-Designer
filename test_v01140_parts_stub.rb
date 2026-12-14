@@ -281,7 +281,7 @@ missing = by.keys.reject { |k| real.by_code.key?(k) }
 check(missing.empty?, "every scanned part_code exists in the shipped table (missing: #{missing.inspect})")
 check(real.rows.none? { |r| r.notes =~ /price|[$£€]/i || r.description =~ /price|[$£€]/i }, 'no prices in the shipped data')
 heads = File.read(File.join(PARTS, 'parts_table.csv')).lines.first.strip
-check(heads == 'part_code,description,product,count_rule,weight_kg_per_unit,notes,supplier_part_no,price_gbp', 'table header columns')
+check(heads == 'part_code,description,product,count_rule,weight_kg_per_unit,notes,supplier_part_no,price_gbp,case_fill', 'table header columns')
 all_codes = %w[mini midi maxi].flat_map { |h| ["WAVE-STARTER-#{h.upcase}", "WAVE-EXTENSION-#{h.upcase}"] } +
             %w[small medium large].product(%w[ENCLOSED SHELF DOOR]).map { |s, v| "FABRIC-COUNTER-#{s.upcase}-#{v}" } +
             [800, 900, 1000].product(%w[MIDI MAXI]).map { |w, h| "LUMEN-MODULE-#{w}-#{h}" } +
@@ -379,6 +379,49 @@ rep_eur = P::Report.build(scan, gbp_table, currency: 'EUR', rates: book)
 foot_eur = rep_eur[:lines].find { |l| l[:part_code] == 'WAVE-FOOT' }
 check(foot_eur && (foot_eur[:unit_price] - 9.95).abs < 0.001, 'a GBP price is shown in EUR at the yearly rate')
 check(rep_eur[:currency] == 'EUR', 'the report names the dealer currency')
+
+# ---- Items the report used to skip, and case fill -------------------------
+spot = inst({ 'range' => 'ripple', 'ripple_acc' => 'spot' }, [], nil, 'ISOframe Ripple Spotlight')
+screen = inst({ 'range' => 'ripple', 'ripple_acc' => 'screen' }, [], nil, 'ISOframe Ripple Media Screen')
+kase = inst({ 'range' => 'ripple', 'ripple_kind' => 'case' }, [], nil, 'Case to Counter')
+tube = inst({ 'range' => 'ripple', 'ripple_kind' => 'tube' }, [], nil, 'Tube to Counter')
+link = inst({ 'range' => 'ripple', 'type' => 'ripple_link', 'ripple_kind' => 'link' }, [], nil, 'ISOframe Ripple Link')
+mods = Array.new(4) { inst({ 'range' => 'ripple', 'type' => 'ripple_panel', 'ripple_kind' => 'panel' }, [], nil, 'ISOframe Ripple') }
+plain = inst({ 'type' => 'fabric_counter', 'fabric_counter_size' => 'small', 'fabric_counter_variant' => 'plain' })
+with_door = inst({ 'type' => 'fabric_counter', 'fabric_counter_size' => 'large', 'fabric_counter_variant' => 'shelf_door' })
+scan_new = P::Scanner.scan(FakeModel.new(mods + [spot, screen, kase, tube, link, plain, with_door]))
+by_new = Hash.new { |h, k| h[k] = [] }
+scan_new.usages.each { |u| by_new[u.part_code] << u }
+qty_new = ->(code) { by_new[code].sum(&:qty) }
+check(qty_new.call('RIPPLE-MODULE') == 4, 'Ripple modules are on the parts list')
+check(qty_new.call('RIPPLE-LINK') == 1, 'a Ripple FlexiLink graphic is on the parts list')
+check(qty_new.call('RIPPLE-SPOTLIGHT') == 1, 'ISOframe Ripple Spotlight is on the parts list')
+check(qty_new.call('RIPPLE-SCREEN') == 1, 'ISOframe Ripple Media Screen is on the parts list')
+check(qty_new.call('RIPPLE-CASE-COUNTER') == 1, 'Case to Counter is on the parts list')
+check(qty_new.call('RIPPLE-TUBE-COUNTER') == 1, 'Tube to Counter is on the parts list')
+check(qty_new.call('FABRIC-COUNTER-SMALL-PLAIN') == 1, 'a Fabric counter with no shelf is on the parts list')
+check(qty_new.call('FABRIC-COUNTER-LARGE-SHELF-DOOR') == 1, 'a Fabric counter with a shelf and a door is on the parts list')
+check(scan_new.warnings.none? { |w| w =~ /Spotlight|Media Screen|Case to Counter|Tube to Counter/ },
+      'those placed items are counted, not skipped')
+%w[RIPPLE-SPOTLIGHT RIPPLE-SCREEN RIPPLE-CASE-COUNTER RIPPLE-TUBE-COUNTER
+   FABRIC-COUNTER-SMALL-PLAIN FABRIC-COUNTER-MEDIUM-PLAIN FABRIC-COUNTER-LARGE-PLAIN
+   FABRIC-COUNTER-SMALL-SHELF-DOOR FABRIC-COUNTER-MEDIUM-SHELF-DOOR FABRIC-COUNTER-LARGE-SHELF-DOOR].each do |code|
+  row = real.by_code[code]
+  check(row && !row.description.to_s.empty? && row.weight.nil? && row.price_gbp.nil? && row.case_fill.nil?,
+        "#{code} has a description and a blank weight, GBP, and case fill")
+end
+check(P::Report.carry_cases_from(25) == 1, '25 percent of a case still needs one case')
+check(P::Report.carry_cases_from(100) == 1, '100 percent is one case')
+check(P::Report.carry_cases_from(125) == 2, '125 percent rounds up to two cases')
+check(P::Report.carry_cases_from(nil).nil?, 'no case fill entered means the case count is not invented')
+fill_text = <<~CSV
+  part_code,description,product,count_rule,weight_kg_per_unit,notes,supplier_part_no,price_gbp,case_fill
+  RIPPLE-MODULE,Mod,Ripple,each,0,,,,25
+  RIPPLE-SPOTLIGHT,Spot,Ripple,each,0,,,,25
+CSV
+fill_rep = P::Report.build(scan_new, P::PartsTable.from_text(fill_text))
+check(approx(fill_rep[:total_case_fill], 125), 'case fill adds 25 percent for each placed module and spotlight')
+check(fill_rep[:carry_cases] == 2, 'the parts report rounds that total up to two carry cases')
 
 # ---- Empty model ----------------------------------------------------------
 rep_e = P::Report.build(P::Scanner.scan(FakeModel.new([])), real)
