@@ -10,9 +10,13 @@
 #
 # Place grows a run to the right. Insert FlexiLink puts the upright flexible
 # sheet between the two panels you selected. Its bend is the Wave face_path.
+# The sheet sits on the module graphic: 189.6 mm back from the front face,
+# and up so the bottom edges meet. Flex fixes the hinge on the left or the
+# right and shows the angle in the measurements box, the same way Wave does.
 # Wave's own flex tool is not used and not changed.
 # Rear graphic is a second rigid sheet on the back, and only when frames
 # join straight to each other. A graphic link blocks it.
+# Spotlight and the small media screen go on a module, never on a FlexiLink.
 
 module ISOframe
   module StandDesigner
@@ -42,6 +46,31 @@ module ISOframe
         REAR_GROUP = 'Ripple Rear Graphic'
         REAR_LINK_MSG = 'A graphic link is already on that run. You cannot have two flexible graphics.'
         REAR_STRAIGHT_MSG = 'Rear graphic is only for a straight run where the frames join each other.'
+        # Baked frame is 470 mm deep. Place centers that depth, so local Y = 0
+        # is the middle and the front face is 235 mm toward local −Y.
+        # The graphic plane is 189.6 mm back from that front face.
+        FRAME_DEPTH_MM = 470.0
+        GRAPHIC_PLANE_FROM_FRONT_MM = 189.6
+        # Graphic bottom above the sole, which place puts on local Z = 0.
+        SHEET_UP_MM = 21.5
+        # Outer face of the graphic, toward the viewer, from the front face.
+        GRAPHIC_FRONT_FACE_MM = 186.815
+        # Rear face of the centre spine, from the front face of the frame.
+        SPINE_REAR_FROM_FRONT_MM = 218.1
+        SPOT_CX_MM = 26.0
+        SPOT_CLAMP_Y_MM = 265.0
+        SPOT_HEAD_Z_MM = 119.0
+        # Same placement Wave uses for a media screen on its graphic.
+        SCREEN_IN_FRONT_MM = 50.0
+        SCREEN_Z_MM = 1500.0
+        SPOT_SKP = 'Ripple Spotlight.skp'
+        SPOT_DEF_NAME = 'ISOframe Ripple Spotlight'
+        SCREEN_DEF_NAME = 'ISOframe Ripple Media Screen'
+        KEY_HOST = 'ripple_host_pid'
+        KEY_ACC = 'ripple_acc'
+        ACC_SPOT = 'spot'
+        ACC_SCREEN = 'screen'
+        LINK_ONLY_MSG = 'That goes on a Ripple module, not on a FlexiLink.'
 
         def ready?
           true
@@ -83,6 +112,52 @@ module ISOframe
           dx = -hinge.x
           dy = -hinge.y
           path.map { |p| Geom::Point3d.new(p.x + dx, p.y + dy, 0) }
+        end
+
+        # Local Y of the sheet path so the 2.2 mm sheet is centered on the
+        # graphic plane. Negative: the graphic hangs toward the front.
+        def sheet_shift_y_mm
+          GRAPHIC_PLANE_FROM_FRONT_MM - (FRAME_DEPTH_MM / 2.0) - (GRAPHIC_MM / 2.0)
+        end
+
+        def sheet_up_mm
+          SHEET_UP_MM
+        end
+
+        def link_sheet_plan(angle)
+          dy = sheet_shift_y_mm.mm
+          link_plan(angle).map { |p| Geom::Point3d.new(p.x, p.y + dy, p.z) }
+        end
+
+        def flex_status(angle, hinge_side)
+          label = hinge_side.to_s == Constants::HINGE_RIGHT ? 'RIGHT' : 'LEFT'
+          snapped = Constants::FLEX_SNAP_DEG.include?(angle.to_i) ? ' [snap]' : ''
+          'Ripple Flex: hinge ' + label + ' (L/R or click near end). ' \
+            "Drag or type ° (−180…180). Current #{angle.to_f.round}°#{snapped}"
+        end
+
+        def flex_vcb_label(hinge_side)
+          letter = hinge_side.to_s == Constants::HINGE_RIGHT ? 'R' : 'L'
+          "Angle [#{letter}]"
+        end
+
+        # Screen centre: middle of the module, 50 mm in front of the graphic,
+        # 1500 mm up. Same offsets Wave uses on its graphic.
+        def screen_center_mm
+          front = GRAPHIC_FRONT_FACE_MM - (FRAME_DEPTH_MM / 2.0)
+          y = front - SCREEN_IN_FRONT_MM
+          [WIDTH_MM / 2.0, y, SCREEN_Z_MM]
+        end
+
+        # Clamp tip of the spotlight, on the rear face of the centre spine.
+        # The head is toward the viewer, at the same 1500 mm height as the screen.
+        def spotlight_origin_mm
+          spine = SPINE_REAR_FROM_FRONT_MM - (FRAME_DEPTH_MM / 2.0)
+          [
+            (WIDTH_MM / 2.0) - SPOT_CX_MM,
+            spine - SPOT_CLAMP_Y_MM,
+            SCREEN_Z_MM - SPOT_HEAD_Z_MM
+          ]
         end
 
         def sheet_end_local(angle)
@@ -210,6 +285,44 @@ module ISOframe
           false
         end
 
+        def run_spotlight!
+          toggle_fitting!(ACC_SPOT, 'Spotlight')
+        end
+
+        def run_screen!
+          toggle_fitting!(ACC_SCREEN, 'Media Screen')
+        end
+
+        def toggle_fitting!(kind, label)
+          return false unless License.require_active!
+          if selected(LINK).any? && selected(PANEL).empty?
+            UI.messagebox(LINK_ONLY_MSG)
+            return false
+          end
+          panels = selected(PANEL)
+          if panels.empty?
+            UI.messagebox("Select a Ripple module, then #{label}.")
+            return false
+          end
+          model = panels.first.model
+          model.start_operation("Ripple #{label}", true)
+          begin
+            panels.each do |panel|
+              if fitting_on?(panel, kind)
+                remove_fitting!(panel, kind)
+              else
+                add_fitting!(panel, kind)
+              end
+            end
+            model.commit_operation
+            true
+          rescue StandardError => e
+            model.abort_operation
+            UI.messagebox("Ripple #{label} failed:\n#{e.message}")
+            false
+          end
+        end
+
         def selected(kind)
           model = Sketchup.active_model
           return [] unless model
@@ -270,11 +383,12 @@ module ISOframe
         def rebuild_link!(defn, angle, height_mm)
           defn.entities.clear! if defn.entities.size > 0
           # Upright sheet: the path is the plan, and Z runs from the floor to the top.
+          z0 = sheet_up_mm.mm
           Geometry.add_continuous_slab_along!(
             defn.entities,
-            link_plan(angle),
-            z_bot: 0,
-            z_top: height_mm.to_f.mm,
+            link_sheet_plan(angle),
+            z_bot: z0,
+            z_top: height_mm.to_f.mm + z0,
             thickness_mm: GRAPHIC_MM,
             name: 'RippleGraphic',
             color: Sketchup::Color.new(*graphic_rgb),
@@ -337,6 +451,120 @@ module ISOframe
           if free && free.valid?
             free.transformation = link.transformation * sheet_end_local(angle)
           end
+          reposition_fittings!(fixed)
+          reposition_fittings!(free)
+        end
+
+        def fitting_on?(panel, kind)
+          !fitting_for(panel, kind).nil?
+        end
+
+        def fitting_for(panel, kind)
+          return nil unless panel && panel.valid?
+          pid = pid_of(panel)
+          panel.model.active_entities.grep(Sketchup::ComponentInstance).find do |ent|
+            ent.valid? &&
+              Attributes.get(ent, KEY_HOST).to_s == pid &&
+              Attributes.get(ent, KEY_ACC).to_s == kind.to_s
+          end
+        end
+
+        def remove_fitting!(panel, kind)
+          ent = fitting_for(panel, kind)
+          ent.erase! if ent && ent.valid?
+        end
+
+        def add_fitting!(panel, kind)
+          defn = kind.to_s == ACC_SCREEN ? screen_definition(panel.model) : spotlight_definition(panel.model)
+          raise "Could not prepare the #{kind}." unless live?(defn)
+          local = kind.to_s == ACC_SCREEN ? screen_local : spotlight_local
+          inst = panel.model.active_entities.add_instance(defn, panel.transformation * local)
+          inst.name = kind.to_s == ACC_SCREEN ? 'ISOframe Ripple Media Screen' : 'ISOframe Ripple Spotlight'
+          Attributes.set(inst, KEY_HOST, pid_of(panel))
+          Attributes.set(inst, KEY_ACC, kind.to_s)
+          Attributes.set(inst, Constants::KEY_RANGE, PRODUCT_ID)
+          inst
+        end
+
+        def reposition_fittings!(panel)
+          return unless panel && panel.valid?
+          [ACC_SPOT, ACC_SCREEN].each do |kind|
+            ent = fitting_for(panel, kind)
+            next unless ent && ent.valid?
+            local = kind == ACC_SCREEN ? screen_local : spotlight_local
+            ent.transformation = panel.transformation * local
+          end
+        end
+
+        def screen_local
+          x, y, z = screen_center_mm
+          spin = Geom::Transformation.rotation(
+            Geom::Point3d.new(0, 0, 0),
+            Geom::Vector3d.new(0, 0, 1),
+            Math::PI
+          )
+          move = Geom::Transformation.translation(Geom::Vector3d.new(x.mm, y.mm, z.mm))
+          move * spin
+        end
+
+        def spotlight_local
+          x, y, z = spotlight_origin_mm
+          Geom::Transformation.translation(Geom::Vector3d.new(x.mm, y.mm, z.mm))
+        end
+
+        def screen_definition(model)
+          existing = model.definitions[SCREEN_DEF_NAME]
+          return existing if live?(existing) && existing.entities.size > 0
+          src = Screens.screen_definition!(model, Screens::REGISTRY['small'])
+          raise 'Could not prepare the small media screen.' unless live?(src)
+          defn = model.definitions.add(SCREEN_DEF_NAME)
+          copy = defn.entities.add_instance(src, Geom::Transformation.new)
+          copy.explode if copy
+          raise 'Could not copy the small media screen.' if defn.entities.size == 0
+          Geometry.soften_definition_edges!(defn) if Geometry.respond_to?(:soften_definition_edges!)
+          defn
+        end
+
+        def spotlight_definition(model)
+          existing = model.definitions[SPOT_DEF_NAME]
+          return existing if live?(existing) && existing.entities.size > 0
+          src_defn, src_tr = read_spotlight(model)
+          defn = model.definitions.add(SPOT_DEF_NAME)
+          copy = defn.entities.add_instance(src_defn, src_tr)
+          copy.explode if copy
+          raise 'Could not copy the Ripple spotlight.' if defn.entities.grep(Sketchup::Face).empty?
+          Geometry.soften_definition_edges!(defn) if Geometry.respond_to?(:soften_definition_edges!)
+          defn
+        end
+
+        def read_spotlight(model)
+          path = MeshImport.model_path!(SPOT_SKP)
+          root = model.definitions.load(path)
+          raise "Could not load #{SPOT_SKP}" unless live?(root)
+          found = find_named(root.entities, Geom::Transformation.new, /light|spot/)
+          found = [root, Geom::Transformation.new] if found.nil? && root.entities.grep(Sketchup::Face).any?
+          raise "No spotlight in #{SPOT_SKP}" unless found && live?(found[0])
+          found
+        end
+
+        def find_named(entities, parent_tr, pattern, depth = 0)
+          return nil if entities.nil? || depth > 6
+          entities.each do |ent|
+            next unless ent.is_a?(Sketchup::ComponentInstance) || ent.is_a?(Sketchup::Group)
+            label = "#{ent.respond_to?(:name) ? ent.name : ''} #{ent.respond_to?(:definition) && ent.definition ? ent.definition.name : ''}"
+            child = parent_tr * ent.transformation
+            text = label.downcase
+            next if text =~ /floor/
+            return [ent.definition, child] if text =~ pattern
+            inner = if ent.respond_to?(:definition) && ent.definition
+                      ent.definition.entities
+                    elsif ent.respond_to?(:entities)
+                      ent.entities
+                    end
+            found = find_named(inner, child, pattern, depth + 1)
+            return found if found
+          end
+          nil
         end
 
         def width_mm_of(inst)
@@ -868,6 +1096,10 @@ module ISOframe
             @link = link
           end
 
+          def enableVCB?
+            true
+          end
+
           def activate
             unless @link && @link.valid?
               UI.messagebox('Select the Ripple graphic link, then Flex.')
@@ -879,7 +1111,8 @@ module ISOframe
             @drag = @angle
             @pivoting = false
             @open = false
-            Sketchup.status_text = 'Ripple Flex: drag to bend the graphic. L locks the left end, R the right. Esc cancels.'
+            @base_tr = nil
+            update_status
           end
 
           def deactivate(view)
@@ -890,6 +1123,8 @@ module ISOframe
           def onCancel(_reason, view)
             abort_open!
             @pivoting = false
+            @drag = Attributes.get(@link, Constants::KEY_FLEX, 0).to_f if @link && @link.valid?
+            update_status
             view.invalidate if view
           end
 
@@ -897,29 +1132,29 @@ module ISOframe
             return if @pivoting
             @hinge = Constants::HINGE_RIGHT if key == 82 || key == 114
             @hinge = Constants::HINGE_LEFT if key == 76 || key == 108
+            update_status
             view.invalidate if view
           end
 
-          def onLButtonDown(_flags, x, _y, view)
+          def onLButtonDown(_flags, x, y, view)
             return unless @link && @link.valid?
             abort_open!
+            pick_hinge_from_click!(view, x, y)
             @pivoting = true
             @down_x = x
-            @angle = Attributes.get(@link, Constants::KEY_FLEX, 0).to_f
+            snapshot_pin!
             @drag = @angle
-            end_local = Ripple.sheet_end_local(@angle)
-            tip = end_local.origin.transform(@link.transformation)
-            @pin = Geom::Point3d.new(tip.x, tip.y, tip.z)
-            @pin_yaw = Geometry.transformation_yaw_deg(@link.transformation) + @angle
             @link.model.start_operation('Flex Ripple Link', true)
             @open = true
+            update_status
             view.invalidate if view
           end
 
           def onMouseMove(_flags, x, _y, view)
             return unless @pivoting && @open && @link && @link.valid?
             @drag = Ripple.quantize_angle(@angle + (x - @down_x) * 0.5)
-            Ripple.apply_link_flex!(@link, @drag, @hinge, @pin, @pin_yaw)
+            apply_drag!(@drag)
+            update_status
             view.invalidate if view
           end
 
@@ -927,12 +1162,109 @@ module ISOframe
             return unless @pivoting
             @pivoting = false
             if @open && @link && @link.valid?
-              Ripple.apply_link_flex!(@link, @drag, @hinge, @pin, @pin_yaw)
+              apply_drag!(@drag)
               @link.model.commit_operation
               @open = false
               @angle = @drag
             end
+            update_status
             view.invalidate if view
+          end
+
+          def onUserText(text, view)
+            return unless @link && @link.valid?
+            begin
+              val = Float(text)
+            rescue ArgumentError
+              UI.beep
+              return
+            end
+            abort_open!
+            @pivoting = false
+            angle = Ripple.quantize_angle(val)
+            snapshot_pin!
+            model = @link.model
+            model.start_operation('Flex Ripple Link', true)
+            begin
+              apply_drag!(angle)
+              model.commit_operation
+              @angle = angle
+              @drag = angle
+            rescue StandardError => e
+              model.abort_operation
+              UI.messagebox("Ripple Flex failed:\n#{e.message}")
+            end
+            update_status
+            view.invalidate if view
+          end
+
+          def draw(view)
+            return unless @link && @link.valid?
+            hinge = hinge_point
+            return unless hinge
+            view.draw_text(
+              view.screen_coords(hinge),
+              " HINGE #{@hinge == Constants::HINGE_RIGHT ? 'RIGHT' : 'LEFT'}  #{@drag.to_f.round}°",
+              size: 12,
+              bold: true,
+              color: 'orange'
+            )
+          rescue StandardError
+            nil
+          end
+
+          def update_status
+            Sketchup.status_text = Ripple.flex_status(@drag || 0, @hinge)
+            Sketchup.vcb_label = Ripple.flex_vcb_label(@hinge)
+            Sketchup.vcb_value = (@drag || 0).to_f.round.to_s
+          end
+
+          def snapshot_pin!
+            @angle = Attributes.get(@link, Constants::KEY_FLEX, 0).to_f
+            @base_tr = @link.transformation
+            if @hinge.to_s == Constants::HINGE_RIGHT
+              tip = Ripple.sheet_end_local(@angle).origin.transform(@link.transformation)
+              @pin = Geom::Point3d.new(tip.x, tip.y, tip.z)
+              @pin_yaw = Geometry.transformation_yaw_deg(@link.transformation) + @angle
+            else
+              @pin = nil
+              @pin_yaw = nil
+            end
+          end
+
+          def apply_drag!(angle)
+            if @hinge.to_s != Constants::HINGE_RIGHT && @base_tr
+              @link.transformation = @base_tr
+            end
+            Ripple.apply_link_flex!(@link, angle, @hinge, @pin, @pin_yaw)
+          end
+
+          def hinge_point
+            return nil unless @link && @link.valid?
+            angle = @drag || 0
+            if @hinge.to_s == Constants::HINGE_RIGHT
+              Ripple.sheet_end_local(angle).origin.transform(@link.transformation)
+            else
+              @link.transformation.origin
+            end
+          end
+
+          def pick_hinge_from_click!(view, x, y)
+            return unless @link && @link.valid? && view
+            angle = Attributes.get(@link, Constants::KEY_FLEX, 0).to_f
+            left = @link.transformation.origin
+            right = Ripple.sheet_end_local(angle).origin.transform(@link.transformation)
+            sl = view.screen_coords(left)
+            sr = view.screen_coords(right)
+            dl = Math.hypot(sl.x - x, sl.y - y)
+            dr = Math.hypot(sr.x - x, sr.y - y)
+            if dl + 12 < dr
+              @hinge = Constants::HINGE_LEFT
+            elsif dr + 12 < dl
+              @hinge = Constants::HINGE_RIGHT
+            end
+          rescue StandardError
+            nil
           end
 
           def abort_open!

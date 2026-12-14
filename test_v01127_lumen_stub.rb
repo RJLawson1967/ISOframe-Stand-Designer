@@ -3940,5 +3940,26 @@ check(src.include?('PANEL_DEF_NAME') && src.include?('def panel_definition') && 
 check(html.include?('Insert FlexiLink'), 'R3 Insert FlexiLink is on the Ripple tab')
 check(src.include?('z_top:') && src.include?('face_path'), 'R3 the flex sheet stays upright and uses the Wave bend')
 
+# ---- v0.1.157: sheet meets the graphic; hinge angle; spotlight; small screen ----
+check((RP.sheet_shift_y_mm - (189.6 - 235.0 - 1.1)).abs < 1e-6,
+      'R4 the flex sheet is centered 189.6 mm back from the front face')
+check((RP.sheet_up_mm - 21.5).abs < 1e-9, 'R4 the flex sheet rises onto the graphic bottom')
+check(RP.flex_status(15, 'left').include?('15°') && RP.flex_status(15, 'left').include?('LEFT'),
+      'R4 the angle readout names the left hinge')
+check(RP.flex_vcb_label('right') == 'Angle [R]', 'R4 the measurements box labels the right hinge')
+check(src.include?('def onUserText') && src.include?('vcb_value') && src.include?('enableVCB?'),
+      'R4 a typed angle uses the measurements box')
+sx, sy, sz = RP.screen_center_mm
+check((sx - 400.0).abs < 1e-6 && (sz - 1500.0).abs < 1e-6 && sy < (186.815 - 235.0),
+      'R4 the small screen is centred, 1500 mm up, and in front of the graphic')
+ox, oy, oz = RP.spotlight_origin_mm
+check(((ox + 26.0) - 400.0).abs < 1e-6, 'R4 the spotlight is centred on the module')
+check(((oy + 265.0) - (218.1 - 235.0)).abs < 1e-6, 'R4 the spotlight clamp is on the rear of the spine')
+check(((oz + 119.0) - 1500.0).abs < 1e-6, 'R4 the spotlight head is at the screen height')
+check(src.include?(RP::LINK_ONLY_MSG) && html.include?('run_ripple_spotlight') && html.include?('run_ripple_screen'),
+      'R4 spotlight and media screen are on the Ripple tab')
+check(!src.include?('apply_flex_with_hinge!') && !src.include?('apply_flex_to_instance!'),
+      'R4 Ripple does not call the Wave flex rebuild')
+
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)
