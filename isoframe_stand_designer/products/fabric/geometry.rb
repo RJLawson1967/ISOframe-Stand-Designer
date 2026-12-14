@@ -946,6 +946,10 @@ module ISOframe
               join_centre = Geom::Point3d.new(
                 join_centre.x, join_centre.y, join_centre.z
               )
+              # Internal 90, external 90, and a straight butt leave no base
+              # support in the junction. One that was already there is removed.
+              clear_junction_supports!(wall_a, end_a)
+              clear_junction_supports!(wall_b, end_b)
 
               # Re-read Static axes after pose for placement (live, not stale).
               place = snapshot_join_frame(join_frame_at_end(wall_a, end_a))
@@ -1014,6 +1018,20 @@ module ISOframe
               puts "[ISOframe][Fabric] join_walls_at_type! failed: #{e.message}"
               false
             end
+          end
+
+          # Side feet and mid feet that sit on a joined end. The join itself
+          # does not add one. Missing foot code must not fail the join.
+          def clear_junction_supports!(wall, side)
+            return unless wall && wall.valid?
+            if defined?(SideFeet) && SideFeet.respond_to?(:remove_existing!)
+              SideFeet.remove_existing!(wall.model, wall, side)
+            end
+            if defined?(MidFeet) && MidFeet.respond_to?(:remove_at_end!)
+              MidFeet.remove_at_end!(wall, side)
+            end
+          rescue StandardError
+            nil
           end
 
           # Back-compat wrappers.

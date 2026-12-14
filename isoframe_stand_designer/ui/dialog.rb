@@ -148,6 +148,8 @@ module ISOframe
         bind.call('run_fabric_mid_double') { Products::Fabric.run_mid_double! }
         bind.call('run_fabric_mid_single') { Products::Fabric.run_mid_single! }
         bind.call('run_model_select_all') { Dialog.select_model_all! }
+        bind.call('run_parts_list') { Parts.show! }
+        bind.call('run_publish') { Parts::Publish.run! }
         bind.call('run_ripple_place') { Products::Ripple.run_place! }
         bind.call('run_ripple_height') { Products::Ripple.run_height! }
         bind.call('run_ripple_case') { Products::Ripple.run_case! }

@@ -4112,18 +4112,123 @@ check(src.include?("WRAP_GROUP = 'Graphic wrap'") && src.include?('def wrap_face
       'R10 Case and Tube artwork paint the Graphic wrap group only')
 check(src.include?('Case to Counter v165') && src.include?('Tube to Counter v165'),
       'R10 the new counter files replace the cached definitions')
-check(RP.picture_uv(0.0, 0.0, true) == [0.0, 0.0] && RP.picture_uv(1.0, 0.0, true) == [1.0, 0.0],
-      'R12 the picture runs from the left edge to the right edge')
-check(RP.picture_uv(0.0, 1.0, true) == [0.0, 1.0] && RP.picture_uv(1.0, 1.0, true) == [1.0, 1.0],
-      'R12 the picture stands upright, top at the top')
-check(RP.picture_uv(0.0, 0.0, false) == [1.0, 0.0] && RP.picture_uv(1.0, 1.0, false) == [0.0, 1.0],
-      'R12 the flex sheet matches the modules instead of mirroring')
+check(RP.picture_uv(0.0, 0.0, true) == [0.0, 1.0] && RP.picture_uv(1.0, 0.0, true) == [0.0, 0.0],
+      'R12 the picture stands upright from the front')
+check(RP.picture_uv(0.0, 1.0, true) == [1.0, 1.0] && RP.picture_uv(1.0, 1.0, true) == [1.0, 0.0],
+      'R12 the top of the picture is at the top of the module')
+check(RP.picture_uv(0.0, 0.0, false) == [0.0, 0.0] && RP.picture_uv(1.0, 1.0, false) == [1.0, 1.0],
+      'R12 the flex sheet keeps the same upright picture')
 check(src.include?('def restore_link_art!') && src.scan('restore_link_art!(link)').size >= 2,
       'R12 flexing or resizing the FlexiLink puts the artwork back on the sheet')
 check(src.include?('Geom::Point3d.new(sample[:u] * tw, sample[:v] * th, 0)'),
       'R12 the upright map is stored the way Wave stores one')
 check(RP.clamp_art_strip(0, 3) == [0, 3] && RP.clamp_art_strip(1, 3) == [1, 3] && RP.clamp_art_strip(5, 3) == [2, 3],
       'R12 a bent flex sheet keeps its own strip of the picture')
+
+check(SA.fabric_picture_uv(0.0, 0.0) == [0.0, 1.0] && SA.fabric_picture_uv(1.0, 0.0) == [0.0, 0.0],
+      'A7 Fabric artwork stands upright, viewer-left at the left')
+check(SA.fabric_picture_uv(0.0, 1.0) == [1.0, 1.0] && SA.fabric_picture_uv(1.0, 1.0) == [1.0, 0.0],
+      'A7 the top of the Fabric picture is at the top of the wall')
+check(sheet_src.include?('def map_fabric_upright!') && sheet_src.include?('Geom::Point3d.new(ua, za, 1)'),
+      'A7 Lumen keeps the two-point map')
+geom_src = File.read(File.join(base, 'products/fabric/geometry.rb'))
+check(geom_src.include?('clear_junction_supports!(wall_a') && geom_src.include?('def clear_junction_supports!'),
+      'J1 a join removes the foot already in the junction')
+check(MF.at_junction?(18.5, 900, :right) && !MF.at_junction?(450, 900, :right),
+      'J1 a mid foot on the end post is in the junction, a mid-wall foot is not')
+mid_src = File.read(File.join(base, 'products/fabric/mid_feet.rb'))
+check(mid_src.include?('joined_end_for') && mid_src.include?('JOINED_MSG'),
+      'J1 a new mid foot is not placed on a joined end')
+
+clear_all!
+check(RP.open_right_panel($model).nil?, 'R13 the first module is placed on its own')
+
+def ripple_at(x_mm)
+  defn = Sketchup::ComponentDefinition.new('rp-box')
+  tr = Geom::Transformation.translation(Geom::Vector3d.new(x_mm.mm, 0, 0))
+  inst = $model.active_entities.add_instance(defn, tr)
+  RP.tag!(inst, RP::PANEL, 2200, 800)
+  inst
+end
+
+c_panel = ripple_at(3200)
+b_panel = ripple_at(1600)
+a_panel = ripple_at(0)
+link_ab = $model.active_entities.add_instance(
+  Sketchup::ComponentDefinition.new('rp-link'),
+  Geom::Transformation.translation(Geom::Vector3d.new(800.mm, 0, 0))
+)
+link_bc = $model.active_entities.add_instance(
+  Sketchup::ComponentDefinition.new('rp-link'),
+  Geom::Transformation.translation(Geom::Vector3d.new(2400.mm, 0, 0))
+)
+RP.tag!(link_ab, RP::LINK, 2200, 800)
+RP.tag!(link_bc, RP::LINK, 2200, 800)
+ISOframe::StandDesigner::Attributes.set(link_ab, RP::KEY_FIXED, RP.pid_of(a_panel))
+ISOframe::StandDesigner::Attributes.set(link_ab, RP::KEY_FREE, RP.pid_of(b_panel))
+ISOframe::StandDesigner::Attributes.set(link_bc, RP::KEY_FIXED, RP.pid_of(b_panel))
+ISOframe::StandDesigner::Attributes.set(link_bc, RP::KEY_FREE, RP.pid_of(c_panel))
+check(RP.open_right_panel($model).equal?(c_panel),
+      'R13 the next module joins the free right end, past each FlexiLink')
+check(RP.link_between?(a_panel, b_panel) && RP.link_between?(b_panel, c_panel),
+      'R13 each gap between modules can hold its own FlexiLink')
+check(!RP.link_between?(a_panel, c_panel),
+      'R13 a FlexiLink is not stored across a module')
+check(!RP.modules_meet?(a_panel, c_panel),
+      'R13 a FlexiLink cannot sit at a free end or across a gap')
+
+clear_all!
+p1 = ripple_at(0)
+p2 = ripple_at(800)
+p3 = ripple_at(1600)
+check(RP.modules_meet?(p1, p2) && RP.modules_meet?(p2, p3),
+      'R13 three modules in a row give two gaps, each with a module on both sides')
+dest = Geom::Transformation.translation(Geom::Vector3d.new(1600.mm, 0, 0))
+RP.move_right_chain!(p2, dest, [p1])
+check((p2.transformation.origin.x / 1.mm - 1600).abs < 1,
+      'R13 the module on the right of a new graphic moves clear of it')
+check((p3.transformation.origin.x / 1.mm - 2400).abs < 1,
+      'R13 modules already beyond that graphic move with it')
+check(p1.transformation.origin.x.abs < 1.mm,
+      'R13 the module on the left of the graphic stays put')
+check(RP.modules_meet?(p2, p3),
+      'R13 the next gap still has a module on each side')
+check(src.include?('def panel_on_right') && src.include?('def move_right_chain!') && src.include?(RP::LINK_END_MSG),
+      'R13 place follows the free right end and a graphic needs a module on each side')
+check(!src.include?('You cannot have two flexible graphics'),
+      'R13 a run can hold more than one FlexiLink graphic')
+check(File.read(File.join(base, 'ui/dialog.html')).include?('run_publish') &&
+      File.read(File.join(base, 'ui/dialog.html')).include?('>Publish</button>'),
+      'P1 Publish is on the panel')
+
+load File.join(base, 'parts/csv_lite.rb')
+load File.join(base, 'parts/rates.rb')
+load File.join(base, 'parts/publish.rb')
+Rates = ISOframe::StandDesigner::Parts::Rates
+Pub = ISOframe::StandDesigner::Parts::Publish
+check((Rates.convert(10, 'GBP') - 10.0).abs < 1e-9, 'P1 GBP is the price Richard enters')
+check((Rates.convert(10, 'EUR') - 11.7).abs < 1e-9, 'P1 EUR uses the yearly rate')
+check((Rates.convert(10, 'SEK') - 128.0).abs < 1e-9, 'P1 SEK uses the yearly rate')
+check(Rates.convert(nil, 'EUR').nil?, 'P1 a blank price stays blank')
+check(Pub.bag_count(%w[starter ripple_panel ripple_link fabric_wall]) == 3,
+      'P1 carry bags count modules and walls, including Ripple, and not the FlexiLink')
+check(Pub.bag_count([]) == 0, 'P1 an empty model has no carry bags')
+box = {
+  name: 'Ripple', type: 'ripple_panel', rgb: [72, 140, 120],
+  origin: [0, 0, 0], x: [800, 0, 0], y: [0, 40, 0], z: [0, 0, 2200]
+}
+pdf = Pub.document([box], {
+  title: 'Stand', currency: 'EUR', total_price: 11.7, rate_per_gbp: 1.17,
+  total_weight_kg: 4.5, bags: 1, bag_note: 'One carry bag for each module or wall.',
+  width_mm: 800, depth_mm: 40, height_mm: 2200
+})
+check(pdf.start_with?('%PDF'), 'P1 Publish writes a PDF')
+check(pdf.include?('EUR 11.70') && pdf.include?('Carry bags: 1') && pdf.include?('4.5 kg'),
+      'P1 the PDF shows the price, the weight, and the carry bags')
+check(pdf.include?('800') && pdf.include?('2200'),
+      'P1 the PDF shows the key sizes')
+check(pdf.include?('Front') && pdf.include?('/Im1'),
+      'P1 the PDF includes the views drawn from the model')
 
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)
