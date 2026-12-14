@@ -3941,9 +3941,11 @@ check(html.include?('Insert FlexiLink'), 'R3 Insert FlexiLink is on the Ripple t
 check(src.include?('z_top:') && src.include?('face_path'), 'R3 the flex sheet stays upright and uses the Wave bend')
 
 # ---- v0.1.157: sheet meets the graphic; hinge angle; spotlight; small screen ----
-check((RP.sheet_shift_y_mm - (189.6 - 235.0 - 1.1)).abs < 1e-6,
-      'R4 the flex sheet is centered 189.6 mm back from the front face')
-check((RP.sheet_up_mm - 21.5).abs < 1e-9, 'R4 the flex sheet rises onto the graphic bottom')
+check((RP.sheet_shift_y_mm - (235.9 - 235.0 - 1.1)).abs < 1e-6,
+      'R4 the flex sheet is centered 235.9 mm back from the front face')
+check((RP.sheet_up_mm - 21.4).abs < 1e-9, 'R4 the flex sheet rises 21.4 mm onto the graphic')
+check(RP.flex_side_label(42) == '42°' && src.include?("color: 'green'"),
+      'R4 a green mark on the flexed side shows the angle')
 check(RP.flex_status(15, 'left').include?('15°') && RP.flex_status(15, 'left').include?('LEFT'),
       'R4 the angle readout names the left hinge')
 check(RP.flex_vcb_label('right') == 'Angle [R]', 'R4 the measurements box labels the right hinge')

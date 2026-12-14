@@ -10,9 +10,10 @@
 #
 # Place grows a run to the right. Insert FlexiLink puts the upright flexible
 # sheet between the two panels you selected. Its bend is the Wave face_path.
-# The sheet sits on the module graphic: 189.6 mm back from the front face,
-# and up so the bottom edges meet. Flex fixes the hinge on the left or the
-# right and shows the angle in the measurements box, the same way Wave does.
+# The sheet sits on the module graphic. Looking from the front, that face
+# (the green plane) is 235.9 mm back, and the sheet is 21.4 mm up.
+# Flex fixes the hinge on the left or the right. The angle is in the
+# measurements box, and a green mark on the flexed side shows the degrees.
 # Wave's own flex tool is not used and not changed.
 # Rear graphic is a second rigid sheet on the back, and only when frames
 # join straight to each other. A graphic link blocks it.
@@ -48,11 +49,12 @@ module ISOframe
         REAR_STRAIGHT_MSG = 'Rear graphic is only for a straight run where the frames join each other.'
         # Baked frame is 470 mm deep. Place centers that depth, so local Y = 0
         # is the middle and the front face is 235 mm toward local −Y.
-        # The graphic plane is 189.6 mm back from that front face.
+        # Looking from the front, back is +Y. The graphic face (green plane)
+        # is 235.9 mm back from that front face. The 189.6 mm figure was wrong.
         FRAME_DEPTH_MM = 470.0
-        GRAPHIC_PLANE_FROM_FRONT_MM = 189.6
+        GRAPHIC_PLANE_FROM_FRONT_MM = 235.9
         # Graphic bottom above the sole, which place puts on local Z = 0.
-        SHEET_UP_MM = 21.5
+        SHEET_UP_MM = 21.4
         # Outer face of the graphic, toward the viewer, from the front face.
         GRAPHIC_FRONT_FACE_MM = 186.815
         # Rear face of the centre spine, from the front face of the frame.
@@ -139,6 +141,11 @@ module ISOframe
         def flex_vcb_label(hinge_side)
           letter = hinge_side.to_s == Constants::HINGE_RIGHT ? 'R' : 'L'
           "Angle [#{letter}]"
+        end
+
+        # Degrees drawn in green on the end that is flexing.
+        def flex_side_label(angle)
+          "#{angle.to_f.round}°"
         end
 
         # Screen centre: middle of the module, 50 mm in front of the graphic,
@@ -1201,16 +1208,39 @@ module ISOframe
           def draw(view)
             return unless @link && @link.valid?
             hinge = hinge_point
-            return unless hinge
+            free = free_point
+            return unless hinge && free
+            view.draw_points([hinge], 12, 2, 'orange')
+            view.draw_points([free], 10, 2, 'green')
+            view.drawing_color = 'orange'
             view.draw_text(
               view.screen_coords(hinge),
-              " HINGE #{@hinge == Constants::HINGE_RIGHT ? 'RIGHT' : 'LEFT'}  #{@drag.to_f.round}°",
+              " HINGE #{@hinge == Constants::HINGE_RIGHT ? 'RIGHT' : 'LEFT'}",
               size: 12,
               bold: true,
               color: 'orange'
             )
+            view.drawing_color = 'green'
+            view.draw_text(
+              view.screen_coords(free),
+              " #{Ripple.flex_side_label(@drag || 0)}",
+              size: 12,
+              bold: true,
+              color: 'green'
+            )
           rescue StandardError
             nil
+          end
+
+          def getExtents
+            bb = Geom::BoundingBox.new
+            hinge = hinge_point
+            free = free_point
+            bb.add(hinge) if hinge
+            bb.add(free) if free
+            bb
+          rescue StandardError
+            Geom::BoundingBox.new
           end
 
           def update_status
@@ -1246,6 +1276,16 @@ module ISOframe
               Ripple.sheet_end_local(angle).origin.transform(@link.transformation)
             else
               @link.transformation.origin
+            end
+          end
+
+          def free_point
+            return nil unless @link && @link.valid?
+            angle = @drag || 0
+            if @hinge.to_s == Constants::HINGE_RIGHT
+              @link.transformation.origin
+            else
+              Ripple.sheet_end_local(angle).origin.transform(@link.transformation)
             end
           end
 
