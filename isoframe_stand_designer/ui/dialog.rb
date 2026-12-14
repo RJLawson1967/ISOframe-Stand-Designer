@@ -116,6 +116,7 @@ module ISOframe
         bind.call('run_flex') { Products::Wave.run_flex! }
         bind.call('run_height') { Products::Wave.run_height! }
         bind.call('run_artwork') { Products::Wave.run_artwork! }
+        bind.call('run_wave_art_clear') { Products::Wave.run_clear_artwork! }
         bind.call('run_light_left') { Products::Wave.run_light_left! }
         bind.call('run_light_right') { Products::Wave.run_light_right! }
         bind.call('run_table_keyboard') { Products::Wave.run_table_keyboard! }
@@ -147,8 +148,12 @@ module ISOframe
         bind.call('run_fabric_mid_double') { Products::Fabric.run_mid_double! }
         bind.call('run_fabric_mid_single') { Products::Fabric.run_mid_single! }
         bind.call('run_model_select_all') { Dialog.select_model_all! }
-        bind.call('run_ripple_place') { Products::Ripple.run_place_midi! }
-        bind.call('run_ripple_place_mini') { Products::Ripple.run_place_mini! }
+        bind.call('run_ripple_place') { Products::Ripple.run_place! }
+        bind.call('run_ripple_height') { Products::Ripple.run_height! }
+        bind.call('run_ripple_case') { Products::Ripple.run_case! }
+        bind.call('run_ripple_tube') { Products::Ripple.run_tube! }
+        bind.call('run_ripple_artwork') { Products::Ripple.run_artwork! }
+        bind.call('run_ripple_art_clear') { Products::Ripple.run_clear_artwork! }
         bind.call('run_ripple_straight') { Products::Ripple.run_straight! }
         bind.call('run_ripple_link') { Products::Ripple.run_link! }
         bind.call('run_ripple_flex') { Products::Ripple.run_flex! }

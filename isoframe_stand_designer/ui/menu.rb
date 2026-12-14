@@ -48,6 +48,7 @@ module ISOframe
         wave.add_item('Flex…') { Products::Wave.run_flex! }
         wave.add_item('Height…') { Products::Wave.run_height! }
         wave.add_item('Add Artwork…') { Products::Wave.run_artwork! }
+        wave.add_item('Clear Artwork') { Products::Wave.run_clear_artwork! }
         wave.add_item('Add Light Left') { Products::Wave.run_light_left! }
         wave.add_item('Add Light Right') { Products::Wave.run_light_right! }
         wave.add_separator
@@ -96,34 +97,30 @@ module ISOframe
         lumen.add_item('Clear Artwork') { Products::Lumen.run_clear_artwork! }
       end
 
-      # Counter ▸ Small / Medium / Large ▸ Enclosed / Shelf / Door.
-      # Items grey out until their SKP is in models/ (checked on menu open).
+      # Counter ▸ Small / Medium / Large. Shelf and door are asked after.
       def install_fabric_counter_menu!(fabric)
         counter = Products::Fabric::Counter
         top = fabric.add_submenu('Counter')
         counter::SIZE_ORDER.each do |size|
-          sub = top.add_submenu(counter::SIZES[size][:label])
-          counter::VARIANT_ORDER.each do |variant|
-            id = sub.add_item(counter::VARIANTS[variant][:label]) do
-              Products::Fabric.run_counter_variant!(size, variant)
-            end
-            sub.set_validation_proc(id) do
-              counter.variant_available?(size, variant) ? MF_ENABLED : MF_GRAYED
-            end
-          end
+          label = counter::SIZES[size][:label]
+          top.add_item(label) { Products::Fabric.run_counter_size!(size) }
         end
       end
 
       def install_ripple_submenu!(menu)
         ripple = menu.add_submenu(Products.label_for('ripple'))
-        ripple.add_item('Place Midi (2.2 m)') { Products::Ripple.run_place_midi! }
-        ripple.add_item('Place Mini (2.0 m)') { Products::Ripple.run_place_mini! }
+        ripple.add_item('Place') { Products::Ripple.run_place! }
+        ripple.add_item('Height') { Products::Ripple.run_height! }
         ripple.add_item('Straight Join') { Products::Ripple.run_straight! }
         ripple.add_item('Insert FlexiLink') { Products::Ripple.run_link! }
         ripple.add_item('Flex Link') { Products::Ripple.run_flex! }
         ripple.add_item('Rear Graphic') { Products::Ripple.run_rear! }
         ripple.add_item('Spotlight') { Products::Ripple.run_spotlight! }
         ripple.add_item('Media Screen') { Products::Ripple.run_screen! }
+        ripple.add_item('Case to Counter') { Products::Ripple.run_case! }
+        ripple.add_item('Tube to Counter') { Products::Ripple.run_tube! }
+        ripple.add_item('Apply Artwork') { Products::Ripple.run_artwork! }
+        ripple.add_item('Clear Artwork') { Products::Ripple.run_clear_artwork! }
       end
 
       def install_shell_submenu!(menu, id, mod)
