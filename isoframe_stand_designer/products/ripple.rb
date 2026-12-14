@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 # Ripple. The 2000 mm and 2200 mm module files are placed as exported.
-# Nothing in those files is rebuilt, scaled, or repainted.
+# The mesh is not rebuilt, scaled, or turned. Graphic faces on the copy
+# are painted plain white so the module matches the flex sheet.
 #
 # Place grows a run to the right. The first module asks 2.0 m or 2.2 m.
 # Later modules use that choice. Height can change it for a multi-height run.
@@ -29,9 +30,11 @@ module ISOframe
         WIDTH_MM = 800.0
         GRAPHIC_MM = 2.2
         FRAME_RGB = [178, 178, 178].freeze
-        # Authored colours in the SKP. Graphic is repainted to the Wave sheet.
+        # Authored colours in the SKP. face_role still uses these to tell the
+        # graphic from the frame. The placed graphic is plain white.
         SRC_FRAME_RGB = [168, 172, 176].freeze
         SRC_GRAPHIC_RGB = [220, 220, 210].freeze
+        PLAIN_GRAPHIC_RGB = [255, 255, 255].freeze
 
         KEY_WIDTH = 'ripple_width_mm'
         KEY_KIND = 'ripple_kind'
@@ -41,9 +44,10 @@ module ISOframe
         LINK = 'link'
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
-        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200'
-        MINI_DEF_NAME = 'ISOframe Ripple Module 2000'
+        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v165'
+        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v165'
         GRAPHIC_GROUP = 'RippleGraphic'
+        WRAP_GROUP = 'Graphic wrap'
         ART_PREFIX = 'ISOframe Ripple Art'
         WRAP_PREFIX = 'ISOframe Ripple Wrap'
         KEY_ART = 'ripple_artwork_path'
@@ -54,12 +58,12 @@ module ISOframe
           'case' => {
             label: 'Case to Counter',
             skp: 'Ripple Case to Counter.skp',
-            defn: 'ISOframe Ripple Case to Counter v164'
+            defn: 'ISOframe Ripple Case to Counter v165'
           },
           'tube' => {
             label: 'Tube to Counter',
             skp: 'Tube-to-counter.skp',
-            defn: 'ISOframe Ripple Tube to Counter v164'
+            defn: 'ISOframe Ripple Tube to Counter v165'
           }
         }.freeze
         MINI_MM = 2000.0
@@ -74,8 +78,9 @@ module ISOframe
         # the centre line, on the module graphic. v0.1.158 treated local Y = 0
         # as the centre, so 235.9 mm back landed on the front of the foot.
         FRAME_DEPTH_MM = 470.0
-        # Confirmed centre of the flex sheet, back from the front face.
-        # The sheet then sits 1.6 mm forward of that plane, toward the viewer.
+        # LOCKED v0.1.165. Richard confirmed this placement. The sheet is
+        # centred 189.5 mm back from the front of the foot, then 1.6 mm
+        # forward of that plane. Do not move it.
         GRAPHIC_PLANE_FROM_FRONT_MM = 189.5
         SHEET_TOWARD_FRONT_MM = 1.6
         # 64.4 mm, then 33.2 mm lower. Still clear of the floor. The link is
@@ -225,10 +230,9 @@ module ISOframe
           picked || height_mm.to_f
         end
 
-        # Same RGB as the graphic faces in the module file, so the flex sheet
-        # matches the module when they sit next to each other.
+        # Plain white on the flex sheet and on the module graphic.
         def sheet_rgb
-          SRC_GRAPHIC_RGB
+          PLAIN_GRAPHIC_RGB
         end
 
         def sheet_up_mm
@@ -240,6 +244,45 @@ module ISOframe
         # path is 800 mm. A fixed Y shift leaves the sheet when the end turns.
         def link_sheet_plan(angle)
           plan_points(angle, sheet_shift_y_mm.mm)
+        end
+
+        # Distance in the plan from a point to the viewer face of the sheet.
+        # The viewer face sits on the path. The back face is one sheet thickness away.
+        def path_distance(point, path)
+          best, = nearest_on_path(point, path)
+          best
+        end
+
+        # 0 at the left end of the sheet, 1 at the right end.
+        def path_parameter(point, path)
+          _dist, along, total = nearest_on_path(point, path)
+          return 0.0 if total < 1e-9
+          along / total
+        end
+
+        def nearest_on_path(point, path)
+          return [1e9, 0.0, 0.0] if point.nil? || path.nil? || path.size < 2
+          best = 1e9
+          best_along = 0.0
+          covered = 0.0
+          path.each_cons(2) do |a, b|
+            abx = b.x - a.x
+            aby = b.y - a.y
+            len2 = abx * abx + aby * aby
+            len = Math.sqrt(len2)
+            t = len2 < 1e-18 ? 0.0 : ((point.x - a.x) * abx + (point.y - a.y) * aby) / len2
+            t = 0.0 if t < 0.0
+            t = 1.0 if t > 1.0
+            dx = point.x - (a.x + abx * t)
+            dy = point.y - (a.y + aby * t)
+            dist = Math.sqrt(dx * dx + dy * dy)
+            if dist < best
+              best = dist
+              best_along = covered + t * len
+            end
+            covered += len
+          end
+          [best, best_along, covered]
         end
 
         # Signed centreline arc (mm in inches) that leaves an 800 mm sheet
@@ -608,7 +651,7 @@ module ISOframe
             z_top: height_mm.to_f.mm + z0,
             thickness_mm: GRAPHIC_MM,
             name: 'RippleGraphic',
-            color: Sketchup::Color.new(*graphic_rgb),
+            color: Sketchup::Color.new(*sheet_rgb),
             front_biased: true,
             front_clearance_mm: 0
           )
@@ -1043,8 +1086,8 @@ module ISOframe
           found
         end
 
-        # Our own definition. The loaded SKP is copied and left as exported:
-        # no height scale, no recolour, no extra turn.
+        # Our own definition. The loaded SKP is copied as exported: no height
+        # scale and no extra turn. Graphic faces on the copy are painted white.
         def panel_definition(model, height_mm = AUTHORED_MM)
           name = mini_height?(height_mm) ? MINI_DEF_NAME : PANEL_DEF_NAME
           existing = model.definitions[name]
@@ -1060,6 +1103,8 @@ module ISOframe
           copy = defn.entities.add_instance(src_defn, src_tr)
           copy.explode if copy
           raise 'Could not copy the Ripple panel.' if defn.entities.size == 0
+          unique_nested!(defn)
+          whiten_graphic!(defn)
           defn
         end
 
@@ -1592,14 +1637,9 @@ module ISOframe
             return false if path.nil? || path.to_s.strip.empty?
             return apply_wrap!(piece, path)
           end
-          seed = selected.find { |ent| sheet_or_panel?(ent) }
-          unless seed
-            UI.messagebox('Select a Ripple panel, FlexiLink, Case to Counter, or Tube to Counter, then Apply Artwork.')
-            return false
-          end
-          members = artwork_assembly(seed)
+          members = wallpaper_members(selected)
           if members.empty?
-            UI.messagebox('Select a Ripple panel or FlexiLink, then Apply Artwork.')
+            UI.messagebox('Select a Ripple panel, FlexiLink, Case to Counter, or Tube to Counter, then Apply Artwork.')
             return false
           end
           path = UI.openpanel('Choose Ripple artwork image', '', IMAGE_FILTER)
@@ -1614,9 +1654,28 @@ module ISOframe
           members = linked_run(seed, nil)
           members = [seed] if members.nil? || members.empty?
           ordered = members.select { |ent| sheet_or_panel?(ent) }
-          return ordered if ordered.size < 2
-          axis = ordered.first.transformation.xaxis
-          ordered.sort_by { |ent| run_axis_key(ent.transformation.origin, axis) }
+          order_wallpaper(ordered)
+        end
+
+        # Every selected module and flex sheet, plus the run joined to them.
+        # Left to right, so one picture is split into strips that meet.
+        def wallpaper_members(selected)
+          pool = {}
+          Array(selected).each do |ent|
+            next unless sheet_or_panel?(ent)
+            pool[ent.object_id] = ent
+            artwork_assembly(ent).each do |member|
+              pool[member.object_id] = member if sheet_or_panel?(member)
+            end
+          end
+          order_wallpaper(pool.values)
+        end
+
+        def order_wallpaper(members)
+          list = Array(members).select { |ent| sheet_or_panel?(ent) }
+          return list if list.size < 2
+          axis = list.first.transformation.xaxis
+          list.sort_by { |ent| run_axis_key(ent.transformation.origin, axis) }
         end
 
         def apply_continuous!(members, image_path)
@@ -1629,13 +1688,10 @@ module ISOframe
             tall = AUTHORED_MM if tall.nil? || tall < 10
             members.each_with_index do |ent, i|
               unique_instance!(ent)
+              unique_nested!(ent.definition)
               mat = ripple_slice_material!(model, ent, i, members.size, source, image_path, tall)
-              faces = graphic_faces(ent.definition)
-              raise 'No Ripple graphic faces found to paint.' if faces.empty?
-              faces.each do |face|
-                face.material = mat
-                face.back_material = mat
-              end
+              painted = paint_wallpaper!(ent, mat, tall)
+              raise 'No outward Ripple graphic faces found to paint.' if painted.to_i <= 0
               Attributes.set(ent, KEY_ART, image_path.to_s)
             end
             model.commit_operation
@@ -1671,7 +1727,276 @@ module ISOframe
           end
           raise "SketchUp could not load that image:\n#{image_path}" unless loaded
           Artwork.set_texture_size!(mat, WIDTH_MM, height_mm) if Artwork.respond_to?(:set_texture_size!)
+          mat.color = Sketchup::Color.new(*sheet_rgb) if mat.respond_to?(:color=)
           mat
+        end
+
+        # One strip of the picture on the outward face of this module or flex sheet.
+        def paint_wallpaper!(inst, mat, height_mm)
+          return 0 unless inst && inst.valid? && mat
+          if Attributes.get(inst, KEY_KIND).to_s == LINK
+            paint_flex_wallpaper!(inst, mat, height_mm)
+          else
+            paint_module_wallpaper!(inst, mat, height_mm)
+          end
+        end
+
+        def paint_module_wallpaper!(inst, mat, height_mm)
+          records = []
+          walk_faces(inst.definition.entities, Geom::Transformation.new, 0) do |face, tr, _group|
+            next unless graphic_face?(face)
+            normal = transformed_normal(face, tr)
+            next unless normal
+            next if normal.z.abs >= 0.55
+            center = transformed_center(face, tr)
+            next unless center
+            records << { face: face, tr: tr, normal: normal, center: center }
+          end
+          toward = records.select { |rec| rec[:normal].y < -0.25 }
+          picked = toward
+          if picked.empty? && !records.empty?
+            front_y = records.map { |rec| rec[:center].y }.min
+            picked = records.select { |rec| rec[:center].y <= front_y + 1.2.mm }
+          end
+          return 0 if picked.empty?
+          xs = picked.flat_map { |rec| world_points(rec[:face], rec[:tr]).map(&:x) }
+          x0 = xs.min
+          x1 = xs.max
+          span = x1 - x0
+          span = WIDTH_MM.mm if span < 1.mm
+          u_of = lambda { |point| (point.x - x0) / span }
+          paint_records!(picked, mat, height_mm, u_of, Geom::Vector3d.new(0, -1, 0))
+        end
+
+        def paint_flex_wallpaper!(inst, mat, height_mm)
+          angle = Attributes.get(inst, Constants::KEY_FLEX, 0).to_f
+          path = link_sheet_plan(angle)
+          records = []
+          walk_faces(inst.definition.entities, Geom::Transformation.new, 0) do |face, tr, group|
+            next unless group == GRAPHIC_GROUP
+            normal = transformed_normal(face, tr)
+            next unless normal
+            next if normal.z.abs >= 0.45
+            center = transformed_center(face, tr)
+            next unless center
+            next if path_distance(center, path) > 0.8.mm
+            records << { face: face, tr: tr, normal: normal, center: center, path: path }
+          end
+          return 0 if records.empty?
+          u_of = lambda { |point| path_parameter(point, path) }
+          viewer = lambda { |point| sheet_viewer(point, path) }
+          paint_records!(records, mat, height_mm, u_of, viewer)
+        end
+
+        # Opposite the sheet thickness. Straight +X run: the viewer is -Y.
+        def sheet_viewer(point, path)
+          _dist, along, = nearest_on_path(point, path)
+          covered = 0.0
+          path.each_cons(2) do |a, b|
+            abx = b.x - a.x
+            aby = b.y - a.y
+            len = Math.sqrt(abx * abx + aby * aby)
+            if covered + len >= along - 1e-9 || b.equal?(path.last)
+              return Geom::Vector3d.new(aby, -abx, 0) if len > 1e-9
+            end
+            covered += len
+          end
+          Geom::Vector3d.new(0, -1, 0)
+        end
+
+        def paint_records!(records, mat, height_mm, u_of, viewer)
+          tw, th = texture_span(mat, WIDTH_MM, height_mm)
+          z_span = height_mm.to_f.mm
+          z_span = 1.0.mm if z_span < 1e-6
+          v_of = lambda { |point| point.z / z_span }
+          count = 0
+          records.each do |rec|
+            dir = viewer.respond_to?(:call) ? viewer.call(rec[:center]) : viewer
+            front = vec_dot(rec[:normal], dir) >= 0
+            face = rec[:face]
+            if front
+              face.material = mat
+            else
+              face.back_material = mat
+            end
+            map_face_uv!(face, mat, front, rec[:tr], u_of, v_of, tw, th)
+            count += 1
+          end
+          count
+        end
+
+        def map_face_uv!(face, mat, front, tr, u_of, v_of, tw, th)
+          return unless face.respond_to?(:position_material)
+          verts = face.respond_to?(:outer_loop) && face.outer_loop ? face.outer_loop.vertices.map(&:position) : []
+          verts = face.vertices.map(&:position) if verts.size < 3 && face.respond_to?(:vertices)
+          return if verts.size < 3
+          worlds = verts.map { |point| point.respond_to?(:transform) ? point.transform(tr) : point }
+          uvs = worlds.map do |point|
+            Geom::Point3d.new(unit_clamp(u_of.call(point)) * tw, unit_clamp(v_of.call(point)) * th, 1)
+          end
+          best = nil
+          verts.each_index do |i|
+            ((i + 1)...verts.size).each do |j|
+              ((j + 1)...verts.size).each do |k|
+                next if tri_area(verts[i], verts[j], verts[k]) < 1e-8
+                next if tri_area(uvs[i], uvs[j], uvs[k]) < 1e-10
+                best = [i, j, k]
+                break
+              end
+              break if best
+            end
+            break if best
+          end
+          return unless best
+          i, j, k = best
+          softened = harden_edges(face)
+          begin
+            face.position_material(mat, [verts[i], uvs[i], verts[j], uvs[j], verts[k], uvs[k]], front)
+          ensure
+            restore_edges(softened)
+          end
+        rescue StandardError
+          nil
+        end
+
+        def harden_edges(face)
+          return [] unless face && face.respond_to?(:edges)
+          face.edges.map do |edge|
+            next unless edge && edge.valid?
+            state = [edge, edge.soft?, edge.smooth?]
+            edge.soft = false
+            edge.smooth = false
+            state
+          end.compact
+        rescue StandardError
+          []
+        end
+
+        def restore_edges(states)
+          Array(states).each do |edge, soft, smooth|
+            next unless edge && edge.valid?
+            edge.soft = soft
+            edge.smooth = smooth
+          end
+        rescue StandardError
+          nil
+        end
+
+        def texture_span(mat, width_mm, height_mm)
+          tex = mat.respond_to?(:texture) ? mat.texture : nil
+          if tex && tex.respond_to?(:width) && tex.width.to_f > 1e-6
+            high = tex.respond_to?(:height) ? tex.height.to_f : height_mm.to_f.mm
+            [tex.width.to_f, high]
+          else
+            [width_mm.to_f.mm, height_mm.to_f.mm]
+          end
+        rescue StandardError
+          [width_mm.to_f.mm, height_mm.to_f.mm]
+        end
+
+        def unit_clamp(value)
+          number = value.to_f
+          return 0.0 if number < 0.0
+          return 1.0 if number > 1.0
+          number
+        end
+
+        def tri_area(a, b, c)
+          abx = b.x - a.x
+          aby = b.y - a.y
+          abz = b.z - a.z
+          acx = c.x - a.x
+          acy = c.y - a.y
+          acz = c.z - a.z
+          cx = aby * acz - abz * acy
+          cy = abz * acx - abx * acz
+          cz = abx * acy - aby * acx
+          Math.sqrt(cx * cx + cy * cy + cz * cz) * 0.5
+        end
+
+        def vec_dot(a, b)
+          return 0.0 unless a && b
+          a.x * b.x + a.y * b.y + a.z * b.z
+        end
+
+        def transformed_normal(face, tr)
+          normal = face.normal
+          normal = normal.transform(tr) if tr && normal.respond_to?(:transform)
+          normal
+        rescue StandardError
+          face.normal
+        end
+
+        def world_points(face, tr)
+          points = face.vertices.map(&:position)
+          points.map { |point| tr && point.respond_to?(:transform) ? point.transform(tr) : point }
+        rescue StandardError
+          []
+        end
+
+        def transformed_center(face, tr)
+          points = world_points(face, tr)
+          return nil if points.empty?
+          count = points.size.to_f
+          Geom::Point3d.new(
+            points.sum { |point| point.x } / count,
+            points.sum { |point| point.y } / count,
+            points.sum { |point| point.z } / count
+          )
+        rescue StandardError
+          nil
+        end
+
+        def walk_faces(entities, tr, depth, group_name = nil, &block)
+          return if entities.nil? || depth > 8
+          entities.each do |ent|
+            next unless ent && (ent.respond_to?(:valid?) ? ent.valid? : true)
+            if ent.is_a?(Sketchup::Face)
+              yield ent, tr, group_name
+            elsif ent.is_a?(Sketchup::Group)
+              inner = ent.name.to_s == GRAPHIC_GROUP ? GRAPHIC_GROUP : group_name
+              walk_faces(ent.entities, child_transform(tr, ent), depth + 1, inner, &block)
+            elsif ent.is_a?(Sketchup::ComponentInstance) && ent.definition
+              walk_faces(ent.definition.entities, child_transform(tr, ent), depth + 1, group_name, &block)
+            end
+          end
+        end
+
+        def child_transform(parent, ent)
+          extra = ent.respond_to?(:transformation) ? ent.transformation : Geom::Transformation.new
+          parent * extra
+        rescue StandardError
+          parent
+        end
+
+        def graphic_face?(face)
+          return true if ripple_art_material?(face.material) || ripple_art_material?(face.back_material)
+          mat = face.material
+          return true if mat && mat.respond_to?(:name) && mat.name.to_s == 'ISOframe Ripple Module Graphic'
+          authored_graphic?(face)
+        rescue StandardError
+          false
+        end
+
+        # The source file's graphic, or the plain white we paint over it.
+        # A face with no colour is not the graphic.
+        def authored_graphic?(face)
+          rgb = rgb_of(face.material) || rgb_of(face.back_material)
+          return false unless rgb
+          colour_distance(rgb, SRC_GRAPHIC_RGB) < colour_distance(rgb, SRC_FRAME_RGB)
+        end
+
+        def whiten_graphic!(defn)
+          return unless defn
+          mat = support_material(defn.model, 'ISOframe Ripple Module Graphic', sheet_rgb)
+          return unless mat
+          walk_faces(defn.entities, Geom::Transformation.new, 0) do |face, _tr, _group|
+            next unless authored_graphic?(face)
+            face.material = mat
+            face.back_material = mat
+          end
+        rescue StandardError
+          nil
         end
 
         def graphic_faces(defn)
@@ -1716,9 +2041,9 @@ module ISOframe
           model.start_operation('Ripple Counter Artwork', true)
           begin
             unique_instance!(piece)
-            defn = piece.definition
-            faces = Counters.select_wrap_faces(defn)
-            raise 'No vertical wrap faces found. The top stays plain.' if faces.empty?
+            unique_nested!(piece.definition)
+            faces = wrap_faces(piece.definition)
+            raise 'No Graphic wrap group on that counter. The case and hardware stay plain.' if faces.empty?
             width_mm, height_mm, path_local = Counters.wrap_path_and_size(faces)
             source = Artwork.load_source_rep!(image_path)
             mat = Artwork.ensure_wrap_material_like_wall!(
@@ -1726,16 +2051,43 @@ module ISOframe
               source, image_path, width_mm, height_mm
             )
             painted = Artwork.map_wrap_faces_like_wall!(faces, mat, path_local, height_mm)
-            raise 'No vertical wrap faces found. The top stays plain.' if painted.to_i <= 0
+            raise 'No Graphic wrap group on that counter. The case and hardware stay plain.' if painted.to_i <= 0
             Attributes.set(piece, KEY_ART, image_path.to_s)
             model.commit_operation
-            Sketchup.status_text = "Ripple counter wrap applied (#{painted} faces). Top left plain."
+            Sketchup.status_text = "Ripple artwork on the Graphic wrap only (#{painted} faces)."
             true
           rescue StandardError => e
             model.abort_operation
             UI.messagebox("Ripple counter artwork failed:\n#{e.message}")
             false
           end
+        end
+
+        # Faces that belong to the Graphic wrap group, and nothing else.
+        def wrap_faces(defn)
+          faces = []
+          collect_wrap_faces(defn.entities, false, faces, 0) if defn
+          faces
+        end
+
+        def collect_wrap_faces(entities, inside, faces, depth)
+          return if entities.nil? || depth > 8
+          entities.each do |ent|
+            next unless ent && ent.valid?
+            if ent.is_a?(Sketchup::Face)
+              faces << ent if inside
+            elsif ent.is_a?(Sketchup::Group)
+              now = inside || wrap_group_name?(ent.name)
+              collect_wrap_faces(ent.entities, now, faces, depth + 1)
+            elsif ent.is_a?(Sketchup::ComponentInstance) && ent.definition
+              now = inside || wrap_group_name?(ent.name) || wrap_group_name?(ent.definition.name)
+              collect_wrap_faces(ent.definition.entities, now, faces, depth + 1)
+            end
+          end
+        end
+
+        def wrap_group_name?(name)
+          name.to_s.strip.casecmp(WRAP_GROUP).zero?
         end
 
         def run_clear_artwork!
@@ -1761,7 +2113,7 @@ module ISOframe
 
         def clear_art!(inst)
           unique_instance!(inst)
-          plain = support_material(inst.model, 'ISOframe Ripple Graphic', graphic_rgb)
+          plain = support_material(inst.model, 'ISOframe Ripple Module Graphic', sheet_rgb)
           collect_faces(inst.definition).each do |face|
             next unless ripple_art_material?(face.material) || ripple_art_material?(face.back_material)
             face.material = plain if plain
@@ -1801,6 +2153,29 @@ module ISOframe
           return unless inst && inst.respond_to?(:make_unique)
           count = inst.definition.respond_to?(:count_instances) ? inst.definition.count_instances.to_i : 1
           inst.make_unique if count > 1
+        rescue StandardError
+          nil
+        end
+
+        # A shared nested definition would put the same strip on every module.
+        def unique_nested!(defn, seen = {})
+          return unless defn && defn.respond_to?(:entities)
+          return if seen[defn.object_id]
+          seen[defn.object_id] = true
+          defn.entities.to_a.each do |ent|
+            next unless ent && ent.valid?
+            next unless ent.is_a?(Sketchup::Group) || ent.is_a?(Sketchup::ComponentInstance)
+            begin
+              if ent.respond_to?(:make_unique) && ent.respond_to?(:definition)
+                count = ent.definition.respond_to?(:count_instances) ? ent.definition.count_instances.to_i : 1
+                ent.make_unique if count > 1
+              end
+            rescue StandardError
+              nil
+            end
+            inner = ent.respond_to?(:definition) ? ent.definition : nil
+            unique_nested!(inner, seen) if inner
+          end
         rescue StandardError
           nil
         end

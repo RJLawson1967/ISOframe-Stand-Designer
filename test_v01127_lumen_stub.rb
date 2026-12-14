@@ -4062,10 +4062,30 @@ _, _, z_midi = RP.spotlight_origin_mm
 _, _, z_mini = RP.spotlight_origin_mm(2000)
 check((z_midi - z_mini - 200.0).abs < 1e-6, 'R9 a 2.0 m spotlight is 200 mm lower')
 check((z_midi - ((1500.0 - 119.0) + 817.2 - 12.0)).abs < 1e-4, 'R9 a 2.2 m spotlight stays at the locked height')
-check(RP.sheet_rgb == [220, 220, 210], 'R9 the flex sheet matches the module graphic colour')
+check(RP.sheet_rgb == [255, 255, 255], 'R9 the module graphic and the flex sheet are plain white')
+check(src.include?('PLAIN_GRAPHIC_RGB = [255, 255, 255]') && src.include?('SRC_GRAPHIC_RGB = [220, 220, 210]'),
+      'R9 white is the placed colour and 220 stays the file colour used to find the graphic')
 check(src.include?('def strip_floor!') && src.include?('floorspace'),
       'R9 the transport cases drop their floor')
 check(html.include?('run_fabric_counter_art'), 'R9 a Fabric counter paints the one face you click')
+wins3 = RP.artwork_windows(3)
+check(wins3.size == 3 && (wins3[0][1] - wins3[1][0]).abs < 1e-9 && (wins3[1][1] - wins3[2][0]).abs < 1e-9 && (wins3[2][1] - 1.0).abs < 1e-9,
+      'R10 a run of three is three strips of one picture')
+check(wins3.none? { |a, b| a == 0.0 && b == 1.0 }, 'R10 no graphic in the run gets the whole picture')
+check(src.include?('def wallpaper_members') && src.include?('def paint_wallpaper!'),
+      'R10 Apply Artwork includes every module and flex sheet, outward faces only')
+path = RP.link_sheet_plan(0)
+mid = path[path.size / 2]
+check(RP.path_distance(mid, path) < 0.05.mm, 'R10 the outward flex face sits on the viewer side')
+back = Geom::Point3d.new(mid.x, mid.y + RP::GRAPHIC_MM.mm, mid.z)
+check(RP.path_distance(back, path) > 1.5.mm, 'R10 the back of the flex sheet is not painted')
+check(RP.path_parameter(path.first, path).abs < 1e-6 && (RP.path_parameter(path.last, path) - 1.0).abs < 1e-6,
+      'R10 the picture runs from the left edge to the right edge')
+check((RP.sheet_shift_y_mm - (189.5 - 1.1 - 1.6)).abs < 1e-6, 'R10 the flex plane stays the locked 1.6 mm forward of 189.5')
+check(src.include?("WRAP_GROUP = 'Graphic wrap'") && src.include?('def wrap_faces') && !src.include?('select_wrap_faces'),
+      'R10 Case and Tube artwork paint the Graphic wrap group only')
+check(src.include?('Case to Counter v165') && src.include?('Tube to Counter v165'),
+      'R10 the new counter files replace the cached definitions')
 
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)
