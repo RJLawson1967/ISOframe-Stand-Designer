@@ -51,6 +51,8 @@ module ISOframe
         ART_PREFIX = 'ISOframe Ripple Art'
         WRAP_PREFIX = 'ISOframe Ripple Wrap'
         KEY_ART = 'ripple_artwork_path'
+        KEY_ART_INDEX = 'ripple_artwork_index'
+        KEY_ART_COUNT = 'ripple_artwork_count'
         KEY_RUN_HEIGHT = 'ripple_run_height_mm'
         HEIGHT_LIST = '2.0 m|2.2 m'
         IMAGE_FILTER = 'JPEG Image|*.jpg;*.jpeg;*.JPG;*.JPEG|Image Files|*.jpg;*.jpeg;*.png;*.tif;*.tiff||'
@@ -693,6 +695,7 @@ module ISOframe
           Attributes.set(link, Constants::KEY_FLEX, angle)
           Attributes.set(link, KEY_FIXED, fixed) if fixed
           Attributes.set(link, KEY_FREE, free) if free
+          restore_link_art!(link)
         end
 
         def links_touching(panel)
@@ -723,6 +726,7 @@ module ISOframe
           else
             park_ends!(link)
           end
+          restore_link_art!(link)
           link
         end
 
@@ -1694,6 +1698,8 @@ module ISOframe
               painted = paint_wallpaper!(ent, mat, tall)
               raise 'No outward Ripple graphic faces found to paint.' if painted.to_i <= 0
               Attributes.set(ent, KEY_ART, image_path.to_s)
+              Attributes.set(ent, KEY_ART_INDEX, i.to_s)
+              Attributes.set(ent, KEY_ART_COUNT, members.size.to_s)
             end
             model.commit_operation
             Sketchup.status_text = "Ripple artwork: one picture across #{members.size} #{members.size == 1 ? 'panel' : 'panels'}"
@@ -1875,15 +1881,70 @@ module ISOframe
             dir = viewer.respond_to?(:call) ? viewer.call(rec[:center]) : viewer
             front = vec_dot(rec[:normal], dir) >= 0
             face = rec[:face]
-            if front
-              face.material = mat
-            else
-              face.back_material = mat
-            end
+            # A plain colour on the other side makes SketchUp drop the texture
+            # and fall back to a quarter-turn fit. Both sides carry the picture.
+            face.material = mat
+            face.back_material = mat
             map_face_uv!(face, mat, front, rec[:tr], u_of, v_of, tw, th)
             count += 1
           end
           count
+        end
+
+        # across: 0 at the left of the bay, 1 at the right.
+        # up: 0 at the bottom, 1 at the top.
+        # The photo reads upright from the front. The flex sheet is seen on the
+        # back of its face, which mirrors left to right, so that side flips
+        # across and matches the modules.
+        def picture_uv(across, up, front)
+          u = unit_clamp(across)
+          v = unit_clamp(up)
+          u = 1.0 - u unless front
+          [u, v]
+        end
+
+        # After a bend the sheet is rebuilt blank. Put the same strip back.
+        def restore_link_art!(link)
+          return unless link && link.valid?
+          path = Attributes.get(link, KEY_ART).to_s
+          return if path.empty? || !File.file?(path)
+          index, count = art_strip(link)
+          unique_instance!(link)
+          source = Artwork.load_source_rep!(path)
+          tall = Attributes.get(link, Constants::KEY_HEIGHT, AUTHORED_MM).to_f
+          tall = AUTHORED_MM if tall < 10
+          mat = ripple_slice_material!(link.model, link, index, count, source, path, tall)
+          paint_wallpaper!(link, mat, tall)
+        rescue StandardError
+          nil
+        end
+
+        def art_strip(link)
+          index = nil
+          count = nil
+          begin
+            members = artwork_assembly(link)
+            if members && members.size > 1 && members.include?(link)
+              index = members.index(link)
+              count = members.size
+            end
+          rescue StandardError
+            index = nil
+          end
+          if index.nil?
+            index = Attributes.get(link, KEY_ART_INDEX, '0').to_i
+            count = Attributes.get(link, KEY_ART_COUNT, '1').to_i
+          end
+          clamp_art_strip(index, count)
+        end
+
+        def clamp_art_strip(index, count)
+          count = 1 if count.nil? || count.to_i < 1
+          count = count.to_i
+          index = index.to_i
+          index = 0 if index < 0
+          index = count - 1 if index >= count
+          [index, count]
         end
 
         def map_face_uv!(face, mat, front, tr, u_of, v_of, tw, th)
@@ -1891,28 +1952,30 @@ module ISOframe
           verts = face.respond_to?(:outer_loop) && face.outer_loop ? face.outer_loop.vertices.map(&:position) : []
           verts = face.vertices.map(&:position) if verts.size < 3 && face.respond_to?(:vertices)
           return if verts.size < 3
-          worlds = verts.map { |point| point.respond_to?(:transform) ? point.transform(tr) : point }
-          uvs = worlds.map do |point|
-            Geom::Point3d.new(unit_clamp(u_of.call(point)) * tw, unit_clamp(v_of.call(point)) * th, 1)
+          samples = []
+          verts.each do |point|
+            world = point.respond_to?(:transform) ? point.transform(tr) : point
+            across = u_of.call(world).to_f
+            up = v_of.call(world).to_f
+            u, v = picture_uv(across, up, front)
+            samples << { local: point, u: u, v: v, across: across, up: up }
           end
-          best = nil
-          verts.each_index do |i|
-            ((i + 1)...verts.size).each do |j|
-              ((j + 1)...verts.size).each do |k|
-                next if tri_area(verts[i], verts[j], verts[k]) < 1e-8
-                next if tri_area(uvs[i], uvs[j], uvs[k]) < 1e-10
-                best = [i, j, k]
-                break
-              end
-              break if best
-            end
-            break if best
+          bl = samples.min_by { |sample| sample[:across] + sample[:up] }
+          br = samples.max_by { |sample| sample[:across] - sample[:up] }
+          tl = samples.max_by { |sample| sample[:up] - sample[:across] }
+          picked = [bl, br, tl].uniq { |sample| sample[:local] }
+          return if picked.size < 3
+          return if tri_area(bl[:local], br[:local], tl[:local]) < 1e-8
+          uv_of = lambda do |sample|
+            Geom::Point3d.new(sample[:u] * tw, sample[:v] * th, 0)
           end
-          return unless best
-          i, j, k = best
           softened = harden_edges(face)
           begin
-            face.position_material(mat, [verts[i], uvs[i], verts[j], uvs[j], verts[k], uvs[k]], front)
+            face.position_material(
+              mat,
+              [bl[:local], uv_of.call(bl), br[:local], uv_of.call(br), tl[:local], uv_of.call(tl)],
+              front
+            )
           ensure
             restore_edges(softened)
           end
