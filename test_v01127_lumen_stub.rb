@@ -3941,8 +3941,8 @@ check((RP::GRAPHIC_PLANE_FROM_FRONT_MM - 189.5).abs < 1e-9,
       'R4 the confirmed plane stays 189.5 mm back from the front')
 check((RP.sheet_shift_y_mm - (189.5 - 1.1 - 1.6)).abs < 1e-6,
       'R4 the flex sheet is 1.6 mm forward of the confirmed plane')
-check((RP.sheet_up_mm - (64.4 - 33.2)).abs < 1e-6,
-      'R4 the flex sheet is 33.2 mm lower')
+check((RP.sheet_up_mm - (64.4 - 33.2 + 0.1)).abs < 1e-6,
+      'R4 the flex sheet is 0.1 mm higher than v0.1.165')
 check(RP.flex_side_label(42) == '42°' && src.include?("color: 'green'"),
       'R4 a green mark on the flexed side shows the angle')
 check(RP.flex_status(15, 'left').include?('15°') && RP.flex_status(15, 'left').include?('LEFT'),
@@ -4063,8 +4063,21 @@ _, _, z_mini = RP.spotlight_origin_mm(2000)
 check((z_midi - z_mini - 200.0).abs < 1e-6, 'R9 a 2.0 m spotlight is 200 mm lower')
 check((z_midi - ((1500.0 - 119.0) + 817.2 - 12.0)).abs < 1e-4, 'R9 a 2.2 m spotlight stays at the locked height')
 check(RP.sheet_rgb == [255, 255, 255], 'R9 the module graphic and the flex sheet are plain white')
-check(src.include?('PLAIN_GRAPHIC_RGB = [255, 255, 255]') && src.include?('SRC_GRAPHIC_RGB = [220, 220, 210]'),
-      'R9 white is the placed colour and 220 stays the file colour used to find the graphic')
+check(src.include?('PLAIN_GRAPHIC_RGB = [255, 255, 255]') && src.include?('def graphic_colour?'),
+      'R9 a white graphic is found without requiring the old 220 colour')
+check(RP.graphic_colour?([255, 255, 255]) && RP.graphic_colour?(nil) && RP.graphic_colour?([220, 220, 210]),
+      'R11 white, no colour, and the old grey can all be the graphic')
+check(!RP.graphic_colour?([168, 172, 176]), 'R11 the frame metal is not the graphic')
+check((RP.sheet_shift_y_mm - (189.5 - 1.1 - 1.6)).abs < 1e-6 && (RP.sheet_up_mm - 31.3).abs < 1e-6,
+      'R11 the flex plane stays locked and the sheet is 0.1 mm higher')
+sheet_path = RP.link_sheet_plan(0)
+sheet_mid = sheet_path[sheet_path.size / 2]
+thick = RP.thickness_dir(sheet_mid, sheet_path)
+check(thick.y > 0 && thick.x.abs < 1e-3, 'R11 the flex sheet thickness grows toward the back')
+check(RP.outward_sheet_face?(Geom::Vector3d.new(0, 1, 0), sheet_mid, sheet_path),
+      'R11 the viewer side of the flex sheet is painted')
+check(!RP.outward_sheet_face?(Geom::Vector3d.new(0, -1, 0), sheet_mid, sheet_path),
+      'R11 the back of the flex sheet is not the outward face')
 check(src.include?('def strip_floor!') && src.include?('floorspace'),
       'R9 the transport cases drop their floor')
 check(html.include?('run_fabric_counter_art'), 'R9 a Fabric counter paints the one face you click')

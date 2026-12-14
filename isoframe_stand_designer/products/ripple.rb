@@ -44,8 +44,8 @@ module ISOframe
         LINK = 'link'
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
-        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v165'
-        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v165'
+        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v166'
+        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v166'
         GRAPHIC_GROUP = 'RippleGraphic'
         WRAP_GROUP = 'Graphic wrap'
         ART_PREFIX = 'ISOframe Ripple Art'
@@ -83,9 +83,10 @@ module ISOframe
         # forward of that plane. Do not move it.
         GRAPHIC_PLANE_FROM_FRONT_MM = 189.5
         SHEET_TOWARD_FRONT_MM = 1.6
-        # 64.4 mm, then 33.2 mm lower. Still clear of the floor. The link is
-        # not a floor sitter, so nothing pulls it down.
-        SHEET_UP_MM = 64.4 - 33.2
+        # 64.4 mm, then 33.2 mm lower, then 0.1 mm higher than v0.1.165.
+        # The front-to-back plane is unchanged. The link is not a floor sitter.
+        SHEET_LIFT_MM = 0.1
+        SHEET_UP_MM = 64.4 - 33.2 + SHEET_LIFT_MM
         # Drag and typed angle. Inclusive.
         FLEX_LIMIT_DEG = 180.0
         # Outer face of the graphic, toward the viewer, from the front face.
@@ -1742,22 +1743,7 @@ module ISOframe
         end
 
         def paint_module_wallpaper!(inst, mat, height_mm)
-          records = []
-          walk_faces(inst.definition.entities, Geom::Transformation.new, 0) do |face, tr, _group|
-            next unless graphic_face?(face)
-            normal = transformed_normal(face, tr)
-            next unless normal
-            next if normal.z.abs >= 0.55
-            center = transformed_center(face, tr)
-            next unless center
-            records << { face: face, tr: tr, normal: normal, center: center }
-          end
-          toward = records.select { |rec| rec[:normal].y < -0.25 }
-          picked = toward
-          if picked.empty? && !records.empty?
-            front_y = records.map { |rec| rec[:center].y }.min
-            picked = records.select { |rec| rec[:center].y <= front_y + 1.2.mm }
-          end
+          picked = module_outward_records(inst.definition)
           return 0 if picked.empty?
           xs = picked.flat_map { |rec| world_points(rec[:face], rec[:tr]).map(&:x) }
           x0 = xs.min
@@ -1771,21 +1757,96 @@ module ISOframe
         def paint_flex_wallpaper!(inst, mat, height_mm)
           angle = Attributes.get(inst, Constants::KEY_FLEX, 0).to_f
           path = link_sheet_plan(angle)
-          records = []
-          walk_faces(inst.definition.entities, Geom::Transformation.new, 0) do |face, tr, group|
-            next unless group == GRAPHIC_GROUP
-            normal = transformed_normal(face, tr)
-            next unless normal
-            next if normal.z.abs >= 0.45
-            center = transformed_center(face, tr)
-            next unless center
-            next if path_distance(center, path) > 0.8.mm
-            records << { face: face, tr: tr, normal: normal, center: center, path: path }
+          grouped = []
+          every = []
+          walk_faces(inst.definition.entities, Geom::Transformation.new, 0) do |face, tr, group, inherited|
+            rec = vertical_record(face, tr, inherited, 0.45)
+            next unless rec
+            every << rec
+            grouped << rec if group == GRAPHIC_GROUP
           end
+          records = grouped.empty? ? every : grouped
           return 0 if records.empty?
+          toward = records.select { |rec| outward_sheet_face?(rec[:normal], rec[:center], path) }
+          if toward.empty?
+            nearest = records.map { |rec| path_distance(rec[:center], path) }.min
+            toward = records.select { |rec| path_distance(rec[:center], path) <= nearest + 1.2.mm }
+          end
+          return 0 if toward.empty?
           u_of = lambda { |point| path_parameter(point, path) }
           viewer = lambda { |point| sheet_viewer(point, path) }
-          paint_records!(records, mat, height_mm, u_of, viewer)
+          paint_records!(toward, mat, height_mm, u_of, viewer)
+        end
+
+        # Vertical faces that are not the frame metal. White, the old grey, and
+        # a face with no colour all qualify. The 220 grey is not required.
+        def module_outward_records(defn)
+          records = module_vertical_records(defn)
+          return [] if records.empty?
+          plane = GRAPHIC_FRONT_FACE_MM.mm
+          near = []
+          [25.mm, 60.mm, 120.mm].each do |band|
+            near = records.select { |rec| (rec[:center].y - plane).abs <= band }
+            break unless near.empty?
+          end
+          near = records if near.empty?
+          outward_layer(near)
+        end
+
+        def module_vertical_records(defn)
+          records = []
+          return records unless defn
+          walk_faces(defn.entities, Geom::Transformation.new, 0) do |face, tr, _group, inherited|
+            rec = vertical_record(face, tr, inherited, 0.55)
+            records << rec if rec
+          end
+          records
+        end
+
+        def vertical_record(face, tr, inherited, max_nz)
+          return nil if frame_rgb?(face_rgb(face, inherited))
+          normal = transformed_normal(face, tr)
+          return nil unless normal
+          return nil if normal.z.abs >= max_nz
+          center = transformed_center(face, tr)
+          return nil unless center
+          { face: face, tr: tr, normal: normal, center: center }
+        end
+
+        def outward_layer(records)
+          return [] if records.nil? || records.empty?
+          viewer = records.select { |rec| rec[:normal].y < -0.2 }
+          return viewer unless viewer.empty?
+          front_y = records.map { |rec| rec[:center].y }.min
+          records.select { |rec| rec[:center].y <= front_y + 4.mm }
+        end
+
+        # The viewer side of the flex sheet. Thickness grows along this
+        # direction, and that side's front normal points the same way.
+        def thickness_dir(point, path)
+          return Geom::Vector3d.new(0, 1, 0) if point.nil? || path.nil? || path.size < 2
+          best = 1e9
+          dir = Geom::Vector3d.new(0, 1, 0)
+          path.each_cons(2) do |a, b|
+            abx = b.x - a.x
+            aby = b.y - a.y
+            len2 = abx * abx + aby * aby
+            next if len2 < 1e-18
+            t = ((point.x - a.x) * abx + (point.y - a.y) * aby) / len2
+            t = 0.0 if t < 0.0
+            t = 1.0 if t > 1.0
+            dx = point.x - (a.x + abx * t)
+            dy = point.y - (a.y + aby * t)
+            dist = dx * dx + dy * dy
+            next if dist >= best
+            best = dist
+            dir = Geom::Vector3d.new(-aby, abx, 0)
+          end
+          dir
+        end
+
+        def outward_sheet_face?(normal, point, path)
+          vec_dot(normal, thickness_dir(point, path)) > 0.25
         end
 
         # Opposite the sheet thickness. Straight +X run: the viewer is -Y.
@@ -1947,19 +2008,27 @@ module ISOframe
           nil
         end
 
-        def walk_faces(entities, tr, depth, group_name = nil, &block)
+        def walk_faces(entities, tr, depth, group_name = nil, inherited = nil, &block)
           return if entities.nil? || depth > 8
           entities.each do |ent|
             next unless ent && (ent.respond_to?(:valid?) ? ent.valid? : true)
             if ent.is_a?(Sketchup::Face)
-              yield ent, tr, group_name
+              yield ent, tr, group_name, inherited
             elsif ent.is_a?(Sketchup::Group)
               inner = ent.name.to_s == GRAPHIC_GROUP ? GRAPHIC_GROUP : group_name
-              walk_faces(ent.entities, child_transform(tr, ent), depth + 1, inner, &block)
+              walk_faces(ent.entities, child_transform(tr, ent), depth + 1, inner, inherited_material(ent, inherited), &block)
             elsif ent.is_a?(Sketchup::ComponentInstance) && ent.definition
-              walk_faces(ent.definition.entities, child_transform(tr, ent), depth + 1, group_name, &block)
+              walk_faces(ent.definition.entities, child_transform(tr, ent), depth + 1, group_name, inherited_material(ent, inherited), &block)
             end
           end
+        end
+
+        def inherited_material(ent, inherited)
+          return inherited unless ent.respond_to?(:material)
+          mat = ent.material
+          mat || inherited
+        rescue StandardError
+          inherited
         end
 
         def child_transform(parent, ent)
@@ -1969,31 +2038,37 @@ module ISOframe
           parent
         end
 
-        def graphic_face?(face)
-          return true if ripple_art_material?(face.material) || ripple_art_material?(face.back_material)
-          mat = face.material
-          return true if mat && mat.respond_to?(:name) && mat.name.to_s == 'ISOframe Ripple Module Graphic'
-          authored_graphic?(face)
+        def face_rgb(face, inherited = nil)
+          rgb_of(face.material) || rgb_of(face.back_material) || rgb_of(inherited)
         rescue StandardError
-          false
+          nil
         end
 
-        # The source file's graphic, or the plain white we paint over it.
-        # A face with no colour is not the graphic.
-        def authored_graphic?(face)
-          rgb = rgb_of(face.material) || rgb_of(face.back_material)
-          return false unless rgb
-          colour_distance(rgb, SRC_GRAPHIC_RGB) < colour_distance(rgb, SRC_FRAME_RGB)
+        # True for white, the old file grey, or no colour at all.
+        # False only for the frame metal. Artwork does not require 220, 220, 210.
+        def graphic_colour?(rgb)
+          !frame_rgb?(rgb)
+        end
+
+        def frame_rgb?(rgb)
+          return false unless rgb && rgb.size >= 3
+          frame = colour_distance(rgb, SRC_FRAME_RGB)
+          white = colour_distance(rgb, PLAIN_GRAPHIC_RGB)
+          grey = colour_distance(rgb, SRC_GRAPHIC_RGB)
+          frame <= white && frame <= grey
         end
 
         def whiten_graphic!(defn)
           return unless defn
           mat = support_material(defn.model, 'ISOframe Ripple Module Graphic', sheet_rgb)
           return unless mat
-          walk_faces(defn.entities, Geom::Transformation.new, 0) do |face, _tr, _group|
-            next unless authored_graphic?(face)
-            face.material = mat
-            face.back_material = mat
+          plane = GRAPHIC_FRONT_FACE_MM.mm
+          records = module_vertical_records(defn)
+          near = records.select { |rec| (rec[:center].y - plane).abs <= 25.mm }
+          near = records.select { |rec| (rec[:center].y - plane).abs <= 60.mm } if near.empty?
+          near.each do |rec|
+            rec[:face].material = mat
+            rec[:face].back_material = mat
           end
         rescue StandardError
           nil
