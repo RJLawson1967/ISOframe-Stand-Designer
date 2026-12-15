@@ -3250,8 +3250,8 @@ oval_src = File.read(File.join(base, 'products/wave/oval_shelving.rb'))
 check(!oval_src.include?('join_straight') && oval_src.include?('Oval_Shelving_Extension_Module.skp'),
       'W5 shelving uses the uploaded module and does not snap Wave modules')
 check(!oval_src.include?('no full-height post'), 'W5 place does not require a full-height post')
-check(Digest::MD5.hexdigest(oval_src) == '9752573dd6938729c806516041cdff0c',
-      'LOCK oval shelving placement (v0.1.145)')
+check(Digest::MD5.hexdigest(oval_src) == '9b1348250fe14c0d1869b75b59094732',
+      'LOCK oval shelving placement, with the shelf colour added')
 short_post = []
 [0, 36].each do |x|
   [0, 36].each do |y|
@@ -3333,6 +3333,19 @@ swung = spin.apply(ahead)
 check(swung.y < corner.y - 5.mm && swung.z.abs < 0.01.mm,
       'W5 looking from above, the shelving turns clockwise and stays upright')
 check(OS::PLAN_SPIN_DEG == -4.7, 'W5 the plan turn is 4.7 degrees')
+check(OS::SHELF_RGB == [179, 179, 179], 'W5 every oval shelf is RGB 179, 179, 179')
+shelf_top = { nz: 1.0, center: Geom::Point3d.new(0, 0, 400.mm), area: 30.0 }
+check(OS.shelf_top?(shelf_top), 'W5 a shelf top is painted')
+check(!OS.shelf_top?({ nz: 1.0, center: Geom::Point3d.new(0, 0, 5.mm), area: 30.0 }),
+      'W5 the foot is not painted as a shelf')
+bands = OS.shelf_bands([
+  { center: Geom::Point3d.new(0, 0, 400.mm), area: 20.0 },
+  { center: Geom::Point3d.new(10, 0, 400.mm), area: 20.0 },
+  { center: Geom::Point3d.new(0, 0, 20.mm), area: 0.3 }
+])
+check(bands.size == 1 && bands.first.size == 2, 'W5 a shelf band is kept and a post cap is not')
+check(OS.shelf_rim?({ nz: 0.0, z0: 390.mm, z1: 400.mm }, [400.mm]), 'W5 the shelf edge is painted')
+check(!OS.shelf_rim?({ nz: 0.0, z0: 0.0, z1: 2000.mm }, [400.mm]), 'W5 the post is not painted with the shelf')
 
 # A Fabric must not land in an existing Lumen Internal 90. The run stays.
 # The Fabric moves to an outer free end.
@@ -4099,6 +4112,18 @@ check(src.include?("WRAP_GROUP = 'Graphic wrap'") && src.include?('def wrap_face
       'R10 Case and Tube artwork paint the Graphic wrap group only')
 check(src.include?('Case to Counter v165') && src.include?('Tube to Counter v165'),
       'R10 the new counter files replace the cached definitions')
+check(RP.picture_uv(0.0, 0.0, true) == [0.0, 0.0] && RP.picture_uv(1.0, 0.0, true) == [1.0, 0.0],
+      'R12 the picture runs from the left edge to the right edge')
+check(RP.picture_uv(0.0, 1.0, true) == [0.0, 1.0] && RP.picture_uv(1.0, 1.0, true) == [1.0, 1.0],
+      'R12 the picture stands upright, top at the top')
+check(RP.picture_uv(0.0, 0.0, false) == [1.0, 0.0] && RP.picture_uv(1.0, 1.0, false) == [0.0, 1.0],
+      'R12 the flex sheet matches the modules instead of mirroring')
+check(src.include?('def restore_link_art!') && src.scan('restore_link_art!(link)').size >= 2,
+      'R12 flexing or resizing the FlexiLink puts the artwork back on the sheet')
+check(src.include?('Geom::Point3d.new(sample[:u] * tw, sample[:v] * th, 0)'),
+      'R12 the upright map is stored the way Wave stores one')
+check(RP.clamp_art_strip(0, 3) == [0, 3] && RP.clamp_art_strip(1, 3) == [1, 3] && RP.clamp_art_strip(5, 3) == [2, 3],
+      'R12 a bent flex sheet keeps its own strip of the picture')
 
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)

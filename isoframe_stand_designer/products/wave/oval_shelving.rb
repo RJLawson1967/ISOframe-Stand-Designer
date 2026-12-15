@@ -29,6 +29,7 @@ module ISOframe
           UPRIGHT_KEY = 'oval_upright'
           # Clockwise when looking down. Negative about +Z.
           PLAN_SPIN_DEG = -4.7
+          SHELF_RGB = [179, 179, 179].freeze
 
           class PlaceTool
             def activate
@@ -298,7 +299,7 @@ module ISOframe
           def definition_for!(model, height_key)
             height_key = height_key.to_s.downcase
             height_key = SD::DEFAULT_HEIGHT unless SD::HEIGHTS_MM.key?(height_key)
-            name = "#{DEFN_PREFIX} #{height_key} c47"
+            name = "#{DEFN_PREFIX} #{height_key} v167"
             existing = model.definitions[name]
             return existing if existing && !existing.image? && existing.entities.size > 0
 
@@ -308,6 +309,7 @@ module ISOframe
             inst = defn.entities.add_instance(src, alignment_for(src))
             copy = unique_definition!(model, inst)
             shift_pelmet!(copy, pelmet_shift_mm(height_key))
+            paint_shelves!(copy)
             soften_placed!(defn)
             Attributes.set(defn, SD::KEY_OVAL_SHELVING, '1')
             Attributes.set(defn, SD::KEY_HEIGHT, height_key)
@@ -480,6 +482,114 @@ module ISOframe
             end
             found[entities] = verts.uniq unless verts.empty?
             found
+          end
+
+          # Colour only. The mesh, the quarter turn, and the 4.7° spin stay as they are.
+          def paint_shelves!(defn)
+            return unless defn
+            mat = shelf_material(defn.model)
+            return unless mat
+            shelf_faces(defn).each do |face|
+              face.material = mat
+              face.back_material = mat
+            end
+          rescue StandardError
+            nil
+          end
+
+          def shelf_material(model)
+            return nil unless model && model.respond_to?(:materials)
+            mat = model.materials['ISOframe Oval Shelf'] || model.materials.add('ISOframe Oval Shelf')
+            mat.color = Sketchup::Color.new(*SHELF_RGB)
+            mat.alpha = 1.0 if mat.respond_to?(:alpha=)
+            mat
+          rescue StandardError
+            nil
+          end
+
+          def shelf_faces(defn)
+            samples = []
+            collect_shelf_faces(defn.entities, Geom::Transformation.new, false, samples, 0)
+            horizontals = samples.select { |sample| shelf_top?(sample) }
+            bands = shelf_bands(horizontals)
+            chosen = bands.flatten
+            zs = chosen.map { |sample| sample[:center].z }
+            rims = samples.select { |sample| shelf_rim?(sample, zs) }
+            (chosen + rims).map { |sample| sample[:face] }.uniq
+          end
+
+          def shelf_top?(sample)
+            return false unless sample[:nz].abs > 0.7
+            return false if sample[:center].z <= 40.mm
+            sample[:area] > 0.02
+          end
+
+          # One band per shelf. A post cap is too small to qualify.
+          def shelf_bands(samples)
+            return [] if samples.empty?
+            groups = {}
+            samples.each do |sample|
+              key = (sample[:center].z / 12.mm).round
+              (groups[key] ||= []) << sample
+            end
+            groups.values.select { |band| band.sum { |sample| sample[:area] } > 15.0 }
+          end
+
+          def shelf_rim?(sample, shelf_zs)
+            return false if shelf_zs.empty?
+            return false if sample[:nz].abs > 0.45
+            return false if (sample[:z1] - sample[:z0]) > 40.mm
+            shelf_zs.any? { |z| z >= sample[:z0] - 2.mm && z <= sample[:z1] + 2.mm }
+          end
+
+          def collect_shelf_faces(entities, tr, skip, out, depth)
+            return if entities.nil? || depth > 8
+            entities.each do |ent|
+              next unless ent && ent.valid?
+              if ent.is_a?(Sketchup::Face)
+                next if skip
+                sample = shelf_sample(ent, tr)
+                out << sample if sample
+              elsif ent.is_a?(Sketchup::Group) || ent.is_a?(Sketchup::ComponentInstance)
+                name = ent.respond_to?(:name) ? ent.name.to_s : ''
+                if ent.respond_to?(:definition) && ent.definition
+                  name = "#{name} #{ent.definition.name}"
+                end
+                child = ent.is_a?(Sketchup::Group) ? ent.entities : ent.definition.entities
+                collect_shelf_faces(child, tr * ent.transformation, skip || skip_shelf_group?(name), out, depth + 1)
+              end
+            end
+          end
+
+          def skip_shelf_group?(name)
+            text = name.to_s
+            !text.match(/floorspace/i).nil? || !text.match(/BaseSupport_Post/i).nil?
+          end
+
+          def shelf_sample(face, tr)
+            normal = face.normal
+            normal = normal.transform(tr) if tr && normal.respond_to?(:transform)
+            points = face.vertices.map do |vertex|
+              point = vertex.position
+              tr && point.respond_to?(:transform) ? point.transform(tr) : point
+            end
+            return nil if points.empty?
+            zs = points.map(&:z)
+            n = points.size.to_f
+            {
+              face: face,
+              nz: normal.z.to_f,
+              area: face.respond_to?(:area) ? face.area.to_f : 0.0,
+              z0: zs.min,
+              z1: zs.max,
+              center: Geom::Point3d.new(
+                points.sum { |point| point.x } / n,
+                points.sum { |point| point.y } / n,
+                zs.sum / n
+              )
+            }
+          rescue StandardError
+            nil
           end
 
           def install!
