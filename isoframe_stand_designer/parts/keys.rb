@@ -37,6 +37,9 @@ module ISOframe
         KEY_FABRIC_COUNTER_VARIANT = 'fabric_counter_variant'
         KEY_FABRIC_JOIN_KIND = 'fabric_join_kind'
         KEY_LUMEN_WIDTH_MM = 'lumen_width_mm'
+        KEY_OVAL_SHELVING = 'oval_shelving'
+        RANGE_ISOBAR = 'isobar'
+        RIPPLE_REAR_GRAPHIC = 'Ripple Rear Graphic'
 
         # Group / instance names inside the product definitions.
         # Wave (Geometry::GROUP_*)

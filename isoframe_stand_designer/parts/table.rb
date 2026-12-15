@@ -1,16 +1,15 @@
 # frozen_string_literal: true
 # Parts List — the editable parts data file (parts_table.csv).
 #
-# Columns: part_code, description, product, count_rule, weight_kg_per_unit,
-# notes, supplier_part_no, price_gbp, case_fill (the last three are optional).
-#   count_rule   each | per_metre | per_m2
-#   weight       kg per each / per metre / per m2. Blank or 0 = UNWEIGHTED.
-#   price_gbp    Richard enters GBP only. Blank means no price, not zero.
-#                EUR and SEK are yearly rates in exchange_rates.csv, not columns here.
-#   case_fill    percent of one carry case used by one of that item. 25 is a
-#                quarter of a case. Blank means not entered.
-#   part_code    internal key the scanner emits; do not rename. Put the real
-#                part number in supplier_part_no (shown in the report).
+# Columns: part_code, product, count_rule, weight_kg_per_unit, price_gbp,
+# graphic_weight, graphic_price_gbp, case_fill, supplier_part_no, notes.
+# There is no description column. One row is one module, attachment, or accessory.
+#   weight / price_gbp     the module, without its graphic. Blank is not zero.
+#   graphic_weight         kg per drop (Wave, Ripple, ISObar) or per m2
+#                          (Lumen, Fabric). n/a when that item has no graphic.
+#   graphic_price_gbp      GBP the same way. n/a adds nothing. Blank is not zero.
+#   case_fill              percent of one carry case used by one of that item.
+# EUR and SEK are yearly rates in exchange_rates.csv, not columns here.
 
 module ISOframe
   module StandDesigner
@@ -20,13 +19,15 @@ module ISOframe
 
         RULES = %w[each per_metre per_m2].freeze
         COLUMNS = %w[
-          part_code description product count_rule weight_kg_per_unit notes supplier_part_no price_gbp case_fill
+          part_code product count_rule weight_kg_per_unit price_gbp
+          graphic_weight graphic_price_gbp case_fill supplier_part_no notes
         ].freeze
         FILE_NAME = 'parts_table.csv'
         OVERRIDE_NAME = 'isoframe_parts_table.csv'
 
         Row = Struct.new(
-          :part_code, :description, :product, :rule, :weight, :notes, :supplier_part_no, :price_gbp, :case_fill, :index
+          :part_code, :product, :rule, :weight, :price_gbp,
+          :graphic_weight, :graphic_price, :case_fill, :notes, :supplier_part_no, :index
         ) do
           def weighed?
             weight.is_a?(Numeric) && weight > 0
@@ -87,9 +88,11 @@ module ISOframe
             end
             price = parse_weight(get.call('price_gbp'))
             fill = parse_weight(get.call('case_fill'))
+            g_weight = parse_optional(get.call('graphic_weight'), problems, n + 2, code, 'graphic_weight')
+            g_price = parse_optional(get.call('graphic_price_gbp'), problems, n + 2, code, 'graphic_price_gbp')
             row = Row.new(
-              code, get.call('description'), get.call('product'), rule, weight,
-              get.call('notes'), get.call('supplier_part_no'), price, fill, rows.size
+              code, get.call('product'), rule, weight, price,
+              g_weight, g_price, fill, get.call('notes'), get.call('supplier_part_no'), rows.size
             )
             rows << row
             by_code[code] = row
@@ -103,6 +106,18 @@ module ISOframe
           Float(s)
         rescue ArgumentError
           nil
+        end
+
+        # Blank is not entered. n/a means this item has no graphic. A number is the value.
+        def parse_optional(raw, problems, row_no, code, column)
+          s = raw.to_s.strip
+          return nil if s.empty?
+          return :na if s.casecmp('n/a').zero? || s.casecmp('na').zero?
+          n = parse_weight(s)
+          if n.nil?
+            problems << "row #{row_no} #{code}: #{column} '#{s}' is not a number or n/a"
+          end
+          n
         end
 
         def load_for_model(model = nil)

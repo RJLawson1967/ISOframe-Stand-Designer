@@ -105,64 +105,77 @@
         ? '—' : (cur + ' ' + Number(rep.total_price).toFixed(2));
       var casesLabel = (rep.carry_cases === null || rep.carry_cases === undefined || rep.carry_cases === '')
         ? '—' : String(rep.carry_cases);
+      var gfxLabel = rep.total_graphic_price === null || rep.total_graphic_price === undefined || rep.total_graphic_price === ''
+        ? '—' : (cur + ' ' + Number(rep.total_graphic_price).toFixed(2));
+      var gfxKg = rep.total_graphic_weight_kg === null || rep.total_graphic_weight_kg === undefined || rep.total_graphic_weight_kg === ''
+        ? '—' : (num(rep.total_graphic_weight_kg, 3) + ' kg');
       out.push('<div class="stat"><b>' + esc(casesLabel) + '</b>Carry cases (rounded up)</div>');
-      out.push('<div class="stat"><b>' + esc(priceLabel) + '</b>Price (' + esc(cur) + ')</div>');
-      out.push('<div class="stat"><b>' + num(rep.total_weight_kg, 3) + ' kg</b>Total weight (weighed lines only)</div>');
+      out.push('<div class="stat"><b>' + esc(priceLabel) + '</b>Module price (' + esc(cur) + ')</div>');
+      out.push('<div class="stat"><b>' + esc(gfxLabel) + '</b>Graphics price (' + esc(cur) + ')</div>');
+      out.push('<div class="stat"><b>' + num(rep.total_weight_kg, 3) + ' kg</b>Module weight</div>');
+      out.push('<div class="stat"><b>' + esc(gfxKg) + '</b>Graphics weight</div>');
       var warn = rep.unweighted_count > 0 ? ' warn' : '';
       out.push('<div class="stat' + warn + '"><b>' + rep.unweighted_count + '</b>UNWEIGHTED lines (no weight yet)</div>');
       if (rep.not_in_table_count > 0) {
         out.push('<div class="stat warn"><b>' + rep.not_in_table_count + '</b>Parts not in the table</div>');
       }
-      var total = (rep.areas || []).filter(function (a) { return a.side === 'total'; })[0];
-      out.push('<div class="stat"><b>' + (total ? num(total.m2, 2) : '0') + ' m&sup2;</b>Total graphic area</div>');
       out.push('</div>');
 
       if (rep.empty) {
         out.push('<div class="empty">No ISOframe items found in this model yet. Place some Wave, Fabric, Lumen or Ripple parts and press Refresh.</div>');
       } else {
         var showNo = rep.lines.some(function (l) { return l.part_no; });
+        function moneyCell(v) {
+          if (v === 'n/a') return 'n/a';
+          if (v === null || v === undefined || v === '') return '';
+          return Number(v).toFixed(2);
+        }
+        function qtyCell(l) {
+          if (l.graphic_unit === 'n/a') return 'n/a';
+          if (l.graphic_qty === null || l.graphic_qty === undefined || l.graphic_qty === '') return '';
+          return num(l.graphic_qty, l.graphic_unit === 'drops' ? 0 : 3) + (l.graphic_unit === 'm2' ? ' m²' : ' drops');
+        }
         out.push('<h2>Parts</h2><table><thead><tr><th>Part code</th>' + (showNo ? '<th>Part no.</th>' : '') +
-          '<th>Description</th><th>Product</th><th class="num">Qty</th><th>Unit</th>' +
-          '<th class="num">Unit weight (kg)</th><th class="num">Total weight (kg)</th>' +
-          '<th class="num">Unit (' + esc(cur) + ')</th><th class="num">Line (' + esc(cur) + ')</th>' +
+          '<th>Product</th><th class="num">Qty</th><th>Unit</th>' +
+          '<th class="num">Module kg</th><th class="num">Module total kg</th>' +
+          '<th class="num">Module price (' + esc(cur) + ')</th><th class="num">Module total (' + esc(cur) + ')</th>' +
+          '<th>Graphics</th><th class="num">Graphics qty</th>' +
+          '<th class="num">Graphics kg</th><th class="num">Graphics total kg</th>' +
+          '<th class="num">Graphics price (' + esc(cur) + ')</th><th class="num">Total graphics price (' + esc(cur) + ')</th>' +
           '<th class="num">Case fill (%)</th><th class="num">Line fill (%)</th>' +
           '<th>Status</th></tr></thead><tbody>');
         var lastProduct = null;
-        var cols = showNo ? 13 : 12;
+        var cols = showNo ? 17 : 16;
         rep.lines.forEach(function (l) {
           if (l.product !== lastProduct) {
             out.push('<tr class="product"><td colspan="' + cols + '">' + esc(l.product) + '</td></tr>');
             lastProduct = l.product;
           }
-          var cls = l.level === 'module' ? 'module' : '';
+          var cls = '';
           if (l.status === 'UNWEIGHTED' || l.status === 'RULE MISMATCH') cls = 'unweighted';
           if (l.status === 'NOT IN TABLE') cls = 'missing';
           var tag = '<span class="tag ' + esc(l.status.replace(/ /g, '-')) + '">' + esc(l.status) + '</span>';
-          var desc = esc(l.description);
-          if (l.cuts) desc += '<div class="cuts">Cuts: ' + esc(l.cuts) + '</div>';
+          var gunit = l.graphic_unit === 'n/a' ? 'n/a' : (l.graphic_unit === 'm2' ? 'm²' : (l.graphic_unit === 'drops' ? 'drops' : ''));
           out.push('<tr class="' + cls + '"><td>' + esc(l.part_code) + '</td>' +
             (showNo ? '<td>' + esc(l.part_no) + '</td>' : '') +
-            '<td>' + desc + '</td><td>' + esc(l.product) + '</td>' +
+            '<td>' + esc(l.product) + '</td>' +
             '<td class="num">' + num(l.qty, l.rule === 'each' ? 0 : 3) + '</td><td>' + esc(l.unit) + '</td>' +
             '<td class="num">' + num(l.unit_weight_kg) + '</td><td class="num">' + num(l.total_weight_kg) + '</td>' +
-            '<td class="num">' + (l.unit_price === null || l.unit_price === undefined || l.unit_price === '' ? '' : Number(l.unit_price).toFixed(2)) + '</td>' +
-            '<td class="num">' + (l.line_price === null || l.line_price === undefined || l.line_price === '' ? '' : Number(l.line_price).toFixed(2)) + '</td>' +
+            '<td class="num">' + moneyCell(l.unit_price) + '</td>' +
+            '<td class="num">' + moneyCell(l.line_price) + '</td>' +
+            '<td>' + esc(gunit) + '</td><td class="num">' + qtyCell(l) + '</td>' +
+            '<td class="num">' + (l.graphic_weight === 'n/a' ? 'n/a' : num(l.graphic_weight)) + '</td>' +
+            '<td class="num">' + (l.graphic_total_weight_kg === 'n/a' ? 'n/a' : num(l.graphic_total_weight_kg)) + '</td>' +
+            '<td class="num">' + moneyCell(l.graphic_price) + '</td>' +
+            '<td class="num">' + moneyCell(l.graphic_line_price) + '</td>' +
             '<td class="num">' + (l.case_fill === null || l.case_fill === undefined || l.case_fill === '' ? '' : num(l.case_fill, 2)) + '</td>' +
             '<td class="num">' + (l.line_case_fill === null || l.line_case_fill === undefined || l.line_case_fill === '' ? '' : num(l.line_case_fill, 2)) + '</td>' +
             '<td>' + tag + '</td></tr>');
         });
         out.push('</tbody></table>');
-        out.push('<p class="note">Weights are only added up where the parts table has a real weight. ' +
-          'UNWEIGHTED lines are missing from the total. Qty for aluminium is in metres (m); graphics are in m&sup2;.</p>');
-      }
-
-      if ((rep.areas || []).length) {
-        out.push('<h2>Graphic / fabric area</h2><table style="width:auto"><thead><tr><th>Product</th><th>Side</th><th class="num">Area (m&sup2;)</th></tr></thead><tbody>');
-        rep.areas.forEach(function (a) {
-          var strong = a.side === 'total' ? ' style="font-weight:700"' : '';
-          out.push('<tr' + strong + '><td>' + esc(a.product) + '</td><td>' + esc(a.side) + '</td><td class="num">' + num(a.m2, 3) + '</td></tr>');
-        });
-        out.push('</tbody></table>');
+        out.push('<p class="note">Module weight and module price do not include the graphic. ' +
+          'Wave, Ripple, and ISObar graphics are priced and weighed per drop (one panel). ' +
+          'Lumen and Fabric graphics are priced and weighed per square metre. n/a means that item has no graphic and adds nothing.</p>');
       }
 
       if ((rep.items || []).length) {
@@ -181,7 +194,7 @@
 
       var rate = (cur === 'GBP') ? '1' : (rep.rate_per_gbp || '');
       out.push('<div class="src">Parts table: ' + esc(rep.table_source) +
-        '<br>Enter GBP in price_gbp, and case_fill as the percent of one carry case used by one item (25 is a quarter). Currency is ' + esc(cur) +
+        '<br>Enter module GBP in price_gbp, graphic GBP in graphic_price_gbp, and graphic kg in graphic_weight. Use n/a when the item has no graphic. case_fill is the percent of one carry case used by one item (25 is a quarter). Currency is ' + esc(cur) +
         (cur === 'GBP' ? '.' : ' (1 GBP = ' + esc(rate) + ' ' + esc(cur) + ').') +
         ' Change EUR and SEK in exchange_rates.csv, or in isoframe_exchange_rates.csv next to the .skp. Do not put rates on part rows.' +
         '<br>To use your own weights or prices, edit the parts table, or save a copy named isoframe_parts_table.csv next to your .skp file (that copy wins).</div>');
