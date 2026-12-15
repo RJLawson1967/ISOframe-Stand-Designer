@@ -26,6 +26,7 @@
     tr.product td { background: #e9eef7; font-weight: 600; }
     tr.module td { background: #fbfbfb; font-weight: 600; }
     tr.unweighted td { background: #fff7dc; }
+    tr.totals td { font-weight: 700; background: #e7efe4; border-top: 2px solid #4a6b3c; }
     tr.missing td { background: #fde4e4; }
     .tag { display: inline-block; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 3px; background: #eee; }
     .tag.UNWEIGHTED, .tag.RULE-MISMATCH { background: #f3c24d; }
@@ -172,10 +173,44 @@
             '<td class="num">' + (l.line_case_fill === null || l.line_case_fill === undefined || l.line_case_fill === '' ? '' : num(l.line_case_fill, 2)) + '</td>' +
             '<td>' + tag + '</td></tr>');
         });
+        var t = rep.column_totals || {};
+        function tNum(v, d) {
+          if (v === null || v === undefined || v === '') return '';
+          return num(v, d);
+        }
+        function tMoney(v) {
+          if (v === null || v === undefined || v === '') return '';
+          return Number(v).toFixed(2);
+        }
+        var gfxBits = [];
+        if (t.graphic_drops !== null && t.graphic_drops !== undefined && t.graphic_drops !== '') {
+          gfxBits.push(num(t.graphic_drops, 3) + ' drops');
+        }
+        if (t.graphic_m2 !== null && t.graphic_m2 !== undefined && t.graphic_m2 !== '') {
+          gfxBits.push(num(t.graphic_m2, 3) + ' m²');
+        }
+        var lineFill = tNum(t.line_case_fill, 2);
+        if (lineFill && rep.carry_cases !== null && rep.carry_cases !== undefined && rep.carry_cases !== '') {
+          lineFill += ' (' + rep.carry_cases + ' cases)';
+        }
+        out.push('<tr class="totals"><td>Total</td>' + (showNo ? '<td></td>' : '') +
+          '<td></td><td class="num">' + tNum(t.qty, 3) + '</td><td></td>' +
+          '<td class="num">' + tNum(t.unit_weight_kg, 3) + '</td>' +
+          '<td class="num">' + tNum(t.total_weight_kg, 3) + '</td>' +
+          '<td class="num">' + tMoney(t.unit_price) + '</td>' +
+          '<td class="num">' + tMoney(t.line_price) + '</td>' +
+          '<td></td><td class="num">' + esc(gfxBits.join('; ')) + '</td>' +
+          '<td class="num">' + tNum(t.graphic_weight, 3) + '</td>' +
+          '<td class="num">' + tNum(t.graphic_total_weight_kg, 3) + '</td>' +
+          '<td class="num">' + tMoney(t.graphic_price) + '</td>' +
+          '<td class="num">' + tMoney(t.graphic_line_price) + '</td>' +
+          '<td class="num">' + tNum(t.case_fill, 2) + '</td>' +
+          '<td class="num">' + esc(lineFill) + '</td><td></td></tr>');
         out.push('</tbody></table>');
         out.push('<p class="note">Module weight and module price do not include the graphic. ' +
           'Wave, Ripple, and ISObar graphics are priced and weighed per drop (one panel). ' +
-          'Lumen and Fabric graphics are priced and weighed per square metre. n/a means that item has no graphic and adds nothing.</p>');
+          'Lumen and Fabric graphics are priced and weighed per square metre. n/a and blank cells add nothing to the totals. ' +
+          'Drops and square metres are totalled separately.</p>');
       }
 
       if ((rep.items || []).length) {

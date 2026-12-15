@@ -31,15 +31,11 @@ module ISOframe
             [PRODUCT_ORDER.index(l[:product]) || 99, l[:table_index] || 1_000_000, l[:part_code]]
           end
 
-          total_weight = lines.sum { |l| l[:total_weight_kg] || 0.0 }
+          totals = column_totals(lines)
           counts = Hash.new(0)
           lines.each { |l| counts[l[:status]] += 1 }
           unweighted = counts['UNWEIGHTED'] + counts['NOT IN TABLE'] + counts['RULE MISMATCH']
-          priced = lines.map { |l| l[:line_price] }.compact
-          gfx_priced = lines.map { |l| l[:graphic_line_price] }.select { |v| v.is_a?(Numeric) }
-          gfx_weighed = lines.map { |l| l[:graphic_total_weight_kg] }.select { |v| v.is_a?(Numeric) }
-          fills = lines.map { |l| l[:line_case_fill] }.compact
-          total_case_fill = fills.empty? ? nil : fills.sum.round(2)
+          total_case_fill = totals[:line_case_fill]
           rate = if defined?(Rates) && Rates.respond_to?(:factor)
                    Rates.factor(code, rates)
                  else
@@ -51,13 +47,14 @@ module ISOframe
             currency: code,
             rate_per_gbp: rate,
             rates_source: rates && rates[:source] ? rates[:source].to_s : '',
-            total_price: priced.empty? ? nil : priced.sum.round(2),
-            total_graphic_price: gfx_priced.empty? ? nil : gfx_priced.sum.round(2),
-            total_graphic_weight_kg: gfx_weighed.empty? ? nil : gfx_weighed.sum.round(3),
+            total_price: totals[:line_price],
+            total_graphic_price: totals[:graphic_line_price],
+            total_graphic_weight_kg: totals[:graphic_total_weight_kg],
             total_case_fill: total_case_fill,
             carry_cases: carry_cases_from(total_case_fill),
+            column_totals: totals,
             lines: lines,
-            total_weight_kg: total_weight.round(3),
+            total_weight_kg: totals[:total_weight_kg],
             unweighted_count: unweighted,
             not_in_table_count: counts['NOT IN TABLE'],
             weighed_count: counts['OK'],
@@ -220,8 +217,41 @@ module ISOframe
           v.is_a?(Float) ? format('%.3f', v).sub(/\.?0+\z/, '') : v.to_s
         end
 
+        # Blank and n/a add nothing. Drops and square metres stay separate.
+        def column_totals(lines)
+          lines = Array(lines)
+          num = lambda do |key, places|
+            vals = lines.map { |l| l[key] }.select { |v| v.is_a?(Numeric) }
+            vals.empty? ? nil : vals.sum.round(places)
+          end
+          drops = lines.select { |l| l[:graphic_unit] == 'drops' && l[:graphic_qty].is_a?(Numeric) }
+          areas = lines.select { |l| l[:graphic_unit] == 'm2' && l[:graphic_qty].is_a?(Numeric) }
+          {
+            qty: num.call(:qty, 3),
+            unit_weight_kg: num.call(:unit_weight_kg, 3),
+            total_weight_kg: num.call(:total_weight_kg, 3),
+            unit_price: num.call(:unit_price, 2),
+            line_price: num.call(:line_price, 2),
+            graphic_drops: drops.empty? ? nil : drops.sum { |l| l[:graphic_qty].to_f }.round(3),
+            graphic_m2: areas.empty? ? nil : areas.sum { |l| l[:graphic_qty].to_f }.round(3),
+            graphic_weight: num.call(:graphic_weight, 3),
+            graphic_total_weight_kg: num.call(:graphic_total_weight_kg, 3),
+            graphic_price: num.call(:graphic_price, 2),
+            graphic_line_price: num.call(:graphic_line_price, 2),
+            case_fill: num.call(:case_fill, 2),
+            line_case_fill: num.call(:line_case_fill, 2)
+          }
+        end
+
+        def graphic_qty_total(totals)
+          parts = []
+          parts << "#{fmt(totals[:graphic_drops])} drops" if totals[:graphic_drops]
+          parts << "#{fmt(totals[:graphic_m2])} m2" if totals[:graphic_m2]
+          parts.join('; ')
+        end
+
         def table_rows(rep)
-          rep[:lines].map do |l|
+          rows = rep[:lines].map do |l|
             [
               l[:part_code], l[:part_no], l[:product], fmt(l[:qty]), l[:unit],
               fmt(l[:unit_weight_kg]), fmt(l[:total_weight_kg]),
@@ -233,6 +263,25 @@ module ISOframe
               l[:status], l[:notes]
             ]
           end
+          rows << totals_row(rep) unless rep[:lines].empty?
+          rows
+        end
+
+        def totals_row(rep)
+          t = rep[:column_totals] || column_totals(rep[:lines])
+          fill = fmt(t[:line_case_fill])
+          cases = rep[:carry_cases]
+          fill = "#{fill} (#{cases} cases)" if cases && !fill.empty?
+          [
+            'Total', '', '', fmt(t[:qty]), '',
+            fmt(t[:unit_weight_kg]), fmt(t[:total_weight_kg]),
+            money(t[:unit_price]), money(t[:line_price]),
+            '', graphic_qty_total(t),
+            fmt(t[:graphic_weight]), fmt(t[:graphic_total_weight_kg]),
+            money(t[:graphic_price]), money(t[:graphic_line_price]),
+            fmt(t[:case_fill]), fill,
+            '', ''
+          ]
         end
 
         def summary_rows(rep)

@@ -103,6 +103,7 @@ module ISOframe
             total_graphic_price: rep ? rep[:total_graphic_price] : nil,
             total_graphic_weight_kg: rep ? rep[:total_graphic_weight_kg] : nil,
             lines: rep ? rep[:lines] : nil,
+            column_totals: rep ? rep[:column_totals] : nil,
             bag_note: 'Case fill is the percent of one carry case used by one item. Publish adds those percentages and rounds up.',
             width_mm: ext[:width_mm],
             depth_mm: ext[:depth_mm],
@@ -558,33 +559,118 @@ module ISOframe
           return nil if rows.empty?
           cur = summary[:currency].to_s
           cur = 'GBP' if cur.empty?
+          totals = summary[:column_totals]
+          totals = Report.column_totals(rows) if totals.nil? && defined?(Report)
+          cols = parts_columns(cur)
           lines = []
-          lines << text(40, 800, 14, 'Parts')
-          lines << text(40, 784, 8, 'Module price and weight exclude the graphic. Total graphics price is on the right.')
-          lines << text(36, 768, 7, "Code                         Qty   Module #{cur}   Graphics        Qty    Gfx #{cur}    Total gfx")
-          y = 754
-          rows.first(32).each do |row|
-            code = row[:part_code].to_s[0, 26].ljust(28)
-            qty = row[:qty].to_s.rjust(4)
-            mod = price_cell(row[:line_price]).rjust(10)
-            kind = row[:graphic_unit].to_s
-            kind = 'm2' if kind == 'm2'
-            gqty = row[:graphic_qty].nil? ? (kind == 'n/a' ? 'n/a' : '') : row[:graphic_qty].to_s
-            unit = kind == 'drops' ? 'drops' : (kind == 'm2' ? 'm2' : kind)
-            gfx = price_cell(row[:graphic_price]).rjust(8)
-            total = price_cell(row[:graphic_line_price]).rjust(8)
-            lines << text(36, y, 7, "#{code}#{qty}  #{mod}   #{unit.ljust(6)} #{gqty.to_s.rjust(8)} #{gfx} #{total}")
-            y -= 11
-            break if y < 80
+          lines << text(24, 560, 14, 'Parts')
+          lines << text(24, 544, 8, 'Totals sit under each column. Blank and n/a add nothing. Drops and m2 are not added together.')
+          cols.each { |col| lines << text(col[0], 526, 6, col[1]) }
+          y = 512
+          shown = rows.first(42)
+          shown.each do |row|
+            parts_cells(row, cur).each_with_index do |value, i|
+              lines << text(cols[i][0], y, 6, value.to_s[0, cols[i][2]])
+            end
+            y -= 10
           end
-          if rows.size > 32
-            lines << text(36, y, 8, "#{rows.size - 32} more lines are in the Parts List.")
-            y -= 14
+          if rows.size > shown.size
+            lines << text(24, y, 8, "#{rows.size - shown.size} more lines are in the Parts List.")
+            y -= 12
           end
-          total = summary[:total_graphic_price]
-          shown = total.nil? ? 'not entered' : "#{cur} #{format('%.2f', total.to_f)}"
-          lines << text(36, [y - 8, 48].max, 11, "Total graphics price: #{shown}")
+          y -= 4
+          lines << text(24, y, 8, 'Total')
+          parts_total_cells(totals, summary).each_with_index do |value, i|
+            next if i.zero?
+            lines << text(cols[i][0], y, 7, value.to_s[0, cols[i][2]])
+          end
+          y -= 16
+          cases = summary[:carry_cases]
+          case_note = cases.nil? ? 'Carry cases: not entered' : "Carry cases (rounded up): #{cases.to_i}"
+          lines << text(24, [y, 28].max, 9, case_note)
           lines.join("\n")
+        end
+
+        def parts_columns(cur)
+          [
+            [24, 'Code', 22],
+            [150, 'Qty', 8],
+            [188, 'Mod kg', 10],
+            [230, 'Total kg', 10],
+            [278, "Price #{cur}", 10],
+            [330, "Total price", 12],
+            [390, 'Gfx', 8],
+            [424, 'Gfx qty', 16],
+            [500, 'Gfx kg', 10],
+            [544, 'Gfx total kg', 12],
+            [604, "Gfx price", 10],
+            [656, 'Total gfx price', 12],
+            [724, 'Fill %', 8],
+            [762, 'Line fill', 12]
+          ]
+        end
+
+        def parts_cells(row, _cur)
+          kind = row[:graphic_unit].to_s
+          gqty = if kind == 'n/a'
+                   'n/a'
+                 elsif row[:graphic_qty].nil?
+                   ''
+                 else
+                   row[:graphic_qty].to_s
+                 end
+          [
+            row[:part_code],
+            row[:qty],
+            price_cell(row[:unit_weight_kg]),
+            price_cell(row[:total_weight_kg]),
+            price_cell(row[:unit_price]),
+            price_cell(row[:line_price]),
+            kind,
+            gqty,
+            price_cell(row[:graphic_weight]),
+            price_cell(row[:graphic_total_weight_kg]),
+            price_cell(row[:graphic_price]),
+            price_cell(row[:graphic_line_price]),
+            price_cell(row[:case_fill]),
+            price_cell(row[:line_case_fill])
+          ]
+        end
+
+        def parts_total_cells(totals, summary)
+          totals ||= {}
+          bits = []
+          bits << "#{fmt_plain(totals[:graphic_drops])} drops" if totals[:graphic_drops]
+          bits << "#{fmt_plain(totals[:graphic_m2])} m2" if totals[:graphic_m2]
+          fill = totals[:line_case_fill].nil? ? '' : format('%.2f', totals[:line_case_fill].to_f)
+          cases = summary[:carry_cases]
+          fill = "#{fill} (#{cases} cases)" if cases && !fill.empty?
+          [
+            'Total',
+            fmt_plain(totals[:qty]),
+            fmt_plain(totals[:unit_weight_kg]),
+            fmt_plain(totals[:total_weight_kg]),
+            money_cell(totals[:unit_price]),
+            money_cell(totals[:line_price]),
+            '',
+            bits.join('; '),
+            fmt_plain(totals[:graphic_weight]),
+            fmt_plain(totals[:graphic_total_weight_kg]),
+            money_cell(totals[:graphic_price]),
+            money_cell(totals[:graphic_line_price]),
+            fmt_plain(totals[:case_fill]),
+            fill
+          ]
+        end
+
+        def fmt_plain(v)
+          return '' if v.nil?
+          format('%.3f', v.to_f).sub(/\.?0+\z/, '')
+        end
+
+        def money_cell(v)
+          return '' if v.nil?
+          format('%.2f', v.to_f)
         end
 
         def price_cell(v)
@@ -605,7 +691,7 @@ module ISOframe
             objects << '<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>'
             objects << '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 7 0 R /Resources << /Font << /F1 6 0 R >> >> >>'
             objects << "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 8 0 R /Resources << /Font << /F1 6 0 R >> /XObject << #{xobjects} >> >> >>"
-            objects << '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 9 0 R /Resources << /Font << /F1 6 0 R >> >> >>'
+            objects << '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents 9 0 R /Resources << /Font << /F1 6 0 R >> >> >>'
             objects << '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
             objects << stream_object(plan_stream)
             objects << stream_object(view_stream)
