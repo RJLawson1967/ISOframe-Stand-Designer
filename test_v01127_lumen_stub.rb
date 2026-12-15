@@ -3942,8 +3942,10 @@ check(src.include?('z_top:') && src.include?('face_path'), 'R3 the flex sheet st
 
 # ---- v0.1.157: sheet meets the graphic; hinge angle; spotlight; small screen ----
 check((RP.sheet_shift_y_mm - (189.5 - 1.1)).abs < 1e-6,
-      'R4 the flex sheet is centered 189.5 mm back from the front face')
-check((RP.sheet_up_mm - 42.9).abs < 1e-9, 'R4 the flex sheet rises a further 21.5 mm, to 42.9 mm')
+      'R4 the flex sheet stays 189.5 mm back from the front face')
+check((RP.sheet_up_mm - 64.4).abs < 1e-9, 'R4 the flex sheet rises a further 21.5 mm, to 64.4')
+check(((RP.sheet_up_mm - 42.9) - 21.5).abs < 1e-6,
+      'R4 that extra lift is 21.5 mm')
 check(RP.flex_side_label(42) == '42°' && src.include?("color: 'green'"),
       'R4 a green mark on the flexed side shows the angle')
 check(RP.flex_status(15, 'left').include?('15°') && RP.flex_status(15, 'left').include?('LEFT'),
@@ -3962,6 +3964,27 @@ check(src.include?(RP::LINK_ONLY_MSG) && html.include?('run_ripple_spotlight') &
       'R4 spotlight and media screen are on the Ripple tab')
 check(!src.include?('apply_flex_with_hinge!') && !src.include?('apply_flex_to_instance!'),
       'R4 Ripple does not call the Wave flex rebuild')
+
+# ---- v0.1.160: first graphic is 2200; sheet matches that clearance; sides stay joined ----
+check(src.include?('z_scale_for(@height)') && !src.include?('z_scale_for(@height, authored)'),
+      'R5 the first module scales the 2200 mm graphic, not the taller mesh')
+id = Geom::Transformation.new
+same = RP.with_authored_graphic_scale(id, 2200)
+check(same.equal?(id), 'R5 a later 2200 module is not scaled again')
+straight = RP.link_sheet_plan(0)
+check(straight.all? { |p| (p.y - RP.sheet_shift_y_mm.mm).abs < 1e-4 },
+      'R5 a straight flex sheet stays on the confirmed plane')
+bent_path = RP.link_plan(40)
+bent_sheet = RP.link_sheet_plan(40)
+gap = bent_path.zip(bent_sheet).map { |a, b| Math.hypot(a.x - b.x, a.y - b.y) }
+check(gap.all? { |d| (d - RP.sheet_shift_y_mm.mm).abs < 0.5.mm },
+      'R5 a bend keeps the sheet on the module graphic')
+check(src.include?('def stick_flex_sides!') && src.include?('def follow_frame!'),
+      'R5 the swinging module keeps its pose on the flex end')
+link_body = src[/def place_link!.*?def rebuild_link!/m]
+check(link_body && !link_body.include?('mark_floor_slide!'),
+      'R5 the flex sheet is not clamped down onto the floor')
+check(src.include?('flex_stick_snapshot'), 'R5 flex snapshots both modules before the bend')
 
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)

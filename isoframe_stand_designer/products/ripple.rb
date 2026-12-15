@@ -11,7 +11,8 @@
 # Place grows a run to the right. Insert FlexiLink puts the upright flexible
 # sheet between the two panels you selected. Its bend is the Wave face_path.
 # The sheet sits on the module graphic, just forward of the centre line
-# (189.5 mm back from the front face), and 42.9 mm up.
+# (189.5 mm back from the front face), and 64.4 mm up. Flex keeps each
+# module on the end that is not swinging.
 # Flex fixes the hinge on the left or the right. The angle is in the
 # measurements box, and a green mark on the flexed side shows the degrees.
 # Wave's own flex tool is not used and not changed.
@@ -57,9 +58,11 @@ module ISOframe
         FRAME_DEPTH_MM = 470.0
         # Centre of the flex sheet, measured back from the front face.
         GRAPHIC_PLANE_FROM_FRONT_MM = 189.5
-        # The reference already lifts the sheet 21.4 mm. A further 21.5 mm
-        # puts it 42.9 mm above the sole. Place puts the sole on local Z = 0.
-        SHEET_UP_MM = 42.9
+        # v0.1.159 had the sheet 42.9 mm up. A further 21.5 mm puts it 64.4 mm
+        # up, so it clears the floor by the same amount as the graphic on the
+        # module. The link is not floor-clamped: the clamp treated the sheet
+        # bottom as a foot and sat it back on the floor.
+        SHEET_UP_MM = 64.4
         # Outer face of the graphic, toward the viewer, from the front face.
         GRAPHIC_FRONT_FACE_MM = 186.815
         # Rear face of the centre spine, from the front face of the frame.
@@ -132,9 +135,17 @@ module ISOframe
           SHEET_UP_MM
         end
 
+        # Same plane as a straight sheet (189.5 mm back from the front). Along a
+        # bend the offset follows the curve's left normal, so each end stays on
+        # the module graphic instead of sliding off in the link's Y.
         def link_sheet_plan(angle)
-          dy = sheet_shift_y_mm.mm
-          link_plan(angle).map { |p| Geom::Point3d.new(p.x, p.y + dy, p.z) }
+          dist = sheet_shift_y_mm.mm
+          hinge = Geometry.hinge_center_local
+          free = Geometry.end_post_center_local(angle)
+          path = Geometry.face_path(hinge, free, angle, dist)
+          dx = -hinge.x
+          dy = -hinge.y
+          path.map { |p| Geom::Point3d.new(p.x + dx, p.y + dy, 0) }
         end
 
         def flex_status(angle, hinge_side)
@@ -381,7 +392,8 @@ module ISOframe
             Attributes.set(link, Constants::KEY_FLEX, 0.0)
             Attributes.set(link, KEY_FIXED, pid_of(panel_a))
             Attributes.set(link, KEY_FREE, pid_of(panel_b))
-            Constraints.mark_floor_slide!(link) if defined?(Constraints)
+            # Not a floor-sitter. The clamp would treat the sheet bottom as a
+            # foot and pull the graphic down onto the floor.
             model.selection.clear
             model.selection.add(link)
             model.commit_operation
@@ -412,7 +424,7 @@ module ISOframe
           defn
         end
 
-        def apply_link_flex!(link, angle, hinge_side, pin_point, pin_yaw)
+        def apply_link_flex!(link, angle, hinge_side, pin_point, pin_yaw, stick = nil)
           return unless link && link.valid?
           angle = quantize_angle(angle)
           height = Attributes.get(link, Constants::KEY_HEIGHT, AUTHORED_MM).to_f
@@ -423,7 +435,11 @@ module ISOframe
             pin_sheet_end!(link, angle, pin_point, pin_yaw)
           end
           Attributes.set(link, Constants::KEY_FLEX, angle)
-          park_ends!(link)
+          if stick
+            stick_flex_sides!(link, angle, hinge_side, stick)
+          else
+            park_ends!(link)
+          end
           link
         end
 
@@ -431,7 +447,7 @@ module ISOframe
           yaw_inst = pin_yaw.to_f - angle.to_f
           xaxis, yaxis, zaxis = Geometry.axes_from_yaw_deg(yaw_inst)
           local_end = sheet_end_local(angle).origin
-          z = defined?(Floorspace) ? Floorspace.module_base_z(link.model) : pin_point.z
+          z = link.transformation.origin.z
           origin = Geom::Point3d.new(
             pin_point.x - local_end.x * xaxis.x - local_end.y * yaxis.x,
             pin_point.y - local_end.x * xaxis.y - local_end.y * yaxis.y,
@@ -466,6 +482,62 @@ module ISOframe
           end
           reposition_fittings!(fixed)
           reposition_fittings!(free)
+        end
+
+        # Wave's rule: the hinge-side module stays where it is, and the module
+        # on the swinging end keeps the pose it had relative to that end.
+        def copy_transform(tr)
+          return nil unless tr
+          Geom::Transformation.new(
+            Geom::Vector3d.new(tr.xaxis.x, tr.xaxis.y, tr.xaxis.z),
+            Geom::Vector3d.new(tr.yaxis.x, tr.yaxis.y, tr.yaxis.z),
+            Geom::Vector3d.new(tr.zaxis.x, tr.zaxis.y, tr.zaxis.z),
+            Geom::Point3d.new(tr.origin.x, tr.origin.y, tr.origin.z)
+          )
+        end
+
+        def flex_stick_snapshot(link, angle)
+          return nil unless link && link.valid?
+          left = find_pid(link.model, Attributes.get(link, KEY_FIXED))
+          right = find_pid(link.model, Attributes.get(link, KEY_FREE))
+          {
+            left: left,
+            right: right,
+            left_tr: left && left.valid? ? copy_transform(left.transformation) : nil,
+            right_tr: right && right.valid? ? copy_transform(right.transformation) : nil,
+            left_frame: copy_transform(link.transformation),
+            right_frame: copy_transform(link.transformation * sheet_end_local(angle))
+          }
+        end
+
+        def stick_flex_sides!(link, angle, hinge_side, snap)
+          return unless link && link.valid? && snap
+          left_now = copy_transform(link.transformation)
+          right_now = copy_transform(link.transformation * sheet_end_local(angle))
+          if hinge_side.to_s == Constants::HINGE_RIGHT
+            follow_frame!(snap[:left], snap[:left_frame], left_now, snap[:left_tr])
+          else
+            follow_frame!(snap[:right], snap[:right_frame], right_now, snap[:right_tr])
+          end
+        end
+
+        def follow_frame!(panel, frame0, frame1, tr0)
+          return unless panel && panel.valid? && frame0 && frame1 && tr0
+          panel.transformation = frame1 * (frame0.inverse * tr0)
+          reposition_fittings!(panel)
+        end
+
+        # Later modules are already the authored graphic height. The first
+        # place used to scale the whole mesh span (about 2221.5 mm) into
+        # 2200 mm, which shrank only that graphic to 2178.7 mm. Scale the
+        # 2200 mm graphic, and only reapply it when a copied transform lost it.
+        def with_authored_graphic_scale(tr, height_mm)
+          want = z_scale_for(height_mm)
+          have = tr.zaxis.length
+          have = 1.0 if have < 1e-9
+          ratio = want / have
+          return tr if (ratio - 1.0).abs < 1e-4
+          tr * Geom::Transformation.scaling(Geom::Point3d.new(0, 0, 0), 1, 1, ratio)
         end
 
         def fitting_on?(panel, kind)
@@ -1074,14 +1146,17 @@ module ISOframe
             begin
               defn = Ripple.panel_definition(model)
               raise 'Could not prepare the Ripple panel.' unless Ripple.live?(defn)
-              shift, authored = Ripple.fit_shift(defn, Geom::Transformation.new)
               anchor = Ripple.open_right_panel(model)
               if anchor && anchor.valid?
-                tr = Ripple.straight_on_end(anchor.transformation, Ripple.width_mm_of(anchor))
                 height = Attributes.get(anchor, Constants::KEY_HEIGHT, @height).to_f
                 height = @height if height < 100
+                tr = Ripple.with_authored_graphic_scale(
+                  Ripple.straight_on_end(anchor.transformation, Ripple.width_mm_of(anchor)),
+                  height
+                )
               else
-                scale = Ripple.z_scale_for(@height, authored)
+                shift, = Ripple.fit_shift(defn, Geom::Transformation.new)
+                scale = Ripple.z_scale_for(@height)
                 zlift = Geom::Transformation.scaling(Geom::Point3d.new(0, 0, 0), 1, 1, scale)
                 origin = Geom::Point3d.new(point.x, point.y, Floorspace.module_base_z(model))
                 world = Geom::Transformation.translation(Geom::Vector3d.new(origin.x, origin.y, origin.z))
@@ -1258,6 +1333,7 @@ module ISOframe
           def snapshot_pin!
             @angle = Attributes.get(@link, Constants::KEY_FLEX, 0).to_f
             @base_tr = @link.transformation
+            @stick = Ripple.flex_stick_snapshot(@link, @angle)
             if @hinge.to_s == Constants::HINGE_RIGHT
               tip = Ripple.sheet_end_local(@angle).origin.transform(@link.transformation)
               @pin = Geom::Point3d.new(tip.x, tip.y, tip.z)
@@ -1272,7 +1348,7 @@ module ISOframe
             if @hinge.to_s != Constants::HINGE_RIGHT && @base_tr
               @link.transformation = @base_tr
             end
-            Ripple.apply_link_flex!(@link, angle, @hinge, @pin, @pin_yaw)
+            Ripple.apply_link_flex!(@link, angle, @hinge, @pin, @pin_yaw, @stick)
           end
 
           def hinge_point
