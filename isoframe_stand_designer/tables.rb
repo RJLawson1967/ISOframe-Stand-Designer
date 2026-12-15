@@ -3834,7 +3834,15 @@ module ISOframe
           # Keep sibling table glued to host when host moves (XY free, Z locked).
           # Pose only — never bake/paint on observer (FlexTool also follows explicitly).
           if SelectionUtil.wave_module?(entity) && Tables.table_on?(entity)
-            Tables.reposition_table_for_host!(entity)
+            host = entity
+            model = entity.respond_to?(:model) ? entity.model : nil
+            if defined?(Constraints) && Constraints.respond_to?(:defer_undoable!) && model
+              Constraints.defer_undoable!(model) do
+                Tables.reposition_table_for_host!(host) if host.valid?
+              end
+            else
+              Tables.reposition_table_for_host!(entity)
+            end
           end
         rescue StandardError
           nil

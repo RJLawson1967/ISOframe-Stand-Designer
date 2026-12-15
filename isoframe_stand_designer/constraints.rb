@@ -267,6 +267,94 @@ module ISOframe
         snap_freestanding_to_floor!(entity)
       end
 
+      # A native Move is already one SketchUp operation. Editing the model
+      # inside the observer drops that move off the undo stack, so Ctrl+Z
+      # does nothing. The correction is deferred and merged into the move.
+      # Queue only. The timer starts after the user's operation has closed
+      # (onTransactionCommit), never from inside the Move callback.
+      def defer_undoable!(model, &block)
+        return unless model && block
+        return if @amending
+        @deferred_edits ||= []
+        @deferred_edits << block
+        @deferred_model = model
+      rescue StandardError
+        nil
+      end
+
+      def schedule_floor!(model)
+        return unless model
+        return if @amending
+        @floor_due = true
+        schedule_deferred!(model)
+      rescue StandardError
+        nil
+      end
+
+      def schedule_deferred!(model)
+        return if @defer_scheduled
+        @defer_scheduled = true
+        UI.start_timer(0.0, false) do
+          @defer_scheduled = false
+          run_deferred!(model)
+        end
+      rescue StandardError
+        @defer_scheduled = false
+      end
+
+      def run_deferred!(model)
+        return unless model
+        return if @amending
+        edits = @deferred_edits
+        @deferred_edits = []
+        floor = @floor_due
+        @floor_due = false
+        edits = [] if edits.nil?
+        floor = false if floor && !floor_out_of_place?(model)
+        return if edits.empty? && !floor
+        @amending = true
+        began = false
+        begin
+          # Transparent: append to the Move (or Place) so they undo as one.
+          model.start_operation('Move', true, false, true)
+          began = true
+          snap_all_floor_sitting!(model) if floor
+          edits.each { |edit| edit.call }
+          model.commit_operation
+          began = false
+        rescue StandardError => e
+          puts "[ISOframe] move undo merge failed: #{e.message}"
+          if began
+            begin
+              model.abort_operation
+            rescue StandardError
+              nil
+            end
+          end
+        ensure
+          @amending = false
+        end
+      end
+
+      def floor_out_of_place?(model)
+        target = Floorspace.module_base_z(model)
+        each_floor_sitter(model) do |ent|
+          return true if (world_feet_z(ent) - target).abs > Z_TOL
+        end
+        false
+      rescue StandardError
+        false
+      end
+
+      def each_floor_sitter(model)
+        return unless model
+        each_wave_module(model) { |ent| yield ent }
+        model.active_entities.grep(Sketchup::ComponentInstance).each do |ent|
+          next unless freestanding_floor?(ent) || fabric_wall?(ent)
+          yield ent
+        end
+      end
+
       class AppObs < Sketchup::AppObserver
         def expectsStartupModelNotifications
           true
@@ -281,23 +369,22 @@ module ISOframe
         end
       end
 
-      # Live Move: correct Z only, with NO nested start_operation.
+      # Do not edit the model here. A native Move still has its operation
+      # open, and an edit now would drop that move off the undo stack.
+      # onTransactionCommit schedules the floor correction after it closes.
       class ModuleZObserver < Sketchup::EntitiesObserver
         def onElementAdded(_entities, entity)
           Constraints.watch_entity!(entity) if Constraints.floor_sitting?(entity)
-          Constraints.correct_entity_z!(entity)
         end
 
         def onElementModified(_entities, entity)
-          Constraints.correct_entity_z!(entity)
+          nil
         end
       end
 
       # Fires when a watched instance's transform changes (native Move included).
       class FloorEntityObserver < Sketchup::EntityObserver
-        def onChangeEntity(entity)
-          Constraints.correct_entity_z!(entity)
-        rescue StandardError
+        def onChangeEntity(_entity)
           nil
         end
       end
@@ -305,19 +392,19 @@ module ISOframe
       # After any operation (Move commit, Flex, etc.) re-clamp all floor-sitters.
       class FloorModelObserver < Sketchup::ModelObserver
         def onTransactionCommit(model)
-          Constraints.snap_all_floor_sitting!(model)
+          Constraints.schedule_floor!(model)
         rescue StandardError
           nil
         end
 
         def onTransactionUndo(model)
-          Constraints.snap_all_floor_sitting!(model)
+          Constraints.schedule_floor!(model)
         rescue StandardError
           nil
         end
 
         def onTransactionRedo(model)
-          Constraints.snap_all_floor_sitting!(model)
+          Constraints.schedule_floor!(model)
         rescue StandardError
           nil
         end
@@ -329,7 +416,7 @@ module ISOframe
         def onActiveToolChanged(*args)
           tools = args[0]
           model = (tools.respond_to?(:model) ? tools.model : nil) || Sketchup.active_model
-          Constraints.snap_all_floor_sitting!(model)
+          Constraints.schedule_floor!(model)
         rescue StandardError
           nil
         end

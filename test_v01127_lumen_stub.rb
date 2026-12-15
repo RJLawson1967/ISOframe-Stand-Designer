@@ -4255,6 +4255,13 @@ straight_y = (iso::STRAIGHT_GREEN_MM).mm
 check((iso::STRAIGHT_GREEN_MM - -509.3).abs < 1e-9 && (iso::STRAIGHT_LEFT_MM - 44.7).abs < 1e-9 &&
       (iso::STRAIGHT_GREEN_MM - (457.0 - 966.3)).abs < 1e-9 && (iso::STRAIGHT_LEFT_MM - (33.3 + 11.4)).abs < 1e-9,
       'ISObar straight stays locked at the v0.1.178 joint')
+con_src = File.read(File.join(base, 'constraints.rb'))
+mod_obs = con_src[/class ModuleZObserver.*?(?=class |\z)/m].to_s
+ent_obs = con_src[/class FloorEntityObserver.*?(?=class |\z)/m].to_s
+check(con_src.include?("start_operation('Move', true, false, true)") && con_src.include?('UI.start_timer'),
+      'a module move and its floor correction undo as one operation')
+check(mod_obs !~ /transform!|correct_entity_z!|snap_/ && ent_obs !~ /transform!|correct_entity_z!|snap_/,
+      'move observers do not edit the model while the move operation is open')
 check((straight.origin.x - straight_x).abs < 1.mm && (straight.origin.y - straight_y).abs < 1.mm,
       'ISObar straight extension and end use that green and red step')
 end_on_starter = iso.butt_transform(prev, next_def, 30)

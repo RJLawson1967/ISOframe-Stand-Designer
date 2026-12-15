@@ -459,7 +459,15 @@ module ISOframe
         def onElementModified(_entities, entity)
           return unless entity && entity.valid?
           if SelectionUtil.wave_module?(entity) && Screens.screen_on?(entity)
-            Screens.reposition_screen_for_host!(entity)
+            host = entity
+            model = entity.respond_to?(:model) ? entity.model : nil
+            if defined?(Constraints) && Constraints.respond_to?(:defer_undoable!) && model
+              Constraints.defer_undoable!(model) do
+                Screens.reposition_screen_for_host!(host) if host.valid?
+              end
+            else
+              Screens.reposition_screen_for_host!(entity)
+            end
           end
         rescue StandardError
           nil
