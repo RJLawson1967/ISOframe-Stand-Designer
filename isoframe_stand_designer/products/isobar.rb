@@ -18,7 +18,7 @@ module ISOframe
 
         # Joint frame: +X is red (to the right), +Y is that frame's green.
         # Straight-to-straight stays at this v0.1.178 joint. Do not change it.
-        # A joint that includes a 30° module snaps the mating faces instead.
+        # Every other joint seats on the previous free mating face.
         STRAIGHT_LEFT_MM = 44.7
         STRAIGHT_GREEN_MM = -509.3
 
@@ -129,21 +129,30 @@ module ISOframe
 
         # The placed mesh is the file's own component transform, then a rigid
         # move. The rigid move is a translation and a yaw. It has no scale
-        # and no shear. A straight module stays collinear with the previous
-        # heading. A 30° module yaws 30° about the vertical. Anything that
-        # includes a 30° module seats the mating faces. Straight onto straight
-        # keeps the locked v0.1.178 joint when the faces would move it.
+        # and no shear. A follow-on looks only at the previous free mating
+        # face. It sits square on that face, so a curve after a straight does
+        # not add 30°, and a straight after a curve follows the face. A curve
+        # after a curve rotates 30° from the previous heading, then seats on
+        # that same free face. Straight onto straight keeps the locked
+        # v0.1.178 joint when the face seat would move it.
         def butt_transform(prev, new_defn, angle_deg, prev_inner = nil, new_inner = nil, prev_angle = nil)
           prev_inner = Geom::Transformation.new if prev_inner.nil?
           new_inner = Geom::Transformation.new if new_inner.nil?
           locked = straight_locked_transform(prev, new_defn, prev_inner, new_inner)
           if straight_to_straight?(angle_deg, prev_angle)
-            snapped = face_snap_transform(prev, new_defn, 0.0, prev_inner, new_inner)
+            snapped = seat_on_free_face(prev, new_defn, prev_inner, new_inner, 0.0)
             return locked if snapped.nil? || !same_pose?(snapped, locked)
             return snapped
           end
-          face_snap_transform(prev, new_defn, angle_deg, prev_inner, new_inner) ||
-            heading_butt(prev, new_defn, angle_deg, prev_inner, new_inner, 0.0, 0.0)
+          extra = curve_after_curve?(angle_deg, prev_angle) ? ANGLE : 0.0
+          seat_on_free_face(prev, new_defn, prev_inner, new_inner, extra) ||
+            heading_butt(prev, new_defn, extra, prev_inner, new_inner, 0.0, 0.0)
+        end
+
+        # A 30° module adds a 30° twist only when the piece it joins is also
+        # a 30° module. On a straight face it sits square.
+        def curve_after_curve?(angle_deg, prev_angle)
+          angle_deg.to_f.abs > 1e-6 && prev_angle.to_s == '30'
         end
 
         def straight_to_straight?(angle_deg, prev_angle)
@@ -186,23 +195,52 @@ module ISOframe
           orthonormal_up(yawed)
         end
 
-        # Seat the new module's left mating face on the previous right face.
-        # Orientation is only the 30° step. Height stays on the previous plane.
-        def face_snap_transform(prev, new_defn, angle_deg, prev_inner, new_inner)
+        # Sit the new entry face on the previous free face. extra_deg is 0 to
+        # sit square, or 30 when a curve joins a curve. Height stays on the
+        # previous plane. The axes stay unit length.
+        def seat_on_free_face(prev, new_defn, prev_inner, new_inner, extra_deg)
           prev_caps = end_caps(prev.definition, prev_inner)
           new_caps = end_caps(new_defn, new_inner)
           return nil unless prev_caps && new_caps
           right = prev_caps[1]
           left = new_caps[0]
           rigid = rigid_of(prev.transformation, prev_inner)
-          seated = right.point.transform(rigid)
-          nx, ny, nz = yawed_axes(rigid.xaxis, angle_deg)
-          rx = nx.x * left.point.x + ny.x * left.point.y + nz.x * left.point.z
-          ry = nx.y * left.point.x + ny.y * left.point.y + nz.y * left.point.z
-          origin = Geom::Point3d.new(seated.x - rx, seated.y - ry, rigid.origin.z)
-          Geom::Transformation.new(nx, ny, nz, origin)
+          if extra_deg.to_f.abs > 1e-6
+            # A curve on a curve: turn 30° from the previous heading, then seat.
+            phi = Math.atan2(rigid.xaxis.y, rigid.xaxis.x) + extra_deg.to_f * Math::PI / 180.0
+          else
+            datum = horizontal_unit(right.normal.transform(rigid))
+            entry = horizontal_unit(left.normal)
+            return nil unless datum && entry
+            phi = Math.atan2(-datum.y, -datum.x) - Math.atan2(entry.y, entry.x)
+          end
+          pose_at(phi, left.point, right.point.transform(rigid), rigid.origin.z)
         rescue StandardError
           nil
+        end
+
+        # Yaw about Z by phi, then put the entry point on the free-face point
+        # in plan. Z is the previous module's plane, not the face centroid.
+        def pose_at(phi, local_point, world_target, origin_z)
+          c = Math.cos(phi)
+          s = Math.sin(phi)
+          nx = Geom::Vector3d.new(c, s, 0)
+          ny = Geom::Vector3d.new(-s, c, 0)
+          nz = Geom::Vector3d.new(0, 0, 1)
+          origin = Geom::Point3d.new(
+            world_target.x - (c * local_point.x - s * local_point.y),
+            world_target.y - (s * local_point.x + c * local_point.y),
+            origin_z
+          )
+          Geom::Transformation.new(nx, ny, nz, origin)
+        end
+
+        def horizontal_unit(vector)
+          return nil unless vector
+          flat = Geom::Vector3d.new(vector.x.to_f, vector.y.to_f, 0)
+          len = Math.sqrt(flat.x * flat.x + flat.y * flat.y)
+          return nil if len < 1e-9
+          Geom::Vector3d.new(flat.x / len, flat.y / len, 0)
         end
 
         def same_pose?(a, b)
@@ -266,9 +304,24 @@ module ISOframe
           end
           return nil unless pair
           pair[0], pair[1] = pair[1], pair[0] if pair[0].point.x > pair[1].point.x
+          aim_outward!(pair)
           pair
         rescue StandardError
           nil
+        end
+
+        # Point each cap away from the module so the free face heads outward.
+        def aim_outward!(pair)
+          mid_x = (pair[0].point.x + pair[1].point.x) * 0.5
+          mid_y = (pair[0].point.y + pair[1].point.y) * 0.5
+          mid_z = (pair[0].point.z + pair[1].point.z) * 0.5
+          pair.each do |cap|
+            vx = cap.point.x - mid_x
+            vy = cap.point.y - mid_y
+            vz = cap.point.z - mid_z
+            next if cap.normal.x * vx + cap.normal.y * vy + cap.normal.z * vz >= 0
+            cap.normal = Geom::Vector3d.new(-cap.normal.x, -cap.normal.y, -cap.normal.z)
+          end
         end
 
         def each_mesh_face(entities, tr, &block)

@@ -4249,15 +4249,13 @@ add_end_face(next_def, -80, 20, 250, -1, 0, 0)
 add_end_face(next_def, 640, 20, 250, 1, 0, 0)
 butt = iso.butt_transform(prev, next_def, 30, nil, nil, 'straight')
 ang = 30.0 * Math::PI / 180.0
-check((butt.xaxis.x - Math.cos(ang)).abs < 0.001 && (butt.xaxis.y - Math.sin(ang)).abs < 0.001,
-      'ISObar 30 the next module turns 30 degrees at the joint')
 c = Math.cos(ang)
 s = Math.sin(ang)
-rx = c * -80.mm + (-s) * 20.mm
-ry = s * -80.mm + c * 20.mm
-check((butt.origin.x - (900.mm - rx)).abs < 1.mm && (butt.origin.y - (100.mm - ry)).abs < 1.mm &&
+check((butt.xaxis.x - 1).abs < 1e-6 && butt.xaxis.y.abs < 1e-6,
+      'ISObar a 30 degree module on a straight module does not add 30 degrees')
+check((butt.origin.x - (900.mm + 80.mm)).abs < 1.mm && (butt.origin.y - (100.mm - 20.mm)).abs < 1.mm &&
       butt.origin.z.abs < 1e-6,
-      'ISObar 30 the mating faces meet and the height stays on the same plane')
+      'ISObar a 30 degree module sits square on the straight mating face')
 straight = iso.butt_transform(prev, next_def, 0, nil, nil, 'straight')
 check(straight.xaxis.y.abs < 1e-6 && (straight.xaxis.x - 1).abs < 1e-6,
       'ISObar a straight piece does not yaw 30 degrees')
@@ -4277,6 +4275,31 @@ check(mod_obs !~ /transform!|correct_entity_z!|snap_/ && ent_obs !~ /transform!|
       'move observers do not edit the model while the move operation is open')
 check((straight.origin.x - straight_x).abs < 1.mm && (straight.origin.y - straight_y).abs < 1.mm,
       'ISObar straight extension and end use that green and red step')
+curve_def = Sketchup::ComponentDefinition.new('iso-curve')
+curve_def.define_singleton_method(:bounds) { sized_bounds(700, -50) }
+add_end_face(curve_def, -80, 20, 250, -1, 0, 0)
+add_end_face(curve_def, 700, 80, 400, c, s, 0)
+curve_at = Geom::Transformation.new(
+  Geom::Vector3d.new(1, 0, 0),
+  Geom::Vector3d.new(0, 1, 0),
+  Geom::Vector3d.new(0, 0, 1),
+  Geom::Point3d.new(0, 0, 5.mm)
+)
+curve = Sketchup::ComponentInstance.new(curve_def, curve_at)
+on_face = iso.butt_transform(curve, next_def, 0, nil, nil, '30')
+check((on_face.xaxis.x - c).abs < 1e-6 && (on_face.xaxis.y - s).abs < 1e-6 &&
+      (on_face.origin.z - 5.mm).abs < 1e-6,
+      'ISObar a straight module after a curve follows that free face')
+face_hit = on_face * Geom::Transformation.translation(Geom::Vector3d.new(-80.mm, 20.mm, 0))
+check((face_hit.origin.x - 700.mm).abs < 1.mm && (face_hit.origin.y - 80.mm).abs < 1.mm,
+      'ISObar a straight module sits square on the curve mating face')
+again = iso.butt_transform(curve, curve_def, 30, nil, nil, '30')
+check((again.xaxis.x - c).abs < 1e-6 && (again.xaxis.y - s).abs < 1e-6,
+      'ISObar a curve after a curve rotates 30 degrees, then seats on the free face')
+again_hit = again * Geom::Transformation.translation(Geom::Vector3d.new(-80.mm, 20.mm, 0))
+check((again_hit.origin.x - 700.mm).abs < 1.mm && (again_hit.origin.y - 80.mm).abs < 1.mm &&
+      (again.origin.z - 5.mm).abs < 1e-6,
+      'ISObar that 30 degree twist still seats the mating face on the same plane')
 yawed_prev = Geom::Transformation.new(
   Geom::Vector3d.new(c, s, 0),
   Geom::Vector3d.new(-s, c, 0),
@@ -4284,13 +4307,9 @@ yawed_prev = Geom::Transformation.new(
   Geom::Point3d.new(10.mm, 20.mm, 5.mm)
 )
 prev_30 = Sketchup::ComponentInstance.new(prev_def, yawed_prev)
-on_curve = iso.butt_transform(prev_30, next_def, 0, nil, nil, '30')
-check((on_curve.xaxis.x - c).abs < 1e-6 && (on_curve.xaxis.y - s).abs < 1e-6 &&
-      (on_curve.origin.z - 5.mm).abs < 1e-6,
-      'ISObar a straight module after a 30 degree module stays collinear')
-again = iso.butt_transform(prev_30, next_def, 30, nil, nil, '30')
-check((again.xaxis.x - Math.cos(2 * ang)).abs < 1e-6 && (again.xaxis.y - Math.sin(2 * ang)).abs < 1e-6,
-      'ISObar a 30 degree module after a 30 degree module yaws another 30 degrees')
+followed = iso.butt_transform(prev_30, next_def, 30, nil, nil, '30')
+check((followed.xaxis.x - Math.cos(2 * ang)).abs < 1e-6 && (followed.xaxis.y - Math.sin(2 * ang)).abs < 1e-6,
+      'ISObar a curve after a yawed curve adds one more 30 degree step')
 end_on_starter = iso.butt_transform(prev, next_def, 30)
 check((end_on_starter.origin.x - butt.origin.x).abs < 1e-6 &&
       (end_on_starter.origin.y - butt.origin.y).abs < 1e-6 &&
