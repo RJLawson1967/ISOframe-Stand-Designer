@@ -16,17 +16,22 @@ module ISOframe
         KEY_INDEX = 'isobar_index'
         KEY_INNER = 'isobar_inner'
 
+        # From the front of the piece being placed: green is local +Y,
+        # red is local +X. Left along red is negative X. Starter is not nudged.
+        JOIN_FORWARD_MM = 457.0
+        JOIN_LEFT_MM = 33.3
+
         THIRTY = [
-          { role: 'starter', file: 'ISObar-30-starter.skp', code: 'ISOBAR-30-STARTER', label: '30° Starter' },
-          { role: 'extension', file: 'ISObar-30-extension.skp', code: 'ISOBAR-30-EXTENSION', label: '30° Extension' },
-          { role: 'end', file: 'ISObar-30-end.skp', code: 'ISOBAR-30-END', label: '30° End' }
+          { role: 'starter', file: 'ISObar-30-starter.skp', code: 'ISOBAR-30-STARTER', label: '30° Starter', yaw: 30.0, angle: '30' },
+          { role: 'extension', file: 'ISObar-30-extension.skp', code: 'ISOBAR-30-EXTENSION', label: '30° Extension', yaw: 30.0, angle: '30' },
+          { role: 'end', file: 'ISObar-30-end.skp', code: 'ISOBAR-30-END', label: '30° End', yaw: 30.0, angle: '30' }
         ].freeze
 
-        # Named so Richard knows what to upload. These files are not invented.
+        # Uploaded names, including the capital S on the extension. Not remodelled.
         STRAIGHT = [
-          { role: 'starter', file: 'ISObar-straight-starter.skp', code: 'ISOBAR-STRAIGHT-STARTER', label: 'Straight Starter' },
-          { role: 'extension', file: 'ISObar-straight-extension.skp', code: 'ISOBAR-STRAIGHT-EXTENSION', label: 'Straight Extension' },
-          { role: 'end', file: 'ISObar-straight-end.skp', code: 'ISOBAR-STRAIGHT-END', label: 'Straight End' }
+          { role: 'starter', file: 'ISObar-straight-starter.skp', code: 'ISOBAR-STRAIGHT-STARTER', label: 'Straight Starter', yaw: 0.0, angle: 'straight' },
+          { role: 'extension', file: 'ISObar-Straight-extension.skp', code: 'ISOBAR-STRAIGHT-EXTENSION', label: 'Straight Extension', yaw: 0.0, angle: 'straight' },
+          { role: 'end', file: 'ISObar-straight-end.skp', code: 'ISOBAR-STRAIGHT-END', label: 'Straight End', yaw: 0.0, angle: 'straight' }
         ].freeze
 
         def ready?
@@ -56,13 +61,12 @@ module ISOframe
         end
 
         def run_straight!(role = 'starter')
-          UI.messagebox(coming_soon_message)
-          false
+          run_place!(role, 'straight')
         end
 
-        def run_place!(role)
+        def run_place!(role, angle = '30')
           return false unless License.require_active!
-          spec = spec_for('30', role)
+          spec = spec_for(angle, role)
           unless spec && file_ready?(spec[:file])
             UI.messagebox("ISObar #{role} is missing #{spec && spec[:file]}.")
             return false
@@ -146,6 +150,15 @@ module ISOframe
             joint.y - nx.y * new_left,
             joint.z - nx.z * new_left
           )
+          # Same nudge for a 30 degree piece and a straight piece. A straight
+          # piece passes angle 0, so it does not add the 30 degree yaw.
+          left = JOIN_LEFT_MM.mm
+          forward = JOIN_FORWARD_MM.mm
+          origin = Geom::Point3d.new(
+            origin.x - nx.x * left + ny.x * forward,
+            origin.y - nx.y * left + ny.y * forward,
+            origin.z
+          )
           Geom::Transformation.new(nx, ny, nz, origin)
         end
 
@@ -207,16 +220,23 @@ module ISOframe
         end
 
         def inner_of(inst, model)
-          stored_inner(inst) || inner_for_role(model, Attributes.get(inst, KEY_ROLE))
+          stored_inner(inst) || inner_for_role(model, Attributes.get(inst, KEY_ROLE), Attributes.get(inst, KEY_ANGLE))
         end
 
-        def inner_for_role(model, role)
-          spec = spec_for('30', role)
+        def inner_for_role(model, role, angle = '30')
+          spec = spec_for(angle, role)
           return Geom::Transformation.new unless spec
           _defn, inner = load_piece(model, spec)
           inner || Geom::Transformation.new
         rescue StandardError
           Geom::Transformation.new
+        end
+
+        # Soft, smooth, and hidden. The uploaded mesh is not edited.
+        def soften!(inst)
+          Geometry.soften_placed!(inst) if defined?(Geometry)
+        rescue StandardError
+          nil
         end
 
         def sit_on_floor!(inst, model)
@@ -233,7 +253,7 @@ module ISOframe
         def tag!(inst, spec, run_id, index)
           Attributes.set(inst, Constants::KEY_RANGE, PRODUCT_ID)
           Attributes.set(inst, Constants::KEY_TYPE, 'isobar_module')
-          Attributes.set(inst, KEY_ANGLE, '30')
+          Attributes.set(inst, KEY_ANGLE, spec[:angle].to_s)
           Attributes.set(inst, KEY_ROLE, spec[:role])
           Attributes.set(inst, KEY_RUN, run_id)
           Attributes.set(inst, KEY_INDEX, index.to_i)
@@ -248,9 +268,9 @@ module ISOframe
           def activate
             @ip = Sketchup::InputPoint.new
             if @spec[:role] == 'starter'
-              Sketchup.status_text = 'ISObar: click the floor to place the 30° starter. Esc cancels.'
+              Sketchup.status_text = "ISObar: click the floor to place the #{@spec[:label]}. Esc cancels."
             else
-              Sketchup.status_text = "ISObar: click to add the 30° #{@spec[:role]} on the right. Esc cancels."
+              Sketchup.status_text = "ISObar: click to add the #{@spec[:label]} on the right. Esc cancels."
             end
           end
 
@@ -292,13 +312,14 @@ module ISOframe
               world = Geom::Transformation.translation(Geom::Vector3d.new(origin.x, origin.y, origin.z))
               inst = model.active_entities.add_instance(defn, world * inner)
               inst.name = "ISOframe ISObar #{@spec[:label]}"
+              ISObar.soften!(inst)
               ISObar.remember_inner!(inst, inner)
               ISObar.tag!(inst, @spec, "run-#{Time.now.to_i}", 1)
               ISObar.sit_on_floor!(inst, model)
               model.selection.clear
               model.selection.add(inst)
               model.commit_operation
-              Sketchup.status_text = 'ISObar 30° starter placed. Add an extension or the end on the right.'
+              Sketchup.status_text = "ISObar #{@spec[:label]} placed. Add an extension or the end on the right."
             rescue StandardError => e
               model.abort_operation
               UI.messagebox("ISObar starter failed:\n#{e.message}")
@@ -308,24 +329,25 @@ module ISOframe
           def place_follow!(model)
             info = ISObar.open_tail(model)
             unless info && info[:tail] && info[:tail].valid?
-              UI.messagebox('Place a 30° starter first. Extensions and the end clip onto that run.')
+              UI.messagebox('Place a starter first. An extension or the end clips onto that run.')
               return
             end
             roles = info[:members].map { |ent| Attributes.get(ent, ISObar::KEY_ROLE).to_s }
             case ISObar.follow_gate(roles)
             when :need_starter
-              UI.messagebox('Place a 30° starter first. An extension or the end clips onto that starter.')
+              UI.messagebox('Place a starter first. An extension or the end clips onto that starter.')
               return
             when :closed
-              UI.messagebox('That run already has an end. Place a new 30° starter to start another counter.')
+              UI.messagebox('That run already has an end. Place a new starter to start another counter.')
               return
             end
             model.start_operation('Place ISObar', true)
             begin
               defn, inner = ISObar.load_piece(model, @spec)
               prev_inner = ISObar.inner_of(info[:tail], model)
-              rigid = ISObar.butt_transform(info[:tail], defn, ISObar::ANGLE, prev_inner, inner)
+              rigid = ISObar.butt_transform(info[:tail], defn, @spec[:yaw], prev_inner, inner)
               inst = model.active_entities.add_instance(defn, rigid * inner)
+              ISObar.soften!(inst)
               ISObar.remember_inner!(inst, inner)
               inst.name = "ISOframe ISObar #{@spec[:label]}"
               index = Attributes.get(info[:tail], ISObar::KEY_INDEX).to_i + 1
@@ -335,7 +357,7 @@ module ISOframe
               model.selection.add(inst)
               model.commit_operation
               done = @spec[:role] == 'end' ? ' The run is closed.' : ''
-              Sketchup.status_text = "ISObar 30° #{@spec[:role]} clipped on the right.#{done}"
+              Sketchup.status_text = "ISObar #{@spec[:label]} clipped on the right.#{done}"
             rescue StandardError => e
               model.abort_operation
               UI.messagebox("ISObar #{@spec[:role]} failed:\n#{e.message}")

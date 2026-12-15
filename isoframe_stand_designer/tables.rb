@@ -465,6 +465,7 @@ module ISOframe
 
         inst = model.active_entities.add_instance(table_defn, world_tr)
         inst.name = entry[:instance_name]
+        Geometry.soften_placed!(inst) if defined?(Geometry)
         Attributes.set(inst, Constants::KEY_TABLE_KIND, type_key.to_s)
         Attributes.set(inst, Constants::KEY_TABLE_HOST, mid.to_s)
         # v0.1.122: grey is on SKP faces; Place does not re-paint tops.

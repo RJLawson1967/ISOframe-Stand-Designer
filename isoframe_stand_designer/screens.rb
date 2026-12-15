@@ -174,6 +174,7 @@ module ISOframe
         world_tr = host.transformation * local
         inst = model.active_entities.add_instance(defn, world_tr)
         inst.name = entry[:instance_name]
+        Geometry.soften_placed!(inst) if defined?(Geometry)
         Attributes.set(inst, Constants::KEY_SCREEN_KIND, entry[:kind].to_s)
         Attributes.set(inst, Constants::KEY_SCREEN_HOST, mid.to_s)
         puts "[ISOframe] Media screen placed kind=#{entry[:kind]} " \

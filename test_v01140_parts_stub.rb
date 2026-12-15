@@ -324,6 +324,16 @@ check(real.by_code['OVAL-SHELVING-MIDI'].graphic_price.nil? && real.by_code['OVA
   check(row && row.graphic_price.nil? && row.graphic_weight.nil?,
         "#{code} leaves the graphic price and weight blank")
 end
+%w[WAVE-COUNTER-OVAL-SHELF WAVE-COUNTER-KIDNEY-SHELF WAVE-COUNTER-LARGE-CIRCULAR-SHELF
+   WAVE-COUNTER-LARGE-RECTANGULAR-SHELF WAVE-COUNTER-SMALL-RECTANGULAR-SHELF
+   FABRIC-STOARAGE-ROOM-MODULE-LEFT FABRIC-STOARAGE-ROOM-MODULE-RIGHT
+   FABRIC-CEILING-MODULE FABRIC-CEILING-MODULE-LUMEN FABRIC-MEDIA-SCREEN-HOLDER-DOUBLE
+   RIPPLE-MODULE-DOUBLE-SIDED-GRAPHIC].each do |code|
+  row = real.by_code[code]
+  check(row && row.weight.nil? && row.price_gbp.nil? && row.graphic_weight.nil? &&
+        row.graphic_price.nil? && row.case_fill.nil? && row.graphic_weight != :na,
+        "#{code} is a blank row for an item that is not drawn yet")
+end
 %w[FABRIC-COUNTER-SMALL-PLAIN FABRIC-COUNTER-MEDIUM-SHELF FABRIC-COUNTER-LARGE-SHELF-DOOR
    RIPPLE-CASE-COUNTER RIPPLE-TUBE-COUNTER].each do |code|
   row = real.by_code[code]
