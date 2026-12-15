@@ -144,6 +144,8 @@ module ISOframe
         bind.call('run_fabric_side_double_right') { Products::Fabric.run_side_double_right! }
         bind.call('run_fabric_side_wall_left') { Products::Fabric.run_side_wall_left! }
         bind.call('run_fabric_side_wall_right') { Products::Fabric.run_side_wall_right! }
+        bind.call('run_fabric_mid_double') { Products::Fabric.run_mid_double! }
+        bind.call('run_fabric_mid_single') { Products::Fabric.run_mid_single! }
         bind.call('run_model_select_all') { Dialog.select_model_all! }
         # Fabric counter accessory (v0.1.125): options come from the panel.
         bind.call('run_fabric_counter') { |_ctx, payload| Products::Fabric.run_counter!(payload) }

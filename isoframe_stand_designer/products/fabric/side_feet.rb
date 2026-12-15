@@ -29,6 +29,8 @@ module ISOframe
           KEY_PLACE = 'fabric_side_foot_place'
           KEY_WALL = 'fabric_side_foot_wall_pid'
           INSTANCE_NAME = 'ISOframe Fabric Side Foot'
+          MAT_NAME = 'ISOframe Base Support'
+          SUPPORT_RGB = [178, 178, 178].freeze
           # Richard's corrections after v0.1.151, in the wall's own axes.
           NUDGE_ALONG_MM = 15.5
           NUDGE_BACK_MM = 5.0
@@ -84,7 +86,10 @@ module ISOframe
             begin
               remove_existing!(model, wall, spec[:end])
               soften_placed!(defn)
+              paint_support!(defn)
               inst = model.active_entities.add_instance(defn, world)
+              mat = support_material(model)
+              inst.material = mat if mat
               inst.name = INSTANCE_NAME
               Attributes.set_many(inst, {
                 KEY_FLAG => '1',
@@ -172,13 +177,20 @@ module ISOframe
           end
 
           def local_transform(points, kind, side, width_mm)
+            slot_transform(points, kind, post_center_mm(width_mm, side))
+          end
+
+          # The v0.1.152 end slot, without the 15.5 mm / 5 mm nudge.
+          # x_mm is the foot centre along the wall. Double centres on the
+          # rail. Single keeps the bracket on the back of the rail.
+          def slot_transform(points, kind, x_mm)
             proj = projection_axis(points)
             sign = kind.to_sym == :double || plate_at_min?(points, proj) ? 1.0 : -1.0
             moved = points.map { |p| apply_linear(p, proj, sign) }
             xs = moved.map { |p| p[0] }
             ys = moved.map { |p| p[1] }
             zs = moved.map { |p| p[2] }
-            post_x = post_center_mm(width_mm, side).mm
+            post_x = x_mm.to_f.mm
             rail_back = -C::HALF_POST_MM.to_f.mm
             x_shift = post_x - ((xs.min + xs.max) / 2.0)
             y_shift = if kind.to_sym == :double
@@ -237,6 +249,47 @@ module ISOframe
             geo = ::ISOframe::StandDesigner::Geometry
             return unless defn && geo.respond_to?(:soften_definition_edges!)
             geo.soften_definition_edges!(defn)
+          rescue StandardError
+            nil
+          end
+
+          def support_material(model)
+            return nil unless model && model.respond_to?(:materials)
+            mat = model.materials[MAT_NAME]
+            mat = model.materials.add(MAT_NAME) unless mat
+            mat.color = Sketchup::Color.new(*SUPPORT_RGB)
+            mat.alpha = 1.0 if mat.respond_to?(:alpha=)
+            mat
+          rescue StandardError
+            nil
+          end
+
+          # Grey on the placed mesh. The SKP file is not rewritten.
+          def paint_support!(defn)
+            return unless defn
+            model = defn.respond_to?(:model) ? defn.model : nil
+            mat = support_material(model)
+            return unless mat
+            paint_entities!(defn.entities, mat, {})
+          rescue StandardError
+            nil
+          end
+
+          def paint_entities!(ents, mat, seen)
+            return unless ents
+            ents.each do |ent|
+              next unless ent
+              if ent.is_a?(Sketchup::Face)
+                ent.material = mat
+                ent.back_material = mat
+              elsif ent.is_a?(Sketchup::ComponentInstance) && ent.definition
+                next if seen[ent.definition.object_id]
+                seen[ent.definition.object_id] = true
+                paint_entities!(ent.definition.entities, mat, seen)
+              elsif ent.is_a?(Sketchup::Group)
+                paint_entities!(ent.entities, mat, seen)
+              end
+            end
           rescue StandardError
             nil
           end

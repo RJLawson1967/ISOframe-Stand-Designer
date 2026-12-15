@@ -79,6 +79,8 @@ module ISOframe
         fabric.add_item('Double-sided Right') { Products::Fabric.run_side_double_right! }
         fabric.add_item('Close to Wall Left') { Products::Fabric.run_side_wall_left! }
         fabric.add_item('Close to Wall Right') { Products::Fabric.run_side_wall_right! }
+        fabric.add_item('Mid Double-sided') { Products::Fabric.run_mid_double! }
+        fabric.add_item('Mid Single-sided') { Products::Fabric.run_mid_single! }
         fabric.add_separator
         install_fabric_counter_menu!(fabric)
       end

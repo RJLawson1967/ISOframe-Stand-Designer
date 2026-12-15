@@ -159,6 +159,14 @@ module ISOframe
           SideFeet.place_selected!('wall_right')
         end
 
+        def run_mid_double!
+          MidFeet.start!('double')
+        end
+
+        def run_mid_single!
+          MidFeet.start!('single')
+        end
+
         # Select a Fabric wall → toggle rear graphic (add if absent, remove if present).
         def run_rear_graphic!
           return unless License.require_active!
