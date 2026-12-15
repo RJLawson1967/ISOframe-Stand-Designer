@@ -203,7 +203,7 @@ module ISOframe
           code = currency.to_s.strip.upcase
           code = 'GBP' unless %w[GBP EUR SEK].include?(code)
           [
-            'Part code', 'Part no.', 'Product', 'Quantity', 'Unit',
+            'Part code', 'Part number', 'Product', 'Quantity', 'Unit',
             'Module weight (kg)', 'Module total weight (kg)',
             "Module price (#{code})", "Module line price (#{code})",
             'Graphics', 'Graphics qty',

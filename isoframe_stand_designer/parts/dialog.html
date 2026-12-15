@@ -125,7 +125,6 @@
       if (rep.empty) {
         out.push('<div class="empty">No ISOframe items found in this model yet. Place some Wave, Fabric, Lumen or Ripple parts and press Refresh.</div>');
       } else {
-        var showNo = rep.lines.some(function (l) { return l.part_no; });
         function moneyCell(v) {
           if (v === 'n/a') return 'n/a';
           if (v === null || v === undefined || v === '') return '';
@@ -136,7 +135,7 @@
           if (l.graphic_qty === null || l.graphic_qty === undefined || l.graphic_qty === '') return '';
           return num(l.graphic_qty, l.graphic_unit === 'drops' ? 0 : 3) + (l.graphic_unit === 'm2' ? ' m²' : ' drops');
         }
-        out.push('<h2>Parts</h2><table><thead><tr><th>Part code</th>' + (showNo ? '<th>Part no.</th>' : '') +
+        out.push('<h2>Parts</h2><table><thead><tr><th>Part code</th><th>Part number</th>' +
           '<th>Product</th><th class="num">Qty</th><th>Unit</th>' +
           '<th class="num">Module kg</th><th class="num">Module total kg</th>' +
           '<th class="num">Module price (' + esc(cur) + ')</th><th class="num">Module total (' + esc(cur) + ')</th>' +
@@ -146,7 +145,7 @@
           '<th class="num">Case fill (%)</th><th class="num">Line fill (%)</th>' +
           '<th>Status</th></tr></thead><tbody>');
         var lastProduct = null;
-        var cols = showNo ? 17 : 16;
+        var cols = 18;
         rep.lines.forEach(function (l) {
           if (l.product !== lastProduct) {
             out.push('<tr class="product"><td colspan="' + cols + '">' + esc(l.product) + '</td></tr>');
@@ -158,7 +157,7 @@
           var tag = '<span class="tag ' + esc(l.status.replace(/ /g, '-')) + '">' + esc(l.status) + '</span>';
           var gunit = l.graphic_unit === 'n/a' ? 'n/a' : (l.graphic_unit === 'm2' ? 'm²' : (l.graphic_unit === 'drops' ? 'drops' : ''));
           out.push('<tr class="' + cls + '"><td>' + esc(l.part_code) + '</td>' +
-            (showNo ? '<td>' + esc(l.part_no) + '</td>' : '') +
+            '<td>' + esc(l.part_no || '') + '</td>' +
             '<td>' + esc(l.product) + '</td>' +
             '<td class="num">' + num(l.qty, l.rule === 'each' ? 0 : 3) + '</td><td>' + esc(l.unit) + '</td>' +
             '<td class="num">' + num(l.unit_weight_kg) + '</td><td class="num">' + num(l.total_weight_kg) + '</td>' +
@@ -193,7 +192,7 @@
         if (lineFill && rep.carry_cases !== null && rep.carry_cases !== undefined && rep.carry_cases !== '') {
           lineFill += ' (' + rep.carry_cases + ' cases)';
         }
-        out.push('<tr class="totals"><td>Total</td>' + (showNo ? '<td></td>' : '') +
+        out.push('<tr class="totals"><td>Total</td><td></td>' +
           '<td></td><td class="num">' + tNum(t.qty, 3) + '</td><td></td>' +
           '<td class="num">' + tNum(t.unit_weight_kg, 3) + '</td>' +
           '<td class="num">' + tNum(t.total_weight_kg, 3) + '</td>' +
@@ -229,7 +228,7 @@
 
       var rate = (cur === 'GBP') ? '1' : (rep.rate_per_gbp || '');
       out.push('<div class="src">Parts table: ' + esc(rep.table_source) +
-        '<br>Enter module GBP in price_gbp, graphic GBP in graphic_price_gbp, and graphic kg in graphic_weight. Use n/a when the item has no graphic. case_fill is the percent of one carry case used by one item (25 is a quarter). Currency is ' + esc(cur) +
+        '<br>Enter module GBP in price_gbp, graphic GBP in graphic_price_gbp, and graphic kg in graphic_weight. Use n/a when the item has no graphic. Type your own part number in supplier_part_no. It shows here, in the exported CSV, and on the Publish PDF. A blank part number stays blank. case_fill is the percent of one carry case used by one item (25 is a quarter). Currency is ' + esc(cur) +
         (cur === 'GBP' ? '.' : ' (1 GBP = ' + esc(rate) + ' ' + esc(cur) + ').') +
         ' Change EUR and SEK in exchange_rates.csv, or in isoframe_exchange_rates.csv next to the .skp. Do not put rates on part rows.' +
         '<br>To use your own weights or prices, edit the parts table, or save a copy named isoframe_parts_table.csv next to your .skp file (that copy wins).</div>');

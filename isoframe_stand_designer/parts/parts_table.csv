@@ -16,9 +16,9 @@ WAVE-COUNTER-LARGE-RECTANGULAR,Wave,each,,,,,,,One graphic wrap. Graphic weight 
 WAVE-COUNTER-SMALL-RECTANGULAR,Wave,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
 WAVE-SCREEN-SMALL,Wave,each,,,n/a,n/a,,,No graphic.
 WAVE-SCREEN-LARGE,Wave,each,,,n/a,n/a,,,No graphic.
-OVAL-SHELVING-MINI,Wave,each,,,n/a,n/a,,,No graphic.
-OVAL-SHELVING-MIDI,Wave,each,,,n/a,n/a,,,No graphic.
-OVAL-SHELVING-MAXI,Wave,each,,,n/a,n/a,,,No graphic.
+OVAL-SHELVING-MINI,Wave,each,,,,,,,One graphic. Graphic weight and graphic GBP are per drop.
+OVAL-SHELVING-MIDI,Wave,each,,,,,,,One graphic. Graphic weight and graphic GBP are per drop.
+OVAL-SHELVING-MAXI,Wave,each,,,,,,,One graphic. Graphic weight and graphic GBP are per drop.
 FABRIC-STARTER-MIDI,Fabric,each,,,,,,,Graphic weight and graphic GBP are per square metre.
 FABRIC-STARTER-MAXI,Fabric,each,,,,,,,Graphic weight and graphic GBP are per square metre.
 FABRIC-STARTER-SUPER-MAXI,Fabric,each,,,,,,,Graphic weight and graphic GBP are per square metre.

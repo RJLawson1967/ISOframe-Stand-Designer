@@ -233,7 +233,9 @@ module ISOframe
         def oval_shelf(ent, c)
           hkey = attr_s(ent, Keys::KEY_HEIGHT).downcase
           hkey = Keys::WAVE_DEFAULT_HEIGHT if hkey.empty?
-          c.use("OVAL-SHELVING-#{code_token(hkey)}", 'Wave', 'each', source: 'Oval shelving')
+          # The Oval Shelving extension has one graphic, priced on this row.
+          c.use("OVAL-SHELVING-#{code_token(hkey)}", 'Wave', 'each', source: 'Oval shelving',
+                graphic_qty: 1, graphic_unit: 'drops')
           c.item('Wave', "Oval shelving #{nice(hkey)}")
         end
 
