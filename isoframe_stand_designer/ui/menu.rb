@@ -31,7 +31,7 @@ module ISOframe
         install_wave_submenu!(menu)
         install_fabric_submenu!(menu)
         install_lumen_submenu!(menu)
-        install_shell_submenu!(menu, 'ripple', Products::Ripple)
+        install_ripple_submenu!(menu)
         install_shell_submenu!(menu, 'isobar', Products::ISObar)
         install_shell_submenu!(menu, 'express', Products::Express)
 
@@ -112,6 +112,14 @@ module ISOframe
             end
           end
         end
+      end
+
+      def install_ripple_submenu!(menu)
+        ripple = menu.add_submenu(Products.label_for('ripple'))
+        ripple.add_item('Place…') { Products::Ripple.prompt_place! }
+        ripple.add_item('Straight Join') { Products::Ripple.run_straight! }
+        ripple.add_item('Graphic Link') { Products::Ripple.run_link! }
+        ripple.add_item('Flex Link') { Products::Ripple.run_flex! }
       end
 
       def install_shell_submenu!(menu, id, mod)
