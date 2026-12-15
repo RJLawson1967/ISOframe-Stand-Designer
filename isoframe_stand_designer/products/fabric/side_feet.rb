@@ -1,12 +1,13 @@
 # frozen_string_literal: true
 # Fabric side base supports. The three SKPs are placed as exported.
-# Nothing in the mesh is rebuilt.
+# Nothing in the mesh is rebuilt. Edges are softened on place.
 #
 # Left and right are from the front (viewer left = local +X, the graphic
-# faces local +Y). Each foot is centred on that end post. The sole sits on
-# the floor. A double-sided foot is centred on the rail so it sticks out
-# front and back. A close-to-wall foot keeps its back on the back of the
-# rail and sticks out forward only. The same slot is used at both ends.
+# faces local +Y, backwards is local −Y). Each foot is centred on that end
+# post, then nudged: double right 15.5 mm left; double left turned 180°
+# from above then 15.5 mm right; close-to-wall left 15.5 mm right and 5 mm
+# back; close-to-wall right 15.5 mm left and 5 mm back.
+# A joined end (internal 90, external 90, or straight) does not take a foot.
 # The two feet that can sit anywhere along the rail are not built here.
 
 module ISOframe
@@ -28,6 +29,12 @@ module ISOframe
           KEY_PLACE = 'fabric_side_foot_place'
           KEY_WALL = 'fabric_side_foot_wall_pid'
           INSTANCE_NAME = 'ISOframe Fabric Side Foot'
+          # Richard's corrections after v0.1.151, in the wall's own axes.
+          NUDGE_ALONG_MM = 15.5
+          NUDGE_BACK_MM = 5.0
+          # Straight joins leave no post. Tips this close are already butted.
+          STRAIGHT_BUTT_MM = 2.0
+          JOINED_MSG = 'That end is already joined. A side foot only goes on a free end.'
 
           PLACEMENTS = {
             'double_left' => { skp: SKP_DOUBLE, end: :left, kind: :double }.freeze,
@@ -60,6 +67,10 @@ module ISOframe
               return false
             end
             defn, src_tr = loaded
+            if end_joined?(wall, spec[:end])
+              UI.messagebox(JOINED_MSG)
+              return false
+            end
             points = points_of(defn, src_tr)
             if points.size < 2
               UI.messagebox('That side foot has no geometry to place.')
@@ -67,10 +78,12 @@ module ISOframe
             end
             width = Geometry.wall_local_width_mm(wall)
             local = local_transform(points, spec[:kind], spec[:end], width)
+            local = nudged_local(local, place_key, width, spec[:end])
             world = wall.transformation * local * src_tr
             model.start_operation('Fabric Side Foot', true)
             begin
               remove_existing!(model, wall, spec[:end])
+              soften_placed!(defn)
               inst = model.active_entities.add_instance(defn, world)
               inst.name = INSTANCE_NAME
               Attributes.set_many(inst, {
@@ -188,6 +201,85 @@ module ISOframe
             Geom::Transformation.translation(Geom::Vector3d.new(x_shift, y_shift, z_shift)) * linear
           end
 
+          # [dx_mm, dy_mm, spin_180]
+          # +X is viewer left, +Y is toward the graphic, −Y is backwards.
+          # The spin is only the double-sided left foot, about vertical,
+          # before the shift. The shift stays in the wall's axes.
+          def viewer_nudge(place_key)
+            case place_key.to_s
+            when 'double_right' then [NUDGE_ALONG_MM, 0.0, false]
+            when 'double_left' then [-NUDGE_ALONG_MM, 0.0, true]
+            when 'wall_left' then [-NUDGE_ALONG_MM, -NUDGE_BACK_MM, false]
+            when 'wall_right' then [NUDGE_ALONG_MM, -NUDGE_BACK_MM, false]
+            else [0.0, 0.0, false]
+            end
+          end
+
+          def nudged_local(local, place_key, width_mm, side)
+            dx, dy, spin = viewer_nudge(place_key)
+            tr = local
+            if spin
+              px = post_center_mm(width_mm, side).mm
+              pivot = Geom::Point3d.new(px, 0.0, 0.0)
+              turn = Geom::Transformation.rotation(
+                pivot, Geom::Vector3d.new(0, 0, 1), Math::PI
+              )
+              tr = turn * tr
+            end
+            shift = Geom::Transformation.translation(
+              Geom::Vector3d.new(dx.to_f.mm, dy.to_f.mm, 0.0)
+            )
+            shift * tr
+          end
+
+          # Soft, smooth, and hidden edges. The SKP file is not rewritten.
+          def soften_placed!(defn)
+            geo = ::ISOframe::StandDesigner::Geometry
+            return unless defn && geo.respond_to?(:soften_definition_edges!)
+            geo.soften_definition_edges!(defn)
+          rescue StandardError
+            nil
+          end
+
+          # Internal 90 and external 90 leave a join component. Straight
+          # leaves the two frame tips butted, with no post.
+          def end_joined?(wall, side)
+            return false unless wall && wall.valid?
+            side = side.to_sym == :left ? :left : :right
+            return true if join_component_on_end?(wall, side)
+            straight_butt?(wall, side)
+          rescue StandardError
+            false
+          end
+
+          def join_component_on_end?(wall, side)
+            Geometry.fabric_joins_for_wall(wall).any? do |join|
+              next false unless join && join.valid?
+              origin = join.transformation.origin
+              Geometry.nearest_end_at_point(wall, origin) == side
+            end
+          rescue StandardError
+            false
+          end
+
+          def straight_butt?(wall, side)
+            tip = Geometry.tip_world_for_end(wall, side)
+            limit = STRAIGHT_BUTT_MM.to_f.mm
+            wall.model.active_entities.grep(Sketchup::ComponentInstance).any? do |ent|
+              next false unless ent && ent.valid?
+              next false if ent.entityID == wall.entityID
+              type = Attributes.get(
+                ent, ::ISOframe::StandDesigner::Constants::KEY_TYPE
+              ).to_s
+              next false unless type == ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_WALL
+              %i[left right].any? do |other|
+                Geometry.plan_distance(tip, Geometry.tip_world_for_end(ent, other)) <= limit
+              end
+            end
+          rescue StandardError
+            false
+          end
+
           def load_foot(model, filename)
             @loaded ||= {}
             return @loaded[filename] if @loaded[filename]
@@ -280,12 +372,23 @@ module ISOframe
               points = points_of(ent.definition, src)
               next if points.size < 2
               local = local_transform(points, kind, side, width)
+              place_key = Attributes.get(ent, KEY_PLACE).to_s
+              place_key = inferred_place_key(kind, side) if place_key.empty?
+              local = nudged_local(local, place_key, width, side)
               ent.transformation = wall.transformation * local * src
             end
           rescue StandardError => e
             puts "[ISOframe][Fabric] side foot follow failed: #{e.message}"
           ensure
             @syncing = false
+          end
+
+          def inferred_place_key(kind, side)
+            if kind.to_sym == :double
+              side.to_sym == :left ? 'double_left' : 'double_right'
+            else
+              side.to_sym == :left ? 'wall_left' : 'wall_right'
+            end
           end
 
           def source_for(model, place_key)
