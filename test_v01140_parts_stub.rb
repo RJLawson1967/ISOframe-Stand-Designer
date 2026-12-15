@@ -272,6 +272,9 @@ check(starter_gfx.graphic_unit == 'm2' && approx(starter_gfx.graphic_qty, 1.8 * 
 check(by['FABRIC-EXT-1000-MIDI'].first.graphic_unit == 'm2', 'a Fabric extension uses square metres')
 check(total.call('FABRIC-JOIN-SQUARE') == 1 && total.call('FABRIC-QUADRANT') == 1, 'Fabric joins are one each, not pieces')
 check(total.call('FABRIC-COUNTER-MEDIUM-ENCLOSED') == 1, 'Fabric counter medium/enclosed counted')
+check(by['FABRIC-COUNTER-MEDIUM-ENCLOSED'].first.graphic_unit == 'drops' &&
+      by['FABRIC-COUNTER-MEDIUM-ENCLOSED'].first.graphic_qty == 1,
+      'a Fabric counter counts one graphic wrap')
 
 check(total.call('LUMEN-MODULE-800-MIDI') == 2 && total.call('LUMEN-MODULE-900-MAXI') == 1, 'Lumen modules by width x height')
 check(by['LUMEN-MODULE-800-MIDI'].all? { |u| u.graphic_unit == 'm2' } &&
@@ -306,6 +309,12 @@ check(real.by_code['WAVE-TABLE-KEYBOARD'].graphic_price.nil? && real.by_code['WA
       'a Wave table wrap leaves graphic GBP and graphic weight blank')
 check(real.by_code['WAVE-COUNTER-OVAL'].graphic_price.nil?,
       'a free-standing counter wrap leaves graphic GBP blank')
+%w[FABRIC-COUNTER-SMALL-PLAIN FABRIC-COUNTER-MEDIUM-SHELF FABRIC-COUNTER-LARGE-SHELF-DOOR
+   RIPPLE-CASE-COUNTER RIPPLE-TUBE-COUNTER].each do |code|
+  row = real.by_code[code]
+  check(row && row.graphic_price.nil? && row.graphic_weight.nil?,
+        "#{code} leaves the graphic wrap price and weight blank")
+end
 check(real.rows.all? { |r| r.rule == 'each' }, 'every shipped row is one each')
 all_codes = %w[mini midi maxi].flat_map { |h| ["WAVE-STARTER-#{h.upcase}", "WAVE-EXTENSION-#{h.upcase}"] } +
             %w[small medium large].product(%w[ENCLOSED SHELF DOOR]).map { |s, v| "FABRIC-COUNTER-#{s.upcase}-#{v}" } +
@@ -465,14 +474,48 @@ check(qty_new.call('RIPPLE-CASE-COUNTER') == 1, 'Case to Counter is on the parts
 check(qty_new.call('RIPPLE-TUBE-COUNTER') == 1, 'Tube to Counter is on the parts list')
 check(qty_new.call('FABRIC-COUNTER-SMALL-PLAIN') == 1, 'a Fabric counter with no shelf is on the parts list')
 check(qty_new.call('FABRIC-COUNTER-LARGE-SHELF-DOOR') == 1, 'a Fabric counter with a shelf and a door is on the parts list')
+%w[FABRIC-COUNTER-SMALL-PLAIN FABRIC-COUNTER-LARGE-SHELF-DOOR RIPPLE-CASE-COUNTER RIPPLE-TUBE-COUNTER].each do |code|
+  use = by_new[code].first
+  check(use && use.graphic_unit == 'drops' && use.graphic_qty == 1, "#{code} counts one graphic wrap")
+end
+check(by_new['RIPPLE-SPOTLIGHT'].first.graphic_unit.nil? && by_new['RIPPLE-SCREEN'].first.graphic_unit.nil?,
+      'a Ripple spotlight and media screen still have no graphic wrap')
+more_wrap = <<~CSV
+  part_code,product,count_rule,weight_kg_per_unit,price_gbp,graphic_weight,graphic_price_gbp
+  FABRIC-COUNTER-SMALL-PLAIN,Fabric,each,,,n/a,20
+  FABRIC-COUNTER-LARGE-SHELF-DOOR,Fabric,each,,,0.5,15
+  RIPPLE-CASE-COUNTER,Ripple,each,,,,8
+  RIPPLE-TUBE-COUNTER,Ripple,each,,,n/a,9
+  RIPPLE-SPOTLIGHT,Ripple,each,,,n/a,n/a
+CSV
+more_rep = P::Report.build(scan_new, P::PartsTable.from_text(more_wrap))
+more_line = ->(code) { more_rep[:lines].find { |l| l[:part_code] == code } }
+check(more_line.call('FABRIC-COUNTER-SMALL-PLAIN')[:graphic_qty] == 1 &&
+      more_line.call('FABRIC-COUNTER-SMALL-PLAIN')[:graphic_weight] == 'n/a' &&
+      approx(more_line.call('FABRIC-COUNTER-SMALL-PLAIN')[:graphic_line_price], 20),
+      'a Fabric counter wrap price shows when the graphic weight cell is still n/a')
+check(approx(more_line.call('FABRIC-COUNTER-LARGE-SHELF-DOOR')[:graphic_total_weight_kg], 0.5) &&
+      approx(more_line.call('FABRIC-COUNTER-LARGE-SHELF-DOOR')[:graphic_line_price], 15),
+      'a Fabric counter with a shelf and a door prices and weighs its wrap')
+check(approx(more_line.call('RIPPLE-CASE-COUNTER')[:graphic_line_price], 8) &&
+      approx(more_line.call('RIPPLE-TUBE-COUNTER')[:graphic_line_price], 9),
+      'Case to Counter and Tube to Counter wrap prices show on those rows')
+check(more_line.call('RIPPLE-SPOTLIGHT')[:graphic_line_price].nil?, 'a spotlight still adds no graphic price')
+check(approx(more_rep[:total_graphic_price], 52), 'Fabric and Ripple counter wrap prices are in the graphics total')
+check(approx(more_rep[:total_graphic_weight_kg], 0.5), 'only a numeric graphic weight is in the graphics weight total')
 check(scan_new.warnings.none? { |w| w =~ /Spotlight|Media Screen|Case to Counter|Tube to Counter/ },
       'those placed items are counted, not skipped')
-%w[RIPPLE-SPOTLIGHT RIPPLE-SCREEN RIPPLE-CASE-COUNTER RIPPLE-TUBE-COUNTER
-   FABRIC-COUNTER-SMALL-PLAIN FABRIC-COUNTER-MEDIUM-PLAIN FABRIC-COUNTER-LARGE-PLAIN
-   FABRIC-COUNTER-SMALL-SHELF-DOOR FABRIC-COUNTER-MEDIUM-SHELF-DOOR FABRIC-COUNTER-LARGE-SHELF-DOOR].each do |code|
+%w[RIPPLE-SPOTLIGHT RIPPLE-SCREEN].each do |code|
   row = real.by_code[code]
   check(row && row.weight.nil? && row.price_gbp.nil? && row.case_fill.nil? && row.graphic_price == :na,
         "#{code} has a blank weight, GBP, and case fill, and no graphic")
+end
+%w[RIPPLE-CASE-COUNTER RIPPLE-TUBE-COUNTER
+   FABRIC-COUNTER-SMALL-PLAIN FABRIC-COUNTER-MEDIUM-PLAIN FABRIC-COUNTER-LARGE-PLAIN
+   FABRIC-COUNTER-SMALL-SHELF-DOOR FABRIC-COUNTER-MEDIUM-SHELF-DOOR FABRIC-COUNTER-LARGE-SHELF-DOOR].each do |code|
+  row = real.by_code[code]
+  check(row && row.weight.nil? && row.price_gbp.nil? && row.case_fill.nil? && row.graphic_price.nil?,
+        "#{code} has a blank weight, GBP, case fill, and graphic wrap price")
 end
 check(P::Report.carry_cases_from(25) == 1, '25 percent of a case still needs one case')
 check(P::Report.carry_cases_from(100) == 1, '100 percent is one case')

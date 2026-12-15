@@ -161,8 +161,8 @@ module ISOframe
           when :ripple_link then ripple_piece(ent, c, 'RIPPLE-LINK', 'Flex link', :drop)
           when :ripple_spot then ripple_piece(ent, c, 'RIPPLE-SPOTLIGHT', 'Spotlight', nil)
           when :ripple_screen then ripple_piece(ent, c, 'RIPPLE-SCREEN', 'Media screen', nil)
-          when :ripple_case then ripple_piece(ent, c, 'RIPPLE-CASE-COUNTER', 'Case to Counter', nil)
-          when :ripple_tube then ripple_piece(ent, c, 'RIPPLE-TUBE-COUNTER', 'Tube to Counter', nil)
+          when :ripple_case then ripple_piece(ent, c, 'RIPPLE-CASE-COUNTER', 'Case to Counter', :drop)
+          when :ripple_tube then ripple_piece(ent, c, 'RIPPLE-TUBE-COUNTER', 'Tube to Counter', :drop)
           else
             c.warning("Unrecognised ISOframe item '#{ent.name}' (type '#{attr_s(ent, Keys::KEY_TYPE)}') was not counted.")
           end
@@ -330,7 +330,8 @@ module ISOframe
           variant = attr_s(ent, Keys::KEY_FABRIC_COUNTER_VARIANT)
           variant_tok = variant == 'lockable_door' ? 'DOOR' : code_token(variant)
           c.use("FABRIC-COUNTER-#{code_token(size)}-#{variant_tok}", 'Fabric', 'each',
-                source: "Fabric counter #{size} #{variant}")
+                source: "Fabric counter #{size} #{variant}",
+                graphic_qty: 1, graphic_unit: 'drops')
           c.item('Fabric', "Counter: #{nice(size)} #{nice(variant)}")
         end
 
