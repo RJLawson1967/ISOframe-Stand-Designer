@@ -10,8 +10,8 @@
 #
 # Place grows a run to the right. Insert FlexiLink puts the upright flexible
 # sheet between the two panels you selected. Its bend is the Wave face_path.
-# The sheet sits on the module graphic. Looking from the front, that face
-# (the green plane) is 235.9 mm back, and the sheet is 21.4 mm up.
+# The sheet sits on the module graphic, just forward of the centre line
+# (189.5 mm back from the front face), and 42.9 mm up.
 # Flex fixes the hinge on the left or the right. The angle is in the
 # measurements box, and a green mark on the flexed side shows the degrees.
 # Wave's own flex tool is not used and not changed.
@@ -47,14 +47,19 @@ module ISOframe
         REAR_GROUP = 'Ripple Rear Graphic'
         REAR_LINK_MSG = 'A graphic link is already on that run. You cannot have two flexible graphics.'
         REAR_STRAIGHT_MSG = 'Rear graphic is only for a straight run where the frames join each other.'
-        # Baked frame is 470 mm deep. Place centers that depth, so local Y = 0
-        # is the middle and the front face is 235 mm toward local −Y.
-        # Looking from the front, back is +Y. The graphic face (green plane)
-        # is 235.9 mm back from that front face. The 189.6 mm figure was wrong.
+        # Baked frame is 470 mm deep. The placed link shares the panel origin,
+        # and in that definition local Y = 0 is the front face (the foot),
+        # local Y = 470 is the back, and the centre line is 235 mm back.
+        # The correct reference moves the flex sheet 188.6 mm back from that
+        # front, so the 2.2 mm sheet runs 188.4–190.6 mm: 45.5 mm forward of
+        # the centre line, on the module graphic. v0.1.158 treated local Y = 0
+        # as the centre, so 235.9 mm back landed on the front of the foot.
         FRAME_DEPTH_MM = 470.0
-        GRAPHIC_PLANE_FROM_FRONT_MM = 235.9
-        # Graphic bottom above the sole, which place puts on local Z = 0.
-        SHEET_UP_MM = 21.4
+        # Centre of the flex sheet, measured back from the front face.
+        GRAPHIC_PLANE_FROM_FRONT_MM = 189.5
+        # The reference already lifts the sheet 21.4 mm. A further 21.5 mm
+        # puts it 42.9 mm above the sole. Place puts the sole on local Z = 0.
+        SHEET_UP_MM = 42.9
         # Outer face of the graphic, toward the viewer, from the front face.
         GRAPHIC_FRONT_FACE_MM = 186.815
         # Rear face of the centre spine, from the front face of the frame.
@@ -116,10 +121,11 @@ module ISOframe
           path.map { |p| Geom::Point3d.new(p.x + dx, p.y + dy, 0) }
         end
 
-        # Local Y of the sheet path so the 2.2 mm sheet is centered on the
-        # graphic plane. Negative: the graphic hangs toward the front.
+        # Local Y of the sheet path. Local Y = 0 is the front face. The path
+        # is the face toward the front; thickness grows toward +Y, so this
+        # centres the 2.2 mm sheet 189.5 mm back from the front.
         def sheet_shift_y_mm
-          GRAPHIC_PLANE_FROM_FRONT_MM - (FRAME_DEPTH_MM / 2.0) - (GRAPHIC_MM / 2.0)
+          GRAPHIC_PLANE_FROM_FRONT_MM - (GRAPHIC_MM / 2.0)
         end
 
         def sheet_up_mm
