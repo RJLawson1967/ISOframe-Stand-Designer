@@ -100,6 +100,9 @@ module ISOframe
             bags: bag_count(types, modules_per_bag(model)),
             carry_cases: rep ? rep[:carry_cases] : nil,
             case_fill_percent: rep ? rep[:total_case_fill] : nil,
+            total_graphic_price: rep ? rep[:total_graphic_price] : nil,
+            total_graphic_weight_kg: rep ? rep[:total_graphic_weight_kg] : nil,
+            lines: rep ? rep[:lines] : nil,
             bag_note: 'Case fill is the percent of one carry case used by one item. Publish adds those percentages and rounds up.',
             width_mm: ext[:width_mm],
             depth_mm: ext[:depth_mm],
@@ -129,7 +132,7 @@ module ISOframe
             ['Side', render(boxes, 'side')],
             ['Isometric', render(boxes, 'iso')]
           ]
-          build_pdf(page_plan(boxes, summary), page_views(views), views.map { |(_, img)| img })
+          build_pdf(page_plan(boxes, summary), page_views(views), views.map { |(_, img)| img }, parts_page(summary))
         end
 
         def extents(boxes)
@@ -418,10 +421,23 @@ module ISOframe
           weight_s = weight.nil? ? 'Total weight: not available' : "Total weight: #{format('%.3f', weight.to_f).sub(/\.?0+\z/, '')} kg"
           weight_s += ' (some parts have no weight yet)' if summary[:unweighted_count].to_i.positive?
           lines << text(40, 722, 12, weight_s)
-          lines << text(40, 704, 12, cases_line(summary))
-          lines << text(40, 688, 9, summary[:bag_note].to_s[0, 140])
-          lines << text(40, 668, 12, "Overall #{num(summary[:width_mm])} wide, #{num(summary[:depth_mm])} deep, #{num(summary[:height_mm])} high")
-          y = 648
+          note_y = 688
+          overall_y = 668
+          if summary.key?(:total_graphic_price)
+            gfx = summary[:total_graphic_price]
+            cur = summary[:currency].to_s
+            cur = 'GBP' if cur.empty?
+            gfx_s = gfx.nil? ? "Graphics price: not entered (#{cur})" : "Graphics price: #{cur} #{format('%.2f', gfx.to_f)}"
+            lines << text(40, 704, 12, gfx_s)
+            lines << text(40, 688, 12, cases_line(summary))
+            note_y = 674
+            overall_y = 656
+          else
+            lines << text(40, 704, 12, cases_line(summary))
+          end
+          lines << text(40, note_y, 9, summary[:bag_note].to_s[0, 140])
+          lines << text(40, overall_y, 12, "Overall #{num(summary[:width_mm])} wide, #{num(summary[:depth_mm])} deep, #{num(summary[:height_mm])} high")
+          y = overall_y - 20
           Array(boxes).first(12).each do |box|
             sx = vlen(box[:x] || [0, 0, 0]).round(0)
             sy = vlen(box[:y] || [0, 0, 0]).round(0)
@@ -537,19 +553,75 @@ module ISOframe
           format('%.2f', n.to_f)
         end
 
-        def build_pdf(plan_stream, view_stream, images)
+        def parts_page(summary)
+          rows = Array(summary[:lines])
+          return nil if rows.empty?
+          cur = summary[:currency].to_s
+          cur = 'GBP' if cur.empty?
+          lines = []
+          lines << text(40, 800, 14, 'Parts')
+          lines << text(40, 784, 8, 'Module price and weight exclude the graphic. Total graphics price is on the right.')
+          lines << text(36, 768, 7, "Code                         Qty   Module #{cur}   Graphics        Qty    Gfx #{cur}    Total gfx")
+          y = 754
+          rows.first(32).each do |row|
+            code = row[:part_code].to_s[0, 26].ljust(28)
+            qty = row[:qty].to_s.rjust(4)
+            mod = price_cell(row[:line_price]).rjust(10)
+            kind = row[:graphic_unit].to_s
+            kind = 'm2' if kind == 'm2'
+            gqty = row[:graphic_qty].nil? ? (kind == 'n/a' ? 'n/a' : '') : row[:graphic_qty].to_s
+            unit = kind == 'drops' ? 'drops' : (kind == 'm2' ? 'm2' : kind)
+            gfx = price_cell(row[:graphic_price]).rjust(8)
+            total = price_cell(row[:graphic_line_price]).rjust(8)
+            lines << text(36, y, 7, "#{code}#{qty}  #{mod}   #{unit.ljust(6)} #{gqty.to_s.rjust(8)} #{gfx} #{total}")
+            y -= 11
+            break if y < 80
+          end
+          if rows.size > 32
+            lines << text(36, y, 8, "#{rows.size - 32} more lines are in the Parts List.")
+            y -= 14
+          end
+          total = summary[:total_graphic_price]
+          shown = total.nil? ? 'not entered' : "#{cur} #{format('%.2f', total.to_f)}"
+          lines << text(36, [y - 8, 48].max, 11, "Total graphics price: #{shown}")
+          lines.join("\n")
+        end
+
+        def price_cell(v)
+          return 'n/a' if v == :na || v == 'n/a'
+          return '' if v.nil?
+          format('%.2f', v.to_f)
+        end
+
+        def build_pdf(plan_stream, view_stream, images, parts_stream = nil)
           imgs = images.each_with_index.map { |img, i| image_object(img, i) }
-          # 1 catalog, 2 pages, 3 page1, 4 page2, 5 font, 6 plan, 7 views, then images
-          kids = '3 0 R 4 0 R'
-          xobjects = (1..imgs.size).map { |i| "/Im#{i} #{7 + i} 0 R" }.join(' ')
-          objects = []
-          objects << '<< /Type /Catalog /Pages 2 0 R >>'
-          objects << "<< /Type /Pages /Kids [#{kids}] /Count 2 >>"
-          objects << '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 6 0 R /Resources << /Font << /F1 5 0 R >> >> >>'
-          objects << "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 7 0 R /Resources << /Font << /F1 5 0 R >> /XObject << #{xobjects} >> >> >>"
-          objects << '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
-          objects << stream_object(plan_stream)
-          objects << stream_object(view_stream)
+          parts = parts_stream && !parts_stream.to_s.empty?
+          if parts
+            # 1 catalog, 2 pages, 3 plan page, 4 views page, 5 parts page, 6 font,
+            # 7 plan, 8 views, 9 parts, then images.
+            xobjects = (1..imgs.size).map { |i| "/Im#{i} #{9 + i} 0 R" }.join(' ')
+            objects = []
+            objects << '<< /Type /Catalog /Pages 2 0 R >>'
+            objects << '<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>'
+            objects << '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 7 0 R /Resources << /Font << /F1 6 0 R >> >> >>'
+            objects << "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 8 0 R /Resources << /Font << /F1 6 0 R >> /XObject << #{xobjects} >> >> >>"
+            objects << '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 9 0 R /Resources << /Font << /F1 6 0 R >> >> >>'
+            objects << '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
+            objects << stream_object(plan_stream)
+            objects << stream_object(view_stream)
+            objects << stream_object(parts_stream)
+          else
+            # 1 catalog, 2 pages, 3 page1, 4 page2, 5 font, 6 plan, 7 views, then images
+            xobjects = (1..imgs.size).map { |i| "/Im#{i} #{7 + i} 0 R" }.join(' ')
+            objects = []
+            objects << '<< /Type /Catalog /Pages 2 0 R >>'
+            objects << '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>'
+            objects << '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 6 0 R /Resources << /Font << /F1 5 0 R >> >> >>'
+            objects << "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 7 0 R /Resources << /Font << /F1 5 0 R >> /XObject << #{xobjects} >> >> >>"
+            objects << '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
+            objects << stream_object(plan_stream)
+            objects << stream_object(view_stream)
+          end
           imgs.each { |body| objects << body }
           assemble(objects)
         end

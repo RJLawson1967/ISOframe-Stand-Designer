@@ -16,9 +16,10 @@
 #   each       a count
 #   per_metre  metres of aluminium; length_mm is the cut length of one piece
 #   per_m2     square metres of graphic; side is 'front' or 'rear'
-# A usage with assembly: true is a whole module (e.g. WAVE-STARTER-MIDI);
-# its components carry parent: <assembly code> so the report can either weigh
-# the module as one part or break it into components.
+# A usage is one sellable module, attachment, or accessory. Pieces inside a
+# module (posts, beams, feet, hardware, graphic faces) are not listed.
+# graphic_unit is 'drops' (Wave, Ripple, ISObar), 'm2' (Lumen, Fabric), or nil
+# when that item has no graphic. graphic_qty is the drop count or the area.
 
 module ISOframe
   module StandDesigner
@@ -31,6 +32,7 @@ module ISOframe
 
         Usage = Struct.new(
           :part_code, :product, :qty, :rule, :length_mm, :side, :parent, :assembly, :source,
+          :graphic_qty, :graphic_unit,
           keyword_init: true
         )
         Scan = Struct.new(:usages, :items, :warnings, :started_at)
@@ -46,11 +48,11 @@ module ISOframe
           end
 
           def use(code, product, rule, qty: 1.0, length_mm: nil, side: nil, parent: nil,
-                  assembly: false, source: nil)
+                  assembly: false, source: nil, graphic_qty: nil, graphic_unit: nil)
             @usages << Usage.new(
               part_code: code, product: product, qty: qty.to_f, rule: rule,
               length_mm: length_mm, side: side, parent: parent, assembly: assembly,
-              source: source
+              source: source, graphic_qty: graphic_qty, graphic_unit: graphic_unit
             )
           end
 
@@ -116,6 +118,8 @@ module ISOframe
           type = attr_s(ent, Keys::KEY_TYPE)
           return :ignore if type == Keys::TYPE_FLOORSPACE
           return :ignore if flag?(ent, 'fabric_side_foot') || flag?(ent, 'fabric_mid_foot')
+          return :oval_shelf if flag?(ent, Keys::KEY_OVAL_SHELVING)
+          return :isobar if attr_s(ent, Keys::KEY_RANGE) == Keys::RANGE_ISOBAR || type.start_with?('isobar')
           return :table unless attr_s(ent, Keys::KEY_TABLE_KIND).empty?
           return :screen unless attr_s(ent, Keys::KEY_SCREEN_KIND).empty?
           return :counter if !attr_s(ent, Keys::KEY_COUNTER_KIND).empty? || type == Keys::TYPE_COUNTER
@@ -143,6 +147,8 @@ module ISOframe
         def handle(kind, ent, world, c)
           case kind
           when :wave_module then wave_module(ent, c)
+          when :oval_shelf then oval_shelf(ent, c)
+          when :isobar then isobar_module(ent, c)
           when :table then wave_accessory(ent, c, Keys::KEY_TABLE_KIND, 'WAVE-TABLE', 'Table')
           when :counter then wave_accessory(ent, c, Keys::KEY_COUNTER_KIND, 'WAVE-COUNTER', 'Counter')
           when :screen then wave_accessory(ent, c, Keys::KEY_SCREEN_KIND, 'WAVE-SCREEN', 'Media screen')
@@ -151,19 +157,26 @@ module ISOframe
           when :fabric_counter then fabric_counter(ent, c)
           when :lumen_module then lumen_module(ent, world, c)
           when :lumen_join then lumen_join(ent, c)
-          when :ripple_panel then ripple_piece(ent, c, 'RIPPLE-MODULE', 'Module')
-          when :ripple_link then ripple_piece(ent, c, 'RIPPLE-LINK', 'Flex link')
-          when :ripple_spot then ripple_piece(ent, c, 'RIPPLE-SPOTLIGHT', 'Spotlight')
-          when :ripple_screen then ripple_piece(ent, c, 'RIPPLE-SCREEN', 'Media screen')
-          when :ripple_case then ripple_piece(ent, c, 'RIPPLE-CASE-COUNTER', 'Case to Counter')
-          when :ripple_tube then ripple_piece(ent, c, 'RIPPLE-TUBE-COUNTER', 'Tube to Counter')
+          when :ripple_panel then ripple_piece(ent, c, 'RIPPLE-MODULE', 'Module', :module)
+          when :ripple_link then ripple_piece(ent, c, 'RIPPLE-LINK', 'Flex link', :drop)
+          when :ripple_spot then ripple_piece(ent, c, 'RIPPLE-SPOTLIGHT', 'Spotlight', nil)
+          when :ripple_screen then ripple_piece(ent, c, 'RIPPLE-SCREEN', 'Media screen', nil)
+          when :ripple_case then ripple_piece(ent, c, 'RIPPLE-CASE-COUNTER', 'Case to Counter', nil)
+          when :ripple_tube then ripple_piece(ent, c, 'RIPPLE-TUBE-COUNTER', 'Tube to Counter', nil)
           else
             c.warning("Unrecognised ISOframe item '#{ent.name}' (type '#{attr_s(ent, Keys::KEY_TYPE)}') was not counted.")
           end
         end
 
-        def ripple_piece(ent, c, code, label)
-          c.use(code, 'Ripple', 'each', assembly: true, source: ent.name.to_s)
+        def ripple_piece(ent, c, code, label, graphic)
+          qty = nil
+          unit = nil
+          if graphic == :module || graphic == :drop
+            qty = 1
+            qty += 1 if graphic == :module && named_parts(ent).any? { |p| part_name(p) == Keys::RIPPLE_REAR_GRAPHIC }
+            unit = 'drops'
+          end
+          c.use(code, 'Ripple', 'each', assembly: true, source: ent.name.to_s, graphic_qty: qty, graphic_unit: unit)
           c.item('Ripple', label)
         end
 
@@ -202,34 +215,10 @@ module ISOframe
           hkey = attr_s(ent, Keys::KEY_HEIGHT).downcase
           hkey = Keys::WAVE_DEFAULT_HEIGHT if hkey.empty?
           asm = "WAVE-#{code_token(type)}-#{code_token(hkey)}"
-          src = "Wave #{type} #{hkey}"
-          c.use(asm, 'Wave', 'each', assembly: true, source: src)
+          drops = named_parts(ent).count { |p| part_name(p) == Keys::WAVE_GRAPHIC_NAME }
+          c.use(asm, 'Wave', 'each', assembly: true, source: "Wave #{type} #{hkey}",
+                     graphic_qty: drops, graphic_unit: 'drops')
           c.item('Wave', "#{nice(type)} #{nice(hkey)}")
-
-          parts = named_parts(ent)
-          recognised = 0
-          parts.each do |p|
-            n = part_name(p)
-            if Keys::WAVE_POST_NAMES.include?(n)
-              c.use('WAVE-POST', 'Wave', 'per_metre', qty: bound_mm(p, :height) / 1000.0,
-                                                      length_mm: bound_mm(p, :height), parent: asm, source: src)
-              recognised += 1
-            elsif n.start_with?(Keys::WAVE_FOOT_PREFIX)
-              c.use('WAVE-FOOT', 'Wave', 'each', parent: asm, source: src)
-              recognised += 1
-            elsif n == Keys::WAVE_FLEXILINK_NAME
-              c.use('WAVE-FLEXILINK', 'Wave', 'each', parent: asm, source: src)
-              recognised += 1
-            elsif n == Keys::WAVE_GRAPHIC_NAME
-              h = Keys::WAVE_HEIGHTS_MM[hkey] || Keys::WAVE_HEIGHTS_MM[Keys::WAVE_DEFAULT_HEIGHT]
-              area = (Keys::WAVE_GRAPHIC_BAY_MM / 1000.0) * (h / 1000.0)
-              c.use('WAVE-GRAPHIC', 'Wave', 'per_m2', qty: area, side: 'front', parent: asm, source: src)
-              recognised += 1
-            end
-          end
-          if recognised.zero?
-            c.warning("Wave #{type} '#{ent.name}' has no recognisable parts in its definition (counted as a module only).")
-          end
 
           if flag?(ent, Keys::KEY_LIGHT_LEFT)
             c.use('WAVE-LIGHT-FLOOD', 'Wave', 'each', source: 'Wave light left')
@@ -239,6 +228,20 @@ module ISOframe
             c.use('WAVE-LIGHT-FLOOD', 'Wave', 'each', source: 'Wave light right')
             c.item('Wave', 'LED flood light')
           end
+        end
+
+        def oval_shelf(ent, c)
+          hkey = attr_s(ent, Keys::KEY_HEIGHT).downcase
+          hkey = Keys::WAVE_DEFAULT_HEIGHT if hkey.empty?
+          c.use("OVAL-SHELVING-#{code_token(hkey)}", 'Wave', 'each', source: 'Oval shelving')
+          c.item('Wave', "Oval shelving #{nice(hkey)}")
+        end
+
+        def isobar_module(ent, c)
+          drops = named_parts(ent).count { |p| part_name(p) =~ /graphic/i }
+          c.use('ISOBAR-MODULE', 'ISObar', 'each', assembly: true, source: ent.name.to_s,
+                          graphic_qty: drops, graphic_unit: 'drops')
+          c.item('ISObar', 'Module')
         end
 
         def wave_accessory(ent, c, key, code_prefix, label_prefix)
@@ -266,65 +269,51 @@ module ISOframe
 
         def fabric_wall(ent, c)
           hkey = attr_s(ent, Keys::KEY_HEIGHT).downcase
-          src = 'Fabric wall'
+          hkey = 'midi' if hkey.empty?
           parts = named_parts(ent)
           width = nil
-          height = nil
+          front = 0.0
+          rear = 0.0
           parts.each do |p|
             n = part_name(p)
-            if n.start_with?(Keys::FABRIC_POST_PREFIX)
-              len = bound_mm(p, :height)
-              c.use('FABRIC-POST', 'Fabric', 'per_metre', qty: len / 1000.0, length_mm: len, source: src)
-            elsif n == Keys::FABRIC_RAIL_TOP
-              len = bound_mm(p, :width)
-              width ||= len
-              c.use('FABRIC-RAIL-TOP', 'Fabric', 'per_metre', qty: len / 1000.0, length_mm: len, source: src)
-            elsif n == Keys::FABRIC_RAIL_BOT
-              len = bound_mm(p, :width)
-              width = len
-              c.use('FABRIC-RAIL-BOTTOM', 'Fabric', 'per_metre', qty: len / 1000.0, length_mm: len, source: src)
-            elsif n.start_with?(Keys::FABRIC_BRACE_PREFIX)
-              len = bound_mm(p, :width)
-              c.use('FABRIC-BRACE', 'Fabric', 'per_metre', qty: len / 1000.0, length_mm: len, source: src)
+            if n == Keys::FABRIC_RAIL_BOT || n == Keys::FABRIC_RAIL_TOP
+              width = bound_mm(p, :width) if n == Keys::FABRIC_RAIL_BOT || width.nil?
             elsif n == Keys::FABRIC_GRAPHIC
               w = bound_mm(p, :width)
               h = bound_mm(p, :height)
               width ||= w
-              height = h
-              c.use('FABRIC-GRAPHIC-FRONT', 'Fabric', 'per_m2', qty: (w / 1000.0) * (h / 1000.0),
-                                                                side: 'front', source: src)
+              front += (w / 1000.0) * (h / 1000.0)
             elsif n == Keys::FABRIC_GRAPHIC_REAR
               w = bound_mm(p, :width)
               h = bound_mm(p, :height)
-              c.use('FABRIC-GRAPHIC-REAR', 'Fabric', 'per_m2', qty: (w / 1000.0) * (h / 1000.0),
-                                                               side: 'rear', source: src)
+              rear += (w / 1000.0) * (h / 1000.0)
             end
           end
-          height ||= Keys::FABRIC_HEIGHTS_MM[hkey]
-          if width.nil?
-            c.warning("Fabric wall '#{ent.name}' has no recognisable parts in its definition.")
-            c.item('Fabric', 'Wall (no parts found)')
+          if width.nil? || width <= 0
+            c.warning("Fabric wall '#{ent.name}' has no width, so it was not counted as a module.")
             return
           end
-          w = mm_i(width)
-          segs = fabric_segments(w).join(' + ')
-          label = "Wall #{w} x #{height ? mm_i(height) : '?'} mm #{nice(hkey)} (#{segs})"
-          c.item('Fabric', label)
+          segs = fabric_segments(width)
+          share = segs.sum.to_f
+          share = width if share <= 0
+          ht = code_token(hkey)
+          segs.each_with_index do |seg, i|
+            code = i.zero? ? "FABRIC-STARTER-#{ht}" : "FABRIC-EXT-#{seg.round}-#{ht}"
+            area = (front + rear) * (seg.to_f / share)
+            c.use(code, 'Fabric', 'each', assembly: true, source: 'Fabric wall',
+                       graphic_qty: area, graphic_unit: 'm2')
+            c.item('Fabric', i.zero? ? "Starter #{nice(hkey)}" : "Extension #{seg.round} #{nice(hkey)}")
+          end
         end
 
         def fabric_join(ent, c)
           kind = attr_s(ent, Keys::KEY_FABRIC_JOIN_KIND)
-          len = bound_mm(ent.definition, :height)
           if kind == 'quadrant_profile'
-            c.use('FABRIC-QUADRANT', 'Fabric', 'per_metre', qty: len / 1000.0, length_mm: len,
-                                                            source: 'Fabric join quadrant')
+            c.use('FABRIC-QUADRANT', 'Fabric', 'each', source: 'Fabric join quadrant')
             c.item('Fabric', 'Join: quadrant profile')
           else
-            asm = 'FABRIC-JOIN-SQUARE'
-            c.use(asm, 'Fabric', 'each', assembly: true, source: 'Fabric join post')
-            c.use('FABRIC-POST', 'Fabric', 'per_metre', qty: len / 1000.0, length_mm: len,
-                                                         parent: asm, source: 'Fabric join post')
-            c.item('Fabric', 'Join: 37 mm square post')
+            c.use('FABRIC-JOIN-SQUARE', 'Fabric', 'each', assembly: true, source: 'Fabric join')
+            c.item('Fabric', 'Join: square')
           end
         end
 
@@ -349,41 +338,20 @@ module ISOframe
           h = Keys::LUMEN_HEIGHTS_MM[hkey]
           asm = "LUMEN-MODULE-#{w.round}-#{code_token(hkey)}"
           src = "Lumen module #{w.round} x #{h.round}"
-          c.use(asm, 'Lumen', 'each', assembly: true, source: src)
-          c.item('Lumen', "Module #{w.round} x #{h.round} mm #{nice(hkey)}")
-          c.lumen_modules << { world: world, width_mm: w }
-
-          recognised = 0
+          area = 0.0
           named_parts(ent).each do |p|
             n = part_name(p)
-            if n.start_with?(Keys::LUMEN_FRAME_PREFIX)
-              len = n =~ /left|right/i ? bound_mm(p, :height) : bound_mm(p, :width)
-              c.use('LUMEN-FRAME', 'Lumen', 'per_metre', qty: len / 1000.0, length_mm: len,
-                                                         parent: asm, source: src)
-              recognised += 1
-            elsif n.start_with?(Keys::LUMEN_FOOT_PREFIX)
-              c.use('LUMEN-FOOT', 'Lumen', 'each', parent: asm, source: src)
-              recognised += 1
-            elsif n == Keys::LUMEN_GRAPHIC_FRONT || n == Keys::LUMEN_GRAPHIC_REAR
-              front = n == Keys::LUMEN_GRAPHIC_FRONT
-              area = (bound_mm(p, :width) / 1000.0) * (bound_mm(p, :height) / 1000.0)
-              c.use(front ? 'LUMEN-GRAPHIC-FRONT' : 'LUMEN-GRAPHIC-REAR', 'Lumen', 'per_m2',
-                    qty: area, side: front ? 'front' : 'rear', parent: asm, source: src)
-              recognised += 1
-            end
+            next unless n == Keys::LUMEN_GRAPHIC_FRONT || n == Keys::LUMEN_GRAPHIC_REAR
+            area += (bound_mm(p, :width) / 1000.0) * (bound_mm(p, :height) / 1000.0)
           end
-          if recognised.zero?
-            c.warning("Lumen module '#{ent.name}' has no recognisable parts in its definition (counted as a module only).")
-          end
+          c.use(asm, 'Lumen', 'each', assembly: true, source: src, graphic_qty: area, graphic_unit: 'm2')
+          c.item('Lumen', "Module #{w.round} x #{h.round} mm #{nice(hkey)}")
+          c.lumen_modules << { world: world, width_mm: w }
         end
 
         def lumen_join(ent, c)
-          asm = 'LUMEN-JOIN-INTERNAL-90'
-          len = bound_mm(ent.definition, :height)
-          c.use(asm, 'Lumen', 'each', assembly: true, source: 'Lumen Internal 90 join')
-          c.use('LUMEN-JOIN-POST', 'Lumen', 'per_metre', qty: len / 1000.0, length_mm: len,
-                                                         parent: asm, source: 'Lumen Internal 90 join')
-          c.item('Lumen', 'Join: Internal 90 (37 mm post)')
+          c.use('LUMEN-JOIN-INTERNAL-90', 'Lumen', 'each', assembly: true, source: 'Lumen Internal 90 join')
+          c.item('Lumen', 'Join: Internal 90')
         end
 
         # A Lumen Straight join leaves no entity (click-together, no post). It

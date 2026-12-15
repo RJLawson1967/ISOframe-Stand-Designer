@@ -220,6 +220,9 @@ lum_c = inst({ 'range' => 'lumen', 'type' => 'lumen_module', 'height' => 'maxi',
              lumen_def.call(900, 2470), nil, 'C', tr_c)
 lum_join = inst({ 'range' => 'lumen', 'type' => 'lumen_join', 'height' => 'midi' }, [], b(37, 37, 2280))
 unknown = inst({ 'type' => 'mystery_thing' }, [], nil, 'mystery')
+oval_shelf = inst({ 'range' => 'wave', 'type' => 'extension', 'height' => 'midi', 'oval_shelving' => '1' }, wave_parts.call, nil, 'Oval shelving')
+isobar = inst({ 'range' => 'isobar', 'type' => 'isobar_module' }, [grp('ISObar Graphic', 800, 20, 2000)], nil, 'ISObar')
+ripple_rear = inst({ 'range' => 'ripple', 'type' => 'ripple_panel', 'ripple_kind' => 'panel' }, [grp('Ripple Rear Graphic')], nil, 'Ripple rear')
 
 # A user group containing one more Wave extension (nested ISOframe item is found).
 nested_ext = inst({ 'range' => 'wave', 'type' => 'extension', 'height' => 'midi' }, wave_parts.call(flexi: true))
@@ -227,7 +230,7 @@ user_group = Sketchup::Group.new(name: 'my stuff', entities: [nested_ext])
 
 model = FakeModel.new([
   starter, ext_maxi, keyboard, oval, screen, floor, fabric, fab_join, fab_quad, fab_counter,
-  lum_a, lum_b, lum_c, lum_join, unknown, user_group
+  lum_a, lum_b, lum_c, lum_join, unknown, user_group, oval_shelf, isobar, ripple_rear
 ])
 
 scan = P::Scanner.scan(model)
@@ -240,35 +243,42 @@ check(scan.usages.none? { |u| u.part_code.nil? }, 'every usage has a part code')
 check(total.call('WAVE-STARTER-MIDI') == 1, 'one Wave starter Midi counted')
 check(total.call('WAVE-EXTENSION-MAXI') == 1, 'one Wave extension Maxi counted')
 check(total.call('WAVE-EXTENSION-MIDI') == 1, 'extension nested in a user group is found')
-check(by['WAVE-POST'].size == 5, 'Wave posts counted from definition groups (2 + 1 + 2)')
-check(by['WAVE-POST'].all? { |u| (u.length_mm - (u.length_mm.round)).abs < 0.01 }, 'Wave post lengths are measured in mm')
-check(approx(by['WAVE-POST'].first.qty, 2.265, 0.001), 'Wave post length 2265 mm -> 2.265 m')
-check(total.call('WAVE-FOOT') == 5, 'Wave feet counted (BaseSupport groups)')
-check(total.call('WAVE-FLEXILINK') == 2, 'flexilink only where the FlexiBeam exists (extension Maxi has none)')
-check(approx(total.call('WAVE-GRAPHIC'), 0.8 * 2.27 + 0.8 * 2.47 + 0.8 * 2.27), 'Wave graphic area = 800 mm bay x panel height')
+check(by['WAVE-STARTER-MIDI'].first.graphic_qty == 1 && by['WAVE-STARTER-MIDI'].first.graphic_unit == 'drops',
+      'a Wave module counts graphic drops, not area')
+check(by['WAVE-EXTENSION-MAXI'].first.graphic_qty == 1, 'a Wave extension with one panel is one drop')
+%w[WAVE-POST WAVE-FOOT WAVE-FLEXILINK WAVE-GRAPHIC FABRIC-POST FABRIC-RAIL-TOP FABRIC-RAIL-BOTTOM
+   FABRIC-BRACE FABRIC-GRAPHIC-FRONT FABRIC-GRAPHIC-REAR LUMEN-FOOT LUMEN-FRAME LUMEN-GRAPHIC-FRONT
+   LUMEN-GRAPHIC-REAR LUMEN-JOIN-POST].each do |code|
+  check(!by.key?(code), "#{code} is inside a module and is not listed")
+end
 check(total.call('WAVE-LIGHT-FLOOD') == 1, 'flood light counted from the light_left flag only')
 check(total.call('WAVE-TABLE-KEYBOARD') == 1, 'keyboard table sibling counted')
 check(total.call('WAVE-COUNTER-OVAL') == 1, 'oval counter counted')
 check(total.call('WAVE-SCREEN-SMALL') == 1, 'media screen counted')
+check(total.call('OVAL-SHELVING-MIDI') == 1, 'Oval shelving is its own line')
+check(!by.key?('WAVE-EXTENSION-MIDI') || by['WAVE-EXTENSION-MIDI'].none? { |u| u.source == 'Oval shelving' },
+      'Oval shelving is not counted again as a Wave extension')
 check(!by.keys.any? { |k| k =~ /floor/i }, 'floorspace group is ignored')
 
-check(by['FABRIC-POST'].size == 3 + 1, 'Fabric posts: 3 wall posts + 1 square join post')
-check(approx(by['FABRIC-RAIL-TOP'].first.qty, 1.9), 'Fabric top rail = full outer width')
-check(approx(total.call('FABRIC-RAIL-BOTTOM'), 1.9), 'Fabric bottom rail = full outer width')
-check(by['FABRIC-BRACE'].size == 4 && approx(total.call('FABRIC-BRACE'), 0.8815 * 2 + 0.9815 * 2), 'Fabric braces measured per piece')
-check(approx(total.call('FABRIC-GRAPHIC-FRONT'), 1.9 * 2.27), 'Fabric front graphic area')
-check(approx(total.call('FABRIC-GRAPHIC-REAR'), 1.9 * 2.27), 'Fabric rear graphic area (only where rear exists)')
-check(total.call('FABRIC-JOIN-SQUARE') == 1 && total.call('FABRIC-QUADRANT') > 0, 'Fabric square + quadrant joins counted')
+check(total.call('FABRIC-STARTER-MIDI') == 1, 'a Fabric wall counts one starter module')
+check(total.call('FABRIC-EXT-1000-MIDI') == 1, 'a 1900 mm Fabric wall counts one 1000 mm extension')
+starter_gfx = by['FABRIC-STARTER-MIDI'].first
+check(starter_gfx.graphic_unit == 'm2' && approx(starter_gfx.graphic_qty, 1.8 * 2.27, 0.02),
+      'Fabric graphic quantity is area, split across the modules, front and rear')
+check(by['FABRIC-EXT-1000-MIDI'].first.graphic_unit == 'm2', 'a Fabric extension uses square metres')
+check(total.call('FABRIC-JOIN-SQUARE') == 1 && total.call('FABRIC-QUADRANT') == 1, 'Fabric joins are one each, not pieces')
 check(total.call('FABRIC-COUNTER-MEDIUM-ENCLOSED') == 1, 'Fabric counter medium/enclosed counted')
 
 check(total.call('LUMEN-MODULE-800-MIDI') == 2 && total.call('LUMEN-MODULE-900-MAXI') == 1, 'Lumen modules by width x height')
-check(total.call('LUMEN-FOOT') == 12, 'Lumen 4 feet per module')
-check(by['LUMEN-FRAME'].size == 12, 'Lumen frame bars: 4 per module')
-check(approx(total.call('LUMEN-FRAME'), 2 * (0.8 + 2.27) * 2 + 2 * (0.9 + 2.47)), 'Lumen frame perimeter in metres')
-check(approx(total.call('LUMEN-GRAPHIC-FRONT'), 2 * 0.8 * 2.27 + 0.9 * 2.47), 'Lumen front graphic area')
-check(approx(total.call('LUMEN-GRAPHIC-REAR'), 2 * 0.8 * 2.27 + 0.9 * 2.47), 'Lumen rear graphic area')
+check(by['LUMEN-MODULE-800-MIDI'].all? { |u| u.graphic_unit == 'm2' } &&
+      approx(by['LUMEN-MODULE-800-MIDI'].sum(&:graphic_qty), 2 * 1.6 * 2.27, 0.05),
+      'Lumen graphic quantity is the front and rear area')
 check(total.call('LUMEN-JOIN-STRAIGHT') == 1, 'one Straight join detected where modules A and B touch collinearly')
-check(total.call('LUMEN-JOIN-INTERNAL-90') == 1 && approx(total.call('LUMEN-JOIN-POST'), 2.28), 'Internal 90 join + 37 mm post length')
+check(total.call('LUMEN-JOIN-INTERNAL-90') == 1, 'Internal 90 join is one accessory')
+check(total.call('ISOBAR-MODULE') == 1 && by['ISOBAR-MODULE'].first.graphic_qty == 1 &&
+      by['ISOBAR-MODULE'].first.graphic_unit == 'drops', 'ISObar counts graphic drops')
+check(total.call('RIPPLE-MODULE') == 1 && by['RIPPLE-MODULE'].first.graphic_qty == 2,
+      'a Ripple module with a rear graphic is two drops')
 check(scan.warnings.any? { |w| w =~ /mystery/ }, 'unrecognised ISOframe item surfaces as a warning')
 
 # ---- Parts table -----------------------------------------------------------
@@ -279,16 +289,31 @@ check(real.rows.all? { |r| %w[each per_metre per_m2].include?(r.rule) }, 'every 
 check(real.rows.none?(&:weighed?), 'shipped table carries no invented weights (all 0)')
 missing = by.keys.reject { |k| real.by_code.key?(k) }
 check(missing.empty?, "every scanned part_code exists in the shipped table (missing: #{missing.inspect})")
-check(real.rows.none? { |r| r.notes =~ /price|[$£€]/i || r.description =~ /price|[$£€]/i }, 'no prices in the shipped data')
+check(real.rows.none? { |r| r.notes =~ /[$£€]/ }, 'no currency symbols in the shipped notes')
 heads = File.read(File.join(PARTS, 'parts_table.csv')).lines.first.strip
-check(heads == 'part_code,description,product,count_rule,weight_kg_per_unit,notes,supplier_part_no,price_gbp,case_fill', 'table header columns')
+check(heads == 'part_code,product,count_rule,weight_kg_per_unit,price_gbp,graphic_weight,graphic_price_gbp,case_fill,supplier_part_no,notes',
+      'table header columns')
+check(!heads.include?('description'), 'the parts table has no description column')
+check(real.by_code['WAVE-STARTER-MIDI'].graphic_price.nil? && real.by_code['WAVE-STARTER-MIDI'].graphic_weight.nil?,
+      'a Wave module leaves graphic GBP and graphic weight blank')
+check(real.by_code['WAVE-LIGHT-FLOOD'].graphic_price == :na && real.by_code['WAVE-LIGHT-FLOOD'].graphic_weight == :na,
+      'an item with no graphic is n/a')
+check(real.rows.all? { |r| r.rule == 'each' }, 'every shipped row is one each')
 all_codes = %w[mini midi maxi].flat_map { |h| ["WAVE-STARTER-#{h.upcase}", "WAVE-EXTENSION-#{h.upcase}"] } +
             %w[small medium large].product(%w[ENCLOSED SHELF DOOR]).map { |s, v| "FABRIC-COUNTER-#{s.upcase}-#{v}" } +
             [800, 900, 1000].product(%w[MIDI MAXI]).map { |w, h| "LUMEN-MODULE-#{w}-#{h}" } +
             %w[KEYBOARD SEMI-CIRCULAR SQUARE].map { |k| "WAVE-TABLE-#{k}" } +
             %w[OVAL KIDNEY LARGE-CIRCULAR LARGE-RECTANGULAR SMALL-RECTANGULAR].map { |k| "WAVE-COUNTER-#{k}" } +
-            %w[SMALL LARGE].map { |k| "WAVE-SCREEN-#{k}" }
+            %w[SMALL LARGE].map { |k| "WAVE-SCREEN-#{k}" } +
+            %w[MINI MIDI MAXI].map { |h| "OVAL-SHELVING-#{h}" } +
+            %w[MIDI MAXI SUPER-MAXI ULTRA-MAXI].flat_map { |h|
+              ["FABRIC-STARTER-#{h}"] + [1000, 750, 500, 250].map { |w| "FABRIC-EXT-#{w}-#{h}" }
+            } +
+            %w[RIPPLE-MODULE RIPPLE-LINK ISOBAR-MODULE]
 check(all_codes.all? { |c| real.by_code.key?(c) }, 'table lists every module / accessory the scanner can emit')
+%w[WAVE-POST WAVE-FOOT WAVE-GRAPHIC FABRIC-POST LUMEN-FOOT LUMEN-FRAME LUMEN-GRAPHIC-FRONT].each do |code|
+  check(!real.by_code.key?(code), "#{code} is not a catalogue row")
+end
 
 csv = P::CsvLite.parse("a,b\r\n\"x,1\",\"say \"\"hi\"\"\"\r\n")
 check(csv == [%w[a b], ['x,1', 'say "hi"']], 'CSV reader handles quotes/commas')
@@ -300,47 +325,49 @@ st = rep0[:lines].group_by { |l| l[:status] }
 check(rep0[:total_weight_kg] == 0.0, 'no weights -> total weight 0')
 check(rep0[:unweighted_count] > 0 && st['UNWEIGHTED'], 'UNWEIGHTED lines flagged')
 check(rep0[:unweighted_count] == st['UNWEIGHTED'].size, 'unweighted count at the bottom matches flagged lines')
-check(rep0[:lines].select { |l| l[:level] == 'module' }.all? { |l| l[:status] == 'BREAKDOWN' }, 'unweighted modules show as BREAKDOWN, components listed')
-check(st['AREA ONLY'] && st['AREA ONLY'].all? { |l| l[:rule] == 'per_m2' }, 'graphic rows with no weight are AREA ONLY, not UNWEIGHTED')
-areas = rep0[:areas].map { |a| [a[:product], a[:side]] }
-check(areas.include?(%w[Wave front]) && areas.include?(%w[Fabric front]) && areas.include?(%w[Fabric rear]) &&
-      areas.include?(%w[Lumen front]) && areas.include?(%w[Lumen rear]), 'graphic area split by product and front/rear')
-check(!areas.include?(%w[Wave rear]), 'Wave has no rear graphic area')
-check(approx(rep0[:areas].last[:m2], rep0[:areas][0...-1].sum { |a| a[:m2] }), 'graphic area total = sum of rows')
+check(rep0[:lines].none? { |l| l[:part_code] =~ /POST|FOOT|FLEXILINK|GRAPHIC|FRAME|RAIL|BRACE/ },
+      'a module with no weight is still one line, not its pieces')
+wave = rep0[:lines].find { |l| l[:part_code] == 'WAVE-STARTER-MIDI' }
+check(wave && wave[:graphic_unit] == 'drops' && wave[:graphic_qty] == 1, 'the report shows the Wave drop count on the row')
+fab = rep0[:lines].find { |l| l[:part_code] == 'FABRIC-STARTER-MIDI' }
+check(fab && fab[:graphic_unit] == 'm2' && fab[:graphic_qty].to_f > 0, 'the report shows Fabric graphics as an area')
+check(rep0[:lines].none? { |l| l.key?(:description) }, 'the report has no description column')
+check(!P::Report::HEADER.include?('Description'), 'the report header has no description column')
 
 # ---- Report: weighted table (assembly vs component weighting) --------------
 weighted_text = <<~CSV
-  part_code,description,product,count_rule,weight_kg_per_unit,notes,supplier_part_no
-  WAVE-STARTER-MIDI,Starter,Wave,each,12.5,,SKU-1
-  WAVE-POST,Post,Wave,per_metre,1.5,,
-  WAVE-FOOT,Foot,Wave,each,0.8,,
-  WAVE-FLEXILINK,Flexi,Wave,each,2,,
-  WAVE-EXTENSION-MAXI,Ext,Wave,each,0,,
-  WAVE-EXTENSION-MIDI,Ext,Wave,each,0,,
-  FABRIC-POST,Post,Fabric,per_metre,0.6,,
-  FABRIC-GRAPHIC-FRONT,Gfx,Fabric,per_m2,0.25,,
-  FABRIC-RAIL-TOP,Rail,Fabric,each,1,,
-  LUMEN-FOOT,Foot,Lumen,each,0.4,,
+  part_code,product,count_rule,weight_kg_per_unit,price_gbp,graphic_weight,graphic_price_gbp,case_fill,supplier_part_no,notes
+  WAVE-STARTER-MIDI,Wave,each,12.5,100,0.4,10,,SKU-1,
+  WAVE-EXTENSION-MAXI,Wave,each,,,,,25,,
+  WAVE-EXTENSION-MIDI,Wave,per_metre,,,,,,
+  WAVE-LIGHT-FLOOD,Wave,each,1,4,n/a,n/a,,,
+  FABRIC-STARTER-MIDI,Fabric,each,,,0.2,8,,,
+  LUMEN-MODULE-800-MIDI,Lumen,each,9,,,,,,
 CSV
 wt = P::PartsTable.from_text(weighted_text)
 rep = P::Report.build(scan, wt)
 line = ->(code) { rep[:lines].find { |l| l[:part_code] == code } }
-check(line.call('WAVE-STARTER-MIDI')[:status] == 'OK' && approx(line.call('WAVE-STARTER-MIDI')[:total_weight_kg], 12.5), 'weighted module = one weighed line')
-posts = line.call('WAVE-POST')
-# Starter (2 posts) is weighed as a module -> its posts are left out. Remaining: extension Maxi post 2.465 + nested 2 x 2.265.
-check(approx(posts[:qty], 2.465 + 2.265 * 2), 'components of a weighed module are not double counted')
-check(approx(posts[:total_weight_kg], (2.465 + 2.265 * 2) * 1.5), 'per-metre weight = metres x kg/m')
-check(line.call('WAVE-FOOT')[:qty] == 3, 'Wave feet: starter feet excluded, ext + nested ext counted')
-check(line.call('WAVE-FLEXILINK')[:qty] == 1, 'flexilink: starter excluded, nested ext counted')
-check(line.call('FABRIC-RAIL-TOP')[:status] == 'RULE MISMATCH', 'table rule differing from the scanner is flagged, not weighed')
-check(line.call('LUMEN-FOOT')[:qty] == 12 && approx(line.call('LUMEN-FOOT')[:total_weight_kg], 12 * 0.4), 'component weighing when module has no weight')
-check(line.call('FABRIC-GRAPHIC-FRONT')[:status] == 'OK' && approx(line.call('FABRIC-GRAPHIC-FRONT')[:total_weight_kg], 1.9 * 2.27 * 0.25), 'per_m2 weight when given')
+check(line.call('WAVE-STARTER-MIDI')[:status] == 'OK' && approx(line.call('WAVE-STARTER-MIDI')[:total_weight_kg], 12.5),
+      'weighted module = one weighed line')
+check(line.call('WAVE-POST').nil?, 'posts are not listed beside a module')
+check(line.call('WAVE-STARTER-MIDI')[:graphic_qty] == 1 && approx(line.call('WAVE-STARTER-MIDI')[:graphic_line_price], 10),
+      'Wave graphic price is the drop count times the graphic GBP')
+check(approx(line.call('WAVE-STARTER-MIDI')[:graphic_total_weight_kg], 0.4), 'Wave graphic weight uses the drop count')
+check(line.call('WAVE-STARTER-MIDI')[:unit_price] == 100.0, 'module price stays separate from the graphic price')
+check(line.call('WAVE-EXTENSION-MIDI')[:status] == 'RULE MISMATCH', 'table rule differing from the scanner is flagged, not weighed')
+check(line.call('WAVE-LIGHT-FLOOD')[:graphic_price] == 'n/a' && line.call('WAVE-LIGHT-FLOOD')[:graphic_line_price].nil?,
+      'n/a graphics add nothing')
+fab_line = line.call('FABRIC-STARTER-MIDI')
+check(fab_line[:graphic_unit] == 'm2' && approx(fab_line[:graphic_line_price], fab_line[:graphic_qty] * 8),
+      'Fabric graphic price uses the area')
+check(line.call('LUMEN-MODULE-800-MIDI')[:qty] == 2 && approx(line.call('LUMEN-MODULE-800-MIDI')[:total_weight_kg], 18),
+      'two Lumen modules stay one row and are not opened into frames or feet')
 check(line.call('WAVE-STARTER-MIDI')[:part_no] == 'SKU-1', 'supplier part number carried through')
 check(line.call('WAVE-TABLE-KEYBOARD')[:status] == 'NOT IN TABLE', 'part missing from table is flagged NOT IN TABLE')
 sum_w = rep[:lines].sum { |l| l[:total_weight_kg] || 0 }
 check(sum_w > 0 && approx(rep[:total_weight_kg], sum_w), 'total weight = sum of weighed lines (and is not zero)')
 check(rep[:not_in_table_count] > 0 && rep[:unweighted_count] >= rep[:not_in_table_count], 'unweighted count includes not-in-table')
-check(rep[:areas].any? { |a| a[:product] == 'Wave' }, 'areas still counted from components of weighed modules')
+check(approx(rep[:total_graphic_price], 10 + fab_line[:graphic_line_price]), 'total graphics price adds the rows that have one')
 
 # ---- Output ---------------------------------------------------------------
 if ENV['PARTS_DUMP_JSON']
@@ -350,34 +377,39 @@ if ENV['PARTS_DUMP_JSON']
 end
 csv_out = P::Report.to_csv(rep)
 check(csv_out.start_with?("\uFEFF"), 'CSV has a BOM so Excel reads it as UTF-8')
-check(csv_out.include?('TOTAL WEIGHT (kg)') && csv_out.include?('UNWEIGHTED lines'), 'CSV carries total weight and unweighted count')
-check(csv_out.include?('Graphic area Fabric rear (m2)'), 'CSV carries graphic areas')
+check(csv_out.include?('TOTAL MODULE WEIGHT (kg)') && csv_out.include?('TOTAL GRAPHICS PRICE'),
+      'CSV carries module weight and total graphics price')
+check(!csv_out.include?('Description'), 'CSV has no description column')
 reparsed = P::CsvLite.parse(csv_out)
 check(reparsed[1] == P::Report::HEADER, 'CSV header row round-trips')
 tsv = P::Report.to_tsv(rep)
 check(tsv.lines.first.strip.start_with?('ISOframe Parts List') && tsv.include?("\t"), 'clipboard text is tab separated')
 
 # ---- Pricing seam ---------------------------------------------------------
-check(P::Pricing.lookup('WAVE-POST', 'lic') .nil?, 'Pricing.lookup returns nil for now')
-check(rep[:lines].all? { |l| l[:unit_price].nil? && l[:line_price].nil? }, 'no prices appear in the report')
-P::Pricing.provider = ->(code, lic) { code == 'WAVE-FOOT' && lic == 'KEY' ? 4.0 : nil }
+check(P::Pricing.lookup('WAVE-LIGHT-FLOOD', 'lic').nil?, 'Pricing.lookup returns nil for now')
+check(rep[:lines].all? { |l| l[:part_code] == 'WAVE-STARTER-MIDI' || l[:part_code] == 'WAVE-LIGHT-FLOOD' || l[:unit_price].nil? },
+      'only rows with a module GBP show a module price')
+P::Pricing.provider = ->(code, lic) { code == 'WAVE-LIGHT-FLOOD' && lic == 'KEY' ? 4.0 : nil }
 rep_p = P::Report.build(scan, wt, licence: 'KEY')
-foot = rep_p[:lines].find { |l| l[:part_code] == 'WAVE-FOOT' }
-check(foot[:unit_price] == 4.0 && approx(foot[:line_price], 12.0), 'a plugged-in provider prices lines without any other change')
+light = rep_p[:lines].find { |l| l[:part_code] == 'WAVE-LIGHT-FLOOD' }
+check(light[:unit_price] == 4.0 && approx(light[:line_price], 4.0), 'a plugged-in provider prices lines without any other change')
 P::Pricing.provider = ->(*) { raise 'server down' }
 check(P::Pricing.lookup('X').nil?, 'provider errors fall back to nil')
 P::Pricing.provider = nil
 
 require File.join(PARTS, 'rates.rb')
 gbp_text = <<~CSV
-  part_code,description,product,count_rule,weight_kg_per_unit,notes,supplier_part_no,price_gbp
-  WAVE-FOOT,Foot,Wave,each,0.4,,,8.50
+  part_code,product,count_rule,weight_kg_per_unit,price_gbp,graphic_weight,graphic_price_gbp
+  WAVE-LIGHT-FLOOD,Wave,each,0.4,8.50,n/a,n/a
+  WAVE-STARTER-MIDI,Wave,each,,,,10
 CSV
 gbp_table = P::PartsTable.from_text(gbp_text)
 book = P::Rates.load_for(nil)
 rep_eur = P::Report.build(scan, gbp_table, currency: 'EUR', rates: book)
-foot_eur = rep_eur[:lines].find { |l| l[:part_code] == 'WAVE-FOOT' }
-check(foot_eur && (foot_eur[:unit_price] - 9.95).abs < 0.001, 'a GBP price is shown in EUR at the yearly rate')
+light_eur = rep_eur[:lines].find { |l| l[:part_code] == 'WAVE-LIGHT-FLOOD' }
+starter_eur = rep_eur[:lines].find { |l| l[:part_code] == 'WAVE-STARTER-MIDI' }
+check(light_eur && (light_eur[:unit_price] - 9.95).abs < 0.001, 'a GBP price is shown in EUR at the yearly rate')
+check(starter_eur && (starter_eur[:graphic_price] - 11.70).abs < 0.001, 'graphic GBP is converted with the same yearly rate')
 check(rep_eur[:currency] == 'EUR', 'the report names the dealer currency')
 
 # ---- Items the report used to skip, and case fill -------------------------
@@ -407,17 +439,17 @@ check(scan_new.warnings.none? { |w| w =~ /Spotlight|Media Screen|Case to Counter
    FABRIC-COUNTER-SMALL-PLAIN FABRIC-COUNTER-MEDIUM-PLAIN FABRIC-COUNTER-LARGE-PLAIN
    FABRIC-COUNTER-SMALL-SHELF-DOOR FABRIC-COUNTER-MEDIUM-SHELF-DOOR FABRIC-COUNTER-LARGE-SHELF-DOOR].each do |code|
   row = real.by_code[code]
-  check(row && !row.description.to_s.empty? && row.weight.nil? && row.price_gbp.nil? && row.case_fill.nil?,
-        "#{code} has a description and a blank weight, GBP, and case fill")
+  check(row && row.weight.nil? && row.price_gbp.nil? && row.case_fill.nil? && row.graphic_price == :na,
+        "#{code} has a blank weight, GBP, and case fill, and no graphic")
 end
 check(P::Report.carry_cases_from(25) == 1, '25 percent of a case still needs one case')
 check(P::Report.carry_cases_from(100) == 1, '100 percent is one case')
 check(P::Report.carry_cases_from(125) == 2, '125 percent rounds up to two cases')
 check(P::Report.carry_cases_from(nil).nil?, 'no case fill entered means the case count is not invented')
 fill_text = <<~CSV
-  part_code,description,product,count_rule,weight_kg_per_unit,notes,supplier_part_no,price_gbp,case_fill
-  RIPPLE-MODULE,Mod,Ripple,each,0,,,,25
-  RIPPLE-SPOTLIGHT,Spot,Ripple,each,0,,,,25
+  part_code,product,count_rule,weight_kg_per_unit,price_gbp,graphic_weight,graphic_price_gbp,case_fill
+  RIPPLE-MODULE,Ripple,each,,,,,25
+  RIPPLE-SPOTLIGHT,Ripple,each,, ,n/a,n/a,25
 CSV
 fill_rep = P::Report.build(scan_new, P::PartsTable.from_text(fill_text))
 check(approx(fill_rep[:total_case_fill], 125), 'case fill adds 25 percent for each placed module and spotlight')

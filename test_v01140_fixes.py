@@ -168,12 +168,14 @@ def main():
     # --- data: no prices, template parity -----------------------------------
     table_text = read(f"{PARTS}/parts_table.csv")
     rows = list(csv.DictReader(io.StringIO(table_text)))
-    cols = ["part_code", "description", "product", "count_rule", "weight_kg_per_unit", "notes", "supplier_part_no", "price_gbp", "case_fill"]
+    cols = ["part_code", "product", "count_rule", "weight_kg_per_unit", "price_gbp", "graphic_weight", "graphic_price_gbp", "case_fill", "supplier_part_no", "notes"]
     assert_(list(rows[0].keys()) == cols, "table columns")
     assert_(all(r["count_rule"] in ("each", "per_metre", "per_m2") for r in rows), "rules")
     assert_(all(r["weight_kg_per_unit"] in ("0", "") for r in rows), "no invented weights shipped")
     assert_(all(r["price_gbp"] == "" for r in rows), "shipped GBP prices stay blank")
     assert_(all(r["case_fill"] == "" for r in rows), "shipped case fills stay blank")
+    assert_(all(r["graphic_weight"] in ("", "n/a") and r["graphic_price_gbp"] in ("", "n/a") for r in rows),
+            "shipped graphic weight and GBP stay blank or n/a")
     assert_(len({r["part_code"] for r in rows}) == len(rows), "unique part codes")
     assert_(not re.search(r"[$£€]", table_text), "no currency symbols in the shipped table")
     dlg = read(f"{PARTS}/dialog.html")

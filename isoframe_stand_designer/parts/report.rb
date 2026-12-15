@@ -4,16 +4,14 @@
 # Pure data in, plain Hash out (no SketchUp calls), so it is unit-testable and
 # the dialog / CSV / clipboard all render the same thing.
 #
-# Weights: a part counts toward the total weight only when its table weight is
-# a positive number. Everything else is flagged, never silently zero:
-#   UNWEIGHTED     weight blank/0 in the table
+# Each line is one sellable item. Its weight and price exclude the graphic.
+# Graphics weight and graphics price are separate columns on that same line.
+# Wave, Ripple, and ISObar multiply those by the drop count. Lumen and Fabric
+# multiply them by the graphic area in square metres. n/a adds nothing.
+#   UNWEIGHTED     module weight blank or 0
 #   NOT IN TABLE   the scanner found a part_code the table does not have
-#   RULE MISMATCH  table count_rule differs from how the scanner measures it
-#   BREAKDOWN      a module line whose components are listed (and weighed) below
-#   AREA ONLY      a graphic row with no weight; its area is in the area table
-#   OK             weighed
-# A module (assembly) with a positive table weight replaces its components:
-# the components are then left out so nothing is weighed twice.
+#   RULE MISMATCH  table count_rule differs from how the scanner counts it
+#   OK             module weight is a positive number
 
 module ISOframe
   module StandDesigner
@@ -21,17 +19,14 @@ module ISOframe
       module Report
         module_function
 
-        PRODUCT_ORDER = %w[Wave Fabric Lumen Ripple].freeze
+        PRODUCT_ORDER = %w[Wave Fabric Lumen Ripple ISObar].freeze
         UNITS = { 'each' => 'ea', 'per_metre' => 'm', 'per_m2' => 'm2' }.freeze
 
         def build(scan, table, licence: nil, pricing: Pricing, model_name: '', currency: 'GBP', rates: nil)
           code = currency.to_s.strip.upcase
           code = 'GBP' unless %w[GBP EUR SEK].include?(code)
           usages = scan.usages
-          weighed_asm = weighed_assemblies(usages, table)
-          considered = usages.reject { |u| u.parent && weighed_asm.include?(u.parent) }
-
-          lines = aggregate(considered, table, licence, pricing, weighed_asm, code, rates)
+          lines = aggregate(usages, table, licence, pricing, code, rates)
           lines.sort_by! do |l|
             [PRODUCT_ORDER.index(l[:product]) || 99, l[:table_index] || 1_000_000, l[:part_code]]
           end
@@ -41,6 +36,8 @@ module ISOframe
           lines.each { |l| counts[l[:status]] += 1 }
           unweighted = counts['UNWEIGHTED'] + counts['NOT IN TABLE'] + counts['RULE MISMATCH']
           priced = lines.map { |l| l[:line_price] }.compact
+          gfx_priced = lines.map { |l| l[:graphic_line_price] }.select { |v| v.is_a?(Numeric) }
+          gfx_weighed = lines.map { |l| l[:graphic_total_weight_kg] }.select { |v| v.is_a?(Numeric) }
           fills = lines.map { |l| l[:line_case_fill] }.compact
           total_case_fill = fills.empty? ? nil : fills.sum.round(2)
           rate = if defined?(Rates) && Rates.respond_to?(:factor)
@@ -55,6 +52,8 @@ module ISOframe
             rate_per_gbp: rate,
             rates_source: rates && rates[:source] ? rates[:source].to_s : '',
             total_price: priced.empty? ? nil : priced.sum.round(2),
+            total_graphic_price: gfx_priced.empty? ? nil : gfx_priced.sum.round(2),
+            total_graphic_weight_kg: gfx_weighed.empty? ? nil : gfx_weighed.sum.round(3),
             total_case_fill: total_case_fill,
             carry_cases: carry_cases_from(total_case_fill),
             lines: lines,
@@ -63,7 +62,7 @@ module ISOframe
             not_in_table_count: counts['NOT IN TABLE'],
             weighed_count: counts['OK'],
             line_count: lines.size,
-            areas: areas(usages),
+            areas: [],
             items: items(scan),
             warnings: scan.warnings + table.problems.map { |p| "Parts table: #{p}" },
             table_source: table.source.to_s,
@@ -71,38 +70,29 @@ module ISOframe
           }
         end
 
-        def weighed_assemblies(usages, table)
-          set = {}
-          usages.each do |u|
-            next unless u.assembly
-            row = table.by_code[u.part_code]
-            set[u.part_code] = true if row && row.weighed? && row.rule == 'each'
-          end
-          set
-        end
-
-        def aggregate(usages, table, licence, pricing, weighed_asm, currency, rates)
+        def aggregate(usages, table, licence, pricing, currency, rates)
           groups = {}
           usages.each do |u|
             g = (groups[u.part_code] ||= {
               part_code: u.part_code, product: u.product, rule: u.rule, assembly: u.assembly,
-              qty: 0.0, cuts: Hash.new(0)
+              qty: 0.0, graphic_qty: nil, graphic_unit: nil
             })
             g[:qty] += u.qty
-            g[:cuts][u.length_mm.round] += 1 if u.length_mm
+            if u.graphic_unit
+              g[:graphic_unit] ||= u.graphic_unit
+              g[:graphic_qty] = g[:graphic_qty].to_f + u.graphic_qty.to_f
+            end
           end
-          groups.values.map { |g| line_for(g, table, licence, pricing, weighed_asm, currency, rates) }
+          groups.values.map { |g| line_for(g, table, licence, pricing, currency, rates) }
         end
 
-        def line_for(g, table, licence, pricing, weighed_asm, currency = 'GBP', rates = nil)
+        def line_for(g, table, licence, pricing, currency = 'GBP', rates = nil)
           row = table.by_code[g[:part_code]]
           unit_weight = row && row.weighed? ? row.weight : nil
           status =
             if row.nil? then 'NOT IN TABLE'
             elsif row.rule != g[:rule] then 'RULE MISMATCH'
-            elsif g[:assembly] && !weighed_asm[g[:part_code]] then 'BREAKDOWN'
             elsif unit_weight then 'OK'
-            elsif g[:rule] == 'per_m2' then 'AREA ONLY'
             else 'UNWEIGHTED'
             end
           unit_weight = nil unless status == 'OK'
@@ -111,27 +101,52 @@ module ISOframe
           gbp = row.price_gbp if gbp.nil? && row && row.respond_to?(:price_gbp)
           price = shown_price(gbp, currency, rates)
           unit_case = row && row.respond_to?(:case_fill) ? row.case_fill : nil
-          pieces = case_pieces(g)
-          line_case = unit_case.nil? ? nil : (unit_case.to_f * pieces).round(2)
+          line_case = unit_case.nil? ? nil : (unit_case.to_f * qty).round(2)
+          graphic = graphic_figures(row, g, currency, rates)
           {
             part_code: g[:part_code],
             part_no: row ? row.supplier_part_no.to_s : '',
-            description: row ? row.description : '(not in parts table)',
             product: row ? (row.product.empty? ? g[:product] : row.product) : g[:product],
             rule: g[:rule],
-            unit: UNITS[g[:rule]],
+            unit: UNITS[g[:rule]] || 'ea',
             qty: qty,
             unit_weight_kg: unit_weight,
             total_weight_kg: unit_weight ? (unit_weight * g[:qty]).round(3) : nil,
             status: status,
-            level: g[:assembly] ? 'module' : 'part',
-            cuts: cut_text(g[:cuts]),
+            level: 'module',
             notes: row ? row.notes : '',
             table_index: row ? row.index : nil,
             unit_price: price,
             line_price: price ? (price * g[:qty]).round(2) : nil,
             case_fill: unit_case,
             line_case_fill: line_case
+          }.merge(graphic)
+        end
+
+        # Graphic price and weight stay off the module price and module weight.
+        # n/a contributes nothing. Blank is not entered, so it is not zero.
+        def graphic_figures(row, g, currency, rates)
+          unit_name = g[:graphic_unit]
+          qty = g[:graphic_qty]
+          gw = row && row.respond_to?(:graphic_weight) ? row.graphic_weight : nil
+          gp = row && row.respond_to?(:graphic_price) ? row.graphic_price : nil
+          if gw == :na || gp == :na
+            return {
+              graphic_unit: 'n/a', graphic_qty: nil,
+              graphic_weight: 'n/a', graphic_total_weight_kg: nil,
+              graphic_price: 'n/a', graphic_line_price: nil
+            }
+          end
+          weight = gw.is_a?(Numeric) ? gw : nil
+          unit_price = gp.is_a?(Numeric) ? shown_price(gp, currency, rates) : nil
+          measure = qty.to_f
+          {
+            graphic_unit: unit_name || '',
+            graphic_qty: unit_name ? (unit_name == 'drops' ? measure.round : measure.round(3)) : nil,
+            graphic_weight: weight,
+            graphic_total_weight_kg: weight && unit_name ? (weight * measure).round(3) : nil,
+            graphic_price: unit_price,
+            graphic_line_price: unit_price && unit_name ? (unit_price * measure).round(2) : nil
           }
         end
 
@@ -187,11 +202,14 @@ module ISOframe
           code = currency.to_s.strip.upcase
           code = 'GBP' unless %w[GBP EUR SEK].include?(code)
           [
-            'Part code', 'Part no.', 'Description', 'Product', 'Quantity', 'Unit',
-            'Unit weight (kg)', 'Total weight (kg)',
-            "Unit price (#{code})", "Line price (#{code})",
+            'Part code', 'Part no.', 'Product', 'Quantity', 'Unit',
+            'Module weight (kg)', 'Module total weight (kg)',
+            "Module price (#{code})", "Module line price (#{code})",
+            'Graphics', 'Graphics qty',
+            'Graphics weight', 'Graphics total weight (kg)',
+            "Graphics price (#{code})", "Total graphics price (#{code})",
             'Case fill (%)', 'Line fill (%)',
-            'Status', 'Cut lengths', 'Notes'
+            'Status', 'Notes'
           ]
         end
 
@@ -205,20 +223,25 @@ module ISOframe
         def table_rows(rep)
           rep[:lines].map do |l|
             [
-              l[:part_code], l[:part_no], l[:description], l[:product], fmt(l[:qty]), l[:unit],
+              l[:part_code], l[:part_no], l[:product], fmt(l[:qty]), l[:unit],
               fmt(l[:unit_weight_kg]), fmt(l[:total_weight_kg]),
               money(l[:unit_price]), money(l[:line_price]),
+              l[:graphic_unit].to_s, fmt(l[:graphic_qty]),
+              cell(l[:graphic_weight]), cell(l[:graphic_total_weight_kg]),
+              cell(l[:graphic_price], money: true), cell(l[:graphic_line_price], money: true),
               fmt(l[:case_fill]), fmt(l[:line_case_fill]),
-              l[:status], l[:cuts], l[:notes]
+              l[:status], l[:notes]
             ]
           end
         end
 
         def summary_rows(rep)
           rows = []
-          rows << ['TOTAL WEIGHT (kg)', fmt(rep[:total_weight_kg])]
+          rows << ['TOTAL MODULE WEIGHT (kg)', fmt(rep[:total_weight_kg])]
+          rows << ['TOTAL GRAPHICS WEIGHT (kg)', rep[:total_graphic_weight_kg].nil? ? '' : fmt(rep[:total_graphic_weight_kg])]
           cur = rep[:currency].to_s.empty? ? 'GBP' : rep[:currency]
-          rows << ["TOTAL PRICE (#{cur})", rep[:total_price].nil? ? '' : format('%.2f', rep[:total_price])]
+          rows << ["TOTAL MODULE PRICE (#{cur})", rep[:total_price].nil? ? '' : format('%.2f', rep[:total_price])]
+          rows << ["TOTAL GRAPHICS PRICE (#{cur})", rep[:total_graphic_price].nil? ? '' : format('%.2f', rep[:total_graphic_price])]
           rows << ['Currency', cur]
           rows << ['Rate per 1 GBP', cur == 'GBP' ? '1' : fmt(rep[:rate_per_gbp])]
           rows << ['CASE FILL TOTAL (%)', rep[:total_case_fill].nil? ? '' : fmt(rep[:total_case_fill])]
@@ -226,10 +249,6 @@ module ISOframe
           rows << ['Lines weighed', rep[:weighed_count].to_s]
           rows << ['UNWEIGHTED lines (missing weight)', rep[:unweighted_count].to_s]
           rows << ['Parts not in table', rep[:not_in_table_count].to_s]
-          rep[:areas].each do |a|
-            label = a[:side] == 'total' ? 'Graphic area TOTAL (m2)' : "Graphic area #{a[:product]} #{a[:side]} (m2)"
-            rows << [label, fmt(a[:m2])]
-          end
           rows << ['Parts table', rep[:table_source]]
           rep[:warnings].each { |w| rows << ['WARNING', w] }
           rows
@@ -238,6 +257,12 @@ module ISOframe
         def money(v)
           return '' if v.nil?
           format('%.2f', v.to_f)
+        end
+
+        def cell(v, money: false)
+          return 'n/a' if v == :na || v == 'n/a'
+          return '' if v.nil?
+          money ? money(v) : fmt(v)
         end
 
         def to_csv(rep)
