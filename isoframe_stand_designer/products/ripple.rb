@@ -8,7 +8,7 @@
 # right end of the previous one. Height is asked once, then reused.
 # Insert FlexiLink puts one upright sheet in a gap that has a module on
 # each side. Every such gap can hold one. A sheet cannot sit at a free end.
-# The sheet stays on the 189.5 mm plane and is 31.2 mm up. It is not a floor sitter.
+# The sheet stays on the 189.5 mm plane and is 52.6 mm up. It is not a floor sitter.
 # The sheet is 800 mm along its length at every angle, and a bend carries
 # the modules on the swinging side so the run stays joined.
 # Flex fixes the hinge on the left or the right. The angle is in the
@@ -88,9 +88,10 @@ module ISOframe
         # forward of that plane. Do not move it.
         GRAPHIC_PLANE_FROM_FRONT_MM = 189.5
         SHEET_TOWARD_FRONT_MM = 1.6
-        # 64.4 mm, then 33.2 mm lower, then 0.1 mm higher than v0.1.165.
-        # The front-to-back plane is unchanged. The link is not a floor sitter.
-        SHEET_LIFT_MM = 0.1
+        # 64.4 mm, then 33.2 mm lower, then 0.1 mm higher than v0.1.165,
+        # then 21.3 mm higher. The front-to-back plane is unchanged.
+        # The link is not a floor sitter, and the modules are not moved.
+        SHEET_LIFT_MM = 0.1 + 21.3
         SHEET_UP_MM = 64.4 - 33.2 + SHEET_LIFT_MM
         # Drag and typed angle. Inclusive.
         FLEX_LIMIT_DEG = 180.0

@@ -3956,8 +3956,8 @@ check((RP::GRAPHIC_PLANE_FROM_FRONT_MM - 189.5).abs < 1e-9,
       'R4 the confirmed plane stays 189.5 mm back from the front')
 check((RP.sheet_shift_y_mm - (189.5 - 1.1 - 1.6)).abs < 1e-6,
       'R4 the flex sheet is 1.6 mm forward of the confirmed plane')
-check((RP.sheet_up_mm - (64.4 - 33.2 + 0.1)).abs < 1e-6,
-      'R4 the flex sheet is 0.1 mm higher than v0.1.165')
+check((RP.sheet_up_mm - (64.4 - 33.2 + 0.1 + 21.3)).abs < 1e-6,
+      'R4 the flex sheet is 21.3 mm higher and the plane is unchanged')
 check(RP.flex_side_label(42) == '42°' && src.include?("color: 'green'"),
       'R4 a green mark on the flexed side shows the angle')
 check(RP.flex_status(15, 'left').include?('15°') && RP.flex_status(15, 'left').include?('LEFT'),
@@ -4083,8 +4083,8 @@ check(src.include?('PLAIN_GRAPHIC_RGB = [255, 255, 255]') && src.include?('def g
 check(RP.graphic_colour?([255, 255, 255]) && RP.graphic_colour?(nil) && RP.graphic_colour?([220, 220, 210]),
       'R11 white, no colour, and the old grey can all be the graphic')
 check(!RP.graphic_colour?([168, 172, 176]), 'R11 the frame metal is not the graphic')
-check((RP.sheet_shift_y_mm - (189.5 - 1.1 - 1.6)).abs < 1e-6 && (RP.sheet_up_mm - 31.3).abs < 1e-6,
-      'R11 the flex plane stays locked and the sheet is 0.1 mm higher')
+check((RP.sheet_shift_y_mm - (189.5 - 1.1 - 1.6)).abs < 1e-6 && (RP.sheet_up_mm - 52.6).abs < 1e-6,
+      'R11 the flex plane stays locked and the sheet is 21.3 mm higher')
 sheet_path = RP.link_sheet_plan(0)
 sheet_mid = sheet_path[sheet_path.size / 2]
 thick = RP.thickness_dir(sheet_mid, sheet_path)
@@ -4237,6 +4237,23 @@ expect_x = 800.mm + Math.cos(ang) * 50.mm
 expect_y = Math.sin(ang) * 50.mm
 check((butt.origin.x - expect_x).abs < 1.mm && (butt.origin.y - expect_y).abs < 1.mm,
       'ISObar 30 the next left edge meets the previous right edge')
+end_on_starter = iso.butt_transform(prev, next_def, 30)
+check((end_on_starter.origin.x - butt.origin.x).abs < 1e-6 &&
+      (end_on_starter.origin.y - butt.origin.y).abs < 1e-6 &&
+      (end_on_starter.xaxis.x - butt.xaxis.x).abs < 1e-6,
+      'ISObar 30 an end on the starter uses the same joint as an extension')
+nx, ny, nz = iso.orthonormal_up(Geom::Vector3d.new(2.0, 0.5, 4.0))
+check((Math.sqrt(nx.x * nx.x + nx.y * nx.y) - 1).abs < 1e-6 && nz.z == 1 && nx.z.abs < 1e-9,
+      'ISObar 30 the joint axes stay unit length')
+check((nx.x * ny.x + nx.y * ny.y).abs < 1e-6 && (Math.sqrt(ny.x * ny.x + ny.y * ny.y) - 1).abs < 1e-6,
+      'ISObar 30 the joint axes are not sheared')
+check(iso.follow_gate(%w[starter]) == :ok && iso.follow_gate(%w[starter extension]) == :ok,
+      'ISObar 30 an extension or an end can clip straight onto the starter')
+check(iso.follow_gate(%w[starter end]) == :closed && iso.follow_gate(%w[extension]) == :need_starter,
+      'ISObar 30 an end closes the run, and a follow-on still needs a starter')
+iso_place = File.read(File.join(base, 'products/isobar.rb'))
+check(iso_place.include?('rigid * inner') && iso_place.include?('def follow_gate'),
+      'ISObar 30 the file transform stays outside the rigid joint')
 iso_src = File.read(File.join(base, 'products/isobar.rb'))
 check(iso_src.include?('ISObar-30-starter.skp') && iso_src.include?('ISObar-30-extension.skp') &&
       iso_src.include?('ISObar-30-end.skp'),

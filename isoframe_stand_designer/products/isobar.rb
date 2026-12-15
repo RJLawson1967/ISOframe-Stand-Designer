@@ -14,6 +14,7 @@ module ISOframe
         KEY_ROLE = 'isobar_role'
         KEY_RUN = 'isobar_run'
         KEY_INDEX = 'isobar_index'
+        KEY_INNER = 'isobar_inner'
 
         THIRTY = [
           { role: 'starter', file: 'ISObar-30-starter.skp', code: 'ISOBAR-30-STARTER', label: '30° Starter' },
@@ -94,6 +95,16 @@ module ISOframe
           members.any? { |ent| Attributes.get(ent, KEY_ROLE).to_s == 'starter' }
         end
 
+        # An extension or an end clips onto the open right end. The end does
+        # not wait for an extension: starter then end is a short counter.
+        # An end already on the run closes it.
+        def follow_gate(roles)
+          list = Array(roles).map(&:to_s)
+          return :need_starter unless list.include?('starter')
+          return :closed if list.include?('end')
+          :ok
+        end
+
         # The module at the open right end of a run that still needs pieces.
         def open_tail(model)
           selected = modules_in(model).find { |ent| model.selection.include?(ent) } if model.selection
@@ -111,29 +122,101 @@ module ISOframe
           { run: run_id, tail: tail, members: members }
         end
 
-        # Next module frame. The new module's left (min X) meets the previous
-        # module's right (max X). A 30 degree module then yaws 30 degrees
-        # about the vertical at that joint. The mesh itself is not edited.
-        def butt_transform(prev, new_defn, angle_deg)
-          prev_bb = prev.definition.bounds
-          new_bb = new_defn.bounds
-          raise 'ISObar module has no size to clip.' if prev_bb.nil? || prev_bb.empty? || new_bb.nil? || new_bb.empty?
+        # The placed mesh is the file's own component transform, then a rigid
+        # move. The rigid move is a translation and a yaw. It has no scale
+        # and no shear, so an extension or an end cannot inherit the previous
+        # module's axes. Starter to extension, extension to end, and starter
+        # to end all use this same joint: the new left meets the previous right,
+        # then the new module yaws about the vertical.
+        def butt_transform(prev, new_defn, angle_deg, prev_inner = nil, new_inner = nil)
+          prev_inner = Geom::Transformation.new if prev_inner.nil?
+          new_inner = Geom::Transformation.new if new_inner.nil?
+          rigid = rigid_of(prev.transformation, prev_inner)
+          _right_min, prev_right = extent_x(prev.definition, prev_inner)
+          new_left, _new_right = extent_x(new_defn, new_inner)
           ang = angle_deg.to_f * Math::PI / 180.0
           c = Math.cos(ang)
           s = Math.sin(ang)
-          px = prev.transformation.xaxis
-          py = prev.transformation.yaxis
-          pz = prev.transformation.zaxis
-          nx = Geom::Vector3d.new(c * px.x - s * px.y, s * px.x + c * px.y, px.z)
-          ny = Geom::Vector3d.new(c * py.x - s * py.y, s * py.x + c * py.y, py.z)
-          joint = Geom::Point3d.new(prev_bb.max.x, 0, 0).transform(prev.transformation)
-          left = new_bb.min.x.to_f
+          px = rigid.xaxis
+          yawed = Geom::Vector3d.new(c * px.x - s * px.y, s * px.x + c * px.y, 0)
+          nx, ny, nz = orthonormal_up(yawed)
+          joint = Geom::Point3d.new(prev_right, 0, 0).transform(rigid)
           origin = Geom::Point3d.new(
-            joint.x - nx.x * left,
-            joint.y - nx.y * left,
-            joint.z - nx.z * left
+            joint.x - nx.x * new_left,
+            joint.y - nx.y * new_left,
+            joint.z - nx.z * new_left
           )
-          Geom::Transformation.new(nx, ny, pz, origin)
+          Geom::Transformation.new(nx, ny, nz, origin)
+        end
+
+        # Drop scale and shear. Z stays vertical. Y is rebuilt from X so the
+        # axes are unit length and perpendicular.
+        def orthonormal_up(x_axis)
+          flat = Geom::Vector3d.new(x_axis.x.to_f, x_axis.y.to_f, 0)
+          nx = unit_vec(flat)
+          ny = Geom::Vector3d.new(-nx.y, nx.x, 0)
+          nz = Geom::Vector3d.new(0, 0, 1)
+          [nx, ny, nz]
+        end
+
+        def unit_vec(v)
+          len = Math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
+          raise 'ISObar module has no direction to clip along.' if len < 1e-9
+          Geom::Vector3d.new(v.x / len, v.y / len, v.z / len)
+        end
+
+        # The rigid frame that was applied outside the file's own transform.
+        def rigid_of(placed, inner)
+          recovered = placed * inner.inverse
+          nx, ny, nz = orthonormal_up(recovered.xaxis)
+          Geom::Transformation.new(nx, ny, nz, recovered.origin)
+        end
+
+        def extent_x(defn, inner)
+          bb = defn.bounds
+          raise 'ISObar module has no size to clip.' if bb.nil? || bb.empty?
+          xs = box_corners(bb).map { |point| point.transform(inner).x }
+          [xs.min, xs.max]
+        end
+
+        def box_corners(bb)
+          [bb.min.x, bb.max.x].product([bb.min.y, bb.max.y], [bb.min.z, bb.max.z]).map do |x, y, z|
+            Geom::Point3d.new(x, y, z)
+          end
+        end
+
+        def remember_inner!(inst, inner)
+          nums = pose_numbers(inner)
+          Attributes.set(inst, KEY_INNER, nums.join(','))
+        end
+
+        def stored_inner(inst)
+          raw = Attributes.get(inst, KEY_INNER).to_s
+          return nil if raw.empty?
+          Geom::Transformation.new(raw.split(',').map(&:to_f))
+        rescue StandardError
+          nil
+        end
+
+        def pose_numbers(tr)
+          x = tr.xaxis
+          y = tr.yaxis
+          z = tr.zaxis
+          o = tr.origin
+          [x.x, x.y, x.z, 0, y.x, y.y, y.z, 0, z.x, z.y, z.z, 0, o.x, o.y, o.z, 1]
+        end
+
+        def inner_of(inst, model)
+          stored_inner(inst) || inner_for_role(model, Attributes.get(inst, KEY_ROLE))
+        end
+
+        def inner_for_role(model, role)
+          spec = spec_for('30', role)
+          return Geom::Transformation.new unless spec
+          _defn, inner = load_piece(model, spec)
+          inner || Geom::Transformation.new
+        rescue StandardError
+          Geom::Transformation.new
         end
 
         def sit_on_floor!(inst, model)
@@ -209,12 +292,13 @@ module ISOframe
               world = Geom::Transformation.translation(Geom::Vector3d.new(origin.x, origin.y, origin.z))
               inst = model.active_entities.add_instance(defn, world * inner)
               inst.name = "ISOframe ISObar #{@spec[:label]}"
+              ISObar.remember_inner!(inst, inner)
               ISObar.tag!(inst, @spec, "run-#{Time.now.to_i}", 1)
               ISObar.sit_on_floor!(inst, model)
               model.selection.clear
               model.selection.add(inst)
               model.commit_operation
-              Sketchup.status_text = 'ISObar 30° starter placed. Add extensions, then the end, on the right.'
+              Sketchup.status_text = 'ISObar 30° starter placed. Add an extension or the end on the right.'
             rescue StandardError => e
               model.abort_operation
               UI.messagebox("ISObar starter failed:\n#{e.message}")
@@ -227,19 +311,22 @@ module ISOframe
               UI.messagebox('Place a 30° starter first. Extensions and the end clip onto that run.')
               return
             end
-            if ISObar.run_closed?(info[:members])
-              UI.messagebox('That run already has an end. Place a new 30° starter to start another counter.')
+            roles = info[:members].map { |ent| Attributes.get(ent, ISObar::KEY_ROLE).to_s }
+            case ISObar.follow_gate(roles)
+            when :need_starter
+              UI.messagebox('Place a 30° starter first. An extension or the end clips onto that starter.')
               return
-            end
-            unless ISObar.run_has_starter?(info[:members])
-              UI.messagebox('A finished ISObar counter needs a starter before an extension or an end.')
+            when :closed
+              UI.messagebox('That run already has an end. Place a new 30° starter to start another counter.')
               return
             end
             model.start_operation('Place ISObar', true)
             begin
-              defn, _inner = ISObar.load_piece(model, @spec)
-              tr = ISObar.butt_transform(info[:tail], defn, ISObar::ANGLE)
-              inst = model.active_entities.add_instance(defn, tr)
+              defn, inner = ISObar.load_piece(model, @spec)
+              prev_inner = ISObar.inner_of(info[:tail], model)
+              rigid = ISObar.butt_transform(info[:tail], defn, ISObar::ANGLE, prev_inner, inner)
+              inst = model.active_entities.add_instance(defn, rigid * inner)
+              ISObar.remember_inner!(inst, inner)
               inst.name = "ISOframe ISObar #{@spec[:label]}"
               index = Attributes.get(info[:tail], ISObar::KEY_INDEX).to_i + 1
               ISObar.tag!(inst, @spec, info[:run], index)
