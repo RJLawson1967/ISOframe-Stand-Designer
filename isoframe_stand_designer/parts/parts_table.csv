@@ -6,14 +6,14 @@ WAVE-EXTENSION-MINI,Wave,each,,,,,,,Graphic weight and graphic GBP are per drop.
 WAVE-EXTENSION-MIDI,Wave,each,,,,,,,Graphic weight and graphic GBP are per drop. One drop is one graphic panel.
 WAVE-EXTENSION-MAXI,Wave,each,,,,,,,Graphic weight and graphic GBP are per drop. One drop is one graphic panel.
 WAVE-LIGHT-FLOOD,Wave,each,,,n/a,n/a,,,No graphic.
-WAVE-TABLE-KEYBOARD,Wave,each,,,n/a,n/a,,,No graphic.
-WAVE-TABLE-SEMI-CIRCULAR,Wave,each,,,n/a,n/a,,,No graphic.
-WAVE-TABLE-SQUARE,Wave,each,,,n/a,n/a,,,No graphic.
-WAVE-COUNTER-OVAL,Wave,each,,,n/a,n/a,,,No graphic.
-WAVE-COUNTER-KIDNEY,Wave,each,,,n/a,n/a,,,No graphic.
-WAVE-COUNTER-LARGE-CIRCULAR,Wave,each,,,n/a,n/a,,,No graphic.
-WAVE-COUNTER-LARGE-RECTANGULAR,Wave,each,,,n/a,n/a,,,No graphic.
-WAVE-COUNTER-SMALL-RECTANGULAR,Wave,each,,,n/a,n/a,,,No graphic.
+WAVE-TABLE-KEYBOARD,Wave,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+WAVE-TABLE-SEMI-CIRCULAR,Wave,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+WAVE-TABLE-SQUARE,Wave,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+WAVE-COUNTER-OVAL,Wave,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+WAVE-COUNTER-KIDNEY,Wave,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+WAVE-COUNTER-LARGE-CIRCULAR,Wave,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+WAVE-COUNTER-LARGE-RECTANGULAR,Wave,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+WAVE-COUNTER-SMALL-RECTANGULAR,Wave,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
 WAVE-SCREEN-SMALL,Wave,each,,,n/a,n/a,,,No graphic.
 WAVE-SCREEN-LARGE,Wave,each,,,n/a,n/a,,,No graphic.
 OVAL-SHELVING-MINI,Wave,each,,,n/a,n/a,,,No graphic.

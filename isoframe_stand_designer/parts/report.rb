@@ -121,29 +121,33 @@ module ISOframe
         end
 
         # Graphic price and weight stay off the module price and module weight.
-        # n/a contributes nothing. Blank is not entered, so it is not zero.
+        # n/a in one graphic column adds nothing for that column. A number in the
+        # other column still counts. Blank is not entered, so it is not zero.
         def graphic_figures(row, g, currency, rates)
           unit_name = g[:graphic_unit]
           qty = g[:graphic_qty]
           gw = row && row.respond_to?(:graphic_weight) ? row.graphic_weight : nil
           gp = row && row.respond_to?(:graphic_price) ? row.graphic_price : nil
-          if gw == :na || gp == :na
-            return {
-              graphic_unit: 'n/a', graphic_qty: nil,
-              graphic_weight: 'n/a', graphic_total_weight_kg: nil,
-              graphic_price: 'n/a', graphic_line_price: nil
-            }
-          end
           weight = gw.is_a?(Numeric) ? gw : nil
           unit_price = gp.is_a?(Numeric) ? shown_price(gp, currency, rates) : nil
-          measure = qty.to_f
+          if unit_name.nil? && weight.nil? && unit_price.nil?
+            return {
+              graphic_unit: (gw == :na || gp == :na) ? 'n/a' : '',
+              graphic_qty: nil,
+              graphic_weight: gw == :na ? 'n/a' : nil,
+              graphic_total_weight_kg: nil,
+              graphic_price: gp == :na ? 'n/a' : nil,
+              graphic_line_price: nil
+            }
+          end
+          measure = unit_name ? qty.to_f : nil
           {
             graphic_unit: unit_name || '',
-            graphic_qty: unit_name ? (unit_name == 'drops' ? measure.round : measure.round(3)) : nil,
-            graphic_weight: weight,
-            graphic_total_weight_kg: weight && unit_name ? (weight * measure).round(3) : nil,
-            graphic_price: unit_price,
-            graphic_line_price: unit_price && unit_name ? (unit_price * measure).round(2) : nil
+            graphic_qty: measure.nil? ? nil : (unit_name == 'drops' ? measure.round : measure.round(3)),
+            graphic_weight: gw == :na ? 'n/a' : weight,
+            graphic_total_weight_kg: weight && measure ? (weight * measure).round(3) : nil,
+            graphic_price: gp == :na ? 'n/a' : unit_price,
+            graphic_line_price: unit_price && measure ? (unit_price * measure).round(2) : nil
           }
         end
 

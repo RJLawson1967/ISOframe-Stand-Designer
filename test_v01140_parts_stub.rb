@@ -253,7 +253,11 @@ check(by['WAVE-EXTENSION-MAXI'].first.graphic_qty == 1, 'a Wave extension with o
 end
 check(total.call('WAVE-LIGHT-FLOOD') == 1, 'flood light counted from the light_left flag only')
 check(total.call('WAVE-TABLE-KEYBOARD') == 1, 'keyboard table sibling counted')
+check(by['WAVE-TABLE-KEYBOARD'].first.graphic_unit == 'drops' && by['WAVE-TABLE-KEYBOARD'].first.graphic_qty == 1,
+      'a Wave table attachment counts one graphic wrap')
 check(total.call('WAVE-COUNTER-OVAL') == 1, 'oval counter counted')
+check(by['WAVE-COUNTER-OVAL'].first.graphic_unit == 'drops' && by['WAVE-COUNTER-OVAL'].first.graphic_qty == 1,
+      'a free-standing counter counts one graphic wrap')
 check(total.call('WAVE-SCREEN-SMALL') == 1, 'media screen counted')
 check(total.call('OVAL-SHELVING-MIDI') == 1, 'Oval shelving is its own line')
 check(!by.key?('WAVE-EXTENSION-MIDI') || by['WAVE-EXTENSION-MIDI'].none? { |u| u.source == 'Oval shelving' },
@@ -298,6 +302,10 @@ check(real.by_code['WAVE-STARTER-MIDI'].graphic_price.nil? && real.by_code['WAVE
       'a Wave module leaves graphic GBP and graphic weight blank')
 check(real.by_code['WAVE-LIGHT-FLOOD'].graphic_price == :na && real.by_code['WAVE-LIGHT-FLOOD'].graphic_weight == :na,
       'an item with no graphic is n/a')
+check(real.by_code['WAVE-TABLE-KEYBOARD'].graphic_price.nil? && real.by_code['WAVE-TABLE-KEYBOARD'].graphic_weight.nil?,
+      'a Wave table wrap leaves graphic GBP and graphic weight blank')
+check(real.by_code['WAVE-COUNTER-OVAL'].graphic_price.nil?,
+      'a free-standing counter wrap leaves graphic GBP blank')
 check(real.rows.all? { |r| r.rule == 'each' }, 'every shipped row is one each')
 all_codes = %w[mini midi maxi].flat_map { |h| ["WAVE-STARTER-#{h.upcase}", "WAVE-EXTENSION-#{h.upcase}"] } +
             %w[small medium large].product(%w[ENCLOSED SHELF DOOR]).map { |s, v| "FABRIC-COUNTER-#{s.upcase}-#{v}" } +
@@ -358,6 +366,20 @@ check(line.call('WAVE-STARTER-MIDI')[:unit_price] == 100.0, 'module price stays 
 check(line.call('WAVE-EXTENSION-MIDI')[:status] == 'RULE MISMATCH', 'table rule differing from the scanner is flagged, not weighed')
 check(line.call('WAVE-LIGHT-FLOOD')[:graphic_price] == 'n/a' && line.call('WAVE-LIGHT-FLOOD')[:graphic_line_price].nil?,
       'n/a graphics add nothing')
+wrap_text = <<~CSV
+  part_code,product,count_rule,weight_kg_per_unit,price_gbp,graphic_weight,graphic_price_gbp
+  WAVE-TABLE-KEYBOARD,Wave,each,,,n/a,30
+  WAVE-COUNTER-OVAL,Wave,each,,,,12
+CSV
+wrap_rep = P::Report.build(scan, P::PartsTable.from_text(wrap_text))
+wrap_line = ->(code) { wrap_rep[:lines].find { |l| l[:part_code] == code } }
+check(wrap_line.call('WAVE-TABLE-KEYBOARD')[:graphic_qty] == 1 &&
+      wrap_line.call('WAVE-TABLE-KEYBOARD')[:graphic_weight] == 'n/a' &&
+      approx(wrap_line.call('WAVE-TABLE-KEYBOARD')[:graphic_line_price], 30),
+      'a wrap price shows even when the graphic weight cell is still n/a')
+check(approx(wrap_line.call('WAVE-COUNTER-OVAL')[:graphic_line_price], 12),
+      'a free-standing counter wrap price shows on that row')
+check(approx(wrap_rep[:total_graphic_price], 42), 'table and counter wrap prices are in the graphics total')
 fab_line = line.call('FABRIC-STARTER-MIDI')
 check(fab_line[:graphic_unit] == 'm2' && approx(fab_line[:graphic_line_price], fab_line[:graphic_qty] * 8),
       'Fabric graphic price uses the area')
