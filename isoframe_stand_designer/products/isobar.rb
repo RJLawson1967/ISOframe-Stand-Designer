@@ -17,16 +17,14 @@ module ISOframe
         KEY_INNER = 'isobar_inner'
 
         # Joint frame: +X is red (to the right), +Y is that frame's green.
-        # v0.1.177 stepped follow-on pieces +457 mm on +Y. That was backwards
-        # on green, so the 30° miss was twice 457. These offsets are from the
-        # joint before that nudge. Forward is negative Y. Left is negative X.
-        # 30° is one 457 forward and 33.3 left. The old +457 is not kept.
-        THIRTY_LEFT_MM = 33.3
-        THIRTY_GREEN_MM = -457.0
-        # Straight, from the v0.1.177 place (+457 on Y and 33.3 left):
-        # 966.3 mm further forward, and 11.4 mm further left.
-        STRAIGHT_LEFT_MM = 33.3 + 11.4
-        STRAIGHT_GREEN_MM = 457.0 - 966.3
+        # Forward is negative Y. Left is negative X. Starters are not nudged.
+        # Straight is locked at the v0.1.178 joint. Do not change these.
+        STRAIGHT_LEFT_MM = 44.7
+        STRAIGHT_GREEN_MM = -509.3
+        # 30° from the v0.1.178 place (33.3 left, -457 on green): a further
+        # 80 mm forward and 174.5 mm left. Extension and end share this.
+        THIRTY_LEFT_MM = 33.3 + 174.5
+        THIRTY_GREEN_MM = -457.0 - 80.0
 
         THIRTY = [
           { role: 'starter', file: 'ISObar-30-starter.skp', code: 'ISOBAR-30-STARTER', label: '30° Starter', yaw: 30.0, angle: '30' },
