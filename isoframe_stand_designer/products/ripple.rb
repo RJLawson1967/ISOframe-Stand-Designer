@@ -1,15 +1,10 @@
 # frozen_string_literal: true
-# Ripple. The 2200 mm panel SKP is placed as exported. Nothing in that file
-# is rebuilt. 2000 mm is the same panel scaled in height only.
+# Ripple. The 2000 mm and 2200 mm module files are placed as exported.
+# Nothing in those files is rebuilt, scaled, or repainted.
 #
-# In the component the graphic sheet lies flat. The file's own placement
-# turns that sheet up with the frame. We keep that turn. If the sheet is
-# still flat, it is rotated 90° clockwise about its base as seen from the
-# right, so it stands with the frame. The copy lives in our own definition,
-# so placing the next panel does not touch a deleted one.
-#
-# Place grows a run to the right. Midi is the 2200 mm graphic. Mini is that
-# same panel scaled in height so the graphic is 2000 mm. Insert FlexiLink
+# Place grows a run to the right. The first module asks 2.0 m or 2.2 m.
+# Later modules use that choice. Height can change it for a multi-height run.
+# Insert FlexiLink
 # puts the upright flexible sheet between the panels. The sheet stays on
 # the 189.5 mm plane and is 31.2 mm up. It is not a floor sitter.
 # The sheet is 800 mm along its length at every angle, and a bend carries
@@ -28,7 +23,8 @@ module ISOframe
         module_function
 
         PRODUCT_ID = 'ripple'
-        SKP_NAME = 'Ripple with Graphic 2200mm.skp'
+        SKP_NAME = 'Ripple Module 2200.skp'
+        SKP_MINI = 'Ripple Module 2000.skp'
         AUTHORED_MM = 2200.0
         WIDTH_MM = 800.0
         GRAPHIC_MM = 2.2
@@ -45,8 +41,26 @@ module ISOframe
         LINK = 'link'
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
-        PANEL_DEF_NAME = 'ISOframe Ripple Panel'
-        MINI_DEF_NAME = 'ISOframe Ripple Panel 2000'
+        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200'
+        MINI_DEF_NAME = 'ISOframe Ripple Module 2000'
+        GRAPHIC_GROUP = 'RippleGraphic'
+        ART_PREFIX = 'ISOframe Ripple Art'
+        WRAP_PREFIX = 'ISOframe Ripple Wrap'
+        KEY_ART = 'ripple_artwork_path'
+        HEIGHT_LIST = '2.0 m|2.2 m'
+        IMAGE_FILTER = 'JPEG Image|*.jpg;*.jpeg;*.JPG;*.JPEG|Image Files|*.jpg;*.jpeg;*.png;*.tif;*.tiff||'
+        COUNTERS = {
+          'case' => {
+            label: 'Case to Counter',
+            skp: 'Ripple Case to Counter.skp',
+            defn: 'ISOframe Ripple Case to Counter'
+          },
+          'tube' => {
+            label: 'Tube to Counter',
+            skp: 'Tube-to-counter.skp',
+            defn: 'ISOframe Ripple Tube to Counter'
+          }
+        }.freeze
         MINI_MM = 2000.0
         REAR_GROUP = 'Ripple Rear Graphic'
         REAR_LINK_MSG = 'A graphic link is already on that run. You cannot have two flexible graphics.'
@@ -120,17 +134,41 @@ module ISOframe
           mini_height?(height_mm) ? MINI_MM : AUTHORED_MM
         end
 
-        # Mini is baked into its own definition, so the instance is not scaled
-        # again. Midi stays at the exported size.
-        def placed_z_scale(height_mm)
-          return 1.0 if mini_height?(height_mm)
-          z_scale_for(height_mm)
+        # Both files are the exported height. Place never scales either one.
+        def placed_z_scale(_height_mm)
+          1.0
+        end
+
+        def chosen_height
+          @chosen_height
+        end
+
+        def remember_height!(height_mm)
+          picked = accept_height(height_mm)
+          @chosen_height = picked if picked
+          @chosen_height
+        end
+
+        def height_label(height_mm)
+          mini_height?(height_mm) ? '2.0 m' : '2.2 m'
+        end
+
+        def prompt_height(default_mm = nil)
+          current = default_mm || chosen_height || AUTHORED_MM
+          ans = UI.inputbox(['Height'], [height_label(current)], [HEIGHT_LIST], 'Ripple')
+          return nil unless ans && ans[0]
+          accept_height(ans[0])
+        end
+
+        def skp_for_height(height_mm)
+          mini_height?(height_mm) ? SKP_MINI : SKP_NAME
         end
 
         def accept_height(raw)
-          n = raw.to_s.strip
-          return nil unless %w[2000 2200].include?(n)
-          n.to_f
+          n = raw.to_s.strip.downcase.sub(/\s*m\z/, '')
+          return 2000.0 if n == '2000' || n == '2.0'
+          return 2200.0 if n == '2200' || n == '2.2'
+          nil
         end
 
         def quantize_angle(degrees)
@@ -303,22 +341,41 @@ module ISOframe
           Geom::Transformation.new(panel_tr.xaxis, panel_tr.yaxis, panel_tr.zaxis, tip)
         end
 
-        def run_place!(height_mm = AUTHORED_MM)
+        def run_place!(_height_mm = nil)
           return false unless License.require_active!
-          mm = accept_height(height_mm) || AUTHORED_MM
-          Sketchup.active_model.select_tool(PlaceTool.new(mm))
+          Sketchup.active_model.select_tool(PlaceTool.new)
           true
         rescue StandardError => e
           UI.messagebox("Ripple place failed:\n#{e.message}")
           false
         end
 
-        def run_place_midi!
-          run_place!(AUTHORED_MM)
+        def run_height!
+          return false unless License.require_active!
+          picked = prompt_height(chosen_height || AUTHORED_MM)
+          return false unless picked
+          remember_height!(picked)
+          model = Sketchup.active_model
+          panels = model.selection.grep(Sketchup::ComponentInstance).select { |ent| panel_instance?(ent) }
+          return true if panels.empty?
+          model.start_operation('Ripple Height', true)
+          begin
+            panels.each { |panel| apply_height!(panel, picked) }
+            model.commit_operation
+            true
+          rescue StandardError => e
+            model.abort_operation
+            UI.messagebox("Ripple Height failed:\n#{e.message}")
+            false
+          end
         end
 
-        def run_place_mini!
-          run_place!(MINI_MM)
+        def panel_instance?(ent)
+          ent && ent.valid? &&
+            Attributes.get(ent, Constants::KEY_RANGE).to_s == PRODUCT_ID &&
+            Attributes.get(ent, KEY_KIND).to_s == PANEL
+        rescue StandardError
+          false
         end
 
         def run_straight!
@@ -874,57 +931,55 @@ module ISOframe
           false
         end
 
-        def load_panel(model)
-          if @loaded.is_a?(Array) && live?(@loaded[0])
-            return @loaded
-          end
-          @loaded = nil
-          path = MeshImport.model_path!(SKP_NAME)
+        def load_panel(model, skp = SKP_NAME)
+          @loaded_panels ||= {}
+          hit = @loaded_panels[skp]
+          return hit if hit.is_a?(Array) && live?(hit[0])
+          path = MeshImport.model_path!(skp)
           root = model.definitions.load(path)
-          raise "Could not load #{SKP_NAME}" unless root && root.valid?
+          raise "Could not load #{skp}" unless root && root.valid?
           found = find_panel(root.entities, Geom::Transformation.new)
-          raise "No Ripple panel in #{SKP_NAME}" unless found
-          raise "Ripple panel definition was deleted." unless found[0] && found[0].valid?
-          @loaded = found
+          if found.nil? && (root.entities.grep(Sketchup::Face).any? || root.entities.size > 0)
+            found = [root, Geom::Transformation.new]
+          end
+          raise "No Ripple panel in #{skp}" unless found && found[0] && found[0].valid?
+          @loaded_panels[skp] = found
           found
         end
 
-        # Our own definition. The loaded SKP definition is only copied, never
-        # rewritten, so a later place cannot hit a deleted definition.
+        # Our own definition. The loaded SKP is copied and left as exported:
+        # no height scale, no recolour, no extra turn.
         def panel_definition(model, height_mm = AUTHORED_MM)
           name = mini_height?(height_mm) ? MINI_DEF_NAME : PANEL_DEF_NAME
           existing = model.definitions[name]
-          return existing if live?(existing) && panel_standing?(existing)
-          defn = build_panel_definition(model, name)
-          bake_mini_height!(defn) if mini_height?(height_mm)
-          defn
+          return existing if live?(existing) && existing.entities.size > 0
+          build_panel_definition(model, name, skp_for_height(height_mm))
         end
 
-        # The exported graphic is 2200 mm. Scaling the definition about its
-        # sole makes the Mini graphic 2000 mm. Midi never calls this.
-        def bake_mini_height!(defn)
-          return unless defn
-          bb = bounds_of(defn.entities)
-          return unless bb
-          scale = z_scale_for(MINI_MM)
-          origin = Geom::Point3d.new(0, 0, bb.min.z)
-          tr = Geom::Transformation.scaling(origin, 1, 1, scale)
-          ents = defn.entities.to_a
-          defn.entities.transform_entities(tr, ents) unless ents.empty?
-        end
-
-        def build_panel_definition(model, name = PANEL_DEF_NAME)
-          src_defn, src_tr = load_panel(model)
+        def build_panel_definition(model, name = PANEL_DEF_NAME, skp = SKP_NAME)
+          src_defn, src_tr = load_panel(model, skp)
           defn = model.definitions[name]
           defn = model.definitions.add(name) unless live?(defn)
           defn.entities.clear! if defn.entities.size > 0
           copy = defn.entities.add_instance(src_defn, src_tr)
           copy.explode if copy
-          raise 'Could not copy the Ripple panel.' if defn.entities.grep(Sketchup::Face).empty?
-          raise_graphic_if_flat!(defn)
-          paint_panel!(defn)
-          Geometry.soften_definition_edges!(defn) if Geometry.respond_to?(:soften_definition_edges!)
+          raise 'Could not copy the Ripple panel.' if defn.entities.size == 0
           defn
+        end
+
+        # Keep the sole on the floor when the definition changes. The new
+        # file is not scaled. Flex links are left where they are.
+        def apply_height!(panel, height_mm)
+          return unless panel && panel.valid?
+          height = accept_height(height_mm) || height_mm.to_f
+          defn = panel_definition(panel.model, height)
+          old_shift, = fit_shift(panel.definition, Geom::Transformation.new)
+          new_shift, = fit_shift(defn, Geom::Transformation.new)
+          current = panel.transformation
+          panel.definition = defn
+          panel.transformation = current * old_shift.inverse * new_shift
+          tag!(panel, PANEL, height, width_mm_of(panel))
+          reposition_fittings!(panel)
         end
 
         def run_axis_key(origin, axis)
@@ -1306,9 +1361,310 @@ module ISOframe
           group
         end
 
+        # One picture split across the connected panels and flex sheets.
+        # Two members never both receive the whole image.
+        def artwork_windows(count)
+          n = count.to_i
+          n = 1 if n < 1
+          step = 1.0 / n
+          Array.new(n) { |i| [i * step, (i + 1) * step] }
+        end
+
+        def run_case!
+          run_transport!('case')
+        end
+
+        def run_tube!
+          run_transport!('tube')
+        end
+
+        def run_transport!(key)
+          return false unless License.require_active!
+          raise "Unknown Ripple counter: #{key}" unless COUNTERS.key?(key.to_s)
+          Sketchup.active_model.select_tool(CounterTool.new(key.to_s))
+          true
+        rescue StandardError => e
+          UI.messagebox("Ripple counter failed:\n#{e.message}")
+          false
+        end
+
+        def counter_definition(model, key)
+          spec = COUNTERS[key.to_s]
+          raise "Unknown Ripple counter: #{key}" unless spec
+          existing = model.definitions[spec[:defn]]
+          if live?(existing) && existing.entities.size > 0
+            Geometry.soften_definition_edges!(existing) if Geometry.respond_to?(:soften_definition_edges!)
+            return existing
+          end
+          path = MeshImport.model_path!(spec[:skp])
+          root = model.definitions.load(path)
+          raise "Could not load #{spec[:skp]}" unless root && root.valid?
+          defn = live?(existing) ? existing : model.definitions.add(spec[:defn])
+          defn.entities.clear! if defn.entities.size > 0
+          inst = defn.entities.add_instance(root, Geom::Transformation.new)
+          sit_counter_instance!(defn, inst)
+          Geometry.soften_definition_edges!(defn) if Geometry.respond_to?(:soften_definition_edges!)
+          defn
+        end
+
+        # Feet on Z = 0, centred on XY. The mesh is not scaled or rotated.
+        def sit_counter_instance!(defn, inst)
+          return unless inst
+          bb = defn.bounds
+          return if bb.nil? || (bb.respond_to?(:empty?) && bb.empty?)
+          shift = Geom::Transformation.translation(
+            Geom::Vector3d.new(
+              -((bb.min.x + bb.max.x) / 2.0),
+              -((bb.min.y + bb.max.y) / 2.0),
+              -bb.min.z
+            )
+          )
+          inst.transformation = shift * inst.transformation
+        rescue StandardError
+          nil
+        end
+
+        def transport?(ent)
+          return false unless ent && ent.valid?
+          COUNTERS.key?(Attributes.get(ent, KEY_KIND).to_s) &&
+            Attributes.get(ent, Constants::KEY_RANGE).to_s == PRODUCT_ID
+        rescue StandardError
+          false
+        end
+
+        def sheet_or_panel?(ent)
+          return false unless ent && ent.valid?
+          kind = Attributes.get(ent, KEY_KIND).to_s
+          Attributes.get(ent, Constants::KEY_RANGE).to_s == PRODUCT_ID && (kind == PANEL || kind == LINK)
+        rescue StandardError
+          false
+        end
+
+        def run_artwork!
+          return false unless License.require_active!
+          model = Sketchup.active_model
+          selected = model.selection.grep(Sketchup::ComponentInstance)
+          piece = selected.find { |ent| transport?(ent) }
+          if piece
+            path = UI.openpanel('Choose counter artwork image', '', IMAGE_FILTER)
+            return false if path.nil? || path.to_s.strip.empty?
+            return apply_wrap!(piece, path)
+          end
+          seed = selected.find { |ent| sheet_or_panel?(ent) }
+          unless seed
+            UI.messagebox('Select a Ripple panel, FlexiLink, Case to Counter, or Tube to Counter, then Apply Artwork.')
+            return false
+          end
+          members = artwork_assembly(seed)
+          if members.empty?
+            UI.messagebox('Select a Ripple panel or FlexiLink, then Apply Artwork.')
+            return false
+          end
+          path = UI.openpanel('Choose Ripple artwork image', '', IMAGE_FILTER)
+          return false if path.nil? || path.to_s.strip.empty?
+          apply_continuous!(members, path)
+        rescue StandardError => e
+          UI.messagebox("Ripple artwork failed:\n#{e.message}")
+          false
+        end
+
+        def artwork_assembly(seed)
+          members = linked_run(seed, nil)
+          members = [seed] if members.nil? || members.empty?
+          ordered = members.select { |ent| sheet_or_panel?(ent) }
+          return ordered if ordered.size < 2
+          axis = ordered.first.transformation.xaxis
+          ordered.sort_by { |ent| run_axis_key(ent.transformation.origin, axis) }
+        end
+
+        def apply_continuous!(members, image_path)
+          model = members.first.model
+          source = Artwork.load_source_rep!(image_path)
+          model.start_operation('Ripple Artwork', true)
+          begin
+            wins = artwork_windows(members.size)
+            tall = members.map { |ent| Attributes.get(ent, Constants::KEY_HEIGHT, AUTHORED_MM).to_f }.max
+            tall = AUTHORED_MM if tall.nil? || tall < 10
+            members.each_with_index do |ent, i|
+              unique_instance!(ent)
+              mat = ripple_slice_material!(model, ent, i, members.size, source, image_path, tall)
+              faces = graphic_faces(ent.definition)
+              raise 'No Ripple graphic faces found to paint.' if faces.empty?
+              faces.each do |face|
+                face.material = mat
+                face.back_material = mat
+              end
+              Attributes.set(ent, KEY_ART, image_path.to_s)
+            end
+            model.commit_operation
+            Sketchup.status_text = "Ripple artwork: one picture across #{members.size} #{members.size == 1 ? 'panel' : 'panels'}"
+            true
+          rescue StandardError => e
+            model.abort_operation
+            UI.messagebox("Ripple artwork failed:\n#{e.message}")
+            false
+          end
+        end
+
+        def ripple_slice_material!(model, ent, index, count, source, image_path, height_mm)
+          name = "#{ART_PREFIX} #{ent.entityID} #{index}"
+          mat = model.materials[name] || model.materials.add(name)
+          rep = source.is_a?(Hash) ? source[:rep] : nil
+          loaded = false
+          if rep && Artwork.respond_to?(:crop_rep_for_bay)
+            cropped = Artwork.crop_rep_for_bay(rep, index, count)
+            if cropped
+              begin
+                mat.texture = cropped
+                loaded = !mat.texture.nil?
+              rescue StandardError
+                loaded = false
+              end
+            end
+          end
+          unless loaded
+            path = source.is_a?(Hash) ? source[:path] : image_path
+            mat.texture = path if path && File.file?(path.to_s)
+            loaded = mat.texture
+          end
+          raise "SketchUp could not load that image:\n#{image_path}" unless loaded
+          Artwork.set_texture_size!(mat, WIDTH_MM, height_mm) if Artwork.respond_to?(:set_texture_size!)
+          mat
+        end
+
+        def graphic_faces(defn)
+          return [] unless defn
+          named = []
+          front = []
+          collect_graphic_faces(defn.entities, nil, named, front, 0)
+          named.empty? ? front : named
+        end
+
+        def collect_graphic_faces(entities, group_name, named, front, depth)
+          return if entities.nil? || depth > 8
+          entities.each do |ent|
+            next unless ent && ent.valid?
+            if ent.is_a?(Sketchup::Face)
+              if group_name == GRAPHIC_GROUP
+                named << ent
+              elsif front_graphic_face?(ent)
+                front << ent
+              end
+            elsif ent.is_a?(Sketchup::Group)
+              inner_name = ent.name.to_s == GRAPHIC_GROUP ? GRAPHIC_GROUP : group_name
+              collect_graphic_faces(ent.entities, inner_name, named, front, depth + 1)
+            elsif ent.is_a?(Sketchup::ComponentInstance) && ent.definition
+              collect_graphic_faces(ent.definition.entities, group_name, named, front, depth + 1)
+            end
+          end
+        end
+
+        def front_graphic_face?(face)
+          normal = face.normal
+          return false if normal.z.abs >= 0.45
+          return false unless normal.y > 0.45
+          area = face.respond_to?(:area) ? face.area.to_f : 0.0
+          area >= 4.0
+        rescue StandardError
+          false
+        end
+
+        def apply_wrap!(piece, image_path)
+          model = piece.model
+          model.start_operation('Ripple Counter Artwork', true)
+          begin
+            unique_instance!(piece)
+            defn = piece.definition
+            faces = Counters.select_wrap_faces(defn)
+            raise 'No vertical wrap faces found. The top stays plain.' if faces.empty?
+            width_mm, height_mm, path_local = Counters.wrap_path_and_size(faces)
+            source = Artwork.load_source_rep!(image_path)
+            mat = Artwork.ensure_wrap_material_like_wall!(
+              model, "ripple-#{Attributes.get(piece, KEY_KIND)}-#{piece.entityID}",
+              source, image_path, width_mm, height_mm
+            )
+            painted = Artwork.map_wrap_faces_like_wall!(faces, mat, path_local, height_mm)
+            raise 'No vertical wrap faces found. The top stays plain.' if painted.to_i <= 0
+            Attributes.set(piece, KEY_ART, image_path.to_s)
+            model.commit_operation
+            Sketchup.status_text = "Ripple counter wrap applied (#{painted} faces). Top left plain."
+            true
+          rescue StandardError => e
+            model.abort_operation
+            UI.messagebox("Ripple counter artwork failed:\n#{e.message}")
+            false
+          end
+        end
+
+        def run_clear_artwork!
+          return false unless License.require_active!
+          model = Sketchup.active_model
+          members = model.selection.grep(Sketchup::ComponentInstance).select { |ent| sheet_or_panel?(ent) || transport?(ent) }
+          if members.empty?
+            UI.messagebox('Select the Ripple panels, FlexiLink sheets, or counters, then Clear Artwork.')
+            return false
+          end
+          model.start_operation('Clear Artwork', true)
+          begin
+            members.each { |ent| clear_art!(ent) }
+            model.commit_operation
+            Sketchup.status_text = "Clear Artwork: plain colour restored on #{members.size} #{members.size == 1 ? 'panel' : 'panels'}"
+            true
+          rescue StandardError => e
+            model.abort_operation
+            UI.messagebox("Clear Artwork failed:\n#{e.message}")
+            false
+          end
+        end
+
+        def clear_art!(inst)
+          unique_instance!(inst)
+          plain = support_material(inst.model, 'ISOframe Ripple Graphic', graphic_rgb)
+          collect_faces(inst.definition).each do |face|
+            next unless ripple_art_material?(face.material) || ripple_art_material?(face.back_material)
+            face.material = plain if plain
+            face.back_material = plain if plain
+          end
+          Attributes.set(inst, KEY_ART, '')
+        end
+
+        def ripple_art_material?(mat)
+          return false unless mat && mat.respond_to?(:name)
+          name = mat.name.to_s
+          name.start_with?(ART_PREFIX) || name.start_with?(WRAP_PREFIX) ||
+            name.start_with?('ISOframe Artwork') || name.start_with?('ISOframe Table Artwork')
+        end
+
+        def collect_faces(defn, out = [], seen = {}, depth = 0)
+          return out unless defn && depth <= 8
+          return out if seen[defn.object_id]
+          seen[defn.object_id] = true
+          ents = defn.respond_to?(:entities) ? defn.entities : nil
+          return out unless ents
+          ents.each do |ent|
+            next unless ent && ent.valid?
+            if ent.is_a?(Sketchup::Face)
+              out << ent
+            elsif ent.is_a?(Sketchup::Group)
+              collect_faces(ent, out, seen, depth + 1) if ent.respond_to?(:entities)
+              ent.entities.grep(Sketchup::Face).each { |face| out << face }
+            elsif ent.is_a?(Sketchup::ComponentInstance) && ent.definition
+              collect_faces(ent.definition, out, seen, depth + 1)
+            end
+          end
+          out
+        end
+
+        def unique_instance!(inst)
+          return unless inst && inst.respond_to?(:make_unique)
+          count = inst.definition.respond_to?(:count_instances) ? inst.definition.count_instances.to_i : 1
+          inst.make_unique if count > 1
+        rescue StandardError
+          nil
+        end
+
         class PlaceTool
-          def initialize(height_mm)
-            @height = height_mm.to_f
+          def initialize
           end
 
           def activate
@@ -1317,10 +1673,12 @@ module ISOframe
           end
 
           def place_status
+            height = Ripple.chosen_height
+            label = height ? Ripple.height_label(height) : '2.0 m or 2.2 m'
             if Ripple.open_right_panel(Sketchup.active_model)
-              'Ripple: click to add the next panel on the right. Esc cancels.'
+              "Ripple: click to add the next #{label} panel on the right. Esc cancels."
             else
-              "Ripple: click the floor to place the first #{@height.to_i} mm panel. Esc cancels."
+              "Ripple: click the floor to place the first panel (#{label}). Esc cancels."
             end
           end
 
@@ -1350,26 +1708,18 @@ module ISOframe
             model.start_operation('Place Ripple', true)
             begin
               anchor = Ripple.open_right_panel(model)
-              if anchor && anchor.valid?
-                height = Attributes.get(anchor, Constants::KEY_HEIGHT, @height).to_f
-                height = @height if height < 100
-              else
-                height = @height
-              end
+              ask = Ripple.chosen_height.nil?
+              height = Ripple.chosen_height || Ripple::AUTHORED_MM
               defn = Ripple.panel_definition(model, height)
               raise 'Could not prepare the Ripple panel.' unless Ripple.live?(defn)
+              shift, = Ripple.fit_shift(defn, Geom::Transformation.new)
               if anchor && anchor.valid?
-                tr = Ripple.with_authored_graphic_scale(
-                  Ripple.straight_on_end(anchor.transformation, Ripple.width_mm_of(anchor)),
-                  height
-                )
+                base = Ripple.straight_on_end(anchor.transformation, Ripple.width_mm_of(anchor))
+                tr = Ripple.with_authored_graphic_scale(base * shift, height)
               else
-                shift, = Ripple.fit_shift(defn, Geom::Transformation.new)
-                scale = Ripple.placed_z_scale(height)
-                zlift = Geom::Transformation.scaling(Geom::Point3d.new(0, 0, 0), 1, 1, scale)
                 origin = Geom::Point3d.new(point.x, point.y, Floorspace.module_base_z(model))
                 world = Geom::Transformation.translation(Geom::Vector3d.new(origin.x, origin.y, origin.z))
-                tr = world * zlift * shift
+                tr = world * shift
               end
               inst = model.active_entities.add_instance(defn, tr)
               inst.name = INSTANCE_PANEL
@@ -1379,10 +1729,101 @@ module ISOframe
               model.selection.clear
               model.selection.add(inst)
               model.commit_operation
+              schedule_height_ask(inst) if ask
               Sketchup.status_text = place_status
             rescue StandardError => e
               model.abort_operation
               UI.messagebox("Place Ripple failed:\n#{e.message}")
+            end
+          end
+
+          def schedule_height_ask(inst)
+            opener = proc { ask_height(inst) }
+            if defined?(UI) && UI.respond_to?(:start_timer)
+              UI.start_timer(0.0, false, &opener)
+            else
+              opener.call
+            end
+          rescue StandardError => e
+            UI.messagebox("Ripple Height failed:\n#{e.message}") if defined?(UI)
+          end
+
+          # Cancel keeps the placed file and remembers it. A different answer
+          # swaps this module onto that file. Later places do not ask again.
+          def ask_height(inst)
+            picked = Ripple.prompt_height(Ripple::AUTHORED_MM)
+            if picked.nil?
+              Ripple.remember_height!(Ripple::AUTHORED_MM)
+              return
+            end
+            Ripple.remember_height!(picked)
+            return if (picked - Ripple::AUTHORED_MM).abs < 1.0
+            return unless inst && inst.valid?
+            model = inst.model
+            model.start_operation('Ripple Height', true)
+            begin
+              Ripple.apply_height!(inst, picked)
+              model.commit_operation
+            rescue StandardError => e
+              model.abort_operation
+              UI.messagebox("Ripple Height failed:\n#{e.message}")
+            end
+          end
+        end
+
+        class CounterTool
+          def initialize(key)
+            @key = key.to_s
+            @spec = Ripple::COUNTERS[@key]
+          end
+
+          def activate
+            @ip = Sketchup::InputPoint.new
+            Sketchup.status_text = "#{@spec[:label]}: click the floor to place. Esc cancels."
+          end
+
+          def deactivate(view)
+            view.invalidate if view
+          end
+
+          def onMouseMove(_flags, x, y, view)
+            @ip.pick(view, x, y) if @ip
+            view.invalidate
+          end
+
+          def onLButtonDown(_flags, x, y, view)
+            @ip.pick(view, x, y) if @ip
+            return unless @ip && @ip.valid?
+            place_at(@ip.position)
+          end
+
+          def onCancel(_reason, view)
+            view.invalidate if view
+          end
+
+          def place_at(point)
+            return unless License.require_active!
+            return unless Floorspace.require_defined!
+            model = Sketchup.active_model
+            model.start_operation("Place #{@spec[:label]}", true)
+            begin
+              defn = Ripple.counter_definition(model, @key)
+              origin = Geom::Point3d.new(point.x, point.y, Floorspace.module_base_z(model))
+              inst = model.active_entities.add_instance(defn, Geom::Transformation.new(origin))
+              inst.name = @spec[:label]
+              Attributes.set_many(inst, {
+                Constants::KEY_RANGE => Ripple::PRODUCT_ID,
+                Ripple::KEY_KIND => @key,
+                Constants::KEY_FLOOR_SLIDE => '1'
+              })
+              Constraints.ensure_freestanding_on_floor!(inst)
+              model.selection.clear
+              model.selection.add(inst)
+              model.commit_operation
+              Sketchup.status_text = "Placed #{@spec[:label]}. Apply Artwork wraps the sides. The top stays plain."
+            rescue StandardError => e
+              model.abort_operation
+              UI.messagebox("Place #{@spec[:label]} failed:\n#{e.message}")
             end
           end
         end

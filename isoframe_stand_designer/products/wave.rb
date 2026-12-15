@@ -71,6 +71,10 @@ module ISOframe
           Artwork.prompt_and_add!
         end
 
+        def run_clear_artwork!
+          Artwork.clear_selected!
+        end
+
         def run_light_left!
           Tools::AddLight.toggle_selected!(:left)
         end

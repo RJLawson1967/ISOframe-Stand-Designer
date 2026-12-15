@@ -3593,7 +3593,7 @@ check(edge.soft == true && edge.smooth == true && edge.hidden == true,
 counter_src = File.read(File.join(base, 'products/fabric/counter.rb'))
 check(counter_src.include?('soften_placed!(existing)') && counter_src.include?('soften_placed!(defn)'),
       'C1 both the cached counter and a new bake are softened')
-check(counter_src.include?("DEFN_VERSION = 'v125'"), 'C1 the counter definition name is unchanged')
+check(counter_src.include?("DEFN_VERSION = 'v163'"), 'C1 the counter uses the v0.1.163 files')
 
 # J1: internal 90 already placed the post. Straight must meet and drop it.
 clear_all!
@@ -3972,10 +3972,10 @@ check(src.include?('placed_z_scale') && !src.include?('z_scale_for(@height, auth
       'R5 Midi is not scaled from the taller mesh')
 check(RP.graphic_height_mm(2200) == 2200.0 && (RP.placed_z_scale(2200) - 1.0).abs < 1e-9,
       'R5 Midi stays a 2200 mm graphic')
-check(RP.graphic_height_mm(2000) == 2000.0 && src.include?('bake_mini_height!'),
-      'R5 Mini places a 2000 mm graphic')
-check((RP.z_scale_for(2000) - (2000.0 / 2200.0)).abs < 1e-9,
-      'R5 the Mini bake is 2000 / 2200 in height only')
+check(RP.graphic_height_mm(2000) == 2000.0 && (RP.placed_z_scale(2000) - 1.0).abs < 1e-9,
+      'R5 Mini places the 2000 mm file, unscaled')
+check(src.include?(RP::SKP_MINI) && src.include?('Ripple Module 2200.skp') && !src.include?('bake_mini_height!'),
+      'R5 the 2000 and 2200 files are used as they are')
 id = Geom::Transformation.new
 same = RP.with_authored_graphic_scale(id, 2200)
 check(same.equal?(id), 'R5 a later 2200 module is not scaled again')
@@ -4034,9 +4034,26 @@ end
 end
 check(src.include?('def linked_run') && src.include?('move_with_run!'),
       'R7 a bend carries the modules beyond the swinging end')
-check(html.include?('run_ripple_place_mini') && html.include?('Place Mini (2.0 m)'),
-      'R7 Place Mini is its own action')
-check(html.include?('Place Midi (2.2 m)'), 'R7 Place Midi stays 2.2 m')
+check(html.include?('run_ripple_place') && html.include?('>Place</button>') && !html.include?('Place Mini'),
+      'R7 one Place button asks the height')
+check(html.include?('run_ripple_height') && html.include?('>Height</button>'),
+      'R7 Height can change a later module')
+wins = RP.artwork_windows(2)
+check(wins == [[0.0, 0.5], [0.5, 1.0]], 'R8 two Ripple panels share one picture')
+check(wins.none? { |a, b| a == 0.0 && b == 1.0 }, 'R8 neither panel gets the whole picture')
+check(FCNT.option_variant(false, false) == 'plain' && FCNT.option_variant(true, false) == 'shelf' && FCNT.option_variant(true, true) == 'shelf_door',
+      'R8 a Fabric counter asks shelf, then a door only with the shelf')
+counter_src = File.read(File.join(base, 'products/fabric/counter.rb'))
+check(counter_src.include?('500mm counter without self.skp') && counter_src.include?('800mm counter with shelf and door.skp'),
+      'R8 Fabric counters use the supplied files')
+check(!counter_src.include?("'enclosed'") && counter_src.include?("DEFN_VERSION = 'v163'"),
+      'R8 the enclosed counter is gone')
+check(html.include?('Case to Counter') && html.include?('Tube to Counter') && html.include?('run_ripple_art_clear'),
+      'R8 transport cases and Clear Artwork are on the Ripple tab')
+check(html.include?('run_wave_art_clear') && html.include?('run_lumen_art_clear') && html.include?('run_fabric_art_clear'),
+      'R8 Wave, Lumen, and Fabric keep Clear Artwork')
+check(src.include?('SHEET_UP_MM = 64.4 - 33.2') && src.include?('SPOT_FORWARD_MM') && src.include?('SCREEN_BACK_MM = 250.0'),
+      'R8 the flex sheet, spotlight, and media screen stay where they were')
 
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)

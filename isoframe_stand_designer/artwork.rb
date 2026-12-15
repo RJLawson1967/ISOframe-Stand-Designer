@@ -1469,6 +1469,51 @@ module ISOframe
         [front, rear]
       end
 
+      # Takes the JPEG off the selected Wave modules and puts the plain
+      # sheet colour back. Apply Artwork's paint path is not used here.
+      def clear_selected!
+        return false unless License.require_active!
+        model = Sketchup.active_model
+        mods = model.selection.grep(Sketchup::ComponentInstance).select { |inst| wave_module?(inst) }
+        if mods.empty?
+          UI.messagebox('Select the Wave modules, then Clear Artwork.')
+          return false
+        end
+        model.start_operation('Clear Artwork', true)
+        begin
+          mods.each { |inst| clear_wave_module!(inst) }
+          model.commit_operation
+          Sketchup.status_text = "Clear Artwork: plain colour restored on #{mods.size} #{mods.size == 1 ? 'module' : 'modules'}"
+          true
+        rescue StandardError => e
+          model.abort_operation
+          UI.messagebox("Clear Artwork failed:\n#{e.message}")
+          false
+        end
+      end
+
+      def wave_module?(inst)
+        type = Attributes.get(inst, Constants::KEY_TYPE).to_s
+        type == Constants::TYPE_STARTER || type == Constants::TYPE_EXTENSION
+      rescue StandardError
+        false
+      end
+
+      def clear_wave_module!(inst)
+        inst.make_unique if inst.respond_to?(:make_unique)
+        faces = []
+        graphic_groups(inst.definition).each do |group|
+          group.entities.grep(Sketchup::Face).each { |face| faces << face }
+        end
+        collect_faces_deep(inst.definition, 0).each do |face|
+          mat = face.material
+          name = mat && mat.respond_to?(:name) ? mat.name.to_s : ''
+          faces << face if name.start_with?('ISOframe Artwork')
+        end
+        restore_plain_wall_faces!(faces.uniq, inst.model)
+        Attributes.set(inst, Constants::KEY_ARTWORK_PATH, '')
+      end
+
       def restore_plain_wall_faces!(faces, model = nil)
         return if faces.nil? || faces.empty?
         plain = ensure_plain_wall_material!(model)

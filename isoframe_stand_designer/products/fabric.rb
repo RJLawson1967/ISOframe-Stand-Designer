@@ -118,9 +118,13 @@ module ISOframe
           true
         end
 
-        # Table accessories: counter (v0.1.125). payload = nil → Medium, enclosed.
+        # Counter: Small, Medium, or Large. Ruby then asks shelf, then door.
         def run_counter!(payload = nil)
           Counter.run!(payload)
+        end
+
+        def run_counter_size!(size)
+          Counter.run_size!(size)
         end
 
         def run_counter_variant!(size, variant)
