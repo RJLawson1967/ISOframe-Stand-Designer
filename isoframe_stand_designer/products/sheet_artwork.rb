@@ -381,8 +381,26 @@ module ISOframe
           pts.sum { |p| p.y.to_f } / pts.size
         end
 
+        # horiz: 0 at the left of the picture, 1 at the right.
+        # up: 0 at the bottom of the wall, 1 at the top.
+        # U along the wall and V up it reads 90° clockwise on a Fabric wall.
+        # A counter-clockwise quarter turn stands the picture up.
+        def fabric_picture_uv(horiz, up)
+          h = horiz.to_f
+          z = up.to_f
+          h = 0.0 if h < 0.0
+          h = 1.0 if h > 1.0
+          z = 0.0 if z < 0.0
+          z = 1.0 if z > 1.0
+          [z, 1.0 - h]
+        end
+
         def map_face!(face, material, row, front_of_face = true)
           return unless face.respond_to?(:position_material)
+          if row[:wall] && fabric?(row[:wall])
+            map_fabric_upright!(face, material, row, front_of_face)
+            return
+          end
           tex = material.respond_to?(:texture) ? material.texture : nil
           return unless tex
           pts = face_points(face)
@@ -400,6 +418,41 @@ module ISOframe
           za = z_frac(a.z, z0, z1) * th
           zb = z_frac(b.z, z0, z1) * th
           face.position_material(material, [a, Geom::Point3d.new(ua, za, 1), b, Geom::Point3d.new(ub, zb, 1)], front_of_face)
+        rescue StandardError
+          nil
+        end
+
+        # One outward face. The reverse stays plain, so the graphic does not show through.
+        def map_fabric_upright!(face, material, row, front_of_face)
+          tex = material.respond_to?(:texture) ? material.texture : nil
+          return unless tex
+          pts = face_points(face)
+          return if pts.size < 3
+          xs = pts.map { |p| p.x.to_f }
+          zs = pts.map { |p| p.z.to_f }
+          x0, x1 = xs.min, xs.max
+          z0, z1 = zs.min, zs.max
+          return if (x1 - x0).abs < 1e-6 || (z1 - z0).abs < 1e-6
+          tw, th = texture_wh(tex)
+          positive = row[:viewer_right_is_positive_x]
+          samples = pts.map do |point|
+            horiz = u_at(point.x, x0, x1, row[:u0], row[:u1], positive)
+            up = z_frac(point.z, z0, z1)
+            u, v = fabric_picture_uv(horiz, up)
+            { point: point, u: u, v: v, horiz: horiz, up: up }
+          end
+          bl = samples.min_by { |sample| sample[:horiz] + sample[:up] }
+          br = samples.max_by { |sample| sample[:horiz] - sample[:up] }
+          tl = samples.max_by { |sample| sample[:up] - sample[:horiz] }
+          return if [bl, br, tl].uniq { |sample| sample[:point] }.size < 3
+          uv = lambda do |sample|
+            Geom::Point3d.new(sample[:u] * tw, sample[:v] * th, 0)
+          end
+          face.position_material(
+            material,
+            [bl[:point], uv.call(bl), br[:point], uv.call(br), tl[:point], uv.call(tl)],
+            front_of_face
+          )
         rescue StandardError
           nil
         end

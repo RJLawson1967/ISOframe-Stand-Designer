@@ -3,11 +3,12 @@
 # The mesh is not rebuilt, scaled, or turned. Graphic faces on the copy
 # are painted plain white so the module matches the flex sheet.
 #
-# Place grows a run to the right. The first module asks 2.0 m or 2.2 m.
-# Later modules use that choice. Height can change it for a multi-height run.
-# Insert FlexiLink
-# puts the upright flexible sheet between the panels. The sheet stays on
-# the 189.5 mm plane and is 31.2 mm up. It is not a floor sitter.
+# Place grows a run to the right, the way a Wave extension does.
+# The first module is placed on its own. Each later module joins the free
+# right end of the previous one. Height is asked once, then reused.
+# Insert FlexiLink puts one upright sheet in a gap that has a module on
+# each side. Every such gap can hold one. A sheet cannot sit at a free end.
+# The sheet stays on the 189.5 mm plane and is 31.2 mm up. It is not a floor sitter.
 # The sheet is 800 mm along its length at every angle, and a bend carries
 # the modules on the swinging side so the run stays joined.
 # Flex fixes the hinge on the left or the right. The angle is in the
@@ -70,7 +71,9 @@ module ISOframe
         }.freeze
         MINI_MM = 2000.0
         REAR_GROUP = 'Ripple Rear Graphic'
-        REAR_LINK_MSG = 'A graphic link is already on that run. You cannot have two flexible graphics.'
+        REAR_LINK_MSG = 'A FlexiLink graphic is on that run. Rear Graphic needs the frames joined straight, with no flexible graphic.'
+        LINK_TAKEN_MSG = 'A FlexiLink graphic is already between those modules.'
+        LINK_END_MSG = 'Select two Ripple modules that meet. A FlexiLink needs a module on each side and cannot sit at a free end.'
         REAR_STRAIGHT_MSG = 'Rear graphic is only for a straight run where the frames join each other.'
         # Baked frame is 470 mm deep. The placed link shares the panel origin,
         # and in that definition local Y = 0 is the front face (the foot),
@@ -485,14 +488,18 @@ module ISOframe
           return false unless License.require_active!
           panels = selected(PANEL)
           unless panels.size == 2
-            UI.messagebox('Select the two Ripple panels, left and right, then Insert FlexiLink.')
-            return false
-          end
-          if panels.any? { |panel| link_for(panel) }
-            UI.messagebox(REAR_LINK_MSG)
+            UI.messagebox(LINK_END_MSG)
             return false
           end
           left, right = order_left_to_right(panels[0], panels[1])
+          if link_between?(left, right)
+            UI.messagebox(LINK_TAKEN_MSG)
+            return false
+          end
+          unless modules_meet?(left, right)
+            UI.messagebox(LINK_END_MSG)
+            return false
+          end
           place_link!(left, right)
         end
 
@@ -586,8 +593,9 @@ module ISOframe
         end
 
         def selected(kind)
+          return [] unless defined?(Sketchup) && Sketchup.respond_to?(:active_model)
           model = Sketchup.active_model
-          return [] unless model
+          return [] unless model && model.respond_to?(:selection) && model.selection
           model.selection.grep(Sketchup::ComponentInstance).select do |ent|
             next false unless ent.valid?
             Attributes.get(ent, Constants::KEY_RANGE).to_s == PRODUCT_ID &&
@@ -623,7 +631,9 @@ module ISOframe
             link_tr = straight_on_end(panel_a.transformation, width)
             link = model.active_entities.add_instance(defn, link_tr)
             link.name = INSTANCE_LINK
-            panel_b.transformation = link_tr * sheet_end_local(0)
+            # The module on the right, and anything already joined beyond it,
+            # moves to the free end of the new sheet. The left module stays.
+            move_right_chain!(panel_b, link_tr * sheet_end_local(0), [panel_a, link])
             tag!(panel_a, PANEL, height, width)
             tag!(panel_b, PANEL, Attributes.get(panel_b, Constants::KEY_HEIGHT, height).to_f, width_mm_of(panel_b))
             tag!(link, LINK, height, WIDTH_MM)
@@ -818,6 +828,25 @@ module ISOframe
         # The swinging module keeps its pose on the sheet end, and every
         # module and link beyond it moves with it. The flexed link is the
         # hinge, so the walk does not cross to the side that stays put.
+        # Inserting a sheet moves the module on its free end, and the run
+        # already joined beyond that module. The module on the fixed end,
+        # and the new sheet, stay where they are.
+        def move_right_chain!(panel, new_tr, stops)
+          return unless panel && panel.valid? && new_tr
+          old = copy_transform(panel.transformation)
+          return unless old
+          delta = new_tr * old.inverse
+          run = linked_run(panel, nil, stops)
+          panel.transformation = new_tr
+          reposition_fittings!(panel)
+          run.each do |ent|
+            next unless ent && ent.valid?
+            next if ent.equal?(panel)
+            ent.transformation = delta * ent.transformation
+            reposition_fittings!(ent) if Attributes.get(ent, KEY_KIND).to_s == PANEL
+          end
+        end
+
         def move_with_run!(panel, new_tr, link)
           return unless panel && panel.valid? && new_tr
           old = copy_transform(panel.transformation)
@@ -836,11 +865,12 @@ module ISOframe
 
         JOIN_MM = 30.0
 
-        def linked_run(seed, skip)
+        def linked_run(seed, skip, stops = nil)
           return [] unless seed && seed.valid?
           members = ripple_members(seed.model)
           seen = {}
           seen[skip.object_id] = true if skip
+          Array(stops).each { |ent| seen[ent.object_id] = true if ent }
           seen[seed.object_id] = true
           out = []
           queue = [seed]
@@ -1151,17 +1181,76 @@ module ISOframe
           []
         end
 
+        # The free right end of the run being built. A FlexiLink is not an
+        # end: the walk crosses it to the module on its other side.
         def open_right_panel(model)
           panels = ripple_panels(model)
           return nil if panels.empty?
-          free = panels.select do |panel|
-            tip = end_point(panel)
-            panels.none? do |other|
-              other != panel && other.transformation.origin.distance(tip) < 8.mm
-            end
+          seed = selected(PANEL).first
+          seed ||= panels.max_by { |panel| pid_of(panel).to_i }
+          panel = seed
+          seen = {}
+          while panel && !seen[panel.object_id]
+            seen[panel.object_id] = true
+            nxt = panel_on_right(panel)
+            break unless nxt
+            panel = nxt
           end
-          free = panels if free.empty?
-          free.max_by { |panel| run_axis_key(end_point(panel), panel.transformation.xaxis) }
+          return nil unless panel && right_end_free?(panel)
+          panel
+        end
+
+        def panel_on_right(panel)
+          return nil unless panel && panel.valid?
+          tip = end_point(panel)
+          butt = ripple_panels(panel.model).find do |other|
+            other != panel && other.transformation.origin.distance(tip) < JOIN_MM.mm
+          end
+          return butt if butt
+          link = link_fixed_on(panel)
+          return nil unless link
+          free = find_pid(panel.model, Attributes.get(link, KEY_FREE))
+          free if free && free.valid? && panel_instance?(free)
+        rescue StandardError
+          nil
+        end
+
+        def right_end_free?(panel)
+          panel_on_right(panel).nil? && !link_fixed_on(panel)
+        rescue StandardError
+          false
+        end
+
+        def link_fixed_on(panel)
+          pid = pid_of(panel)
+          return nil if pid.empty?
+          links_touching(panel).find { |link| Attributes.get(link, KEY_FIXED).to_s == pid }
+        rescue StandardError
+          nil
+        end
+
+        # True when the right-hand module's origin sits on the left module's
+        # right end. A gap, or a graphic already between them, is not a meeting.
+        def modules_meet?(left, right)
+          return false unless left && right && left.valid? && right.valid?
+          end_point(left).distance(right.transformation.origin) < JOIN_MM.mm
+        rescue StandardError
+          false
+        end
+
+        def link_between?(left, right)
+          return false unless left && right
+          fixed = pid_of(left)
+          free = pid_of(right)
+          return false if fixed.empty? || free.empty?
+          left.model.active_entities.grep(Sketchup::ComponentInstance).any? do |ent|
+            ent.valid? &&
+              Attributes.get(ent, KEY_KIND).to_s == LINK &&
+              Attributes.get(ent, KEY_FIXED).to_s == fixed &&
+              Attributes.get(ent, KEY_FREE).to_s == free
+          end
+        rescue StandardError
+          false
         end
 
         def find_panel(entities, parent_tr, depth = 0)
@@ -1893,13 +1982,18 @@ module ISOframe
 
         # across: 0 at the left of the bay, 1 at the right.
         # up: 0 at the bottom, 1 at the top.
-        # The photo reads upright from the front. The flex sheet is seen on the
-        # back of its face, which mirrors left to right, so that side flips
-        # across and matches the modules.
+        # v0.1.167 put texture U across the bay and V up the panel. On a
+        # module that reads 90° clockwise. A counter-clockwise quarter turn
+        # stands it up: texture U runs up the panel, texture V runs from the
+        # right edge back to the left. The flex sheet is seen on the back of
+        # its face, which mirrors left to right, so that side flips V and
+        # matches the modules.
         def picture_uv(across, up, front)
-          u = unit_clamp(across)
-          v = unit_clamp(up)
-          u = 1.0 - u unless front
+          a = unit_clamp(across)
+          z = unit_clamp(up)
+          u = z
+          v = 1.0 - a
+          v = a unless front
           [u, v]
         end
 

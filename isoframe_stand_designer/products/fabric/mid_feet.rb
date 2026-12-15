@@ -68,6 +68,34 @@ module ISOframe
             width_mm.to_f - x_mm.to_f
           end
 
+          # A mid foot whose centre sits on the end post is in the junction.
+          def at_junction?(x_mm, width_mm, side)
+            post = SideFeet.post_center_mm(width_mm, side)
+            (x_mm.to_f - post).abs <= Constants::POST_MM.to_f
+          end
+
+          def joined_end_for(wall, x_mm, width_mm)
+            %i[left right].find do |side|
+              SideFeet.end_joined?(wall, side) && at_junction?(x_mm, width_mm, side)
+            end
+          end
+
+          def remove_at_end!(wall, side)
+            return unless wall && wall.valid?
+            width = Geometry.wall_local_width_mm(wall)
+            pid = SideFeet.pid_of(wall)
+            wall.model.active_entities.grep(Sketchup::ComponentInstance).each do |ent|
+              next unless ent && ent.valid?
+              next unless Attributes.get(ent, KEY_FLAG).to_s == '1'
+              next unless Attributes.get(ent, KEY_WALL).to_s == pid
+              x = Attributes.get(ent, KEY_X, nil)
+              next if x.nil?
+              ent.erase! if at_junction?(x, width, side)
+            end
+          rescue StandardError
+            nil
+          end
+
           # Viewer-left stays put when the frame grows to the right, so the
           # stored distance is measured from that end.
           def x_after_resize(width_mm, from_left, half_mm)
@@ -287,6 +315,11 @@ module ISOframe
               model = @wall.model
               width = Geometry.wall_local_width_mm(@wall)
               @x = MidFeet.clamp_station(@x, width, @half)
+              if MidFeet.joined_end_for(@wall, @x, width)
+                abort_open!
+                UI.messagebox(SideFeet::JOINED_MSG)
+                return
+              end
               @inst.transformation = transform_at(@x)
               Attributes.set_many(@inst, {
                 KEY_FLAG => '1',

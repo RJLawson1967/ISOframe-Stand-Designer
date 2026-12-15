@@ -59,6 +59,7 @@ module ISOframe
         products/lumen
         products/sheet_artwork
         products/ripple
+        parts/parts
         products/isobar
         products/express
         ui/dialog
