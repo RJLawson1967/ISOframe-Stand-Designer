@@ -47,18 +47,19 @@ module ISOframe
         ART_PREFIX = 'ISOframe Ripple Art'
         WRAP_PREFIX = 'ISOframe Ripple Wrap'
         KEY_ART = 'ripple_artwork_path'
+        KEY_RUN_HEIGHT = 'ripple_run_height_mm'
         HEIGHT_LIST = '2.0 m|2.2 m'
         IMAGE_FILTER = 'JPEG Image|*.jpg;*.jpeg;*.JPG;*.JPEG|Image Files|*.jpg;*.jpeg;*.png;*.tif;*.tiff||'
         COUNTERS = {
           'case' => {
             label: 'Case to Counter',
             skp: 'Ripple Case to Counter.skp',
-            defn: 'ISOframe Ripple Case to Counter'
+            defn: 'ISOframe Ripple Case to Counter v164'
           },
           'tube' => {
             label: 'Tube to Counter',
             skp: 'Tube-to-counter.skp',
-            defn: 'ISOframe Ripple Tube to Counter'
+            defn: 'ISOframe Ripple Tube to Counter v164'
           }
         }.freeze
         MINI_MM = 2000.0
@@ -74,7 +75,9 @@ module ISOframe
         # as the centre, so 235.9 mm back landed on the front of the foot.
         FRAME_DEPTH_MM = 470.0
         # Confirmed centre of the flex sheet, back from the front face.
+        # The sheet then sits 1.6 mm forward of that plane, toward the viewer.
         GRAPHIC_PLANE_FROM_FRONT_MM = 189.5
+        SHEET_TOWARD_FRONT_MM = 1.6
         # 64.4 mm, then 33.2 mm lower. Still clear of the floor. The link is
         # not a floor sitter, so nothing pulls it down.
         SHEET_UP_MM = 64.4 - 33.2
@@ -98,6 +101,8 @@ module ISOframe
         SPOT_UP_MM = 817.2
         SPOT_FORWARD_MM = 12.0
         SPOT_DOWN_MM = 12.0
+        # A 2.0 m module only. A 2.2 m module keeps the height above.
+        SPOT_MINI_DOWN_MM = 200.0
         # 65% black: 35% of white.
         SPOT_BLACK = 0.65
         SPOT_SKP = 'Ripple Spotlight.skp'
@@ -140,13 +145,29 @@ module ISOframe
         end
 
         def chosen_height
-          @chosen_height
+          remembered_height(Sketchup.active_model)
+        rescue StandardError
+          accept_height(@chosen_height)
         end
 
-        def remember_height!(height_mm)
+        # The choice lives on the model, so the next Place in this file does
+        # not ask again. A fresh model still asks on its first module.
+        def remembered_height(model = nil)
+          model ||= Sketchup.active_model if defined?(Sketchup)
+          if model
+            stored = accept_height(Attributes.get(model, KEY_RUN_HEIGHT))
+            return stored if stored
+          end
+          accept_height(@chosen_height)
+        end
+
+        def remember_height!(height_mm, model = nil)
           picked = accept_height(height_mm)
-          @chosen_height = picked if picked
-          @chosen_height
+          return nil unless picked
+          @chosen_height = picked
+          model ||= Sketchup.active_model if defined?(Sketchup)
+          Attributes.set(model, KEY_RUN_HEIGHT, picked.to_i.to_s) if model
+          picked
         end
 
         def height_label(height_mm)
@@ -166,8 +187,8 @@ module ISOframe
 
         def accept_height(raw)
           n = raw.to_s.strip.downcase.sub(/\s*m\z/, '')
-          return 2000.0 if n == '2000' || n == '2.0'
-          return 2200.0 if n == '2200' || n == '2.2'
+          return 2000.0 if n == '2000' || n == '2.0' || n == '2000.0'
+          return 2200.0 if n == '2200' || n == '2.2' || n == '2200.0'
           nil
         end
 
@@ -192,8 +213,22 @@ module ISOframe
         # Local Y of the sheet path when the run is straight. Local Y = 0 is
         # the front face. The path is the face toward the viewer; thickness
         # grows toward +Y, so the sheet is centred on the 189.5 mm plane.
+        # Viewer face of the sheet. 1.6 mm forward of the 189.5 mm plane.
+        # Local +Y is the back, so forward is a smaller Y.
         def sheet_shift_y_mm
-          GRAPHIC_PLANE_FROM_FRONT_MM - (GRAPHIC_MM / 2.0)
+          GRAPHIC_PLANE_FROM_FRONT_MM - (GRAPHIC_MM / 2.0) - SHEET_TOWARD_FRONT_MM
+        end
+
+        # The flex sheet is this tall. A 2.0 m run is 2000 mm, a 2.2 m run is 2200 mm.
+        def sheet_span_mm(height_mm)
+          picked = accept_height(height_mm)
+          picked || height_mm.to_f
+        end
+
+        # Same RGB as the graphic faces in the module file, so the flex sheet
+        # matches the module when they sit next to each other.
+        def sheet_rgb
+          SRC_GRAPHIC_RGB
         end
 
         def sheet_up_mm
@@ -304,12 +339,14 @@ module ISOframe
 
         # Clamp tip of the spotlight, on the rear face of the centre spine.
         # 12 mm forward and 12 mm down from the previous clamp. Still 65% black.
-        def spotlight_origin_mm
+        def spotlight_origin_mm(height_mm = AUTHORED_MM)
           spine = SPINE_REAR_FROM_FRONT_MM - (FRAME_DEPTH_MM / 2.0)
+          z = SCREEN_Z_MM - SPOT_HEAD_Z_MM + SPOT_UP_MM - SPOT_DOWN_MM
+          z -= SPOT_MINI_DOWN_MM if mini_height?(height_mm)
           [
             (WIDTH_MM / 2.0) - SPOT_CX_MM,
             spine - SPOT_CLAMP_Y_MM + SPOT_BACK_MM - SPOT_FORWARD_MM,
-            SCREEN_Z_MM - SPOT_HEAD_Z_MM + SPOT_UP_MM - SPOT_DOWN_MM
+            z
           ]
         end
 
@@ -357,10 +394,12 @@ module ISOframe
           remember_height!(picked)
           model = Sketchup.active_model
           panels = model.selection.grep(Sketchup::ComponentInstance).select { |ent| panel_instance?(ent) }
-          return true if panels.empty?
+          links = model.selection.grep(Sketchup::ComponentInstance).select { |ent| link_instance?(ent) }
+          return true if panels.empty? && links.empty?
           model.start_operation('Ripple Height', true)
           begin
             panels.each { |panel| apply_height!(panel, picked) }
+            links.each { |link| resize_link!(link, picked) }
             model.commit_operation
             true
           rescue StandardError => e
@@ -374,6 +413,14 @@ module ISOframe
           ent && ent.valid? &&
             Attributes.get(ent, Constants::KEY_RANGE).to_s == PRODUCT_ID &&
             Attributes.get(ent, KEY_KIND).to_s == PANEL
+        rescue StandardError
+          false
+        end
+
+        def link_instance?(ent)
+          ent && ent.valid? &&
+            Attributes.get(ent, Constants::KEY_RANGE).to_s == PRODUCT_ID &&
+            Attributes.get(ent, KEY_KIND).to_s == LINK
         rescue StandardError
           false
         end
@@ -565,8 +612,55 @@ module ISOframe
             front_biased: true,
             front_clearance_mm: 0
           )
+          paint_sheet!(defn)
           Geometry.soften_definition_edges!(defn) if Geometry.respond_to?(:soften_definition_edges!)
           defn
+        end
+
+        def paint_sheet!(defn)
+          return unless defn
+          mat = support_material(defn.model, 'ISOframe Ripple Module Graphic', sheet_rgb)
+          return unless mat
+          defn.entities.grep(Sketchup::Group).each do |group|
+            next unless group.valid? && group.name.to_s == GRAPHIC_GROUP
+            group.entities.grep(Sketchup::Face).each do |face|
+              next unless face.valid?
+              face.material = mat
+              face.back_material = mat
+            end
+          end
+        rescue StandardError
+          nil
+        end
+
+        # Same angle and plan. Only the sheet's height changes, so the modules
+        # stay on the ends.
+        def resize_link!(link, height_mm)
+          return unless link && link.valid?
+          height = sheet_span_mm(height_mm)
+          return if height < 100
+          angle = Attributes.get(link, Constants::KEY_FLEX, 0).to_f
+          fixed = Attributes.get(link, KEY_FIXED)
+          free = Attributes.get(link, KEY_FREE)
+          defn = definition_named(link.model, link_definition_name(height, angle))
+          rebuild_link!(defn, angle, height)
+          link.definition = defn
+          tag!(link, LINK, height, WIDTH_MM)
+          Attributes.set(link, Constants::KEY_FLEX, angle)
+          Attributes.set(link, KEY_FIXED, fixed) if fixed
+          Attributes.set(link, KEY_FREE, free) if free
+        end
+
+        def links_touching(panel)
+          return [] unless panel && panel.valid?
+          pid = pid_of(panel).to_s
+          panel.model.active_entities.grep(Sketchup::ComponentInstance).select do |ent|
+            ent.valid? &&
+              Attributes.get(ent, KEY_KIND).to_s == LINK &&
+              (Attributes.get(ent, KEY_FIXED).to_s == pid || Attributes.get(ent, KEY_FREE).to_s == pid)
+          end
+        rescue StandardError
+          []
         end
 
         def apply_link_flex!(link, angle, hinge_side, pin_point, pin_yaw, stick = nil)
@@ -778,7 +872,8 @@ module ISOframe
         def add_fitting!(panel, kind)
           defn = kind.to_s == ACC_SCREEN ? screen_definition(panel.model) : spotlight_definition(panel.model)
           raise "Could not prepare the #{kind}." unless live?(defn)
-          local = kind.to_s == ACC_SCREEN ? screen_local : spotlight_local
+          height = Attributes.get(panel, Constants::KEY_HEIGHT, AUTHORED_MM).to_f
+          local = kind.to_s == ACC_SCREEN ? screen_local : spotlight_local(height)
           inst = panel.model.active_entities.add_instance(defn, panel.transformation * local)
           inst.name = kind.to_s == ACC_SCREEN ? 'ISOframe Ripple Media Screen' : 'ISOframe Ripple Spotlight'
           Attributes.set(inst, KEY_HOST, pid_of(panel))
@@ -789,10 +884,11 @@ module ISOframe
 
         def reposition_fittings!(panel)
           return unless panel && panel.valid?
+          height = Attributes.get(panel, Constants::KEY_HEIGHT, AUTHORED_MM).to_f
           [ACC_SPOT, ACC_SCREEN].each do |kind|
             ent = fitting_for(panel, kind)
             next unless ent && ent.valid?
-            local = kind == ACC_SCREEN ? screen_local : spotlight_local
+            local = kind == ACC_SCREEN ? screen_local : spotlight_local(height)
             ent.transformation = panel.transformation * local
           end
         end
@@ -808,8 +904,8 @@ module ISOframe
           move * spin
         end
 
-        def spotlight_local
-          x, y, z = spotlight_origin_mm
+        def spotlight_local(height_mm = AUTHORED_MM)
+          x, y, z = spotlight_origin_mm(height_mm)
           Geom::Transformation.translation(Geom::Vector3d.new(x.mm, y.mm, z.mm))
         end
 
@@ -968,7 +1064,7 @@ module ISOframe
         end
 
         # Keep the sole on the floor when the definition changes. The new
-        # file is not scaled. Flex links are left where they are.
+        # file is not scaled. A flex sheet on this module takes the same height.
         def apply_height!(panel, height_mm)
           return unless panel && panel.valid?
           height = accept_height(height_mm) || height_mm.to_f
@@ -980,6 +1076,7 @@ module ISOframe
           panel.transformation = current * old_shift.inverse * new_shift
           tag!(panel, PANEL, height, width_mm_of(panel))
           reposition_fittings!(panel)
+          links_touching(panel).each { |link| resize_link!(link, height) }
         end
 
         def run_axis_key(origin, axis)
@@ -1402,12 +1499,57 @@ module ISOframe
           defn = live?(existing) ? existing : model.definitions.add(spec[:defn])
           defn.entities.clear! if defn.entities.size > 0
           inst = defn.entities.add_instance(root, Geom::Transformation.new)
-          sit_counter_instance!(defn, inst)
+          inst.explode if inst
+          strip_floor!(defn.entities)
+          sit_definition!(defn)
           Geometry.soften_definition_edges!(defn) if Geometry.respond_to?(:soften_definition_edges!)
           defn
         end
 
-        # Feet on Z = 0, centred on XY. The mesh is not scaled or rotated.
+        # The supplied files include an ISOframe floorspace. Remove that slab
+        # only. The case or tube mesh is not scaled or rotated.
+        def strip_floor!(entities, depth = 0)
+          return if entities.nil? || depth > 6
+          entities.to_a.each do |ent|
+            next unless ent && ent.valid?
+            if floor_piece?(ent)
+              ent.erase!
+            elsif ent.is_a?(Sketchup::Group)
+              strip_floor!(ent.entities, depth + 1)
+            end
+          end
+        end
+
+        def floor_piece?(ent)
+          return false unless ent && ent.valid?
+          return true if defined?(Floorspace) && Floorspace.respond_to?(:floorspace_group?) && Floorspace.floorspace_group?(ent)
+          label = ent.respond_to?(:name) ? ent.name.to_s : ''
+          if ent.respond_to?(:definition) && ent.definition
+            label = "#{label} #{ent.definition.name}"
+          end
+          type = Attributes.get(ent, Constants::KEY_TYPE).to_s
+          type == Constants::TYPE_FLOORSPACE || !label.match(/floorspace/i).nil?
+        rescue StandardError
+          false
+        end
+
+        # Feet on Z = 0, centred on XY. Translation only.
+        def sit_definition!(defn)
+          bb = defn.bounds
+          return if bb.nil? || (bb.respond_to?(:empty?) && bb.empty?)
+          shift = Geom::Transformation.translation(
+            Geom::Vector3d.new(
+              -((bb.min.x + bb.max.x) / 2.0),
+              -((bb.min.y + bb.max.y) / 2.0),
+              -bb.min.z
+            )
+          )
+          ents = defn.entities.to_a
+          defn.entities.transform_entities(shift, ents) unless ents.empty?
+        rescue StandardError
+          nil
+        end
+
         def sit_counter_instance!(defn, inst)
           return unless inst
           bb = defn.bounds
@@ -1708,8 +1850,18 @@ module ISOframe
             model.start_operation('Place Ripple', true)
             begin
               anchor = Ripple.open_right_panel(model)
-              ask = Ripple.chosen_height.nil?
-              height = Ripple.chosen_height || Ripple::AUTHORED_MM
+              remembered = Ripple.remembered_height(model)
+              if remembered
+                height = remembered
+                ask = false
+              elsif anchor && anchor.valid?
+                height = Ripple.accept_height(Attributes.get(anchor, Constants::KEY_HEIGHT)) || Ripple::AUTHORED_MM
+                Ripple.remember_height!(height, model)
+                ask = false
+              else
+                height = Ripple::AUTHORED_MM
+                ask = true
+              end
               defn = Ripple.panel_definition(model, height)
               raise 'Could not prepare the Ripple panel.' unless Ripple.live?(defn)
               shift, = Ripple.fit_shift(defn, Geom::Transformation.new)
@@ -1753,10 +1905,10 @@ module ISOframe
           def ask_height(inst)
             picked = Ripple.prompt_height(Ripple::AUTHORED_MM)
             if picked.nil?
-              Ripple.remember_height!(Ripple::AUTHORED_MM)
+              Ripple.remember_height!(Ripple::AUTHORED_MM, inst && inst.valid? ? inst.model : nil)
               return
             end
-            Ripple.remember_height!(picked)
+            Ripple.remember_height!(picked, inst && inst.valid? ? inst.model : nil)
             return if (picked - Ripple::AUTHORED_MM).abs < 1.0
             return unless inst && inst.valid?
             model = inst.model

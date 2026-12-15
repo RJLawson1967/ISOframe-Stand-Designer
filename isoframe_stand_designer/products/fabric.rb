@@ -127,6 +127,10 @@ module ISOframe
           Counter.run_size!(size)
         end
 
+        def run_counter_artwork!
+          Counter.run_artwork!
+        end
+
         def run_counter_variant!(size, variant)
           Counter.run_variant!(size, variant)
         end
