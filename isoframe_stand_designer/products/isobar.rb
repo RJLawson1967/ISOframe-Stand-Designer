@@ -21,9 +21,9 @@ module ISOframe
         # Straight is locked at the v0.1.178 joint. Do not change these.
         STRAIGHT_LEFT_MM = 44.7
         STRAIGHT_GREEN_MM = -509.3
-        # 30° from the v0.1.179 place (207.8 left, -537 on green): 112.2 mm
-        # back on green and 122.2 mm further left. Extension and end share this.
-        THIRTY_LEFT_MM = 33.3 + 174.5 + 122.2
+        # 30° from the v0.1.180 place: 84.8 mm to the right on red. Green is
+        # unchanged. Extension and end share this. Starters are not nudged.
+        THIRTY_LEFT_MM = 33.3 + 174.5 + 122.2 - 84.8
         THIRTY_GREEN_MM = -457.0 - 80.0 + 112.2
 
         THIRTY = [
