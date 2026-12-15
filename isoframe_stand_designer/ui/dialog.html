@@ -83,6 +83,12 @@
     .counter .sub { font-size: 11px; color: #777; margin: 0 0 6px; }
     .counter .variants { margin: 4px 0 0; padding-top: 6px; border-top: 1px solid #ddd; }
     .counter .variants button.action { margin: 0 0 4px; text-align: left; }
+    h2.piece-title {
+      font-size: 12px;
+      font-weight: 600;
+      margin: 10px 0 4px;
+    }
+    h2.piece-title:first-child { margin-top: 0; }
     .hint { font-size: 11px; color: #666; margin: 8px 0 0; line-height: 1.35; max-width: 24em; }
     .shell {
       font-size: 12px;
@@ -393,17 +399,22 @@
     </p>
   </div>
   <div id="panel-isobar" class="panel" role="tabpanel">
-    <button type="button" class="action" onclick="isoRun('run_isobar_30_starter')">30° Starter</button>
-    <button type="button" class="action" onclick="isoRun('run_isobar_30_extension')">30° Extension</button>
-    <button type="button" class="action" onclick="isoRun('run_isobar_30_end')">30° End</button>
-    <button type="button" class="action" onclick="isoRun('run_isobar_straight_starter')">Straight Starter</button>
-    <button type="button" class="action" onclick="isoRun('run_isobar_straight_extension')">Straight Extension</button>
-    <button type="button" class="action" onclick="isoRun('run_isobar_straight_end')">Straight End</button>
+    <h2 class="piece-title">Straight</h2>
+    <div class="row">
+      <button type="button" class="action" onclick="isoRun('run_isobar_straight_starter')">Starter</button>
+      <button type="button" class="action" onclick="isoRun('run_isobar_straight_extension')">Extension</button>
+      <button type="button" class="action" onclick="isoRun('run_isobar_straight_end')">End</button>
+    </div>
+    <h2 class="piece-title">30 degree</h2>
+    <div class="row">
+      <button type="button" class="action" onclick="isoRun('run_isobar_30_starter')">Starter</button>
+      <button type="button" class="action" onclick="isoRun('run_isobar_30_extension')">Extension</button>
+      <button type="button" class="action" onclick="isoRun('run_isobar_30_end')">End</button>
+    </div>
     <p class="hint">
       Place a starter where you click. The next piece, an extension or the end, clips onto that starter.
       An end can go straight on the starter. An end after an extension still closes the run.
-      A straight piece does not turn 30°. Extension and end step 457 mm forward on green and 33.3 mm left on red.
-      30° and straight can mix in one run.
+      A straight piece does not turn 30°. 30° and straight can mix in one run.
     </p>
   </div>
 </body>
