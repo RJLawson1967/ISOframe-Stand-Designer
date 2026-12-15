@@ -17,14 +17,10 @@ module ISOframe
         KEY_INNER = 'isobar_inner'
 
         # Joint frame: +X is red (to the right), +Y is that frame's green.
-        # Forward is negative Y. Left is negative X. Starters are not nudged.
-        # Straight is locked at the v0.1.178 joint. Do not change these.
+        # Straight-to-straight stays at this v0.1.178 joint. Do not change it.
+        # A joint that includes a 30° module snaps the mating faces instead.
         STRAIGHT_LEFT_MM = 44.7
         STRAIGHT_GREEN_MM = -509.3
-        # 30° from the v0.1.181 place: 33.4 mm back on green and 33.4 mm
-        # further left. Extension and end share this. Starters are not nudged.
-        THIRTY_LEFT_MM = 33.3 + 174.5 + 122.2 - 84.8 + 33.4
-        THIRTY_GREEN_MM = -457.0 - 80.0 + 112.2 + 33.4
 
         THIRTY = [
           { role: 'starter', file: 'ISObar-30-starter.skp', code: 'ISOBAR-30-STARTER', label: '30° Starter', yaw: 30.0, angle: '30' },
@@ -133,39 +129,199 @@ module ISOframe
 
         # The placed mesh is the file's own component transform, then a rigid
         # move. The rigid move is a translation and a yaw. It has no scale
-        # and no shear, so an extension or an end cannot inherit the previous
-        # module's axes. Starter to extension, extension to end, and starter
-        # to end all use this same joint: the new left meets the previous right,
-        # then the new module yaws about the vertical.
-        def butt_transform(prev, new_defn, angle_deg, prev_inner = nil, new_inner = nil)
+        # and no shear. A straight module stays collinear with the previous
+        # heading. A 30° module yaws 30° about the vertical. Anything that
+        # includes a 30° module seats the mating faces. Straight onto straight
+        # keeps the locked v0.1.178 joint when the faces would move it.
+        def butt_transform(prev, new_defn, angle_deg, prev_inner = nil, new_inner = nil, prev_angle = nil)
           prev_inner = Geom::Transformation.new if prev_inner.nil?
           new_inner = Geom::Transformation.new if new_inner.nil?
+          locked = straight_locked_transform(prev, new_defn, prev_inner, new_inner)
+          if straight_to_straight?(angle_deg, prev_angle)
+            snapped = face_snap_transform(prev, new_defn, 0.0, prev_inner, new_inner)
+            return locked if snapped.nil? || !same_pose?(snapped, locked)
+            return snapped
+          end
+          face_snap_transform(prev, new_defn, angle_deg, prev_inner, new_inner) ||
+            heading_butt(prev, new_defn, angle_deg, prev_inner, new_inner, 0.0, 0.0)
+        end
+
+        def straight_to_straight?(angle_deg, prev_angle)
+          return false unless angle_deg.to_f.abs < 1e-6
+          prev_angle.to_s != '30'
+        end
+
+        def straight_locked_transform(prev, new_defn, prev_inner, new_inner)
+          heading_butt(prev, new_defn, 0.0, prev_inner, new_inner, STRAIGHT_LEFT_MM, STRAIGHT_GREEN_MM)
+        end
+
+        # Yaw about the previous heading, then translate. left is millimetres
+        # toward local -X. green is millimetres along local +Y. No scale.
+        def heading_butt(prev, new_defn, angle_deg, prev_inner, new_inner, left_mm, green_mm)
           rigid = rigid_of(prev.transformation, prev_inner)
           _right_min, prev_right = extent_x(prev.definition, prev_inner)
           new_left, _new_right = extent_x(new_defn, new_inner)
-          ang = angle_deg.to_f * Math::PI / 180.0
-          c = Math.cos(ang)
-          s = Math.sin(ang)
-          px = rigid.xaxis
-          yawed = Geom::Vector3d.new(c * px.x - s * px.y, s * px.x + c * px.y, 0)
-          nx, ny, nz = orthonormal_up(yawed)
+          nx, ny, nz = yawed_axes(rigid.xaxis, angle_deg)
           joint = Geom::Point3d.new(prev_right, 0, 0).transform(rigid)
           origin = Geom::Point3d.new(
             joint.x - nx.x * new_left,
             joint.y - nx.y * new_left,
             joint.z - nx.z * new_left
           )
-          # A straight piece passes angle 0, so it does not add the 30° yaw.
-          # The nudge is a translation. It does not scale the mesh.
-          left_mm, green_mm = angle_deg.to_f.abs < 1e-6 ? [STRAIGHT_LEFT_MM, STRAIGHT_GREEN_MM] : [THIRTY_LEFT_MM, THIRTY_GREEN_MM]
-          left = left_mm.mm
-          green = green_mm.mm
+          left = left_mm.to_f.mm
+          green = green_mm.to_f.mm
           origin = Geom::Point3d.new(
             origin.x - nx.x * left + ny.x * green,
             origin.y - nx.y * left + ny.y * green,
             origin.z
           )
           Geom::Transformation.new(nx, ny, nz, origin)
+        end
+
+        def yawed_axes(prev_x, angle_deg)
+          ang = angle_deg.to_f * Math::PI / 180.0
+          c = Math.cos(ang)
+          s = Math.sin(ang)
+          yawed = Geom::Vector3d.new(c * prev_x.x - s * prev_x.y, s * prev_x.x + c * prev_x.y, 0)
+          orthonormal_up(yawed)
+        end
+
+        # Seat the new module's left mating face on the previous right face.
+        # Orientation is only the 30° step. Height stays on the previous plane.
+        def face_snap_transform(prev, new_defn, angle_deg, prev_inner, new_inner)
+          prev_caps = end_caps(prev.definition, prev_inner)
+          new_caps = end_caps(new_defn, new_inner)
+          return nil unless prev_caps && new_caps
+          right = prev_caps[1]
+          left = new_caps[0]
+          rigid = rigid_of(prev.transformation, prev_inner)
+          seated = right.point.transform(rigid)
+          nx, ny, nz = yawed_axes(rigid.xaxis, angle_deg)
+          rx = nx.x * left.point.x + ny.x * left.point.y + nz.x * left.point.z
+          ry = nx.y * left.point.x + ny.y * left.point.y + nz.y * left.point.z
+          origin = Geom::Point3d.new(seated.x - rx, seated.y - ry, rigid.origin.z)
+          Geom::Transformation.new(nx, ny, nz, origin)
+        rescue StandardError
+          nil
+        end
+
+        def same_pose?(a, b)
+          return false unless a && b
+          dx = a.origin.x - b.origin.x
+          dy = a.origin.y - b.origin.y
+          dz = a.origin.z - b.origin.z
+          return false if Math.sqrt(dx * dx + dy * dy + dz * dz) > 1.mm
+          dot = a.xaxis.x * b.xaxis.x + a.xaxis.y * b.xaxis.y + a.xaxis.z * b.xaxis.z
+          dot > 0.999
+        end
+
+        Cap = Struct.new(:point, :normal, :area)
+
+        # [left, right] end faces in the space the rigid transform acts on.
+        def end_caps(defn, inner)
+          return nil unless defn && defn.respond_to?(:entities)
+          clusters = {}
+          each_mesh_face(defn.entities, inner) do |face, tr|
+            pts = face_points(face).map { |pt| pt.transform(tr) }
+            next if pts.size < 3
+            normal = face_normal(face, tr)
+            next unless normal
+            area = polygon_area(pts)
+            next if area <= 1e-8
+            cx = pts.sum { |pt| pt.x } / pts.size
+            cy = pts.sum { |pt| pt.y } / pts.size
+            cz = pts.sum { |pt| pt.z } / pts.size
+            plane = normal.x * cx + normal.y * cy + normal.z * cz
+            key = [
+              (normal.x * 40).round, (normal.y * 40).round, (normal.z * 40).round,
+              (plane / 2.mm).round
+            ]
+            bucket = clusters[key] ||= { area: 0.0, sx: 0.0, sy: 0.0, sz: 0.0, normal: normal }
+            bucket[:area] += area
+            bucket[:sx] += cx * area
+            bucket[:sy] += cy * area
+            bucket[:sz] += cz * area
+          end
+          caps = clusters.values.map do |bucket|
+            next if bucket[:area] <= 0
+            Cap.new(
+              Geom::Point3d.new(bucket[:sx] / bucket[:area], bucket[:sy] / bucket[:area], bucket[:sz] / bucket[:area]),
+              bucket[:normal],
+              bucket[:area]
+            )
+          end.compact
+          vertical = caps.select { |cap| cap.normal.z.abs < 0.45 }
+          return nil if vertical.size < 2
+          biggest = vertical.map(&:area).max
+          vertical.select! { |cap| cap.area >= biggest * 0.08 }
+          pair = nil
+          best = -1.0
+          vertical.combination(2) do |a, b|
+            ratio = [a.area, b.area].min / [a.area, b.area].max
+            next if ratio < 0.55
+            sep = a.point.distance(b.point)
+            next if sep <= best
+            best = sep
+            pair = [a, b]
+          end
+          return nil unless pair
+          pair[0], pair[1] = pair[1], pair[0] if pair[0].point.x > pair[1].point.x
+          pair
+        rescue StandardError
+          nil
+        end
+
+        def each_mesh_face(entities, tr, &block)
+          return unless entities
+          entities.each do |ent|
+            next unless ent
+            if ent.is_a?(Sketchup::Face)
+              yield ent, tr
+            elsif ent.is_a?(Sketchup::Group) && ent.respond_to?(:entities)
+              sub = tr
+              sub *= ent.transformation if ent.respond_to?(:transformation) && ent.transformation
+              each_mesh_face(ent.entities, sub, &block)
+            elsif ent.is_a?(Sketchup::ComponentInstance) && ent.respond_to?(:definition)
+              each_mesh_face(ent.definition.entities, tr * ent.transformation, &block)
+            end
+          end
+        end
+
+        def face_points(face)
+          if face.respond_to?(:vertices) && face.vertices
+            face.vertices.map { |vertex| vertex.respond_to?(:position) ? vertex.position : vertex }
+          elsif face.respond_to?(:pts)
+            face.pts
+          else
+            []
+          end
+        end
+
+        def face_normal(face, tr)
+          return nil unless face.respond_to?(:normal) && face.normal
+          normal = face.normal.transform(tr)
+          len = Math.sqrt(normal.x * normal.x + normal.y * normal.y + normal.z * normal.z)
+          return nil if len < 1e-9
+          Geom::Vector3d.new(normal.x / len, normal.y / len, normal.z / len)
+        end
+
+        def polygon_area(pts)
+          return 0.0 if pts.size < 3
+          origin = pts[0]
+          area = 0.0
+          (1...(pts.size - 1)).each do |i|
+            ax = pts[i].x - origin.x
+            ay = pts[i].y - origin.y
+            az = pts[i].z - origin.z
+            bx = pts[i + 1].x - origin.x
+            by = pts[i + 1].y - origin.y
+            bz = pts[i + 1].z - origin.z
+            cx = ay * bz - az * by
+            cy = az * bx - ax * bz
+            cz = ax * by - ay * bx
+            area += Math.sqrt(cx * cx + cy * cy + cz * cz)
+          end
+          area * 0.5
         end
 
         # Drop scale and shear. Z stays vertical. Y is rebuilt from X so the
@@ -351,7 +507,8 @@ module ISOframe
             begin
               defn, inner = ISObar.load_piece(model, @spec)
               prev_inner = ISObar.inner_of(info[:tail], model)
-              rigid = ISObar.butt_transform(info[:tail], defn, @spec[:yaw], prev_inner, inner)
+              prev_angle = Attributes.get(info[:tail], ISObar::KEY_ANGLE)
+              rigid = ISObar.butt_transform(info[:tail], defn, @spec[:yaw], prev_inner, inner, prev_angle)
               inst = model.active_entities.add_instance(defn, rigid * inner)
               ISObar.soften!(inst)
               ISObar.remember_inner!(inst, inner)

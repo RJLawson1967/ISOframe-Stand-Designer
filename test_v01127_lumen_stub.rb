@@ -4224,28 +4224,41 @@ end
 
 load File.join(base, 'products/isobar.rb')
 iso = ISOframe::StandDesigner::Products::ISObar
+def add_end_face(defn, x_mm, y_mm, z_mm, nx, ny, nz)
+  x = x_mm.to_f.mm
+  y = y_mm.to_f.mm
+  z = z_mm.to_f.mm
+  face = defn.entities.add_face(
+    Geom::Point3d.new(x, y - 40.mm, z - 40.mm),
+    Geom::Point3d.new(x, y + 40.mm, z - 40.mm),
+    Geom::Point3d.new(x, y + 40.mm, z + 40.mm),
+    Geom::Point3d.new(x, y - 40.mm, z + 40.mm)
+  )
+  face.define_singleton_method(:normal) { Geom::Vector3d.new(nx, ny, nz) }
+  face
+end
+
 prev_def = Sketchup::ComponentDefinition.new('iso-prev')
 prev_def.define_singleton_method(:bounds) { sized_bounds(800) }
+add_end_face(prev_def, 100, 10, 400, -1, 0, 0)
+add_end_face(prev_def, 900, 100, 400, 1, 0, 0)
 prev = Sketchup::ComponentInstance.new(prev_def, Geom::Transformation.new)
 next_def = Sketchup::ComponentDefinition.new('iso-next')
 next_def.define_singleton_method(:bounds) { sized_bounds(700, -50) }
-butt = iso.butt_transform(prev, next_def, 30)
+add_end_face(next_def, -80, 20, 250, -1, 0, 0)
+add_end_face(next_def, 640, 20, 250, 1, 0, 0)
+butt = iso.butt_transform(prev, next_def, 30, nil, nil, 'straight')
 ang = 30.0 * Math::PI / 180.0
 check((butt.xaxis.x - Math.cos(ang)).abs < 0.001 && (butt.xaxis.y - Math.sin(ang)).abs < 0.001,
       'ISObar 30 the next module turns 30 degrees at the joint')
-expect_x = 800.mm + Math.cos(ang) * 50.mm
-expect_y = Math.sin(ang) * 50.mm
-nx_x = Math.cos(ang)
-nx_y = Math.sin(ang)
-ny_x = -Math.sin(ang)
-ny_y = Math.cos(ang)
-expect_x += (-iso::THIRTY_LEFT_MM * nx_x + iso::THIRTY_GREEN_MM * ny_x).mm
-expect_y += (-iso::THIRTY_LEFT_MM * nx_y + iso::THIRTY_GREEN_MM * ny_y).mm
-check((iso::THIRTY_GREEN_MM - (-457.0 - 80.0 + 112.2 + 33.4)).abs < 1e-9 && (iso::THIRTY_LEFT_MM - (33.3 + 174.5 + 122.2 - 84.8 + 33.4)).abs < 1e-9,
-      'ISObar 30 moves 33.4 mm back and 33.4 mm left from the v0.1.181 place')
-check((butt.origin.x - expect_x).abs < 1.mm && (butt.origin.y - expect_y).abs < 1.mm,
-      'ISObar 30 extension and end use that extra green and red step')
-straight = iso.butt_transform(prev, next_def, 0)
+c = Math.cos(ang)
+s = Math.sin(ang)
+rx = c * -80.mm + (-s) * 20.mm
+ry = s * -80.mm + c * 20.mm
+check((butt.origin.x - (900.mm - rx)).abs < 1.mm && (butt.origin.y - (100.mm - ry)).abs < 1.mm &&
+      butt.origin.z.abs < 1e-6,
+      'ISObar 30 the mating faces meet and the height stays on the same plane')
+straight = iso.butt_transform(prev, next_def, 0, nil, nil, 'straight')
 check(straight.xaxis.y.abs < 1e-6 && (straight.xaxis.x - 1).abs < 1e-6,
       'ISObar a straight piece does not yaw 30 degrees')
 check((straight.xaxis.length - 1).abs < 1e-6 && (straight.yaxis.length - 1).abs < 1e-6,
@@ -4264,6 +4277,20 @@ check(mod_obs !~ /transform!|correct_entity_z!|snap_/ && ent_obs !~ /transform!|
       'move observers do not edit the model while the move operation is open')
 check((straight.origin.x - straight_x).abs < 1.mm && (straight.origin.y - straight_y).abs < 1.mm,
       'ISObar straight extension and end use that green and red step')
+yawed_prev = Geom::Transformation.new(
+  Geom::Vector3d.new(c, s, 0),
+  Geom::Vector3d.new(-s, c, 0),
+  Geom::Vector3d.new(0, 0, 1),
+  Geom::Point3d.new(10.mm, 20.mm, 5.mm)
+)
+prev_30 = Sketchup::ComponentInstance.new(prev_def, yawed_prev)
+on_curve = iso.butt_transform(prev_30, next_def, 0, nil, nil, '30')
+check((on_curve.xaxis.x - c).abs < 1e-6 && (on_curve.xaxis.y - s).abs < 1e-6 &&
+      (on_curve.origin.z - 5.mm).abs < 1e-6,
+      'ISObar a straight module after a 30 degree module stays collinear')
+again = iso.butt_transform(prev_30, next_def, 30, nil, nil, '30')
+check((again.xaxis.x - Math.cos(2 * ang)).abs < 1e-6 && (again.xaxis.y - Math.sin(2 * ang)).abs < 1e-6,
+      'ISObar a 30 degree module after a 30 degree module yaws another 30 degrees')
 end_on_starter = iso.butt_transform(prev, next_def, 30)
 check((end_on_starter.origin.x - butt.origin.x).abs < 1e-6 &&
       (end_on_starter.origin.y - butt.origin.y).abs < 1e-6 &&
