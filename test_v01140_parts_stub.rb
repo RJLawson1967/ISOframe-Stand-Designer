@@ -143,6 +143,7 @@ require File.join(PARTS, 'pricing.rb')
 require File.join(PARTS, 'table.rb')
 require File.join(PARTS, 'scanner.rb')
 require File.join(PARTS, 'report.rb')
+require File.join(PARTS, 'publish.rb')
 
 P = ISOframe::StandDesigner::Parts
 D = 'ISOframe_StandDesigner'
@@ -260,6 +261,8 @@ check(by['WAVE-COUNTER-OVAL'].first.graphic_unit == 'drops' && by['WAVE-COUNTER-
       'a free-standing counter counts one graphic wrap')
 check(total.call('WAVE-SCREEN-SMALL') == 1, 'media screen counted')
 check(total.call('OVAL-SHELVING-MIDI') == 1, 'Oval shelving is its own line')
+check(by['OVAL-SHELVING-MIDI'].first.graphic_unit == 'drops' && by['OVAL-SHELVING-MIDI'].first.graphic_qty == 1,
+      'an Oval shelving extension counts one graphic')
 check(!by.key?('WAVE-EXTENSION-MIDI') || by['WAVE-EXTENSION-MIDI'].none? { |u| u.source == 'Oval shelving' },
       'Oval shelving is not counted again as a Wave extension')
 check(!by.keys.any? { |k| k =~ /floor/i }, 'floorspace group is ignored')
@@ -309,6 +312,9 @@ check(real.by_code['WAVE-TABLE-KEYBOARD'].graphic_price.nil? && real.by_code['WA
       'a Wave table wrap leaves graphic GBP and graphic weight blank')
 check(real.by_code['WAVE-COUNTER-OVAL'].graphic_price.nil?,
       'a free-standing counter wrap leaves graphic GBP blank')
+check(real.by_code['OVAL-SHELVING-MIDI'].graphic_price.nil? && real.by_code['OVAL-SHELVING-MIDI'].graphic_weight.nil? &&
+      real.by_code['OVAL-SHELVING-MIDI'].supplier_part_no.to_s.empty?,
+      'an Oval shelving extension leaves graphic GBP, graphic weight, and the part number blank')
 %w[FABRIC-COUNTER-SMALL-PLAIN FABRIC-COUNTER-MEDIUM-SHELF FABRIC-COUNTER-LARGE-SHELF-DOOR
    RIPPLE-CASE-COUNTER RIPPLE-TUBE-COUNTER].each do |code|
   row = real.by_code[code]
@@ -395,6 +401,28 @@ check(fab_line[:graphic_unit] == 'm2' && approx(fab_line[:graphic_line_price], f
 check(line.call('LUMEN-MODULE-800-MIDI')[:qty] == 2 && approx(line.call('LUMEN-MODULE-800-MIDI')[:total_weight_kg], 18),
       'two Lumen modules stay one row and are not opened into frames or feet')
 check(line.call('WAVE-STARTER-MIDI')[:part_no] == 'SKU-1', 'supplier part number carried through')
+check(P::Report.header_row.include?('Part number'), 'the report labels supplier_part_no as the part number')
+oval_text = <<~CSV
+  part_code,product,count_rule,weight_kg_per_unit,price_gbp,graphic_weight,graphic_price_gbp,case_fill,supplier_part_no,notes
+  OVAL-SHELVING-MIDI,Wave,each,,,n/a,22,,OV-42,
+  WAVE-LIGHT-FLOOD,Wave,each,,,,,,
+CSV
+oval_rep = P::Report.build(scan, P::PartsTable.from_text(oval_text))
+oval_line = oval_rep[:lines].find { |l| l[:part_code] == 'OVAL-SHELVING-MIDI' }
+light_blank = oval_rep[:lines].find { |l| l[:part_code] == 'WAVE-LIGHT-FLOOD' }
+check(oval_line[:graphic_qty] == 1 && oval_line[:graphic_weight] == 'n/a' &&
+      approx(oval_line[:graphic_line_price], 22) && oval_line[:part_no] == 'OV-42',
+      'an Oval extension graphic price shows, and the typed part number is kept')
+check(light_blank[:part_no] == '', 'a blank part number stays blank')
+check(approx(oval_rep[:total_graphic_price], 22), 'the Oval extension graphic price is in the graphics total')
+check(P::Report.to_csv(oval_rep).include?('Part number') && P::Report.to_csv(oval_rep).include?('OV-42'),
+      'the exported CSV shows the part number')
+pdf_cols = P::Publish.parts_columns('GBP')
+pdf_cells = P::Publish.parts_cells(oval_line, 'GBP')
+pdf_totals = P::Publish.parts_total_cells(oval_rep[:column_totals], oval_rep)
+check(pdf_cols[1][1] == 'Part number' && pdf_cells[1] == 'OV-42' && pdf_totals[1] == '' &&
+      pdf_cols.size == pdf_cells.size && pdf_cols.size == pdf_totals.size,
+      'the Publish PDF shows the part number and leaves the total cell blank')
 check(line.call('WAVE-TABLE-KEYBOARD')[:status] == 'NOT IN TABLE', 'part missing from table is flagged NOT IN TABLE')
 sum_w = rep[:lines].sum { |l| l[:total_weight_kg] || 0 }
 check(sum_w > 0 && approx(rep[:total_weight_kg], sum_w), 'total weight = sum of weighed lines (and is not zero)')

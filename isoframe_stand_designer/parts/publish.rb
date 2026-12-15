@@ -593,20 +593,21 @@ module ISOframe
 
         def parts_columns(cur)
           [
-            [24, 'Code', 22],
-            [150, 'Qty', 8],
-            [188, 'Mod kg', 10],
-            [230, 'Total kg', 10],
-            [278, "Price #{cur}", 10],
-            [330, "Total price", 12],
-            [390, 'Gfx', 8],
-            [424, 'Gfx qty', 16],
-            [500, 'Gfx kg', 10],
-            [544, 'Gfx total kg', 12],
-            [604, "Gfx price", 10],
-            [656, 'Total gfx price', 12],
-            [724, 'Fill %', 8],
-            [762, 'Line fill', 12]
+            [20, 'Code', 14],
+            [100, 'Part number', 16],
+            [186, 'Qty', 6],
+            [214, 'Mod kg', 8],
+            [252, 'Total kg', 8],
+            [296, "Price #{cur}", 8],
+            [342, 'Total price', 10],
+            [396, 'Gfx', 6],
+            [424, 'Gfx qty', 12],
+            [492, 'Gfx kg', 8],
+            [532, 'Gfx total kg', 10],
+            [590, 'Gfx price', 8],
+            [638, 'Total gfx price', 10],
+            [708, 'Fill %', 6],
+            [746, 'Line fill', 10]
           ]
         end
 
@@ -621,6 +622,7 @@ module ISOframe
                  end
           [
             row[:part_code],
+            row[:part_no].to_s,
             row[:qty],
             price_cell(row[:unit_weight_kg]),
             price_cell(row[:total_weight_kg]),
@@ -647,6 +649,7 @@ module ISOframe
           fill = "#{fill} (#{cases} cases)" if cases && !fill.empty?
           [
             'Total',
+            '',
             fmt_plain(totals[:qty]),
             fmt_plain(totals[:unit_weight_kg]),
             fmt_plain(totals[:total_weight_kg]),
