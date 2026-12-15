@@ -322,7 +322,8 @@ check(P::CsvLite.generate([['a,b', 'c']], bom: false, eol: "\n") == "\"a,b\",c\n
 # ---- Report: shipped table (all weights 0) --------------------------------
 rep0 = P::Report.build(scan, real)
 st = rep0[:lines].group_by { |l| l[:status] }
-check(rep0[:total_weight_kg] == 0.0, 'no weights -> total weight 0')
+check(rep0[:total_weight_kg].nil?, 'blank weights add nothing, so the total weight stays blank')
+check(rep0[:column_totals][:qty].to_f > 0, 'the quantity column still has a total')
 check(rep0[:unweighted_count] > 0 && st['UNWEIGHTED'], 'UNWEIGHTED lines flagged')
 check(rep0[:unweighted_count] == st['UNWEIGHTED'].size, 'unweighted count at the bottom matches flagged lines')
 check(rep0[:lines].none? { |l| l[:part_code] =~ /POST|FOOT|FLEXILINK|GRAPHIC|FRAME|RAIL|BRACE/ },
@@ -368,6 +369,15 @@ sum_w = rep[:lines].sum { |l| l[:total_weight_kg] || 0 }
 check(sum_w > 0 && approx(rep[:total_weight_kg], sum_w), 'total weight = sum of weighed lines (and is not zero)')
 check(rep[:not_in_table_count] > 0 && rep[:unweighted_count] >= rep[:not_in_table_count], 'unweighted count includes not-in-table')
 check(approx(rep[:total_graphic_price], 10 + fab_line[:graphic_line_price]), 'total graphics price adds the rows that have one')
+totals = rep[:column_totals]
+check(totals[:line_price] == 104.0, 'total price adds the module line prices and skips blanks')
+check(approx(totals[:total_weight_kg], 12.5 + 1 + 18), 'total weight adds the module total weights')
+check(approx(totals[:graphic_weight], 0.6), 'graphic weights add, and n/a adds nothing')
+check(totals[:graphic_price] == 18.0, 'graphic unit prices add, and n/a adds nothing')
+check(totals[:graphic_drops] && totals[:graphic_m2], 'drop counts and square metres are totalled apart')
+check(totals[:case_fill] == 25.0 && totals[:line_case_fill] == 25.0 && rep[:carry_cases] == 1,
+      'case fill shows the summed percent and still rounds up to cases')
+check(P::Report.to_csv(rep).include?('Total,'), 'the CSV puts a total under the columns')
 
 # ---- Output ---------------------------------------------------------------
 if ENV['PARTS_DUMP_JSON']
@@ -457,7 +467,7 @@ check(fill_rep[:carry_cases] == 2, 'the parts report rounds that total up to two
 
 # ---- Empty model ----------------------------------------------------------
 rep_e = P::Report.build(P::Scanner.scan(FakeModel.new([])), real)
-check(rep_e[:empty] && rep_e[:lines].empty? && rep_e[:total_weight_kg] == 0.0, 'empty model produces an empty report')
+check(rep_e[:empty] && rep_e[:lines].empty? && rep_e[:total_weight_kg].nil?, 'empty model produces an empty report')
 
 puts
 if $failures.empty?
