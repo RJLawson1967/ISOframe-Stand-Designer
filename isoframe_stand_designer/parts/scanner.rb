@@ -246,7 +246,15 @@ module ISOframe
 
         def wave_accessory(ent, c, key, code_prefix, label_prefix)
           kind = attr_s(ent, key)
-          c.use("#{code_prefix}-#{code_token(kind)}", 'Wave', 'each', source: "#{label_prefix} #{kind}")
+          # A table attachment or free-standing counter has one graphic wrap.
+          # That wrap is priced on this row, as one drop, not as part of the module.
+          wrap = code_prefix == 'WAVE-TABLE' || code_prefix == 'WAVE-COUNTER'
+          c.use(
+            "#{code_prefix}-#{code_token(kind)}", 'Wave', 'each',
+            source: "#{label_prefix} #{kind}",
+            graphic_qty: wrap ? 1 : nil,
+            graphic_unit: wrap ? 'drops' : nil
+          )
           c.item('Wave', "#{label_prefix}: #{nice(kind)}")
         end
 
