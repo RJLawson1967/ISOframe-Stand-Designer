@@ -4253,10 +4253,10 @@ c = Math.cos(ang)
 s = Math.sin(ang)
 check((butt.xaxis.x - 1).abs < 1e-6 && butt.xaxis.y.abs < 1e-6,
       'ISObar a 30 degree module on a straight module sits square')
-right_hit = butt * Geom::Transformation.translation(Geom::Vector3d.new(640.mm, 20.mm, 0))
-check((right_hit.origin.x - 100.mm).abs < 1.mm && (right_hit.origin.y - 10.mm).abs < 1.mm &&
+left_hit = butt * Geom::Transformation.translation(Geom::Vector3d.new(-80.mm, 20.mm, 0))
+check((left_hit.origin.x - 900.mm).abs < 1.mm && (left_hit.origin.y - 100.mm).abs < 1.mm &&
       butt.origin.z.abs < 1e-6,
-      'ISObar the next module sticks its right face on the previous left face')
+      'ISObar the next left face sticks on the previous right face')
 straight = iso.butt_transform(prev, next_def, 0, nil, nil, 'straight')
 check(straight.xaxis.y.abs < 1e-6 && (straight.xaxis.x - 1).abs < 1e-6,
       'ISObar a straight piece does not yaw 30 degrees')
@@ -4288,19 +4288,19 @@ curve_at = Geom::Transformation.new(
 )
 curve = Sketchup::ComponentInstance.new(curve_def, curve_at)
 on_face = iso.butt_transform(curve, next_def, 0, nil, nil, '30')
-check((on_face.xaxis.x - 1).abs < 1e-6 && on_face.xaxis.y.abs < 1e-6 &&
+check((on_face.xaxis.x - c).abs < 1e-6 && (on_face.xaxis.y - s).abs < 1e-6 &&
       (on_face.origin.z - 5.mm).abs < 1e-6,
-      'ISObar a straight module after a curve does not add 30 degrees')
-face_hit = on_face * Geom::Transformation.translation(Geom::Vector3d.new(640.mm, 20.mm, 0))
-check((face_hit.origin.x - -80.mm).abs < 1.mm && (face_hit.origin.y - 20.mm).abs < 1.mm,
-      'ISObar a straight module sticks its right face on the curve left face')
+      'ISObar a straight module after a curve follows that right face')
+face_hit = on_face * Geom::Transformation.translation(Geom::Vector3d.new(-80.mm, 20.mm, 0))
+check((face_hit.origin.x - 700.mm).abs < 1.mm && (face_hit.origin.y - 80.mm).abs < 1.mm,
+      'ISObar a straight module sticks its left face on the curve right face')
 again = iso.butt_transform(curve, curve_def, 30, nil, nil, '30')
 check((again.xaxis.x - c).abs < 1e-6 && (again.xaxis.y - s).abs < 1e-6,
       'ISObar a curve after a curve rotates 30 degrees, then seats')
-again_hit = again * Geom::Transformation.translation(Geom::Vector3d.new(700.mm, 80.mm, 0))
-check((again_hit.origin.x - -80.mm).abs < 1.mm && (again_hit.origin.y - 20.mm).abs < 1.mm &&
+again_hit = again * Geom::Transformation.translation(Geom::Vector3d.new(-80.mm, 20.mm, 0))
+check((again_hit.origin.x - 700.mm).abs < 1.mm && (again_hit.origin.y - 80.mm).abs < 1.mm &&
       (again.origin.z - 5.mm).abs < 1e-6,
-      'ISObar that 30 degree twist still sticks the right face on the left face')
+      'ISObar that 30 degree twist still sticks the left face on the right face')
 yawed_prev = Geom::Transformation.new(
   Geom::Vector3d.new(c, s, 0),
   Geom::Vector3d.new(-s, c, 0),

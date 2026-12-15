@@ -129,12 +129,12 @@ module ISOframe
 
         # The placed mesh is the file's own component transform, then a rigid
         # move. The rigid move is a translation and a yaw. It has no scale
-        # and no shear. From above, the previous module's left face mates to
-        # the next module's right face. Those faces are the same shape,
-        # mirrored. A curve after a straight sits square. A curve after a
-        # curve turns 30°, then sticks its right face on that left face.
-        # Straight onto straight keeps the locked v0.1.178 joint when the
-        # face seat would move it.
+        # and no shear. From above, the previous module's right face mates
+        # to the next module's left face. Those faces are the same shape,
+        # mirrored. A curve after a straight sits square on that right face.
+        # A straight after a curve follows it. A curve after a curve turns
+        # 30°, then seats. Straight onto straight keeps the locked v0.1.178
+        # joint when the face seat would move it.
         def butt_transform(prev, new_defn, angle_deg, prev_inner = nil, new_inner = nil, prev_angle = nil)
           prev_inner = Geom::Transformation.new if prev_inner.nil?
           new_inner = Geom::Transformation.new if new_inner.nil?
@@ -195,33 +195,49 @@ module ISOframe
           orthonormal_up(yawed)
         end
 
-        # From above: stick the next module's right face on the previous
-        # module's left face. extra_deg is 0 to sit square, or 30 when a
-        # curve joins a curve. Height stays on the previous plane.
+        # From above: stick the next module's left face on the previous
+        # module's right face. extra_deg is 30 only when a curve joins a
+        # curve; otherwise the new face sits square on that right face.
+        # Height stays on the previous plane.
         def seat_on_free_face(prev, new_defn, prev_inner, new_inner, extra_deg)
           prev_caps = end_caps(prev.definition, prev_inner)
           new_caps = end_caps(new_defn, new_inner)
           return nil unless prev_caps && new_caps
-          prev_left = prev_caps[0]
-          new_right = new_caps[1]
+          prev_right = prev_caps[1]
+          new_left = new_caps[0]
           rigid = rigid_of(prev.transformation, prev_inner)
-          phi = Math.atan2(rigid.xaxis.y, rigid.xaxis.x) + extra_deg.to_f * Math::PI / 180.0
-          pose_at(phi, new_right.point, prev_left.point.transform(rigid), rigid.origin.z)
+          if extra_deg.to_f.abs > 1e-6
+            phi = Math.atan2(rigid.xaxis.y, rigid.xaxis.x) + extra_deg.to_f * Math::PI / 180.0
+          else
+            datum = horizontal_unit(prev_right.normal.transform(rigid))
+            entry = horizontal_unit(new_left.normal)
+            return nil unless datum && entry
+            phi = Math.atan2(-datum.y, -datum.x) - Math.atan2(entry.y, entry.x)
+          end
+          pose_at(phi, new_left.point, prev_right.point.transform(rigid), rigid.origin.z)
         rescue StandardError
           nil
         end
 
-        # Same left-to-right mate from the bounding plan, used when the faces
+        # Same right-to-left mate from the bounding plan, used when the faces
         # cannot be read. No scale.
         def plan_butt(prev, new_defn, angle_deg, prev_inner, new_inner)
           rigid = rigid_of(prev.transformation, prev_inner)
-          prev_left, _prev_right = extent_x(prev.definition, prev_inner)
-          _new_left, new_right = extent_x(new_defn, new_inner)
+          _prev_left, prev_right = extent_x(prev.definition, prev_inner)
+          new_left, _new_right = extent_x(new_defn, new_inner)
           phi = Math.atan2(rigid.xaxis.y, rigid.xaxis.x) + angle_deg.to_f * Math::PI / 180.0
-          pose_at(phi, Geom::Point3d.new(new_right, 0, 0), Geom::Point3d.new(prev_left, 0, 0).transform(rigid), rigid.origin.z)
+          pose_at(phi, Geom::Point3d.new(new_left, 0, 0), Geom::Point3d.new(prev_right, 0, 0).transform(rigid), rigid.origin.z)
         end
 
-        # Yaw about Z by phi, then put the right-face point on the left-face
+        def horizontal_unit(vector)
+          return nil unless vector
+          flat = Geom::Vector3d.new(vector.x.to_f, vector.y.to_f, 0)
+          len = Math.sqrt(flat.x * flat.x + flat.y * flat.y)
+          return nil if len < 1e-9
+          Geom::Vector3d.new(flat.x / len, flat.y / len, 0)
+        end
+
+        # Yaw about Z by phi, then put the left-face point on the right-face
         # point in plan. Z is the previous module's plane.
         def pose_at(phi, local_point, world_target, origin_z)
           c = Math.cos(phi)
