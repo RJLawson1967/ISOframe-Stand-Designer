@@ -41,21 +41,21 @@ FABRIC-EXT-250-SUPER-MAXI,Fabric,each,,,,,,,Graphic weight and graphic GBP are p
 FABRIC-EXT-250-ULTRA-MAXI,Fabric,each,,,,,,,Graphic weight and graphic GBP are per square metre.
 FABRIC-JOIN-SQUARE,Fabric,each,,,n/a,n/a,,,No graphic.
 FABRIC-QUADRANT,Fabric,each,,,n/a,n/a,,,No graphic.
-FABRIC-COUNTER-SMALL-PLAIN,Fabric,each,,,n/a,n/a,,,No graphic.
-FABRIC-COUNTER-SMALL-SHELF,Fabric,each,,,n/a,n/a,,,No graphic.
-FABRIC-COUNTER-SMALL-DOOR,Fabric,each,,,n/a,n/a,,,No graphic.
-FABRIC-COUNTER-SMALL-ENCLOSED,Fabric,each,,,n/a,n/a,,,No graphic.
-FABRIC-COUNTER-SMALL-SHELF-DOOR,Fabric,each,,,n/a,n/a,,,No graphic.
-FABRIC-COUNTER-MEDIUM-PLAIN,Fabric,each,,,n/a,n/a,,,No graphic.
-FABRIC-COUNTER-MEDIUM-SHELF,Fabric,each,,,n/a,n/a,,,No graphic.
-FABRIC-COUNTER-MEDIUM-DOOR,Fabric,each,,,n/a,n/a,,,No graphic.
-FABRIC-COUNTER-MEDIUM-ENCLOSED,Fabric,each,,,n/a,n/a,,,No graphic.
-FABRIC-COUNTER-MEDIUM-SHELF-DOOR,Fabric,each,,,n/a,n/a,,,No graphic.
-FABRIC-COUNTER-LARGE-PLAIN,Fabric,each,,,n/a,n/a,,,No graphic.
-FABRIC-COUNTER-LARGE-SHELF,Fabric,each,,,n/a,n/a,,,No graphic.
-FABRIC-COUNTER-LARGE-DOOR,Fabric,each,,,n/a,n/a,,,No graphic.
-FABRIC-COUNTER-LARGE-ENCLOSED,Fabric,each,,,n/a,n/a,,,No graphic.
-FABRIC-COUNTER-LARGE-SHELF-DOOR,Fabric,each,,,n/a,n/a,,,No graphic.
+FABRIC-COUNTER-SMALL-PLAIN,Fabric,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-SMALL-SHELF,Fabric,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-SMALL-DOOR,Fabric,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-SMALL-ENCLOSED,Fabric,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-SMALL-SHELF-DOOR,Fabric,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-MEDIUM-PLAIN,Fabric,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-MEDIUM-SHELF,Fabric,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-MEDIUM-DOOR,Fabric,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-MEDIUM-ENCLOSED,Fabric,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-MEDIUM-SHELF-DOOR,Fabric,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-LARGE-PLAIN,Fabric,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-LARGE-SHELF,Fabric,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-LARGE-DOOR,Fabric,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-LARGE-ENCLOSED,Fabric,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-LARGE-SHELF-DOOR,Fabric,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
 LUMEN-MODULE-800-MIDI,Lumen,each,,,,,,,Graphic weight and graphic GBP are per square metre.
 LUMEN-MODULE-800-MAXI,Lumen,each,,,,,,,Graphic weight and graphic GBP are per square metre.
 LUMEN-MODULE-900-MIDI,Lumen,each,,,,,,,Graphic weight and graphic GBP are per square metre.
@@ -68,6 +68,6 @@ RIPPLE-MODULE,Ripple,each,,,,,,,Graphic weight and graphic GBP are per drop. One
 RIPPLE-LINK,Ripple,each,,,,,,,Graphic weight and graphic GBP are per drop. One FlexiLink is one drop.
 RIPPLE-SPOTLIGHT,Ripple,each,,,n/a,n/a,,,No graphic.
 RIPPLE-SCREEN,Ripple,each,,,n/a,n/a,,,No graphic.
-RIPPLE-CASE-COUNTER,Ripple,each,,,n/a,n/a,,,No graphic.
-RIPPLE-TUBE-COUNTER,Ripple,each,,,n/a,n/a,,,No graphic.
+RIPPLE-CASE-COUNTER,Ripple,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+RIPPLE-TUBE-COUNTER,Ripple,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
 ISOBAR-MODULE,ISObar,each,,,,,,,Graphic weight and graphic GBP are per drop. One drop is one graphic panel.
