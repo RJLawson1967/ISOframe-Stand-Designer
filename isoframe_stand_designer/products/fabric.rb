@@ -143,6 +143,22 @@ module ISOframe
           SheetArtwork.clear_selected!
         end
 
+        def run_side_double_left!
+          SideFeet.place_selected!('double_left')
+        end
+
+        def run_side_double_right!
+          SideFeet.place_selected!('double_right')
+        end
+
+        def run_side_wall_left!
+          SideFeet.place_selected!('wall_left')
+        end
+
+        def run_side_wall_right!
+          SideFeet.place_selected!('wall_right')
+        end
+
         # Select a Fabric wall → toggle rear graphic (add if absent, remove if present).
         def run_rear_graphic!
           return unless License.require_active!

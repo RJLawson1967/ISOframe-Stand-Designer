@@ -75,6 +75,11 @@ module ISOframe
         fabric.add_item('Artwork Rear') { Products::Fabric.run_artwork_rear! }
         fabric.add_item('Clear Artwork') { Products::Fabric.run_clear_artwork! }
         fabric.add_separator
+        fabric.add_item('Double-sided Left') { Products::Fabric.run_side_double_left! }
+        fabric.add_item('Double-sided Right') { Products::Fabric.run_side_double_right! }
+        fabric.add_item('Close to Wall Left') { Products::Fabric.run_side_wall_left! }
+        fabric.add_item('Close to Wall Right') { Products::Fabric.run_side_wall_right! }
+        fabric.add_separator
         install_fabric_counter_menu!(fabric)
       end
 

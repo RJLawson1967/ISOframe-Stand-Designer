@@ -3716,14 +3716,46 @@ lp = File.read(File.join(base, 'products/lumen/place_tool.rb'))
 check(lp.split('commit_operation').last.include?('schedule_frame_size'), 'L1 the dialog opens after the module is committed')
 check(lp.include?('open_frame_size') && !lp.include?('next unless'), 'L1 a skipped timer step cannot swallow the dialog')
 
-check(SA.orient_u(0.2, 0.8, fa) == [0.8, 0.2], 'A6 Fabric artwork is flipped left to right on that face')
-check(SA.orient_u(0.2, 0.8, la) == [0.2, 0.8], 'A6 a Lumen face keeps its mapping')
 sheet_src = File.read(File.join(base, 'products/sheet_artwork.rb'))
+check(!sheet_src.include?('def orient_u') && !sheet_src.include?('orient_u('),
+      'A6 Fabric artwork uses the v0.1.149 mapping')
 paint_side = sheet_src.split('def paint_outward!').last.split('def outer_faces').first
 check(paint_side.include?('face.material = material') && paint_side.include?('face.back_material = material'),
       'A6 the picture still goes on one side of the face')
 check(sheet_src.include?('def effective_side') && !sheet_src.include?('ensure_rear_graphic_on_definition!'),
       'A6 a rear picture is still only painted when the rear sheet is already on')
+
+load File.join(base, 'products/fabric/side_feet.rb')
+SF = ISOframe::StandDesigner::Products::Fabric::SideFeet
+check((SF.post_center_mm(900, :right) - 18.5).abs < 1e-6, 'F1 the right foot is centred on the viewer-right post')
+check((SF.post_center_mm(900, :left) - (900 - 18.5)).abs < 1e-6, 'F1 the left foot is centred on the viewer-left post')
+plate = []
+6.times { |i| plate << [0.0, 0.0, i * 10.0] }
+plate << [8.0, 0.0, 0.0]
+plate << [-8.0, 0.0, 0.0]
+toe = [[0.0, 200.0, 0.0]]
+placed = SF.place_points(plate + toe, kind: :single, post_x: 18.5, rail_back: -18.5)
+plate_ys = placed[0, plate.size].map { |pt| pt[1] }
+check(plate_ys.all? { |y| (y + 18.5).abs < 0.02 }, 'F1 a close-to-wall foot starts at the back of the rail')
+check(placed[-1][1] > plate_ys.max + 100, 'F1 the close-to-wall foot projects forward')
+xs = placed.map { |pt| pt[0] }
+check((((xs.min + xs.max) / 2.0) - 18.5).abs < 0.02, 'F1 the foot is centred on the post')
+check(placed.map { |pt| pt[2] }.min.abs < 1e-6, 'F1 the sole is on the floor')
+rev = []
+6.times { |i| rev << [10.0, 200.0, i * 5.0] }
+rev << [0.0, 0.0, 0.0]
+got = SF.place_points(rev, kind: :single, post_x: 18.5, rail_back: -18.5)
+check(got[0, 6].map { |pt| pt[1] }.max < got[-1][1], 'F1 turning the bracket to face forward keeps its hand')
+check(got.map { |pt| pt[2] }.min.abs < 1e-6, 'F1 a turned foot still sits on the floor')
+dbl = [[0.0, -150.0, 0.0], [0.0, 150.0, 40.0], [0.0, 0.0, 10.0]]
+dgot = SF.place_points(dbl, kind: :double, post_x: 18.5, rail_back: -18.5)
+dys = dgot.map { |pt| pt[1] }
+check((dys.min + dys.max).abs < 0.02, 'F1 a double-sided foot is centred on the rail')
+html = File.read(File.join(base, 'ui/dialog.html'))
+check(html.include?('user-select: none') && html.include?('run_model_select_all'),
+      'F1 Select All in the panel selects the model')
+check(html.include?('run_fabric_side_double_left') && html.include?('run_fabric_side_wall_right'),
+      'F1 the four side-foot buttons are on the Fabric tab')
 
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)

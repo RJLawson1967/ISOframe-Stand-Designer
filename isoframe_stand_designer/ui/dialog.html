@@ -5,6 +5,10 @@
   <title>ISOframe Stand Designer</title>
   <style>
     html, body { margin: 0; padding: 0; }
+    html, body, body * {
+      -webkit-user-select: none;
+      user-select: none;
+    }
     body {
       font-family: system-ui, sans-serif;
       margin: 8px 10px 12px;
@@ -102,6 +106,22 @@
         window.location = 'sketchup:' + name;
       } catch (e2) {}
     }
+
+    // SketchUp Select All must not highlight this panel. Ctrl/Cmd+A selects
+    // the model instead. The menu command arrives as the same key.
+    document.addEventListener('keydown', function (ev) {
+      var key = (ev.key || '').toLowerCase();
+      if ((ev.metaKey || ev.ctrlKey) && (key === 'a' || ev.code === 'KeyA')) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        var sel = window.getSelection && window.getSelection();
+        if (sel && sel.removeAllRanges) sel.removeAllRanges();
+        isoRun('run_model_select_all');
+      }
+    }, true);
+    document.addEventListener('selectstart', function (ev) {
+      ev.preventDefault();
+    }, true);
 
     function isoRunArg(name, arg) {
       try {
@@ -301,6 +321,14 @@
       <button type="button" class="action" onclick="isoRun('run_fabric_art_rear')">Artwork Rear</button>
     </div>
     <button type="button" class="action" onclick="isoRun('run_fabric_art_clear')">Clear Artwork</button>
+    <div class="row">
+      <button type="button" class="action" onclick="isoRun('run_fabric_side_double_left')">Double Left</button>
+      <button type="button" class="action" onclick="isoRun('run_fabric_side_double_right')">Double Right</button>
+    </div>
+    <div class="row">
+      <button type="button" class="action" onclick="isoRun('run_fabric_side_wall_left')">Wall Left</button>
+      <button type="button" class="action" onclick="isoRun('run_fabric_side_wall_right')">Wall Right</button>
+    </div>
     <div class="counter" id="fabric-counter">
       <h2>Counter</h2>
       <div class="row compact" id="fc-sizes"></div>
@@ -317,11 +345,10 @@
       braces. Rear Graphic: select a Fabric wall to add a back-face sheet the
       same size as the front, or select a wall that already has one to remove it
       (front and joins unchanged). Artwork paints the outer face of the walls you
-      selected, and no other wall. The picture reads left to right on that face.
-      Artwork Rear does that on the back sheet only
+      selected, and no other wall. Artwork Rear does that on the back sheet only
       when Rear Graphic is on; otherwise it paints the front face. It is one
       picture, not a copy on each wall. Clear Artwork takes that picture off the selected walls and puts
-      the plain sheet back. Counter: press Small, Medium or Large, then pick Enclosed, Shelf or
+      the plain sheet back. Double Left and Double Right place the freestanding side foot on that end of the bottom rail. Wall Left and Wall Right place the close-to-wall foot, forward only. Left and right are from the front. Counter: press Small, Medium or Large, then pick Enclosed, Shelf or
       Door and click the floor. Greyed items are coming soon.
     </p>
   </div>
