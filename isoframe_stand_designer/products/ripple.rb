@@ -11,8 +11,9 @@
 # Place grows a run to the right. Insert FlexiLink puts the upright flexible
 # sheet between the two panels you selected. Its bend is the Wave face_path.
 # The sheet sits on the module graphic, just forward of the centre line
-# (189.5 mm back from the front face), and 64.4 mm up. Flex keeps each
-# module on the end that is not swinging.
+# (189.5 mm back from the front face), and 64.4 mm up. It is not a floor
+# sitter, so that rise stays. The sheet is 800 mm along its length at
+# every angle. Flex keeps each module on the end that is not swinging.
 # Flex fixes the hinge on the left or the right. The angle is in the
 # measurements box, and a green mark on the flexed side shows the degrees.
 # Wave's own flex tool is not used and not changed.
@@ -58,11 +59,11 @@ module ISOframe
         FRAME_DEPTH_MM = 470.0
         # Centre of the flex sheet, measured back from the front face.
         GRAPHIC_PLANE_FROM_FRONT_MM = 189.5
-        # v0.1.159 had the sheet 42.9 mm up. A further 21.5 mm puts it 64.4 mm
-        # up, so it clears the floor by the same amount as the graphic on the
-        # module. The link is not floor-clamped: the clamp treated the sheet
-        # bottom as a foot and sat it back on the floor.
+        # 42.9 mm, then a further 21.5 mm. The link is not a floor sitter:
+        # the floor clamp used the sheet bottom as a foot and cancelled the rise.
         SHEET_UP_MM = 64.4
+        # Drag and typed angle. Inclusive.
+        FLEX_LIMIT_DEG = 180.0
         # Outer face of the graphic, toward the viewer, from the front face.
         GRAPHIC_FRONT_FACE_MM = 186.815
         # Rear face of the centre spine, from the front face of the frame.
@@ -70,9 +71,16 @@ module ISOframe
         SPOT_CX_MM = 26.0
         SPOT_CLAMP_Y_MM = 265.0
         SPOT_HEAD_Z_MM = 119.0
-        # Same placement Wave uses for a media screen on its graphic.
+        # Same placement Wave uses for a media screen on its graphic,
+        # then 250 mm further back so it sits on the Ripple module.
         SCREEN_IN_FRONT_MM = 50.0
+        SCREEN_BACK_MM = 250.0
         SCREEN_Z_MM = 1500.0
+        # From the previous clamp: 272 mm back (toward +Y) and 817.2 mm up.
+        SPOT_BACK_MM = 272.0
+        SPOT_UP_MM = 817.2
+        # 65% black: 35% of white.
+        SPOT_BLACK = 0.65
         SPOT_SKP = 'Ripple Spotlight.skp'
         SPOT_DEF_NAME = 'ISOframe Ripple Spotlight'
         SCREEN_DEF_NAME = 'ISOframe Ripple Media Screen'
@@ -105,12 +113,15 @@ module ISOframe
         end
 
         def quantize_angle(degrees)
-          a = [[degrees.to_f, Constants::FLEX_MIN_DEG].max, Constants::FLEX_MAX_DEG].min
+          limit = FLEX_LIMIT_DEG
+          a = [[degrees.to_f, -limit].max, limit].min
           a = a.round(0)
+          a = [[a.to_f, -limit].max, limit].min
           Constants::FLEX_SNAP_DEG.each do |snap|
-            return snap.to_f if (a - snap).abs <= Constants::FLEX_SNAP_TOLERANCE_DEG
+            next if snap.to_f.abs > limit
+            return snap.to_f if (a - snap.to_f).abs <= Constants::FLEX_SNAP_TOLERANCE_DEG
           end
-          a.to_f
+          [[a, -limit].max, limit].min.to_f
         end
 
         # Wave bend, shifted so a straight sheet runs from local x = 0 to 800 mm.
@@ -135,17 +146,12 @@ module ISOframe
           SHEET_UP_MM
         end
 
-        # Same plane as a straight sheet (189.5 mm back from the front). Along a
-        # bend the offset follows the curve's left normal, so each end stays on
-        # the module graphic instead of sliding off in the link's Y.
+        # The 800 mm Wave path, then one shift back onto the graphic plane.
+        # A radial offset would lengthen a forward bend and collapse a
+        # backward one. Translation keeps the length at every angle.
         def link_sheet_plan(angle)
-          dist = sheet_shift_y_mm.mm
-          hinge = Geometry.hinge_center_local
-          free = Geometry.end_post_center_local(angle)
-          path = Geometry.face_path(hinge, free, angle, dist)
-          dx = -hinge.x
-          dy = -hinge.y
-          path.map { |p| Geom::Point3d.new(p.x + dx, p.y + dy, 0) }
+          dy = sheet_shift_y_mm.mm
+          link_plan(angle).map { |p| Geom::Point3d.new(p.x, p.y + dy, p.z) }
         end
 
         def flex_status(angle, hinge_side)
@@ -169,7 +175,7 @@ module ISOframe
         # 1500 mm up. Same offsets Wave uses on its graphic.
         def screen_center_mm
           front = GRAPHIC_FRONT_FACE_MM - (FRAME_DEPTH_MM / 2.0)
-          y = front - SCREEN_IN_FRONT_MM
+          y = front - SCREEN_IN_FRONT_MM + SCREEN_BACK_MM
           [WIDTH_MM / 2.0, y, SCREEN_Z_MM]
         end
 
@@ -179,9 +185,14 @@ module ISOframe
           spine = SPINE_REAR_FROM_FRONT_MM - (FRAME_DEPTH_MM / 2.0)
           [
             (WIDTH_MM / 2.0) - SPOT_CX_MM,
-            spine - SPOT_CLAMP_Y_MM,
-            SCREEN_Z_MM - SPOT_HEAD_Z_MM
+            spine - SPOT_CLAMP_Y_MM + SPOT_BACK_MM,
+            SCREEN_Z_MM - SPOT_HEAD_Z_MM + SPOT_UP_MM
           ]
+        end
+
+        def spotlight_rgb
+          level = (255.0 * (1.0 - SPOT_BLACK)).round
+          [level, level, level]
         end
 
         def sheet_end_local(angle)
@@ -612,14 +623,40 @@ module ISOframe
 
         def spotlight_definition(model)
           existing = model.definitions[SPOT_DEF_NAME]
-          return existing if live?(existing) && existing.entities.size > 0
+          if live?(existing) && existing.entities.size > 0
+            paint_spotlight!(existing)
+            return existing
+          end
           src_defn, src_tr = read_spotlight(model)
           defn = model.definitions.add(SPOT_DEF_NAME)
           copy = defn.entities.add_instance(src_defn, src_tr)
           copy.explode if copy
           raise 'Could not copy the Ripple spotlight.' if defn.entities.grep(Sketchup::Face).empty?
+          paint_spotlight!(defn)
           Geometry.soften_definition_edges!(defn) if Geometry.respond_to?(:soften_definition_edges!)
           defn
+        end
+
+        def paint_spotlight!(defn)
+          mat = support_material(defn.model, 'ISOframe Ripple Spotlight', spotlight_rgb)
+          paint_all_faces!(defn.entities, mat, {}) if mat
+        end
+
+        def paint_all_faces!(ents, mat, seen)
+          return unless ents && mat
+          ents.each do |ent|
+            next unless ent
+            if ent.is_a?(Sketchup::Face)
+              ent.material = mat
+              ent.back_material = mat
+            elsif ent.is_a?(Sketchup::ComponentInstance) && ent.definition
+              next if seen[ent.definition.object_id]
+              seen[ent.definition.object_id] = true
+              paint_all_faces!(ent.definition.entities, mat, seen)
+            elsif ent.is_a?(Sketchup::Group)
+              paint_all_faces!(ent.entities, mat, seen)
+            end
+          end
         end
 
         def read_spotlight(model)
@@ -674,9 +711,13 @@ module ISOframe
             Constants::KEY_TYPE => "ripple_#{kind}",
             KEY_KIND => kind.to_s,
             Constants::KEY_HEIGHT => height_mm.to_i.to_s,
-            KEY_WIDTH => width_mm.to_f,
-            Constants::KEY_FLOOR_SLIDE => '1'
+            KEY_WIDTH => width_mm.to_f
           })
+          # The flex sheet's bottom is above the floor. Flagging the link as a
+          # floor sitter makes the clamp treat that bottom as a foot and pull
+          # the whole graphic down. Panels still sit on the floor.
+          slide = kind.to_s == LINK ? '' : '1'
+          Attributes.set(inst, Constants::KEY_FLOOR_SLIDE, slide)
         end
 
         def live?(ent)
