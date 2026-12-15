@@ -468,7 +468,15 @@ module ISOframe
             return nil unless defined?(Sketchup::EntityObserver)
             @wall_observer_class ||= Class.new(Sketchup::EntityObserver) do
               def onChangeEntity(entity)
-                SideFeet.sync_wall!(entity)
+                model = entity.respond_to?(:model) ? entity.model : nil
+                if defined?(Constraints) && Constraints.respond_to?(:defer_undoable!) && model
+                  wall = entity
+                  Constraints.defer_undoable!(model) do
+                    SideFeet.sync_wall!(wall) if wall.valid?
+                  end
+                else
+                  SideFeet.sync_wall!(entity)
+                end
               rescue StandardError
                 nil
               end

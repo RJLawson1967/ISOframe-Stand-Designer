@@ -4241,10 +4241,10 @@ ny_x = -Math.sin(ang)
 ny_y = Math.cos(ang)
 expect_x += (-iso::THIRTY_LEFT_MM * nx_x + iso::THIRTY_GREEN_MM * ny_x).mm
 expect_y += (-iso::THIRTY_LEFT_MM * nx_y + iso::THIRTY_GREEN_MM * ny_y).mm
-check((iso::THIRTY_GREEN_MM - -457.0).abs < 1e-9 && (iso::THIRTY_LEFT_MM - 33.3).abs < 1e-9,
-      'ISObar 30 the nudge is 457 forward from the original joint, not another 457 on the old direction')
+check((iso::THIRTY_GREEN_MM - (-457.0 - 80.0)).abs < 1e-9 && (iso::THIRTY_LEFT_MM - (33.3 + 174.5)).abs < 1e-9,
+      'ISObar 30 moves a further 80 mm forward and 174.5 mm left from the v0.1.178 place')
 check((butt.origin.x - expect_x).abs < 1.mm && (butt.origin.y - expect_y).abs < 1.mm,
-      'ISObar 30 the next piece meets the joint, then 457 mm forward and 33.3 mm left')
+      'ISObar 30 extension and end use that extra green and red step')
 straight = iso.butt_transform(prev, next_def, 0)
 check(straight.xaxis.y.abs < 1e-6 && (straight.xaxis.x - 1).abs < 1e-6,
       'ISObar a straight piece does not yaw 30 degrees')
@@ -4252,8 +4252,16 @@ check((straight.xaxis.length - 1).abs < 1e-6 && (straight.yaxis.length - 1).abs 
       'ISObar a straight piece is not stretched')
 straight_x = 800.mm + 50.mm + (-iso::STRAIGHT_LEFT_MM).mm
 straight_y = (iso::STRAIGHT_GREEN_MM).mm
-check((iso::STRAIGHT_GREEN_MM - (457.0 - 966.3)).abs < 1e-9 && (iso::STRAIGHT_LEFT_MM - (33.3 + 11.4)).abs < 1e-9,
-      'ISObar straight moves 966.3 mm forward of the old place and 11.4 mm further left')
+check((iso::STRAIGHT_GREEN_MM - -509.3).abs < 1e-9 && (iso::STRAIGHT_LEFT_MM - 44.7).abs < 1e-9 &&
+      (iso::STRAIGHT_GREEN_MM - (457.0 - 966.3)).abs < 1e-9 && (iso::STRAIGHT_LEFT_MM - (33.3 + 11.4)).abs < 1e-9,
+      'ISObar straight stays locked at the v0.1.178 joint')
+con_src = File.read(File.join(base, 'constraints.rb'))
+mod_obs = con_src[/class ModuleZObserver.*?(?=class |\z)/m].to_s
+ent_obs = con_src[/class FloorEntityObserver.*?(?=class |\z)/m].to_s
+check(con_src.include?("start_operation('Move', true, false, true)") && con_src.include?('UI.start_timer'),
+      'a module move and its floor correction undo as one operation')
+check(mod_obs !~ /transform!|correct_entity_z!|snap_/ && ent_obs !~ /transform!|correct_entity_z!|snap_/,
+      'move observers do not edit the model while the move operation is open')
 check((straight.origin.x - straight_x).abs < 1.mm && (straight.origin.y - straight_y).abs < 1.mm,
       'ISObar straight extension and end use that green and red step')
 end_on_starter = iso.butt_transform(prev, next_def, 30)
