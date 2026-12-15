@@ -152,6 +152,8 @@ module ISOframe
         bind.call('run_ripple_link') { Products::Ripple.run_link! }
         bind.call('run_ripple_flex') { Products::Ripple.run_flex! }
         bind.call('run_ripple_rear') { Products::Ripple.run_rear! }
+        bind.call('run_ripple_spotlight') { Products::Ripple.run_spotlight! }
+        bind.call('run_ripple_screen') { Products::Ripple.run_screen! }
         # Fabric counter accessory (v0.1.125): options come from the panel.
         bind.call('run_fabric_counter') { |_ctx, payload| Products::Fabric.run_counter!(payload) }
         bind.call('fabric_counter_state') do |*_|
