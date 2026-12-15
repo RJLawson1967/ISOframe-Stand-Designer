@@ -118,6 +118,7 @@ module ISOframe
 
       def mark_floor_slide!(entity)
         return unless entity && entity.valid?
+        Geometry.soften_placed!(entity) if defined?(Geometry)
         Attributes.set(entity, Constants::KEY_FLOOR_SLIDE, '1')
         watch_entity!(entity)
         entity

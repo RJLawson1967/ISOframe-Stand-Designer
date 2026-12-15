@@ -1186,6 +1186,7 @@ module ISOframe
               C::GROUP_GRAPHIC
             )
             ensure_definition_name!(defn, width, hkey)
+            ::ISOframe::StandDesigner::Geometry.soften_placed!(defn)
             defn
           end
 

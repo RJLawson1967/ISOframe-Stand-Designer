@@ -127,6 +127,7 @@ module ISOframe
           Constants::KEY_HEIGHT => height_key,
           KEY_GEOM_VERSION => GEOM_VERSION
         })
+        soften_placed!(defn)
         defn
       end
 
@@ -877,6 +878,21 @@ module ISOframe
             e.soft = true
             e.smooth = true
           end
+        end
+      rescue StandardError
+        nil
+      end
+
+      # Every placed module, counter, foot, and accessory. Soft, smooth, and
+      # hidden edges. The mesh is not moved.
+      def soften_placed!(node)
+        return unless node
+        if node.is_a?(Sketchup::ComponentDefinition)
+          soften_definition_edges!(node)
+        elsif node.respond_to?(:definition) && node.definition
+          soften_definition_edges!(node.definition)
+        elsif node.is_a?(Sketchup::Group) && node.respond_to?(:entities)
+          soften_entities_edges!(node.entities)
         end
       rescue StandardError
         nil

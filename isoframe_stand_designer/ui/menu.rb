@@ -128,11 +128,13 @@ module ISOframe
 
       def install_isobar_submenu!(menu)
         sub = menu.add_submenu(Products.label_for('isobar'))
-        sub.add_item('30° Starter') { Products::ISObar.run_place!('starter') }
-        sub.add_item('30° Extension') { Products::ISObar.run_place!('extension') }
-        sub.add_item('30° End') { Products::ISObar.run_place!('end') }
+        sub.add_item('30° Starter') { Products::ISObar.run_place!('starter', '30') }
+        sub.add_item('30° Extension') { Products::ISObar.run_place!('extension', '30') }
+        sub.add_item('30° End') { Products::ISObar.run_place!('end', '30') }
         sub.add_separator
-        sub.add_item('Straight (not uploaded yet)') { Products::ISObar.run_straight!('starter') }
+        sub.add_item('Straight Starter') { Products::ISObar.run_place!('starter', 'straight') }
+        sub.add_item('Straight Extension') { Products::ISObar.run_place!('extension', 'straight') }
+        sub.add_item('Straight End') { Products::ISObar.run_place!('end', 'straight') }
       end
 
       def install_shell_submenu!(menu, id, mod)

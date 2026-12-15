@@ -74,6 +74,17 @@ ISOBAR-MODULE,ISObar,each,,,,,,,Graphic weight and graphic GBP are per drop. One
 ISOBAR-30-STARTER,ISObar,each,,,,,,,One graphic. Graphic weight and graphic GBP are per drop.
 ISOBAR-30-EXTENSION,ISObar,each,,,,,,,One graphic. Graphic weight and graphic GBP are per drop.
 ISOBAR-30-END,ISObar,each,,,,,,,One graphic. Graphic weight and graphic GBP are per drop.
-ISOBAR-STRAIGHT-STARTER,ISObar,each,,,,,,,One graphic. Graphic weight and graphic GBP are per drop. The straight file is not in the plugin yet.
-ISOBAR-STRAIGHT-EXTENSION,ISObar,each,,,,,,,One graphic. Graphic weight and graphic GBP are per drop. The straight file is not in the plugin yet.
-ISOBAR-STRAIGHT-END,ISObar,each,,,,,,,One graphic. Graphic weight and graphic GBP are per drop. The straight file is not in the plugin yet.
+ISOBAR-STRAIGHT-STARTER,ISObar,each,,,,,,,One graphic. Graphic weight and graphic GBP are per drop.
+ISOBAR-STRAIGHT-EXTENSION,ISObar,each,,,,,,,One graphic. Graphic weight and graphic GBP are per drop.
+ISOBAR-STRAIGHT-END,ISObar,each,,,,,,,One graphic. Graphic weight and graphic GBP are per drop.
+WAVE-COUNTER-OVAL-SHELF,Wave,each,,,,,,,Not drawn yet. Not placeable. One graphic wrap. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
+WAVE-COUNTER-KIDNEY-SHELF,Wave,each,,,,,,,Not drawn yet. Not placeable. One graphic wrap. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
+WAVE-COUNTER-LARGE-CIRCULAR-SHELF,Wave,each,,,,,,,Not drawn yet. Not placeable. One graphic wrap. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
+WAVE-COUNTER-LARGE-RECTANGULAR-SHELF,Wave,each,,,,,,,Not drawn yet. Not placeable. One graphic wrap. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
+WAVE-COUNTER-SMALL-RECTANGULAR-SHELF,Wave,each,,,,,,,Not drawn yet. Not placeable. One graphic wrap. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
+FABRIC-STOARAGE-ROOM-MODULE-LEFT,Fabric,each,,,,,,,Not drawn yet. Not placeable. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
+FABRIC-STOARAGE-ROOM-MODULE-RIGHT,Fabric,each,,,,,,,Not drawn yet. Not placeable. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
+FABRIC-CEILING-MODULE,Fabric,each,,,,,,,Not drawn yet. Not placeable. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
+FABRIC-CEILING-MODULE-LUMEN,Fabric,each,,,,,,,Not drawn yet. Not placeable. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
+FABRIC-MEDIA-SCREEN-HOLDER-DOUBLE,Fabric,each,,,,,,,Not drawn yet. Not placeable. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
+RIPPLE-MODULE-DOUBLE-SIDED-GRAPHIC,Ripple,each,,,,,,,Not drawn yet. Not placeable. One graphic. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.

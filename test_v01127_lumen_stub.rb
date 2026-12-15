@@ -3956,8 +3956,8 @@ check((RP::GRAPHIC_PLANE_FROM_FRONT_MM - 189.5).abs < 1e-9,
       'R4 the confirmed plane stays 189.5 mm back from the front')
 check((RP.sheet_shift_y_mm - (189.5 - 1.1 - 1.6)).abs < 1e-6,
       'R4 the flex sheet is 1.6 mm forward of the confirmed plane')
-check((RP.sheet_up_mm - (64.4 - 33.2 + 0.1 + 21.3)).abs < 1e-6,
-      'R4 the flex sheet is 21.3 mm higher and the plane is unchanged')
+check((RP.sheet_up_mm - (64.4 - 33.2 + 0.1)).abs < 1e-6,
+      'R4 the flex sheet is back to 0.1 mm above v0.1.165')
 check(RP.flex_side_label(42) == '42°' && src.include?("color: 'green'"),
       'R4 a green mark on the flexed side shows the angle')
 check(RP.flex_status(15, 'left').include?('15°') && RP.flex_status(15, 'left').include?('LEFT'),
@@ -4083,8 +4083,8 @@ check(src.include?('PLAIN_GRAPHIC_RGB = [255, 255, 255]') && src.include?('def g
 check(RP.graphic_colour?([255, 255, 255]) && RP.graphic_colour?(nil) && RP.graphic_colour?([220, 220, 210]),
       'R11 white, no colour, and the old grey can all be the graphic')
 check(!RP.graphic_colour?([168, 172, 176]), 'R11 the frame metal is not the graphic')
-check((RP.sheet_shift_y_mm - (189.5 - 1.1 - 1.6)).abs < 1e-6 && (RP.sheet_up_mm - 52.6).abs < 1e-6,
-      'R11 the flex plane stays locked and the sheet is 21.3 mm higher')
+check((RP.sheet_shift_y_mm - (189.5 - 1.1 - 1.6)).abs < 1e-6 && (RP.sheet_up_mm - 31.3).abs < 1e-6,
+      'R11 the flex plane stays locked and the sheet is 21.3 mm lower again')
 sheet_path = RP.link_sheet_plan(0)
 sheet_mid = sheet_path[sheet_path.size / 2]
 thick = RP.thickness_dir(sheet_mid, sheet_path)
@@ -4235,8 +4235,19 @@ check((butt.xaxis.x - Math.cos(ang)).abs < 0.001 && (butt.xaxis.y - Math.sin(ang
       'ISObar 30 the next module turns 30 degrees at the joint')
 expect_x = 800.mm + Math.cos(ang) * 50.mm
 expect_y = Math.sin(ang) * 50.mm
+nx_x = Math.cos(ang)
+nx_y = Math.sin(ang)
+ny_x = -Math.sin(ang)
+ny_y = Math.cos(ang)
+expect_x += (-iso::JOIN_LEFT_MM * nx_x + iso::JOIN_FORWARD_MM * ny_x).mm
+expect_y += (-iso::JOIN_LEFT_MM * nx_y + iso::JOIN_FORWARD_MM * ny_y).mm
 check((butt.origin.x - expect_x).abs < 1.mm && (butt.origin.y - expect_y).abs < 1.mm,
-      'ISObar 30 the next left edge meets the previous right edge')
+      'ISObar the next piece meets the joint, then 457 mm forward and 33.3 mm left')
+straight = iso.butt_transform(prev, next_def, 0)
+check(straight.xaxis.y.abs < 1e-6 && (straight.xaxis.x - 1).abs < 1e-6,
+      'ISObar a straight piece does not yaw 30 degrees')
+check((straight.xaxis.length - 1).abs < 1e-6 && (straight.yaxis.length - 1).abs < 1e-6,
+      'ISObar a straight piece is not stretched')
 end_on_starter = iso.butt_transform(prev, next_def, 30)
 check((end_on_starter.origin.x - butt.origin.x).abs < 1e-6 &&
       (end_on_starter.origin.y - butt.origin.y).abs < 1e-6 &&
@@ -4258,14 +4269,15 @@ iso_src = File.read(File.join(base, 'products/isobar.rb'))
 check(iso_src.include?('ISObar-30-starter.skp') && iso_src.include?('ISObar-30-extension.skp') &&
       iso_src.include?('ISObar-30-end.skp'),
       'ISObar places the uploaded 30 degree files')
-check(iso_src.include?('ISObar-straight-starter.skp') && iso_src.include?('Straight geometry is not invented') &&
-      !iso_src.include?('add_face'),
-      'ISObar names the missing straight files and does not invent them')
-%w[ISObar-30-starter.skp ISObar-30-extension.skp ISObar-30-end.skp].each do |name|
+check(iso_src.include?('ISObar-straight-starter.skp') && iso_src.include?('ISObar-Straight-extension.skp') &&
+      iso_src.include?('ISObar-straight-end.skp') && !iso_src.include?('add_face'),
+      'ISObar places the uploaded straight files and does not invent geometry')
+%w[ISObar-30-starter.skp ISObar-30-extension.skp ISObar-30-end.skp
+   ISObar-straight-starter.skp ISObar-Straight-extension.skp ISObar-straight-end.skp].each do |name|
   check(File.file?(File.join(base, 'models', name)), "ISObar ships #{name}")
 end
-check(!File.file?(File.join(base, 'models', 'ISObar-straight-starter.skp')),
-      'ISObar does not ship an invented straight file')
+check(iso_src.include?('def soften!') && File.read(File.join(base, 'geometry.rb')).include?('def soften_placed!'),
+      'a placed module is softened')
 counter_src = File.read(File.join(base, 'counters.rb'))
 check(counter_src.include?("UI.inputbox(['Shelf']") && counter_src.include?('Oval_Counter_with_shelf.skp') &&
       counter_src.include?('A shelf is not invented'),
