@@ -4241,8 +4241,8 @@ ny_x = -Math.sin(ang)
 ny_y = Math.cos(ang)
 expect_x += (-iso::THIRTY_LEFT_MM * nx_x + iso::THIRTY_GREEN_MM * ny_x).mm
 expect_y += (-iso::THIRTY_LEFT_MM * nx_y + iso::THIRTY_GREEN_MM * ny_y).mm
-check((iso::THIRTY_GREEN_MM - (-457.0 - 80.0 + 112.2)).abs < 1e-9 && (iso::THIRTY_LEFT_MM - (33.3 + 174.5 + 122.2 - 84.8)).abs < 1e-9,
-      'ISObar 30 moves 84.8 mm right from the v0.1.180 place and stays on the same green')
+check((iso::THIRTY_GREEN_MM - (-457.0 - 80.0 + 112.2 + 33.4)).abs < 1e-9 && (iso::THIRTY_LEFT_MM - (33.3 + 174.5 + 122.2 - 84.8 + 33.4)).abs < 1e-9,
+      'ISObar 30 moves 33.4 mm back and 33.4 mm left from the v0.1.181 place')
 check((butt.origin.x - expect_x).abs < 1.mm && (butt.origin.y - expect_y).abs < 1.mm,
       'ISObar 30 extension and end use that extra green and red step')
 straight = iso.butt_transform(prev, next_def, 0)
