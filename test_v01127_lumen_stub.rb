@@ -4239,15 +4239,23 @@ nx_x = Math.cos(ang)
 nx_y = Math.sin(ang)
 ny_x = -Math.sin(ang)
 ny_y = Math.cos(ang)
-expect_x += (-iso::JOIN_LEFT_MM * nx_x + iso::JOIN_FORWARD_MM * ny_x).mm
-expect_y += (-iso::JOIN_LEFT_MM * nx_y + iso::JOIN_FORWARD_MM * ny_y).mm
+expect_x += (-iso::THIRTY_LEFT_MM * nx_x + iso::THIRTY_GREEN_MM * ny_x).mm
+expect_y += (-iso::THIRTY_LEFT_MM * nx_y + iso::THIRTY_GREEN_MM * ny_y).mm
+check((iso::THIRTY_GREEN_MM - -457.0).abs < 1e-9 && (iso::THIRTY_LEFT_MM - 33.3).abs < 1e-9,
+      'ISObar 30 the nudge is 457 forward from the original joint, not another 457 on the old direction')
 check((butt.origin.x - expect_x).abs < 1.mm && (butt.origin.y - expect_y).abs < 1.mm,
-      'ISObar the next piece meets the joint, then 457 mm forward and 33.3 mm left')
+      'ISObar 30 the next piece meets the joint, then 457 mm forward and 33.3 mm left')
 straight = iso.butt_transform(prev, next_def, 0)
 check(straight.xaxis.y.abs < 1e-6 && (straight.xaxis.x - 1).abs < 1e-6,
       'ISObar a straight piece does not yaw 30 degrees')
 check((straight.xaxis.length - 1).abs < 1e-6 && (straight.yaxis.length - 1).abs < 1e-6,
       'ISObar a straight piece is not stretched')
+straight_x = 800.mm + 50.mm + (-iso::STRAIGHT_LEFT_MM).mm
+straight_y = (iso::STRAIGHT_GREEN_MM).mm
+check((iso::STRAIGHT_GREEN_MM - (457.0 - 966.3)).abs < 1e-9 && (iso::STRAIGHT_LEFT_MM - (33.3 + 11.4)).abs < 1e-9,
+      'ISObar straight moves 966.3 mm forward of the old place and 11.4 mm further left')
+check((straight.origin.x - straight_x).abs < 1.mm && (straight.origin.y - straight_y).abs < 1.mm,
+      'ISObar straight extension and end use that green and red step')
 end_on_starter = iso.butt_transform(prev, next_def, 30)
 check((end_on_starter.origin.x - butt.origin.x).abs < 1e-6 &&
       (end_on_starter.origin.y - butt.origin.y).abs < 1e-6 &&
@@ -4272,6 +4280,13 @@ check(iso_src.include?('ISObar-30-starter.skp') && iso_src.include?('ISObar-30-e
 check(iso_src.include?('ISObar-straight-starter.skp') && iso_src.include?('ISObar-Straight-extension.skp') &&
       iso_src.include?('ISObar-straight-end.skp') && !iso_src.include?('add_face'),
       'ISObar places the uploaded straight files and does not invent geometry')
+html = File.read(File.join(base, 'ui/dialog.html'))
+order = %w[run_isobar_straight_starter run_isobar_straight_extension run_isobar_straight_end
+           run_isobar_30_starter run_isobar_30_extension run_isobar_30_end]
+idxs = order.map { |id| html.index(id) }
+check(idxs.all? && idxs.each_cons(2).all? { |a, b| a < b } &&
+      html.index('>Straight<') < html.index('>30 degree<'),
+      'ISObar toolbar is Straight then 30 degree, each a row of Starter, Extension, End')
 %w[ISObar-30-starter.skp ISObar-30-extension.skp ISObar-30-end.skp
    ISObar-straight-starter.skp ISObar-Straight-extension.skp ISObar-straight-end.skp].each do |name|
   check(File.file?(File.join(base, 'models', name)), "ISObar ships #{name}")

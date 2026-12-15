@@ -16,10 +16,17 @@ module ISOframe
         KEY_INDEX = 'isobar_index'
         KEY_INNER = 'isobar_inner'
 
-        # From the front of the piece being placed: green is local +Y,
-        # red is local +X. Left along red is negative X. Starter is not nudged.
-        JOIN_FORWARD_MM = 457.0
-        JOIN_LEFT_MM = 33.3
+        # Joint frame: +X is red (to the right), +Y is that frame's green.
+        # v0.1.177 stepped follow-on pieces +457 mm on +Y. That was backwards
+        # on green, so the 30° miss was twice 457. These offsets are from the
+        # joint before that nudge. Forward is negative Y. Left is negative X.
+        # 30° is one 457 forward and 33.3 left. The old +457 is not kept.
+        THIRTY_LEFT_MM = 33.3
+        THIRTY_GREEN_MM = -457.0
+        # Straight, from the v0.1.177 place (+457 on Y and 33.3 left):
+        # 966.3 mm further forward, and 11.4 mm further left.
+        STRAIGHT_LEFT_MM = 33.3 + 11.4
+        STRAIGHT_GREEN_MM = 457.0 - 966.3
 
         THIRTY = [
           { role: 'starter', file: 'ISObar-30-starter.skp', code: 'ISOBAR-30-STARTER', label: '30° Starter', yaw: 30.0, angle: '30' },
@@ -150,13 +157,14 @@ module ISOframe
             joint.y - nx.y * new_left,
             joint.z - nx.z * new_left
           )
-          # Same nudge for a 30 degree piece and a straight piece. A straight
-          # piece passes angle 0, so it does not add the 30 degree yaw.
-          left = JOIN_LEFT_MM.mm
-          forward = JOIN_FORWARD_MM.mm
+          # A straight piece passes angle 0, so it does not add the 30° yaw.
+          # The nudge is a translation. It does not scale the mesh.
+          left_mm, green_mm = angle_deg.to_f.abs < 1e-6 ? [STRAIGHT_LEFT_MM, STRAIGHT_GREEN_MM] : [THIRTY_LEFT_MM, THIRTY_GREEN_MM]
+          left = left_mm.mm
+          green = green_mm.mm
           origin = Geom::Point3d.new(
-            origin.x - nx.x * left + ny.x * forward,
-            origin.y - nx.y * left + ny.y * forward,
+            origin.x - nx.x * left + ny.x * green,
+            origin.y - nx.y * left + ny.y * green,
             origin.z
           )
           Geom::Transformation.new(nx, ny, nz, origin)
