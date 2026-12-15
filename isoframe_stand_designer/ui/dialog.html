@@ -386,14 +386,21 @@
     <button type="button" class="action" onclick="isoRun('run_ripple_artwork')">Apply Artwork</button>
     <button type="button" class="action" onclick="isoRun('run_ripple_art_clear')">Clear Artwork</button>
     <p class="hint">
-      Place asks 2.0 m or 2.2 m only for the first module. Every later Place uses that height and does not ask. Height changes it. The first panel goes where you click. Each panel after that sits on the right.
+      Place asks 2.0 m or 2.2 m only for the first module. Every later Place uses that height and does not ask. Height changes it. The first panel goes where you click. Each later click adds the next panel on the free right end of the previous one. It does not drop at the pointer.
       Select those two and Insert FlexiLink. Flex Link bends that upright sheet: L or R fixes the hinge,
       drag or type the angle. Spotlight and Media Screen go on a module, on the graphic, never on a FlexiLink.
       Rear Graphic is only for a straight run of frames joined to each other.
     </p>
   </div>
   <div id="panel-isobar" class="panel" role="tabpanel">
-    <div class="shell">ISObar — coming soon</div>
+    <button type="button" class="action" onclick="isoRun('run_isobar_30_starter')">30° Starter</button>
+    <button type="button" class="action" onclick="isoRun('run_isobar_30_extension')">30° Extension</button>
+    <button type="button" class="action" onclick="isoRun('run_isobar_30_end')">30° End</button>
+    <button type="button" class="action" onclick="isoRun('run_isobar_straight')">Straight</button>
+    <p class="hint">
+      Place the 30° starter where you click. Each extension clips onto the right of that run, then the end closes it.
+      A finished counter has a starter and an end, with extensions between them. Straight modules are not uploaded yet.
+    </p>
   </div>
 </body>
 </html>

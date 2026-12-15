@@ -430,7 +430,7 @@ module ISOframe
               if e.is_a?(Sketchup::Edge) || e.is_a?(Sketchup::Face)
                 e.vertices.each do |v|
                   p = v.position
-                  p = tr.apply(p) if tr
+                  p = p.transform(tr) if tr
                   block.call(p)
                 end
               elsif e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)

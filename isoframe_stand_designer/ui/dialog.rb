@@ -181,6 +181,11 @@ module ISOframe
         bind.call('run_lumen_art_front') { Products::Lumen.run_artwork_front! }
         bind.call('run_lumen_art_rear') { Products::Lumen.run_artwork_rear! }
         bind.call('run_lumen_art_clear') { Products::Lumen.run_clear_artwork! }
+
+        bind.call('run_isobar_30_starter') { Products::ISObar.run_place!('starter') }
+        bind.call('run_isobar_30_extension') { Products::ISObar.run_place!('extension') }
+        bind.call('run_isobar_30_end') { Products::ISObar.run_place!('end') }
+        bind.call('run_isobar_straight') { Products::ISObar.run_straight!('starter') }
       end
     end
   end

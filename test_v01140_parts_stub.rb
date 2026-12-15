@@ -223,6 +223,7 @@ lum_join = inst({ 'range' => 'lumen', 'type' => 'lumen_join', 'height' => 'midi'
 unknown = inst({ 'type' => 'mystery_thing' }, [], nil, 'mystery')
 oval_shelf = inst({ 'range' => 'wave', 'type' => 'extension', 'height' => 'midi', 'oval_shelving' => '1' }, wave_parts.call, nil, 'Oval shelving')
 isobar = inst({ 'range' => 'isobar', 'type' => 'isobar_module' }, [grp('ISObar Graphic', 800, 20, 2000)], nil, 'ISObar')
+isobar30 = inst({ 'range' => 'isobar', 'type' => 'isobar_module', 'isobar_angle' => '30', 'isobar_role' => 'starter' }, [], nil, 'ISObar 30 starter')
 ripple_rear = inst({ 'range' => 'ripple', 'type' => 'ripple_panel', 'ripple_kind' => 'panel' }, [grp('Ripple Rear Graphic')], nil, 'Ripple rear')
 
 # A user group containing one more Wave extension (nested ISOframe item is found).
@@ -231,7 +232,7 @@ user_group = Sketchup::Group.new(name: 'my stuff', entities: [nested_ext])
 
 model = FakeModel.new([
   starter, ext_maxi, keyboard, oval, screen, floor, fabric, fab_join, fab_quad, fab_counter,
-  lum_a, lum_b, lum_c, lum_join, unknown, user_group, oval_shelf, isobar, ripple_rear
+  lum_a, lum_b, lum_c, lum_join, unknown, user_group, oval_shelf, isobar, isobar30, ripple_rear
 ])
 
 scan = P::Scanner.scan(model)
@@ -287,6 +288,9 @@ check(total.call('LUMEN-JOIN-STRAIGHT') == 1, 'one Straight join detected where 
 check(total.call('LUMEN-JOIN-INTERNAL-90') == 1, 'Internal 90 join is one accessory')
 check(total.call('ISOBAR-MODULE') == 1 && by['ISOBAR-MODULE'].first.graphic_qty == 1 &&
       by['ISOBAR-MODULE'].first.graphic_unit == 'drops', 'ISObar counts graphic drops')
+check(total.call('ISOBAR-30-STARTER') == 1 && by['ISOBAR-30-STARTER'].first.graphic_qty == 1 &&
+      by['ISOBAR-30-STARTER'].first.graphic_unit == 'drops',
+      'a 30 degree ISObar module counts one graphic')
 check(total.call('RIPPLE-MODULE') == 1 && by['RIPPLE-MODULE'].first.graphic_qty == 2,
       'a Ripple module with a rear graphic is two drops')
 check(scan.warnings.any? { |w| w =~ /mystery/ }, 'unrecognised ISOframe item surfaces as a warning')
@@ -315,6 +319,11 @@ check(real.by_code['WAVE-COUNTER-OVAL'].graphic_price.nil?,
 check(real.by_code['OVAL-SHELVING-MIDI'].graphic_price.nil? && real.by_code['OVAL-SHELVING-MIDI'].graphic_weight.nil? &&
       real.by_code['OVAL-SHELVING-MIDI'].supplier_part_no.to_s.empty?,
       'an Oval shelving extension leaves graphic GBP, graphic weight, and the part number blank')
+%w[ISOBAR-30-STARTER ISOBAR-30-EXTENSION ISOBAR-30-END].each do |code|
+  row = real.by_code[code]
+  check(row && row.graphic_price.nil? && row.graphic_weight.nil?,
+        "#{code} leaves the graphic price and weight blank")
+end
 %w[FABRIC-COUNTER-SMALL-PLAIN FABRIC-COUNTER-MEDIUM-SHELF FABRIC-COUNTER-LARGE-SHELF-DOOR
    RIPPLE-CASE-COUNTER RIPPLE-TUBE-COUNTER].each do |code|
   row = real.by_code[code]
@@ -332,7 +341,9 @@ all_codes = %w[mini midi maxi].flat_map { |h| ["WAVE-STARTER-#{h.upcase}", "WAVE
             %w[MIDI MAXI SUPER-MAXI ULTRA-MAXI].flat_map { |h|
               ["FABRIC-STARTER-#{h}"] + [1000, 750, 500, 250].map { |w| "FABRIC-EXT-#{w}-#{h}" }
             } +
-            %w[RIPPLE-MODULE RIPPLE-LINK ISOBAR-MODULE]
+            %w[RIPPLE-MODULE RIPPLE-LINK ISOBAR-MODULE
+               ISOBAR-30-STARTER ISOBAR-30-EXTENSION ISOBAR-30-END
+               ISOBAR-STRAIGHT-STARTER ISOBAR-STRAIGHT-EXTENSION ISOBAR-STRAIGHT-END]
 check(all_codes.all? { |c| real.by_code.key?(c) }, 'table lists every module / accessory the scanner can emit')
 %w[WAVE-POST WAVE-FOOT WAVE-GRAPHIC FABRIC-POST LUMEN-FOOT LUMEN-FRAME LUMEN-GRAPHIC-FRONT].each do |code|
   check(!real.by_code.key?(code), "#{code} is not a catalogue row")
