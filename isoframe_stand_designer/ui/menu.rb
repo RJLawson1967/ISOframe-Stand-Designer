@@ -116,7 +116,8 @@ module ISOframe
 
       def install_ripple_submenu!(menu)
         ripple = menu.add_submenu(Products.label_for('ripple'))
-        ripple.add_item('Place…') { Products::Ripple.prompt_place! }
+        ripple.add_item('Place Midi (2.2 m)') { Products::Ripple.run_place_midi! }
+        ripple.add_item('Place Mini (2.0 m)') { Products::Ripple.run_place_mini! }
         ripple.add_item('Straight Join') { Products::Ripple.run_straight! }
         ripple.add_item('Insert FlexiLink') { Products::Ripple.run_link! }
         ripple.add_item('Flex Link') { Products::Ripple.run_flex! }

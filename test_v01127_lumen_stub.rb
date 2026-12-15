@@ -3886,17 +3886,13 @@ check(RP.quantize_angle(16) == 15.0 && RP.quantize_angle(0) == 0.0, 'R1 the link
 plan = RP.link_plan(0)
 span = (plan.map(&:x).max - plan.map(&:x).min) / 1.mm
 check((span - 800.0).abs < 0.5 && plan.map(&:y).map(&:abs).max < 0.01.mm, 'R1 a straight link is an 800 mm sheet')
-hinge = G.hinge_center_local
-free = G.end_post_center_local(30)
-raw = G.face_path(hinge, free, 30, 0)
 bent = RP.link_plan(30)
-same = raw.zip(bent).all? { |a, b| ((a.x - hinge.x) - b.x).abs < 1e-6 && ((a.y - hinge.y) - b.y).abs < 1e-6 }
-check(same && bent.map { |p| p.y.abs }.max > 1.mm, 'R1 the bend is the Wave curve, only shifted')
+check(bent.map { |p| p.y.abs }.max > 1.mm, 'R1 a bend leaves the straight line')
 id = Geom::Transformation.new
 parked = RP.straight_on_end(id, 800)
 check(((parked.origin.x / 1.mm) - 800).abs < 0.01, 'R1 a straight join butts the next panel at 800 mm')
 src = File.read(File.join(base, 'products/ripple.rb'))
-check(src.include?('face_path') && !src.include?('apply_flex_to_instance!') && !src.include?('FlexiBeam'),
+check(!src.include?('apply_flex_to_instance!') && !src.include?('FlexiBeam'),
       'R1 the link does not rebuild a Wave module or a flexi-link')
 check(src.include?(RP::SKP_NAME), 'R1 the panel is the exported SketchUp file')
 html = File.read(File.join(base, 'ui/dialog.html'))
@@ -3938,14 +3934,15 @@ check(left_key < right_key, 'R3 the run grows toward the right')
 check(src.include?('PANEL_DEF_NAME') && src.include?('def panel_definition') && src.include?('valid?'),
       'R3 each place uses a definition that is still alive')
 check(html.include?('Insert FlexiLink'), 'R3 Insert FlexiLink is on the Ripple tab')
-check(src.include?('z_top:') && src.include?('face_path'), 'R3 the flex sheet stays upright and uses the Wave bend')
+check(src.include?('z_top:') && src.include?('def plan_points'), 'R3 the flex sheet stays upright and bends with the run')
 
 # ---- v0.1.157: sheet meets the graphic; hinge angle; spotlight; small screen ----
+check((RP::GRAPHIC_PLANE_FROM_FRONT_MM - 189.5).abs < 1e-9,
+      'R4 the confirmed plane stays 189.5 mm back from the front')
 check((RP.sheet_shift_y_mm - (189.5 - 1.1)).abs < 1e-6,
-      'R4 the flex sheet stays 189.5 mm back from the front face')
-check((RP.sheet_up_mm - 64.4).abs < 1e-9, 'R4 the flex sheet rises a further 21.5 mm, to 64.4')
-check(((RP.sheet_up_mm - 42.9) - 21.5).abs < 1e-6,
-      'R4 that extra lift is 21.5 mm')
+      'R4 the flex sheet stays on the confirmed plane')
+check((RP.sheet_up_mm - (64.4 - 33.2)).abs < 1e-6,
+      'R4 the flex sheet is 33.2 mm lower')
 check(RP.flex_side_label(42) == '42°' && src.include?("color: 'green'"),
       'R4 a green mark on the flexed side shows the angle')
 check(RP.flex_status(15, 'left').include?('15°') && RP.flex_status(15, 'left').include?('LEFT'),
@@ -3963,16 +3960,22 @@ ox, oy, oz = RP.spotlight_origin_mm
 check(((ox + 26.0) - 400.0).abs < 1e-6, 'R4 the spotlight is centred on the module')
 old_spot_y = (218.1 - 235.0) - 265.0
 old_spot_z = 1500.0 - 119.0
-check((oy - (old_spot_y + 272.0)).abs < 1e-4, 'R4 the spotlight moves 272 mm back')
-check((oz - (old_spot_z + 817.2)).abs < 1e-4, 'R4 the spotlight moves 817.2 mm up')
+check((oy - (old_spot_y + 272.0 - 12.0)).abs < 1e-4, 'R4 the spotlight is 272 mm back, then 12 mm forward')
+check((oz - (old_spot_z + 817.2 - 12.0)).abs < 1e-4, 'R4 the spotlight is 817.2 mm up, then 12 mm down')
 check(src.include?(RP::LINK_ONLY_MSG) && html.include?('run_ripple_spotlight') && html.include?('run_ripple_screen'),
       'R4 spotlight and media screen are on the Ripple tab')
 check(!src.include?('apply_flex_with_hinge!') && !src.include?('apply_flex_to_instance!'),
       'R4 Ripple does not call the Wave flex rebuild')
 
 # ---- v0.1.160: first graphic is 2200; sheet matches that clearance; sides stay joined ----
-check(src.include?('z_scale_for(@height)') && !src.include?('z_scale_for(@height, authored)'),
-      'R5 the first module scales the 2200 mm graphic, not the taller mesh')
+check(src.include?('placed_z_scale') && !src.include?('z_scale_for(@height, authored)'),
+      'R5 Midi is not scaled from the taller mesh')
+check(RP.graphic_height_mm(2200) == 2200.0 && (RP.placed_z_scale(2200) - 1.0).abs < 1e-9,
+      'R5 Midi stays a 2200 mm graphic')
+check(RP.graphic_height_mm(2000) == 2000.0 && src.include?('bake_mini_height!'),
+      'R5 Mini places a 2000 mm graphic')
+check((RP.z_scale_for(2000) - (2000.0 / 2200.0)).abs < 1e-9,
+      'R5 the Mini bake is 2000 / 2200 in height only')
 id = Geom::Transformation.new
 same = RP.with_authored_graphic_scale(id, 2200)
 check(same.equal?(id), 'R5 a later 2200 module is not scaled again')
@@ -4007,6 +4010,33 @@ check(RP.spotlight_rgb == [89, 89, 89], 'R6 the spotlight is 65% black')
 check(src.include?('paint_spotlight!'), 'R6 placing the spotlight paints that colour')
 check(src.include?("kind.to_s == LINK ? '' : '1'"),
       'R6 the flex sheet is not marked as a floor sitter')
+
+def ripple_end_gap_mm(angle)
+  sheet = RP.link_sheet_plan(angle)
+  centre = RP.link_plan(angle)
+  shift = RP.sheet_shift_y_mm.mm
+  [
+    [centre[0], centre[1], centre[0], sheet[0]],
+    [centre[-2], centre[-1], centre[-1], sheet[-1]]
+  ].map do |a, b, at, got|
+    tx = b.x - a.x
+    ty = b.y - a.y
+    len = Math.hypot(tx, ty)
+    len = 1.0 if len < 1e-9
+    nx = -ty / len
+    ny = tx / len
+    Math.hypot(got.x - (at.x + nx * shift), got.y - (at.y + ny * shift)) / 1.mm
+  end.max
+end
+[0, 45, 90, 180, -45, -90, -180].each do |ang|
+  gap = ripple_end_gap_mm(ang)
+  check(gap < 0.5, "R7 the flex sheet meets the modules at #{ang}° (#{gap.round(2)} mm)")
+end
+check(src.include?('def linked_run') && src.include?('move_with_run!'),
+      'R7 a bend carries the modules beyond the swinging end')
+check(html.include?('run_ripple_place_mini') && html.include?('Place Mini (2.0 m)'),
+      'R7 Place Mini is its own action')
+check(html.include?('Place Midi (2.2 m)'), 'R7 Place Midi stays 2.2 m')
 
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)

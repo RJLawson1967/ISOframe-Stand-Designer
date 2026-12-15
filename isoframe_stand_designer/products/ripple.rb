@@ -8,12 +8,12 @@
 # right, so it stands with the frame. The copy lives in our own definition,
 # so placing the next panel does not touch a deleted one.
 #
-# Place grows a run to the right. Insert FlexiLink puts the upright flexible
-# sheet between the two panels you selected. Its bend is the Wave face_path.
-# The sheet sits on the module graphic, just forward of the centre line
-# (189.5 mm back from the front face), and 64.4 mm up. It is not a floor
-# sitter, so that rise stays. The sheet is 800 mm along its length at
-# every angle. Flex keeps each module on the end that is not swinging.
+# Place grows a run to the right. Midi is the 2200 mm graphic. Mini is that
+# same panel scaled in height so the graphic is 2000 mm. Insert FlexiLink
+# puts the upright flexible sheet between the panels. The sheet stays on
+# the 189.5 mm plane and is 31.2 mm up. It is not a floor sitter.
+# The sheet is 800 mm along its length at every angle, and a bend carries
+# the modules on the swinging side so the run stays joined.
 # Flex fixes the hinge on the left or the right. The angle is in the
 # measurements box, and a green mark on the flexed side shows the degrees.
 # Wave's own flex tool is not used and not changed.
@@ -46,6 +46,8 @@ module ISOframe
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
         PANEL_DEF_NAME = 'ISOframe Ripple Panel'
+        MINI_DEF_NAME = 'ISOframe Ripple Panel 2000'
+        MINI_MM = 2000.0
         REAR_GROUP = 'Ripple Rear Graphic'
         REAR_LINK_MSG = 'A graphic link is already on that run. You cannot have two flexible graphics.'
         REAR_STRAIGHT_MSG = 'Rear graphic is only for a straight run where the frames join each other.'
@@ -57,11 +59,11 @@ module ISOframe
         # the centre line, on the module graphic. v0.1.158 treated local Y = 0
         # as the centre, so 235.9 mm back landed on the front of the foot.
         FRAME_DEPTH_MM = 470.0
-        # Centre of the flex sheet, measured back from the front face.
+        # Confirmed centre of the flex sheet, back from the front face.
         GRAPHIC_PLANE_FROM_FRONT_MM = 189.5
-        # 42.9 mm, then a further 21.5 mm. The link is not a floor sitter:
-        # the floor clamp used the sheet bottom as a foot and cancelled the rise.
-        SHEET_UP_MM = 64.4
+        # 64.4 mm, then 33.2 mm lower. Still clear of the floor. The link is
+        # not a floor sitter, so nothing pulls it down.
+        SHEET_UP_MM = 64.4 - 33.2
         # Drag and typed angle. Inclusive.
         FLEX_LIMIT_DEG = 180.0
         # Outer face of the graphic, toward the viewer, from the front face.
@@ -76,9 +78,12 @@ module ISOframe
         SCREEN_IN_FRONT_MM = 50.0
         SCREEN_BACK_MM = 250.0
         SCREEN_Z_MM = 1500.0
-        # From the previous clamp: 272 mm back (toward +Y) and 817.2 mm up.
+        # From the previous clamp: 272 mm back (toward +Y) and 817.2 mm up,
+        # then 12 mm forward and 12 mm down.
         SPOT_BACK_MM = 272.0
         SPOT_UP_MM = 817.2
+        SPOT_FORWARD_MM = 12.0
+        SPOT_DOWN_MM = 12.0
         # 65% black: 35% of white.
         SPOT_BLACK = 0.65
         SPOT_SKP = 'Ripple Spotlight.skp'
@@ -106,6 +111,22 @@ module ISOframe
           height_mm.to_f / authored_mm.to_f
         end
 
+        def mini_height?(height_mm)
+          height_mm.to_f.round == MINI_MM.round
+        end
+
+        # Midi keeps the exported 2200 mm graphic. Mini's graphic is 2000 mm.
+        def graphic_height_mm(height_mm)
+          mini_height?(height_mm) ? MINI_MM : AUTHORED_MM
+        end
+
+        # Mini is baked into its own definition, so the instance is not scaled
+        # again. Midi stays at the exported size.
+        def placed_z_scale(height_mm)
+          return 1.0 if mini_height?(height_mm)
+          z_scale_for(height_mm)
+        end
+
         def accept_height(raw)
           n = raw.to_s.strip
           return nil unless %w[2000 2200].include?(n)
@@ -124,20 +145,15 @@ module ISOframe
           [[a, -limit].max, limit].min.to_f
         end
 
-        # Wave bend, shifted so a straight sheet runs from local x = 0 to 800 mm.
-        # The shift is one translation. The curve is face_path unchanged.
+        # Centreline the modules follow. Its arc is longer or shorter than
+        # 800 mm so the sheet, offset onto the graphic plane, stays 800 mm.
         def link_plan(angle)
-          hinge = Geometry.hinge_center_local
-          free = Geometry.end_post_center_local(angle)
-          path = Geometry.face_path(hinge, free, angle, 0)
-          dx = -hinge.x
-          dy = -hinge.y
-          path.map { |p| Geom::Point3d.new(p.x + dx, p.y + dy, 0) }
+          plan_points(angle, 0.0)
         end
 
-        # Local Y of the sheet path. Local Y = 0 is the front face. The path
-        # is the face toward the front; thickness grows toward +Y, so this
-        # centres the 2.2 mm sheet 189.5 mm back from the front.
+        # Local Y of the sheet path when the run is straight. Local Y = 0 is
+        # the front face. The path is the face toward the viewer; thickness
+        # grows toward +Y, so the sheet is centred on the 189.5 mm plane.
         def sheet_shift_y_mm
           GRAPHIC_PLANE_FROM_FRONT_MM - (GRAPHIC_MM / 2.0)
         end
@@ -146,12 +162,81 @@ module ISOframe
           SHEET_UP_MM
         end
 
-        # The 800 mm Wave path, then one shift back onto the graphic plane.
-        # A radial offset would lengthen a forward bend and collapse a
-        # backward one. Translation keeps the length at every angle.
+        # Same bend as the centreline, offset along the left normal so each
+        # end stays on the module. The centreline length is chosen so this
+        # path is 800 mm. A fixed Y shift leaves the sheet when the end turns.
         def link_sheet_plan(angle)
-          dy = sheet_shift_y_mm.mm
-          link_plan(angle).map { |p| Geom::Point3d.new(p.x, p.y + dy, p.z) }
+          plan_points(angle, sheet_shift_y_mm.mm)
+        end
+
+        # Signed centreline arc (mm in inches) that leaves an 800 mm sheet
+        # after the normal offset. Straight runs use the 800 mm bay.
+        def centerline_mid_inch(angle)
+          bay = (WIDTH_MM - Constants::POST_MM).mm
+          ang = angle.to_f
+          return bay if ang.abs < 0.5
+          theta = ang * Math::PI / 180.0
+          bay + sheet_shift_y_mm.mm * theta
+        end
+
+        def plan_points(angle, offset_inch)
+          ang = angle.to_f
+          hinge = Geometry.hinge_center_local
+          half = Constants::HALF_POST_MM.mm
+          mid_len = centerline_mid_inch(ang)
+          off = offset_inch.to_f
+          t0 = Geom::Vector3d.new(1, 0, 0)
+          t1 = Geometry.rotate_xy(t0, ang)
+          t0.length = 1
+          t1.length = 1
+          n0 = Geometry.left_normal(t0)
+          n1 = Geometry.left_normal(t1)
+          free = centerline_end(hinge, ang, mid_len)
+          a0 = Geometry.offset_point(hinge, n0, off)
+          a1 = Geometry.offset_point(a0, t0, half)
+          b1 = Geometry.offset_point(free, n1, off)
+          b0 = Geometry.offset_point(b1, t1, -half)
+          pts = []
+          flat_segs = 4
+          (0..flat_segs).each { |i| pts << Geometry.lerp_xy(a0, a1, i / flat_segs.to_f) }
+          if ang.abs < 0.5
+            (1..flat_segs).each { |i| pts << Geometry.lerp_xy(a1, b0, i / flat_segs.to_f) }
+          else
+            theta = ang * Math::PI / 180.0
+            r_center = mid_len / theta
+            r_path = r_center - off
+            s_center = Geometry.offset_point(hinge, t0, half)
+            c = Geometry.offset_point(s_center, n0, r_center)
+            v0 = Geom::Vector3d.new(s_center.x - c.x, s_center.y - c.y, 0)
+            mid_segs = [Geometry::ARC_SEGMENTS, 8].max
+            (1...mid_segs).each do |i|
+              vi = Geometry.rotate_xy(v0, ang * (i / mid_segs.to_f))
+              scale = r_path / r_center
+              pts << Geom::Point3d.new(c.x + vi.x * scale, c.y + vi.y * scale, 0)
+            end
+            pts << b0 unless Geometry.points_nearly_equal?(pts.last, b0)
+          end
+          (1..flat_segs).each { |i| pts << Geometry.lerp_xy(b0, b1, i / flat_segs.to_f) }
+          dx = -hinge.x
+          dy = -hinge.y
+          pts.map { |p| Geom::Point3d.new(p.x + dx, p.y + dy, 0) }
+        end
+
+        def centerline_end(hinge, ang, mid_len)
+          t0 = Geom::Vector3d.new(1, 0, 0)
+          half = Constants::HALF_POST_MM.mm
+          return Geometry.offset_point(hinge, t0, WIDTH_MM.mm) if ang.to_f.abs < 0.5
+          theta = ang.to_f * Math::PI / 180.0
+          radius = mid_len / theta
+          s = Geometry.offset_point(hinge, t0, half)
+          e = Geom::Point3d.new(
+            s.x + radius * Math.sin(theta),
+            s.y + radius * (1.0 - Math.cos(theta)),
+            0
+          )
+          t1 = Geometry.rotate_xy(t0, ang)
+          t1.length = 1
+          Geometry.offset_point(e, t1, half)
         end
 
         def flex_status(angle, hinge_side)
@@ -180,13 +265,13 @@ module ISOframe
         end
 
         # Clamp tip of the spotlight, on the rear face of the centre spine.
-        # The head is toward the viewer, at the same 1500 mm height as the screen.
+        # 12 mm forward and 12 mm down from the previous clamp. Still 65% black.
         def spotlight_origin_mm
           spine = SPINE_REAR_FROM_FRONT_MM - (FRAME_DEPTH_MM / 2.0)
           [
             (WIDTH_MM / 2.0) - SPOT_CX_MM,
-            spine - SPOT_CLAMP_Y_MM + SPOT_BACK_MM,
-            SCREEN_Z_MM - SPOT_HEAD_Z_MM + SPOT_UP_MM
+            spine - SPOT_CLAMP_Y_MM + SPOT_BACK_MM - SPOT_FORWARD_MM,
+            SCREEN_Z_MM - SPOT_HEAD_Z_MM + SPOT_UP_MM - SPOT_DOWN_MM
           ]
         end
 
@@ -228,20 +313,12 @@ module ISOframe
           false
         end
 
-        def prompt_place!
-          input = UI.inputbox(
-            ['Height'],
-            ['2200'],
-            ['2200|2000'],
-            'Ripple Height'
-          )
-          return false unless input
-          mm = accept_height(input[0])
-          unless mm
-            UI.messagebox('Height is 2000 or 2200.')
-            return false
-          end
-          run_place!(mm)
+        def run_place_midi!
+          run_place!(AUTHORED_MM)
+        end
+
+        def run_place_mini!
+          run_place!(MINI_MM)
         end
 
         def run_straight!
@@ -481,18 +558,20 @@ module ISOframe
               tip.y - x.y * width.mm,
               link.transformation.origin.z
             )
-            fixed.transformation = Geom::Transformation.new(
-              link.transformation.xaxis,
-              link.transformation.yaxis,
-              link.transformation.zaxis,
-              origin
+            move_with_run!(
+              fixed,
+              Geom::Transformation.new(
+                link.transformation.xaxis,
+                link.transformation.yaxis,
+                link.transformation.zaxis,
+                origin
+              ),
+              link
             )
           end
           if free && free.valid?
-            free.transformation = link.transformation * sheet_end_local(angle)
+            move_with_run!(free, link.transformation * sheet_end_local(angle), link)
           end
-          reposition_fittings!(fixed)
-          reposition_fittings!(free)
         end
 
         # Wave's rule: the hinge-side module stays where it is, and the module
@@ -526,24 +605,93 @@ module ISOframe
           left_now = copy_transform(link.transformation)
           right_now = copy_transform(link.transformation * sheet_end_local(angle))
           if hinge_side.to_s == Constants::HINGE_RIGHT
-            follow_frame!(snap[:left], snap[:left_frame], left_now, snap[:left_tr])
+            follow_frame!(snap[:left], snap[:left_frame], left_now, snap[:left_tr], link)
           else
-            follow_frame!(snap[:right], snap[:right_frame], right_now, snap[:right_tr])
+            follow_frame!(snap[:right], snap[:right_frame], right_now, snap[:right_tr], link)
           end
         end
 
-        def follow_frame!(panel, frame0, frame1, tr0)
+        def follow_frame!(panel, frame0, frame1, tr0, link = nil)
           return unless panel && panel.valid? && frame0 && frame1 && tr0
-          panel.transformation = frame1 * (frame0.inverse * tr0)
+          move_with_run!(panel, frame1 * (frame0.inverse * tr0), link)
+        end
+
+        # The swinging module keeps its pose on the sheet end, and every
+        # module and link beyond it moves with it. The flexed link is the
+        # hinge, so the walk does not cross to the side that stays put.
+        def move_with_run!(panel, new_tr, link)
+          return unless panel && panel.valid? && new_tr
+          old = copy_transform(panel.transformation)
+          return unless old
+          delta = new_tr * old.inverse
+          run = linked_run(panel, link)
+          panel.transformation = new_tr
           reposition_fittings!(panel)
+          run.each do |ent|
+            next unless ent && ent.valid?
+            next if ent.equal?(panel) || (link && ent.equal?(link))
+            ent.transformation = delta * ent.transformation
+            reposition_fittings!(ent) if Attributes.get(ent, KEY_KIND).to_s == PANEL
+          end
+        end
+
+        JOIN_MM = 30.0
+
+        def linked_run(seed, skip)
+          return [] unless seed && seed.valid?
+          members = ripple_members(seed.model)
+          seen = {}
+          seen[skip.object_id] = true if skip
+          seen[seed.object_id] = true
+          out = []
+          queue = [seed]
+          until queue.empty?
+            ent = queue.shift
+            out << ent
+            ends = joint_points(ent)
+            members.each do |other|
+              next if seen[other.object_id]
+              next unless ends.any? { |p| joint_points(other).any? { |q| p.distance(q) < JOIN_MM.mm } }
+              seen[other.object_id] = true
+              queue << other
+            end
+          end
+          out
+        rescue StandardError
+          [seed]
+        end
+
+        def ripple_members(model)
+          return [] unless model
+          model.active_entities.grep(Sketchup::ComponentInstance).select do |ent|
+            ent.valid? &&
+              Attributes.get(ent, Constants::KEY_RANGE).to_s == PRODUCT_ID &&
+              [PANEL, LINK].include?(Attributes.get(ent, KEY_KIND).to_s)
+          end
+        rescue StandardError
+          []
+        end
+
+        def joint_points(ent)
+          return [] unless ent && ent.valid?
+          if Attributes.get(ent, KEY_KIND).to_s == LINK
+            angle = Attributes.get(ent, Constants::KEY_FLEX, 0).to_f
+            tip = sheet_end_local(angle).origin.transform(ent.transformation)
+            [ent.transformation.origin, tip]
+          else
+            [ent.transformation.origin, end_point(ent)]
+          end
+        rescue StandardError
+          []
         end
 
         # Later modules are already the authored graphic height. The first
         # place used to scale the whole mesh span (about 2221.5 mm) into
         # 2200 mm, which shrank only that graphic to 2178.7 mm. Scale the
         # 2200 mm graphic, and only reapply it when a copied transform lost it.
+        # Mini is already 2000 mm in its definition, so it is left alone.
         def with_authored_graphic_scale(tr, height_mm)
-          want = z_scale_for(height_mm)
+          want = placed_z_scale(height_mm)
           have = tr.zaxis.length
           have = 1.0 if have < 1e-9
           ratio = want / have
@@ -743,16 +891,32 @@ module ISOframe
 
         # Our own definition. The loaded SKP definition is only copied, never
         # rewritten, so a later place cannot hit a deleted definition.
-        def panel_definition(model)
-          existing = model.definitions[PANEL_DEF_NAME]
+        def panel_definition(model, height_mm = AUTHORED_MM)
+          name = mini_height?(height_mm) ? MINI_DEF_NAME : PANEL_DEF_NAME
+          existing = model.definitions[name]
           return existing if live?(existing) && panel_standing?(existing)
-          build_panel_definition(model)
+          defn = build_panel_definition(model, name)
+          bake_mini_height!(defn) if mini_height?(height_mm)
+          defn
         end
 
-        def build_panel_definition(model)
+        # The exported graphic is 2200 mm. Scaling the definition about its
+        # sole makes the Mini graphic 2000 mm. Midi never calls this.
+        def bake_mini_height!(defn)
+          return unless defn
+          bb = bounds_of(defn.entities)
+          return unless bb
+          scale = z_scale_for(MINI_MM)
+          origin = Geom::Point3d.new(0, 0, bb.min.z)
+          tr = Geom::Transformation.scaling(origin, 1, 1, scale)
+          ents = defn.entities.to_a
+          defn.entities.transform_entities(tr, ents) unless ents.empty?
+        end
+
+        def build_panel_definition(model, name = PANEL_DEF_NAME)
           src_defn, src_tr = load_panel(model)
-          defn = model.definitions[PANEL_DEF_NAME]
-          defn = model.definitions.add(PANEL_DEF_NAME) unless live?(defn)
+          defn = model.definitions[name]
+          defn = model.definitions.add(name) unless live?(defn)
           defn.entities.clear! if defn.entities.size > 0
           copy = defn.entities.add_instance(src_defn, src_tr)
           copy.explode if copy
@@ -1185,24 +1349,27 @@ module ISOframe
             model = Sketchup.active_model
             model.start_operation('Place Ripple', true)
             begin
-              defn = Ripple.panel_definition(model)
-              raise 'Could not prepare the Ripple panel.' unless Ripple.live?(defn)
               anchor = Ripple.open_right_panel(model)
               if anchor && anchor.valid?
                 height = Attributes.get(anchor, Constants::KEY_HEIGHT, @height).to_f
                 height = @height if height < 100
+              else
+                height = @height
+              end
+              defn = Ripple.panel_definition(model, height)
+              raise 'Could not prepare the Ripple panel.' unless Ripple.live?(defn)
+              if anchor && anchor.valid?
                 tr = Ripple.with_authored_graphic_scale(
                   Ripple.straight_on_end(anchor.transformation, Ripple.width_mm_of(anchor)),
                   height
                 )
               else
                 shift, = Ripple.fit_shift(defn, Geom::Transformation.new)
-                scale = Ripple.z_scale_for(@height)
+                scale = Ripple.placed_z_scale(height)
                 zlift = Geom::Transformation.scaling(Geom::Point3d.new(0, 0, 0), 1, 1, scale)
                 origin = Geom::Point3d.new(point.x, point.y, Floorspace.module_base_z(model))
                 world = Geom::Transformation.translation(Geom::Vector3d.new(origin.x, origin.y, origin.z))
                 tr = world * zlift * shift
-                height = @height
               end
               inst = model.active_entities.add_instance(defn, tr)
               inst.name = INSTANCE_PANEL
