@@ -427,6 +427,16 @@ module ISOframe
           Geom::Transformation.new(panel_tr.xaxis, panel_tr.yaxis, panel_tr.zaxis, tip)
         end
 
+        # The next module copies the previous transform and steps one width
+        # along it. The fit shift is already inside that transform, so it is
+        # not applied again. A FlexiLink on the open end is stepped over.
+        def follow_on_transform(anchor, height_mm)
+          link = link_fixed_on(anchor)
+          host = link && link.valid? && !panel_on_right(anchor) ? link : anchor
+          base = straight_on_end(host.transformation, width_mm_of(host))
+          with_authored_graphic_scale(base, height_mm)
+        end
+
         def run_place!(_height_mm = nil)
           return false unless License.require_active!
           Sketchup.active_model.select_tool(PlaceTool.new)
@@ -2457,6 +2467,10 @@ module ISOframe
             model.start_operation('Place Ripple', true)
             begin
               anchor = Ripple.open_right_panel(model)
+              if anchor.nil?
+                panels = Ripple.ripple_panels(model)
+                anchor = panels.max_by { |panel| Ripple.pid_of(panel).to_i } unless panels.empty?
+              end
               remembered = Ripple.remembered_height(model)
               if remembered
                 height = remembered
@@ -2471,11 +2485,10 @@ module ISOframe
               end
               defn = Ripple.panel_definition(model, height)
               raise 'Could not prepare the Ripple panel.' unless Ripple.live?(defn)
-              shift, = Ripple.fit_shift(defn, Geom::Transformation.new)
               if anchor && anchor.valid?
-                base = Ripple.straight_on_end(anchor.transformation, Ripple.width_mm_of(anchor))
-                tr = Ripple.with_authored_graphic_scale(base * shift, height)
+                tr = Ripple.follow_on_transform(anchor, height)
               else
+                shift, = Ripple.fit_shift(defn, Geom::Transformation.new)
                 origin = Geom::Point3d.new(point.x, point.y, Floorspace.module_base_z(model))
                 world = Geom::Transformation.translation(Geom::Vector3d.new(origin.x, origin.y, origin.z))
                 tr = world * shift

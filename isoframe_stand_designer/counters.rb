@@ -30,6 +30,7 @@ module ISOframe
           label: 'Oval Counter',
           short_label: 'Oval',
           skp_file: 'Oval_Counter.skp',
+          shelf_skp: 'Oval_Counter_with_shelf.skp',
           # Oval bake LOCKED (same +90° X upright) — unchanged in v0.1.110.
           defn_name: 'ISOframe Counter Oval v109',
           instance_name: 'ISOframe Oval Counter',
@@ -40,6 +41,7 @@ module ISOframe
           label: 'Kidney Counter',
           short_label: 'Kidney',
           skp_file: 'Kidney_Counter_w_o_shelf.skp',
+          shelf_skp: 'Kidney_Counter_with_shelf.skp',
           defn_name: 'ISOframe Counter Kidney v111',
           instance_name: 'ISOframe Kidney Counter',
           upright_rot_x_deg: 90.0
@@ -49,6 +51,7 @@ module ISOframe
           label: 'Large Circular Table',
           short_label: 'Lg Circ',
           skp_file: 'Large_Circular_Table_w_o_shelf.skp',
+          shelf_skp: 'Large_Circular_Table_with_shelf.skp',
           defn_name: 'ISOframe Counter Lg Circular v111',
           instance_name: 'ISOframe Large Circular Table',
           upright_rot_x_deg: 90.0
@@ -58,6 +61,7 @@ module ISOframe
           label: 'Large Rectangular Table',
           short_label: 'Lg Rect',
           skp_file: 'Large_Rectangular_Table_w_o_shelf.skp',
+          shelf_skp: 'Large_Rectangular_Table_with_shelf.skp',
           defn_name: 'ISOframe Counter Lg Rectangular v111',
           instance_name: 'ISOframe Large Rectangular Table',
           upright_rot_x_deg: 90.0
@@ -67,6 +71,7 @@ module ISOframe
           label: 'Small Rectangular Table',
           short_label: 'Sm Rect',
           skp_file: 'Small_Rectangular_Table_w_o_shelf.skp',
+          shelf_skp: 'Small_Rectangular_Table_with_shelf.skp',
           defn_name: 'ISOframe Counter Sm Rectangular v111',
           instance_name: 'ISOframe Small Rectangular Table',
           upright_rot_x_deg: 90.0
@@ -131,30 +136,61 @@ module ISOframe
         model.selection.grep(Sketchup::ComponentInstance).find { |e| counter_instance?(e) }
       end
 
+      # Same question as a Fabric counter. Yes needs the with-shelf file.
+      # No keeps the locked without-shelf bake. Cancel places nothing.
+      def prompt_shelf!(label)
+        ans = UI.inputbox(['Shelf'], ['No'], ['Yes|No'], label)
+        return nil unless ans && ans[0]
+        ans[0].to_s.strip.casecmp('yes').zero?
+      end
+
       def place_selected!(kind = 'oval')
         return unless License.require_active!
         kind = kind.to_s
-        raise ArgumentError, "Unknown counter: #{kind}" unless REGISTRY.key?(kind)
-        Sketchup.active_model.select_tool(Tools::PlaceCounterTool.new(kind))
+        entry = REGISTRY[kind]
+        raise ArgumentError, "Unknown counter: #{kind}" unless entry
+        shelf = prompt_shelf!(entry[:label])
+        return false if shelf.nil?
+        if shelf && !shelf_file(entry)
+          UI.messagebox(missing_shelf_message(entry))
+          return false
+        end
+        Sketchup.active_model.select_tool(Tools::PlaceCounterTool.new(kind, shelf: shelf))
         true
       end
 
-      def definition_for!(model, kind)
+      def shelf_file(entry)
+        name = entry[:shelf_skp].to_s
+        return nil if name.empty?
+        hit = MeshImport.find_model_file(name)
+        hit if hit && File.file?(hit)
+      rescue StandardError
+        nil
+      end
+
+      def missing_shelf_message(entry)
+        "#{entry[:label]} has no shelf file yet.\n\n" \
+          "Upload this file, used as-is:\n#{entry[:shelf_skp]}\n\n" \
+          "Put it in the plugin models folder. A shelf is not invented."
+      end
+
+      def definition_for!(model, kind, shelf: false)
         entry = REGISTRY[kind.to_s]
         raise ArgumentError, "Unknown counter: #{kind}" unless entry
-        defn_name = entry[:defn_name]
+        defn_name = shelf ? "#{entry[:defn_name]} shelf" : entry[:defn_name]
         existing = model.definitions[defn_name]
         if existing && !existing.image? && existing.entities.size > 0
           Geometry.soften_definition_edges!(existing)
           return existing
         end
 
-        path = MeshImport.model_path!(entry[:skp_file])
+        skp_name = shelf ? entry[:shelf_skp] : entry[:skp_file]
+        path = MeshImport.model_path!(skp_name)
 
         root = model.definitions.load(path)
         raise "Failed to load #{File.basename(path)}" unless root
 
-        src = pick_counter_source(model, root, kind: kind, skp_file: entry[:skp_file])
+        src = pick_counter_source(model, root, kind: kind, skp_file: skp_name)
         raise "No counter geometry in #{File.basename(path)}" unless src
 
         defn = existing || model.definitions.add(defn_name)
@@ -165,7 +201,7 @@ module ISOframe
         inst = defn.entities.add_instance(src, local)
         inst.name = entry[:instance_name] if inst.respond_to?(:name=)
         Geometry.soften_definition_edges!(defn)
-        puts "[ISOframe] Counter bake kind=#{kind} skp=#{entry[:skp_file]} " \
+        puts "[ISOframe] Counter bake kind=#{kind} skp=#{skp_name} shelf=#{shelf} " \
              "src=#{src.name.inspect} upright_x=#{rot_x}° " \
              "soft_edges=true entities=#{defn.entities.size}"
         defn

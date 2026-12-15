@@ -3250,7 +3250,9 @@ oval_src = File.read(File.join(base, 'products/wave/oval_shelving.rb'))
 check(!oval_src.include?('join_straight') && oval_src.include?('Oval_Shelving_Extension_Module.skp'),
       'W5 shelving uses the uploaded module and does not snap Wave modules')
 check(!oval_src.include?('no full-height post'), 'W5 place does not require a full-height post')
-check(Digest::MD5.hexdigest(oval_src) == '9b1348250fe14c0d1869b75b59094732',
+check(oval_src.include?('p = p.transform(tr) if tr') && !oval_src.include?('tr.apply'),
+      'oval shelving transforms points with Point3d#transform')
+check(Digest::MD5.hexdigest(oval_src) == 'f407146e14e5d74f20863bb13e1e22ec',
       'LOCK oval shelving placement, with the shelf colour added')
 short_post = []
 [0, 36].each do |x|
@@ -4200,6 +4202,57 @@ check(!src.include?('You cannot have two flexible graphics'),
 check(File.read(File.join(base, 'ui/dialog.html')).include?('run_publish') &&
       File.read(File.join(base, 'ui/dialog.html')).include?('>Publish</button>'),
       'P1 Publish is on the panel')
+
+clear_all!
+host = ripple_at(100)
+follow = RP.follow_on_transform(host, 2200)
+check((follow.origin.x / 1.mm - 900).abs < 1,
+      'R13 a later module butts the previous right end (100 mm + 800 mm)')
+check(src.include?('def follow_on_transform') && src.include?('follow_on_transform(anchor, height)') &&
+      !src.include?('base * shift'),
+      'R13 a later click uses the previous transform and does not shift twice')
+check(src.include?('world * shift'),
+      'R13 the first module still goes where you click')
+
+def sized_bounds(width_mm, min_x_mm = 0)
+  bb = Geom::BoundingBox.new
+  bb.define_singleton_method(:empty?) { false }
+  bb.define_singleton_method(:min) { Geom::Point3d.new(min_x_mm.to_f.mm, 0, 0) }
+  bb.define_singleton_method(:max) { Geom::Point3d.new(width_mm.to_f.mm, 400.mm, 900.mm) }
+  bb
+end
+
+load File.join(base, 'products/isobar.rb')
+iso = ISOframe::StandDesigner::Products::ISObar
+prev_def = Sketchup::ComponentDefinition.new('iso-prev')
+prev_def.define_singleton_method(:bounds) { sized_bounds(800) }
+prev = Sketchup::ComponentInstance.new(prev_def, Geom::Transformation.new)
+next_def = Sketchup::ComponentDefinition.new('iso-next')
+next_def.define_singleton_method(:bounds) { sized_bounds(700, -50) }
+butt = iso.butt_transform(prev, next_def, 30)
+ang = 30.0 * Math::PI / 180.0
+check((butt.xaxis.x - Math.cos(ang)).abs < 0.001 && (butt.xaxis.y - Math.sin(ang)).abs < 0.001,
+      'ISObar 30 the next module turns 30 degrees at the joint')
+expect_x = 800.mm + Math.cos(ang) * 50.mm
+expect_y = Math.sin(ang) * 50.mm
+check((butt.origin.x - expect_x).abs < 1.mm && (butt.origin.y - expect_y).abs < 1.mm,
+      'ISObar 30 the next left edge meets the previous right edge')
+iso_src = File.read(File.join(base, 'products/isobar.rb'))
+check(iso_src.include?('ISObar-30-starter.skp') && iso_src.include?('ISObar-30-extension.skp') &&
+      iso_src.include?('ISObar-30-end.skp'),
+      'ISObar places the uploaded 30 degree files')
+check(iso_src.include?('ISObar-straight-starter.skp') && iso_src.include?('Straight geometry is not invented') &&
+      !iso_src.include?('add_face'),
+      'ISObar names the missing straight files and does not invent them')
+%w[ISObar-30-starter.skp ISObar-30-extension.skp ISObar-30-end.skp].each do |name|
+  check(File.file?(File.join(base, 'models', name)), "ISObar ships #{name}")
+end
+check(!File.file?(File.join(base, 'models', 'ISObar-straight-starter.skp')),
+      'ISObar does not ship an invented straight file')
+counter_src = File.read(File.join(base, 'counters.rb'))
+check(counter_src.include?("UI.inputbox(['Shelf']") && counter_src.include?('Oval_Counter_with_shelf.skp') &&
+      counter_src.include?('A shelf is not invented'),
+      'a Wave counter asks about a shelf and names the missing file')
 
 load File.join(base, 'parts/csv_lite.rb')
 load File.join(base, 'parts/rates.rb')

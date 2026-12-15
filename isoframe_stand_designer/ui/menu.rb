@@ -34,7 +34,7 @@ module ISOframe
         install_fabric_submenu!(menu)
         install_lumen_submenu!(menu)
         install_ripple_submenu!(menu)
-        install_shell_submenu!(menu, 'isobar', Products::ISObar)
+        install_isobar_submenu!(menu)
         install_shell_submenu!(menu, 'express', Products::Express)
 
         @installed = true
@@ -124,6 +124,15 @@ module ISOframe
         ripple.add_item('Tube to Counter') { Products::Ripple.run_tube! }
         ripple.add_item('Apply Artwork') { Products::Ripple.run_artwork! }
         ripple.add_item('Clear Artwork') { Products::Ripple.run_clear_artwork! }
+      end
+
+      def install_isobar_submenu!(menu)
+        sub = menu.add_submenu(Products.label_for('isobar'))
+        sub.add_item('30° Starter') { Products::ISObar.run_place!('starter') }
+        sub.add_item('30° Extension') { Products::ISObar.run_place!('extension') }
+        sub.add_item('30° End') { Products::ISObar.run_place!('end') }
+        sub.add_separator
+        sub.add_item('Straight (not uploaded yet)') { Products::ISObar.run_straight!('starter') }
       end
 
       def install_shell_submenu!(menu, id, mod)

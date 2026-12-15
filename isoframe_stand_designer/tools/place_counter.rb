@@ -7,8 +7,9 @@ module ISOframe
   module StandDesigner
     module Tools
       class PlaceCounterTool
-        def initialize(kind = 'oval')
+        def initialize(kind = 'oval', shelf: false)
           @kind = kind.to_s
+          @shelf = shelf ? true : false
           @entry = Counters::REGISTRY[@kind]
           raise ArgumentError, "Unknown counter kind: #{kind}" unless @entry
         end
@@ -59,8 +60,9 @@ module ISOframe
 
         def update_status
           label = @entry[:label]
+          shelf = @shelf ? ' with a shelf' : ''
           Sketchup.status_text =
-            "ISOframe: click to place #{label} on the floor. Esc to cancel."
+            "ISOframe: click to place #{label}#{shelf} on the floor. Esc to cancel."
         end
 
         def place_at(point)
@@ -69,13 +71,14 @@ module ISOframe
           model = Sketchup.active_model
           model.start_operation("Place #{@entry[:label]}", true)
           begin
-            defn = Counters.definition_for!(model, @kind)
+            defn = Counters.definition_for!(model, @kind, shelf: @shelf)
             origin = Geom::Point3d.new(point.x, point.y, Floorspace.module_base_z(model))
             tr = Geom::Transformation.new(origin)
             inst = model.active_entities.add_instance(defn, tr)
             inst.name = @entry[:instance_name]
             Attributes.set(inst, Constants::KEY_TYPE, Constants::TYPE_COUNTER)
             Attributes.set(inst, Constants::KEY_COUNTER_KIND, @kind)
+            Attributes.set(inst, 'counter_shelf', @shelf ? '1' : '0')
             Constraints.ensure_freestanding_on_floor!(inst)
             model.selection.clear
             model.selection.add(inst)

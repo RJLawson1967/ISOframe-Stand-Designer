@@ -240,10 +240,27 @@ module ISOframe
         end
 
         def isobar_module(ent, c)
-          drops = named_parts(ent).count { |p| part_name(p) =~ /graphic/i }
-          c.use('ISOBAR-MODULE', 'ISObar', 'each', assembly: true, source: ent.name.to_s,
-                          graphic_qty: drops, graphic_unit: 'drops')
-          c.item('ISObar', 'Module')
+          code = isobar_part_code(ent)
+          c.use(code, 'ISObar', 'each', assembly: true, source: ent.name.to_s,
+                graphic_qty: 1, graphic_unit: 'drops')
+          c.item('ISObar', isobar_item_label(ent))
+        end
+
+        # One graphic on the module row. An untyped ISObar stays ISOBAR-MODULE.
+        def isobar_part_code(ent)
+          angle = attr_s(ent, 'isobar_angle')
+          role = attr_s(ent, 'isobar_role')
+          return 'ISOBAR-MODULE' if angle.empty? || role.empty?
+          angle_tok = angle == '30' ? '30' : code_token(angle)
+          "ISOBAR-#{angle_tok}-#{code_token(role)}"
+        end
+
+        def isobar_item_label(ent)
+          angle = attr_s(ent, 'isobar_angle')
+          role = attr_s(ent, 'isobar_role')
+          return 'Module' if angle.empty? || role.empty?
+          deg = angle == '30' ? '30 degree' : angle
+          "#{deg} #{nice(role)}"
         end
 
         def wave_accessory(ent, c, key, code_prefix, label_prefix)

@@ -71,3 +71,9 @@ RIPPLE-SCREEN,Ripple,each,,,n/a,n/a,,,No graphic.
 RIPPLE-CASE-COUNTER,Ripple,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
 RIPPLE-TUBE-COUNTER,Ripple,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
 ISOBAR-MODULE,ISObar,each,,,,,,,Graphic weight and graphic GBP are per drop. One drop is one graphic panel.
+ISOBAR-30-STARTER,ISObar,each,,,,,,,One graphic. Graphic weight and graphic GBP are per drop.
+ISOBAR-30-EXTENSION,ISObar,each,,,,,,,One graphic. Graphic weight and graphic GBP are per drop.
+ISOBAR-30-END,ISObar,each,,,,,,,One graphic. Graphic weight and graphic GBP are per drop.
+ISOBAR-STRAIGHT-STARTER,ISObar,each,,,,,,,One graphic. Graphic weight and graphic GBP are per drop. The straight file is not in the plugin yet.
+ISOBAR-STRAIGHT-EXTENSION,ISObar,each,,,,,,,One graphic. Graphic weight and graphic GBP are per drop. The straight file is not in the plugin yet.
+ISOBAR-STRAIGHT-END,ISObar,each,,,,,,,One graphic. Graphic weight and graphic GBP are per drop. The straight file is not in the plugin yet.
