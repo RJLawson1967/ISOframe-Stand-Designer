@@ -41,6 +41,8 @@ module ISOframe
           lines.each { |l| counts[l[:status]] += 1 }
           unweighted = counts['UNWEIGHTED'] + counts['NOT IN TABLE'] + counts['RULE MISMATCH']
           priced = lines.map { |l| l[:line_price] }.compact
+          fills = lines.map { |l| l[:line_case_fill] }.compact
+          total_case_fill = fills.empty? ? nil : fills.sum.round(2)
           rate = if defined?(Rates) && Rates.respond_to?(:factor)
                    Rates.factor(code, rates)
                  else
@@ -53,6 +55,8 @@ module ISOframe
             rate_per_gbp: rate,
             rates_source: rates && rates[:source] ? rates[:source].to_s : '',
             total_price: priced.empty? ? nil : priced.sum.round(2),
+            total_case_fill: total_case_fill,
+            carry_cases: carry_cases_from(total_case_fill),
             lines: lines,
             total_weight_kg: total_weight.round(3),
             unweighted_count: unweighted,
@@ -106,6 +110,9 @@ module ISOframe
           gbp = pricing.lookup(g[:part_code], licence)
           gbp = row.price_gbp if gbp.nil? && row && row.respond_to?(:price_gbp)
           price = shown_price(gbp, currency, rates)
+          unit_case = row && row.respond_to?(:case_fill) ? row.case_fill : nil
+          pieces = case_pieces(g)
+          line_case = unit_case.nil? ? nil : (unit_case.to_f * pieces).round(2)
           {
             part_code: g[:part_code],
             part_no: row ? row.supplier_part_no.to_s : '',
@@ -122,8 +129,24 @@ module ISOframe
             notes: row ? row.notes : '',
             table_index: row ? row.index : nil,
             unit_price: price,
-            line_price: price ? (price * g[:qty]).round(2) : nil
+            line_price: price ? (price * g[:qty]).round(2) : nil,
+            case_fill: unit_case,
+            line_case_fill: line_case
           }
+        end
+
+        # One case_fill is the percent of one carry case used by one item.
+        # Per-metre rows count one item per cut piece. The total rounds up.
+        def case_pieces(g)
+          cuts = g[:cuts]
+          return cuts.values.sum if cuts && !cuts.empty?
+          g[:qty].to_f
+        end
+
+        def carry_cases_from(total_percent)
+          return nil if total_percent.nil?
+          return 0 if total_percent.to_f <= 0
+          (total_percent.to_f / 100.0).ceil
         end
 
         def shown_price(gbp, currency, rates)
@@ -167,6 +190,7 @@ module ISOframe
             'Part code', 'Part no.', 'Description', 'Product', 'Quantity', 'Unit',
             'Unit weight (kg)', 'Total weight (kg)',
             "Unit price (#{code})", "Line price (#{code})",
+            'Case fill (%)', 'Line fill (%)',
             'Status', 'Cut lengths', 'Notes'
           ]
         end
@@ -184,6 +208,7 @@ module ISOframe
               l[:part_code], l[:part_no], l[:description], l[:product], fmt(l[:qty]), l[:unit],
               fmt(l[:unit_weight_kg]), fmt(l[:total_weight_kg]),
               money(l[:unit_price]), money(l[:line_price]),
+              fmt(l[:case_fill]), fmt(l[:line_case_fill]),
               l[:status], l[:cuts], l[:notes]
             ]
           end
@@ -196,6 +221,8 @@ module ISOframe
           rows << ["TOTAL PRICE (#{cur})", rep[:total_price].nil? ? '' : format('%.2f', rep[:total_price])]
           rows << ['Currency', cur]
           rows << ['Rate per 1 GBP', cur == 'GBP' ? '1' : fmt(rep[:rate_per_gbp])]
+          rows << ['CASE FILL TOTAL (%)', rep[:total_case_fill].nil? ? '' : fmt(rep[:total_case_fill])]
+          rows << ['CARRY CASES (rounded up)', rep[:carry_cases].nil? ? '' : rep[:carry_cases].to_s]
           rows << ['Lines weighed', rep[:weighed_count].to_s]
           rows << ['UNWEIGHTED lines (missing weight)', rep[:unweighted_count].to_s]
           rows << ['Parts not in table', rep[:not_in_table_count].to_s]

@@ -103,6 +103,9 @@
       var cur = rep.currency || 'GBP';
       var priceLabel = rep.total_price === null || rep.total_price === undefined || rep.total_price === ''
         ? '—' : (cur + ' ' + Number(rep.total_price).toFixed(2));
+      var casesLabel = (rep.carry_cases === null || rep.carry_cases === undefined || rep.carry_cases === '')
+        ? '—' : String(rep.carry_cases);
+      out.push('<div class="stat"><b>' + esc(casesLabel) + '</b>Carry cases (rounded up)</div>');
       out.push('<div class="stat"><b>' + esc(priceLabel) + '</b>Price (' + esc(cur) + ')</div>');
       out.push('<div class="stat"><b>' + num(rep.total_weight_kg, 3) + ' kg</b>Total weight (weighed lines only)</div>');
       var warn = rep.unweighted_count > 0 ? ' warn' : '';
@@ -122,9 +125,10 @@
           '<th>Description</th><th>Product</th><th class="num">Qty</th><th>Unit</th>' +
           '<th class="num">Unit weight (kg)</th><th class="num">Total weight (kg)</th>' +
           '<th class="num">Unit (' + esc(cur) + ')</th><th class="num">Line (' + esc(cur) + ')</th>' +
+          '<th class="num">Case fill (%)</th><th class="num">Line fill (%)</th>' +
           '<th>Status</th></tr></thead><tbody>');
         var lastProduct = null;
-        var cols = showNo ? 11 : 10;
+        var cols = showNo ? 13 : 12;
         rep.lines.forEach(function (l) {
           if (l.product !== lastProduct) {
             out.push('<tr class="product"><td colspan="' + cols + '">' + esc(l.product) + '</td></tr>');
@@ -143,6 +147,8 @@
             '<td class="num">' + num(l.unit_weight_kg) + '</td><td class="num">' + num(l.total_weight_kg) + '</td>' +
             '<td class="num">' + (l.unit_price === null || l.unit_price === undefined || l.unit_price === '' ? '' : Number(l.unit_price).toFixed(2)) + '</td>' +
             '<td class="num">' + (l.line_price === null || l.line_price === undefined || l.line_price === '' ? '' : Number(l.line_price).toFixed(2)) + '</td>' +
+            '<td class="num">' + (l.case_fill === null || l.case_fill === undefined || l.case_fill === '' ? '' : num(l.case_fill, 2)) + '</td>' +
+            '<td class="num">' + (l.line_case_fill === null || l.line_case_fill === undefined || l.line_case_fill === '' ? '' : num(l.line_case_fill, 2)) + '</td>' +
             '<td>' + tag + '</td></tr>');
         });
         out.push('</tbody></table>');
@@ -175,7 +181,7 @@
 
       var rate = (cur === 'GBP') ? '1' : (rep.rate_per_gbp || '');
       out.push('<div class="src">Parts table: ' + esc(rep.table_source) +
-        '<br>Enter prices in the price_gbp column, in GBP. Currency is ' + esc(cur) +
+        '<br>Enter GBP in price_gbp, and case_fill as the percent of one carry case used by one item (25 is a quarter). Currency is ' + esc(cur) +
         (cur === 'GBP' ? '.' : ' (1 GBP = ' + esc(rate) + ' ' + esc(cur) + ').') +
         ' Change EUR and SEK in exchange_rates.csv, or in isoframe_exchange_rates.csv next to the .skp. Do not put rates on part rows.' +
         '<br>To use your own weights or prices, edit the parts table, or save a copy named isoframe_parts_table.csv next to your .skp file (that copy wins).</div>');

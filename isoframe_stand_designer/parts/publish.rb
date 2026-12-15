@@ -98,7 +98,9 @@ module ISOframe
             total_weight_kg: rep ? rep[:total_weight_kg] : nil,
             unweighted_count: rep ? rep[:unweighted_count].to_i : 0,
             bags: bag_count(types, modules_per_bag(model)),
-            bag_note: bag_note(model),
+            carry_cases: rep ? rep[:carry_cases] : nil,
+            case_fill_percent: rep ? rep[:total_case_fill] : nil,
+            bag_note: 'Case fill is the percent of one carry case used by one item. Publish adds those percentages and rounds up.',
             width_mm: ext[:width_mm],
             depth_mm: ext[:depth_mm],
             height_mm: ext[:height_mm]
@@ -416,7 +418,7 @@ module ISOframe
           weight_s = weight.nil? ? 'Total weight: not available' : "Total weight: #{format('%.3f', weight.to_f).sub(/\.?0+\z/, '')} kg"
           weight_s += ' (some parts have no weight yet)' if summary[:unweighted_count].to_i.positive?
           lines << text(40, 722, 12, weight_s)
-          lines << text(40, 704, 12, "Carry bags: #{summary[:bags].to_i}")
+          lines << text(40, 704, 12, cases_line(summary))
           lines << text(40, 688, 9, summary[:bag_note].to_s[0, 140])
           lines << text(40, 668, 12, "Overall #{num(summary[:width_mm])} wide, #{num(summary[:depth_mm])} deep, #{num(summary[:height_mm])} high")
           y = 648
@@ -429,6 +431,18 @@ module ISOframe
           end
           lines << plan_commands(boxes, 40, 70, 515, [y - 24, 360].min)
           lines.join
+        end
+
+        def cases_line(summary)
+          if summary.key?(:carry_cases)
+            n = summary[:carry_cases]
+            shown = n.nil? ? 'not entered' : n.to_i.to_s
+            pct = summary[:case_fill_percent]
+            extra = pct.nil? ? '' : " (#{num(pct)}% added, rounded up)"
+            "Carry cases: #{shown}#{extra}"
+          else
+            "Carry bags: #{summary[:bags].to_i}"
+          end
         end
 
         def price_line(summary)

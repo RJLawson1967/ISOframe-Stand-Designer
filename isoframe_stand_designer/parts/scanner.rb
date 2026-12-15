@@ -129,6 +129,12 @@ module ISOframe
           when 'ripple_panel' then :ripple_panel
           when 'ripple_link' then :ripple_link
           else
+            return :ripple_spot if attr_s(ent, 'ripple_acc') == 'spot'
+            return :ripple_screen if attr_s(ent, 'ripple_acc') == 'screen'
+            case attr_s(ent, 'ripple_kind')
+            when 'case' then return :ripple_case
+            when 'tube' then return :ripple_tube
+            end
             return :fabric_wall if attr_s(ent, Keys::KEY_RANGE) == Keys::RANGE_FABRIC
             iso_entity?(ent) ? :unknown : nil
           end
@@ -147,6 +153,10 @@ module ISOframe
           when :lumen_join then lumen_join(ent, c)
           when :ripple_panel then ripple_piece(ent, c, 'RIPPLE-MODULE', 'Module')
           when :ripple_link then ripple_piece(ent, c, 'RIPPLE-LINK', 'Flex link')
+          when :ripple_spot then ripple_piece(ent, c, 'RIPPLE-SPOTLIGHT', 'Spotlight')
+          when :ripple_screen then ripple_piece(ent, c, 'RIPPLE-SCREEN', 'Media screen')
+          when :ripple_case then ripple_piece(ent, c, 'RIPPLE-CASE-COUNTER', 'Case to Counter')
+          when :ripple_tube then ripple_piece(ent, c, 'RIPPLE-TUBE-COUNTER', 'Tube to Counter')
           else
             c.warning("Unrecognised ISOframe item '#{ent.name}' (type '#{attr_s(ent, Keys::KEY_TYPE)}') was not counted.")
           end
