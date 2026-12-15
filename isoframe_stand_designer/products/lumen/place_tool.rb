@@ -30,6 +30,7 @@ module ISOframe
           end
 
           def onMouseMove(_flags, x, y, view)
+            return if @awaiting_size
             @ip.pick(view, x, y)
             view.tooltip = @ip.tooltip if @ip.valid?
             @preview = compute_preview
@@ -85,16 +86,42 @@ module ISOframe
             Lumen::Geometry.snap_preview(@scene, @ip.position, Floorspace.module_base_z(model))
           end
 
+          # After the place operation has committed. A mouse-move while the box
+          # is opening used to invalidate the view and the box never appeared.
           def schedule_frame_size(inst)
-            opener = proc do
-              next unless inst && inst.valid?
-              FrameSize.prompt_wall!(inst)
-            end
+            @awaiting_size = true
+            opener = proc { open_frame_size(inst) }
             if defined?(UI) && UI.respond_to?(:start_timer)
               UI.start_timer(0.0, false, &opener)
             else
               opener.call
             end
+          rescue StandardError => e
+            @awaiting_size = false
+            UI.messagebox("Lumen Frame Size failed:\n#{e.message}") if defined?(UI)
+          end
+
+          def open_frame_size(inst)
+            wall = inst if inst && inst.respond_to?(:valid?) && inst.valid?
+            wall ||= selected_lumen
+            FrameSize.prompt_wall!(wall) if wall
+          rescue StandardError => e
+            UI.messagebox("Lumen Frame Size failed:\n#{e.message}") if defined?(UI)
+          ensure
+            @awaiting_size = false
+          end
+
+          def selected_lumen
+            model = Sketchup.active_model
+            return nil unless model && model.respond_to?(:selection)
+            found = nil
+            model.selection.each do |ent|
+              if Lumen::Geometry.lumen_module?(ent)
+                found = ent
+                break
+              end
+            end
+            found
           rescue StandardError
             nil
           end
@@ -104,6 +131,7 @@ module ISOframe
             return unless Floorspace.require_defined!
             model = Sketchup.active_model
             model.start_operation('Place Lumen Midi 800', true)
+            inst = nil
             begin
               inst = Lumen::Geometry.place_module!(model, point)
               snapped = Lumen::Geometry.snap_module!(model, inst, pointer: point, scene: @scene)
@@ -115,13 +143,14 @@ module ISOframe
                                        'Lumen Midi 800 placed — set height and width. Cancel keeps this size.'
                                      end
               model.commit_operation
-              schedule_frame_size(inst)
               refresh_scene!
               @preview = nil
             rescue StandardError => e
               model.abort_operation
               UI.messagebox("Place Lumen failed:\n#{e.message}")
+              return
             end
+            schedule_frame_size(inst)
           end
         end
       end

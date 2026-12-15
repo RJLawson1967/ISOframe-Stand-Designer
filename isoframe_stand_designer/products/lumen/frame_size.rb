@@ -31,19 +31,32 @@ module ISOframe
             prompt_wall!(walls.first, count: walls.size)
           end
 
+          # Height is a dropdown. Width is a text field, same shape as the Fabric
+          # dialog that does open. A dropdown of bare millimetres ("800|900|1000")
+          # makes SketchUp drop the whole box: it rewrites the default into model
+          # units and that value is no longer in the list. The three widths are
+          # still the only ones stored — apply! snaps to 800, 900, or 1000.
+          def dialog_spec(wall)
+            labels = HEIGHT_CHOICES.map { |_, lab| lab }
+            height = label_for_height(Lumen::Geometry.wall_height_key(wall))
+            height = labels.first unless labels.include?(height)
+            allowed = WIDTH_CHOICES.map(&:to_i)
+            width = Lumen::Geometry.wall_width_mm(wall).to_i
+            width = allowed.min_by { |c| (c - width).abs } unless allowed.include?(width)
+            {
+              prompts: ['Height', 'Width (800, 900 or 1000)'],
+              defaults: [height, width],
+              lists: [labels.join('|'), '']
+            }
+          end
+
           # One module, already chosen. Cancel leaves the size it has.
           def prompt_wall!(wall, count: 1)
             return false unless License.require_active!
-            return false unless wall && wall.valid?
-            cur_h = label_for_height(Lumen::Geometry.wall_height_key(wall))
-            cur_w = Lumen::Geometry.wall_width_mm(wall).to_i.to_s
+            return false unless wall && wall.respond_to?(:valid?) && wall.valid?
+            spec = dialog_spec(wall)
             title = count.to_i <= 1 ? 'Lumen Frame Size' : "Lumen Frame Size (#{count} modules — first used)"
-            input = UI.inputbox(
-              ['Height', 'Width (mm)'],
-              [cur_h, cur_w],
-              [HEIGHT_CHOICES.map { |_, lab| lab }.join('|'), WIDTH_CHOICES.join('|')],
-              title
-            )
+            input = UI.inputbox(spec[:prompts], spec[:defaults], spec[:lists], title)
             return false unless input
             height_key = height_key_from_label(input[0])
             unless height_key

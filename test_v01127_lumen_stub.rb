@@ -2504,8 +2504,8 @@ LOCK_FILES = {
   'follow' => 'f08876322c2044cfe9729d83e22d36ad',
   'geometry' => '513ed0200541fd6feedea4aeb708e426',
   'constants' => '4c9b6fec988b9539a43b79db54fe97be',
-  'frame_size' => '776661a94380eecb32cc2b489be23cae',
-  'place_tool' => '1b0991d91f7f33a81a95292b5f4b557a',
+  'frame_size' => '374b3c105687cc42891a3f468c6ad6c1',
+  'place_tool' => '72bd156804b8217111d59508c389b558',
 }
 LOCK_FILES.each do |f, dig|
   check(Digest::MD5.hexdigest(File.read(File.join(base, "products/lumen/#{f}.rb"))) == dig, "LOCK #{f}.rb bytes")
@@ -3685,6 +3685,45 @@ check(painted && painted.material == one && painted.back_material != one,
       'A5 that wall is painted on the outside of the front face only')
 check(others.all? { |f| f && f.material != one && f.back_material != one },
       'A5 the other three walls in the run are not painted')
+
+# ---- v0.1.150: Lumen dialog opens, Wave height is Mini/Midi/Maxi, Fabric UV ----
+load File.join(base, 'products/lumen/frame_size.rb')
+load File.join(base, 'products/wave.rb')
+FS = L::FrameSize
+spec = FS.dialog_spec(la)
+check(spec[:lists][1] == '', 'L1 Lumen width is a text field so the box can open')
+check(spec[:defaults][1] == 800, 'L1 a new module offers 800')
+check([800, 900, 1000].include?(spec[:defaults][1]), 'L1 the offered width is 800, 900, or 1000')
+check(spec[:lists][0].include?(spec[:defaults][0]), 'L1 the height default is one of the list items')
+check(spec[:lists][0].include?('Midi 2270') && spec[:lists][0].include?('Maxi 2470'), 'L1 height is Midi or Maxi')
+check(!spec[:lists].join.include?('800|900|1000'), 'L1 width is not a bare-number dropdown')
+
+WV = ISOframe::StandDesigner::Products::Wave
+check(WV.accept_starter_height('Mini') == 'mini', 'W1 Mini is a starter height')
+check(WV.accept_starter_height('MIDI') == 'midi', 'W1 Midi is a starter height')
+check(WV.accept_starter_height('Maxi') == 'maxi', 'W1 Maxi is a starter height')
+check(WV.accept_starter_height('2200').nil?, 'W1 a millimetre number is not a height')
+check(WV.accept_starter_height('super_maxi').nil?, 'W1 Wave has no super maxi')
+ps = File.read(File.join(base, 'tools/place_starter.rb'))
+pe = File.read(File.join(base, 'tools/place_extension.rb'))
+wv = File.read(File.join(base, 'products/wave.rb'))
+check(wv.include?('Mini|Midi|Maxi') && wv.include?('prompt_starter_height'), 'W1 Place Starter asks Mini, Midi, or Maxi')
+check(ps.include?('def initialize(height') && !ps.split('def activate').last.split('def ').first.include?('DEFAULT_HEIGHT'),
+      'W1 the click keeps the height he chose')
+check(!pe.include?('inputbox'), 'W1 Place Extension does not ask')
+check(pe.include?('KEY_HEIGHT'), 'W1 an extension copies the starter height')
+lp = File.read(File.join(base, 'products/lumen/place_tool.rb'))
+check(lp.split('commit_operation').last.include?('schedule_frame_size'), 'L1 the dialog opens after the module is committed')
+check(lp.include?('open_frame_size') && !lp.include?('next unless'), 'L1 a skipped timer step cannot swallow the dialog')
+
+check(SA.orient_u(0.2, 0.8, fa) == [0.8, 0.2], 'A6 Fabric artwork is flipped left to right on that face')
+check(SA.orient_u(0.2, 0.8, la) == [0.2, 0.8], 'A6 a Lumen face keeps its mapping')
+sheet_src = File.read(File.join(base, 'products/sheet_artwork.rb'))
+paint_side = sheet_src.split('def paint_outward!').last.split('def outer_faces').first
+check(paint_side.include?('face.material = material') && paint_side.include?('face.back_material = material'),
+      'A6 the picture still goes on one side of the face')
+check(sheet_src.include?('def effective_side') && !sheet_src.include?('ensure_rear_graphic_on_definition!'),
+      'A6 a rear picture is still only painted when the rear sheet is already on')
 
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)
