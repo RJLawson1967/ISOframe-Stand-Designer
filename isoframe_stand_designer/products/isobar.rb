@@ -21,10 +21,10 @@ module ISOframe
         # Straight is locked at the v0.1.178 joint. Do not change these.
         STRAIGHT_LEFT_MM = 44.7
         STRAIGHT_GREEN_MM = -509.3
-        # 30° from the v0.1.180 place: 84.8 mm to the right on red. Green is
-        # unchanged. Extension and end share this. Starters are not nudged.
-        THIRTY_LEFT_MM = 33.3 + 174.5 + 122.2 - 84.8
-        THIRTY_GREEN_MM = -457.0 - 80.0 + 112.2
+        # 30° from the v0.1.181 place: 33.4 mm back on green and 33.4 mm
+        # further left. Extension and end share this. Starters are not nudged.
+        THIRTY_LEFT_MM = 33.3 + 174.5 + 122.2 - 84.8 + 33.4
+        THIRTY_GREEN_MM = -457.0 - 80.0 + 112.2 + 33.4
 
         THIRTY = [
           { role: 'starter', file: 'ISObar-30-starter.skp', code: 'ISOBAR-30-STARTER', label: '30° Starter', yaw: 30.0, angle: '30' },
