@@ -120,6 +120,7 @@ module ISOframe
         ripple.add_item('Straight Join') { Products::Ripple.run_straight! }
         ripple.add_item('Graphic Link') { Products::Ripple.run_link! }
         ripple.add_item('Flex Link') { Products::Ripple.run_flex! }
+        ripple.add_item('Rear Graphic') { Products::Ripple.run_rear! }
       end
 
       def install_shell_submenu!(menu, id, mod)
