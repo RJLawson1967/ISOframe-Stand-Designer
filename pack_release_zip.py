@@ -99,7 +99,7 @@ def md5_file(path: str) -> str:
 
 def main() -> int:
     lean = "--full" not in sys.argv
-    version = "0.1.189"
+    version = "0.1.190"
     suffix = "" if lean else "-full"
     zip_name = f"isoframe-sketchup-plugins-v{version}{suffix}.zip"
     out_path = os.path.join(STORE_DOCS, zip_name)
@@ -190,6 +190,10 @@ def main() -> int:
         "isoframe_stand_designer/models/lumen_foot.obj",
         "isoframe_stand_designer/models/Large_Circular_Table_w_o_shelf.skp",
         "isoframe_stand_designer/models/Small_Rectangular_Table_w_o_shelf.skp",
+        "isoframe_stand_designer/models/Oval_Counter_with_shelf.skp",
+        "isoframe_stand_designer/models/Kidney_Counter_with_shelf.skp",
+        "isoframe_stand_designer/models/Large_Circular_Table_with_shelf.skp",
+        "isoframe_stand_designer/models/Large_Rectangular_Table_with_shelf.skp",
     ]
     missing = [r for r in required if r not in names]
     if missing:
