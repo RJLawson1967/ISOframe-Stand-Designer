@@ -16,9 +16,9 @@ WAVE-COUNTER-LARGE-RECTANGULAR,Wave,each,,,,,,,One graphic wrap. Graphic weight 
 WAVE-COUNTER-SMALL-RECTANGULAR,Wave,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
 WAVE-SCREEN-SMALL,Wave,each,,,n/a,n/a,,,No graphic.
 WAVE-SCREEN-LARGE,Wave,each,,,n/a,n/a,,,No graphic.
-OVAL-SHELVING-MINI,Wave,each,,,,,,,One graphic. Graphic weight and graphic GBP are per drop.
-OVAL-SHELVING-MIDI,Wave,each,,,,,,,One graphic. Graphic weight and graphic GBP are per drop.
-OVAL-SHELVING-MAXI,Wave,each,,,,,,,One graphic. Graphic weight and graphic GBP are per drop.
+OVAL-SHELVING-MINI,Wave,each,,,,,,,No graphic.
+OVAL-SHELVING-MIDI,Wave,each,,,,,,,No graphic.
+OVAL-SHELVING-MAXI,Wave,each,,,,,,,No graphic.
 FABRIC-STARTER-MIDI,Fabric,each,,,,,,,Graphic weight and graphic GBP are per square metre.
 FABRIC-STARTER-MAXI,Fabric,each,,,,,,,Graphic weight and graphic GBP are per square metre.
 FABRIC-STARTER-SUPER-MAXI,Fabric,each,,,,,,,Graphic weight and graphic GBP are per square metre.
@@ -41,6 +41,11 @@ FABRIC-EXT-250-SUPER-MAXI,Fabric,each,,,,,,,Graphic weight and graphic GBP are p
 FABRIC-EXT-250-ULTRA-MAXI,Fabric,each,,,,,,,Graphic weight and graphic GBP are per square metre.
 FABRIC-JOIN-SQUARE,Fabric,each,,,n/a,n/a,,,No graphic.
 FABRIC-QUADRANT,Fabric,each,,,n/a,n/a,,,No graphic.
+FABRIC-BASE-SIDE-DOUBLE,Fabric,each,,,n/a,n/a,,,No graphic. Side base support, double sided.
+FABRIC-BASE-SIDE-SINGLE-LEFT,Fabric,each,,,n/a,n/a,,,No graphic. Side base support, single sided, left.
+FABRIC-BASE-SIDE-SINGLE-RIGHT,Fabric,each,,,n/a,n/a,,,No graphic. Side base support, single sided, right.
+FABRIC-BASE-MID-DOUBLE,Fabric,each,,,n/a,n/a,,,No graphic. Mid base support, double sided.
+FABRIC-BASE-MID-SINGLE,Fabric,each,,,n/a,n/a,,,No graphic. Mid base support, single sided.
 FABRIC-COUNTER-SMALL-PLAIN,Fabric,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
 FABRIC-COUNTER-SMALL-SHELF,Fabric,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
 FABRIC-COUNTER-SMALL-DOOR,Fabric,each,,,,,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
@@ -77,11 +82,11 @@ ISOBAR-30-END,ISObar,each,,,,,,,One graphic. Graphic weight and graphic GBP are 
 ISOBAR-STRAIGHT-STARTER,ISObar,each,,,,,,,One graphic. Graphic weight and graphic GBP are per drop.
 ISOBAR-STRAIGHT-EXTENSION,ISObar,each,,,,,,,One graphic. Graphic weight and graphic GBP are per drop.
 ISOBAR-STRAIGHT-END,ISObar,each,,,,,,,One graphic. Graphic weight and graphic GBP are per drop.
-WAVE-COUNTER-OVAL-SHELF,Wave,each,,,,,,,Not drawn yet. Not placeable. One graphic wrap. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
-WAVE-COUNTER-KIDNEY-SHELF,Wave,each,,,,,,,Not drawn yet. Not placeable. One graphic wrap. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
-WAVE-COUNTER-LARGE-CIRCULAR-SHELF,Wave,each,,,,,,,Not drawn yet. Not placeable. One graphic wrap. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
-WAVE-COUNTER-LARGE-RECTANGULAR-SHELF,Wave,each,,,,,,,Not drawn yet. Not placeable. One graphic wrap. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
-WAVE-COUNTER-SMALL-RECTANGULAR-SHELF,Wave,each,,,,,,,Not drawn yet. Not placeable. One graphic wrap. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
+WAVE-COUNTER-OVAL-SHELF,Wave,each,,,,,,,Not drawn yet. Not placeable. No graphic. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
+WAVE-COUNTER-KIDNEY-SHELF,Wave,each,,,,,,,Not drawn yet. Not placeable. No graphic. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
+WAVE-COUNTER-LARGE-CIRCULAR-SHELF,Wave,each,,,,,,,Not drawn yet. Not placeable. No graphic. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
+WAVE-COUNTER-LARGE-RECTANGULAR-SHELF,Wave,each,,,,,,,Not drawn yet. Not placeable. No graphic. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
+WAVE-COUNTER-SMALL-RECTANGULAR-SHELF,Wave,each,,,,,,,Not drawn yet. Not placeable. No graphic. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
 FABRIC-STOARAGE-ROOM-MODULE-LEFT,Fabric,each,,,,,,,Not drawn yet. Not placeable. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
 FABRIC-STOARAGE-ROOM-MODULE-RIGHT,Fabric,each,,,,,,,Not drawn yet. Not placeable. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
 FABRIC-CEILING-MODULE,Fabric,each,,,,,,,Not drawn yet. Not placeable. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
