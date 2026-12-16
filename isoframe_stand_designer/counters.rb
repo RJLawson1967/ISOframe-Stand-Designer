@@ -19,8 +19,8 @@
 # v0.1.110: Kidney/Lg Circ/Lg Rect/Sm Rect same Oval upright bake (+90° X,
 # feet Z=0); never bake SKP root/floorspace (that left counters + floor at 90°).
 # v0.1.190: Oval, Kidney, large circular, and large rectangular with-shelf
-# drawings are the uploaded SKPs, used as-is. Small rectangular with-shelf
-# is still missing and still refuses to place.
+# drawings are the uploaded SKPs, used as-is.
+# v0.1.191: small rectangular with-shelf is the uploaded SKP, used as-is.
 
 module ISOframe
   module StandDesigner
@@ -277,7 +277,7 @@ module ISOframe
         when 'large_rectangular'
           /large\s*rectangular|lg\s*rect|large\s*rectangle/i
         when 'small_rectangular'
-          /small\s*rectangular|sm\s*rect/i
+          /small\s*rectangular|sm\s*rect|small\s*rectangle/i
         else
           /oval|ellipse/i
         end
