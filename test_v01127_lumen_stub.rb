@@ -4355,8 +4355,15 @@ check(iso_src.include?('def soften!') && File.read(File.join(base, 'geometry.rb'
       'a placed module is softened')
 counter_src = File.read(File.join(base, 'counters.rb'))
 check(counter_src.include?("UI.inputbox(['Shelf']") && counter_src.include?('Oval_Counter_with_shelf.skp') &&
+      counter_src.include?('Small_Rectangular_Table_with_shelf.skp') &&
       counter_src.include?('A shelf is not invented'),
-      'a Wave counter asks about a shelf and names the missing file')
+      'a Wave counter asks about a shelf and still names the missing small rectangular file')
+%w[Oval_Counter_with_shelf.skp Kidney_Counter_with_shelf.skp
+   Large_Circular_Table_with_shelf.skp Large_Rectangular_Table_with_shelf.skp].each do |name|
+  check(File.file?(File.join(base, 'models', name)), "Wave counter ships #{name}")
+end
+check(!File.file?(File.join(base, 'models', 'Small_Rectangular_Table_with_shelf.skp')),
+      'the small rectangular with-shelf file is still missing')
 
 load File.join(base, 'parts/csv_lite.rb')
 load File.join(base, 'parts/rates.rb')
