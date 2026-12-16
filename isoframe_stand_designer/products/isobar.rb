@@ -21,12 +21,6 @@ module ISOframe
         # Every other joint seats on the previous free mating face.
         STRAIGHT_LEFT_MM = 44.7
         STRAIGHT_GREEN_MM = -509.3
-        # World-axis shift from the v0.1.186 place of a measured point
-        # (2.7645, 2.1122, 0.0450) m to (0.7917, 0.5396, 0.0350) m.
-        # Straight onto straight does not use this.
-        FOLLOW_RED_MM = -1972.8
-        FOLLOW_GREEN_MM = -1572.6
-        FOLLOW_BLUE_MM = -10.0
 
         THIRTY = [
           { role: 'starter', file: 'ISObar-30-starter.skp', code: 'ISOBAR-30-STARTER', label: '30° Starter', yaw: 30.0, angle: '30' },
@@ -139,9 +133,8 @@ module ISOframe
         # to the next module's left face. Those faces are the same shape,
         # mirrored. A curve after a straight sits square on that right face.
         # A straight after a curve follows it. A curve after a curve turns
-        # 30°, then seats. That pose then steps by the measured world delta.
-        # Straight onto straight keeps the locked v0.1.178 joint and does
-        # not take the delta.
+        # 30°, then seats. Straight onto straight keeps the locked v0.1.178
+        # joint when the face seat would move it.
         def butt_transform(prev, new_defn, angle_deg, prev_inner = nil, new_inner = nil, prev_angle = nil)
           prev_inner = Geom::Transformation.new if prev_inner.nil?
           new_inner = Geom::Transformation.new if new_inner.nil?
@@ -152,22 +145,8 @@ module ISOframe
             return snapped
           end
           extra = curve_after_curve?(angle_deg, prev_angle) ? ANGLE : 0.0
-          seated = seat_on_free_face(prev, new_defn, prev_inner, new_inner, extra) ||
+          seat_on_free_face(prev, new_defn, prev_inner, new_inner, extra) ||
             plan_butt(prev, new_defn, extra, prev_inner, new_inner)
-          follow_shift(seated)
-        end
-
-        # Red, green, and blue are world axes. The move does not yaw or scale.
-        def follow_shift(tr)
-          origin = tr.origin
-          Geom::Transformation.new(
-            tr.xaxis, tr.yaxis, tr.zaxis,
-            Geom::Point3d.new(
-              origin.x + FOLLOW_RED_MM.mm,
-              origin.y + FOLLOW_GREEN_MM.mm,
-              origin.z + FOLLOW_BLUE_MM.mm
-            )
-          )
         end
 
         # A 30° module adds a 30° twist only when the piece it joins is also
@@ -487,14 +466,13 @@ module ISOframe
 
         def sit_on_floor!(inst, model)
           bb = inst.bounds
-          return false unless bb && !bb.empty? && defined?(Floorspace)
+          return unless bb && !bb.empty? && defined?(Floorspace)
           target = Floorspace.module_base_z(model)
           dz = target - bb.min.z
-          return false if dz.abs <= 0.001
+          return if dz.abs <= 0.001
           inst.transform!(Geom::Transformation.translation(Geom::Vector3d.new(0, 0, dz)))
-          true
         rescue StandardError
-          false
+          nil
         end
 
         def tag!(inst, spec, run_id, index)
@@ -600,15 +578,7 @@ module ISOframe
               inst.name = "ISOframe ISObar #{@spec[:label]}"
               index = Attributes.get(info[:tail], ISObar::KEY_INDEX).to_i + 1
               ISObar.tag!(inst, @spec, info[:run], index)
-              sat = ISObar.sit_on_floor!(inst, model)
-              # The floor sit puts the base back on the plane and undoes the
-              # 10 mm already in the joint. Put that drop back inside this place.
-              if sat && !ISObar.straight_to_straight?(@spec[:yaw], prev_angle)
-                drop = Geom::Transformation.translation(
-                  Geom::Vector3d.new(0, 0, ISObar::FOLLOW_BLUE_MM.mm)
-                )
-                inst.transform!(drop)
-              end
+              ISObar.sit_on_floor!(inst, model)
               model.selection.clear
               model.selection.add(inst)
               model.commit_operation

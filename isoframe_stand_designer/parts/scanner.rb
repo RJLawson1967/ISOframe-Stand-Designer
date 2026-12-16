@@ -117,7 +117,8 @@ module ISOframe
         def classify(ent)
           type = attr_s(ent, Keys::KEY_TYPE)
           return :ignore if type == Keys::TYPE_FLOORSPACE
-          return :ignore if flag?(ent, 'fabric_side_foot') || flag?(ent, 'fabric_mid_foot')
+          return :fabric_side_foot if flag?(ent, 'fabric_side_foot')
+          return :fabric_mid_foot if flag?(ent, 'fabric_mid_foot')
           return :oval_shelf if flag?(ent, Keys::KEY_OVAL_SHELVING)
           return :isobar if attr_s(ent, Keys::KEY_RANGE) == Keys::RANGE_ISOBAR || type.start_with?('isobar')
           return :table unless attr_s(ent, Keys::KEY_TABLE_KIND).empty?
@@ -155,12 +156,14 @@ module ISOframe
           when :fabric_wall then fabric_wall(ent, c)
           when :fabric_join then fabric_join(ent, c)
           when :fabric_counter then fabric_counter(ent, c)
+          when :fabric_side_foot then fabric_base(ent, c, :side)
+          when :fabric_mid_foot then fabric_base(ent, c, :mid)
           when :lumen_module then lumen_module(ent, world, c)
           when :lumen_join then lumen_join(ent, c)
           when :ripple_panel then ripple_piece(ent, c, 'RIPPLE-MODULE', 'Module', :module)
           when :ripple_link then ripple_piece(ent, c, 'RIPPLE-LINK', 'Flex link', :drop)
           when :ripple_spot then ripple_piece(ent, c, 'RIPPLE-SPOTLIGHT', 'Spotlight', nil)
-          when :ripple_screen then ripple_piece(ent, c, 'RIPPLE-SCREEN', 'Media screen', nil)
+          when :ripple_screen then ripple_piece(ent, c, 'RIPPLE-SCREEN', 'Media screen', :none)
           when :ripple_case then ripple_piece(ent, c, 'RIPPLE-CASE-COUNTER', 'Case to Counter', :drop)
           when :ripple_tube then ripple_piece(ent, c, 'RIPPLE-TUBE-COUNTER', 'Tube to Counter', :drop)
           else
@@ -171,7 +174,10 @@ module ISOframe
         def ripple_piece(ent, c, code, label, graphic)
           qty = nil
           unit = nil
-          if graphic == :module || graphic == :drop
+          if graphic == :none
+            qty = 0
+            unit = 'drops'
+          elsif graphic == :module || graphic == :drop
             qty = 1
             qty += 1 if graphic == :module && named_parts(ent).any? { |p| part_name(p) == Keys::RIPPLE_REAR_GRAPHIC }
             unit = 'drops'
@@ -233,9 +239,9 @@ module ISOframe
         def oval_shelf(ent, c)
           hkey = attr_s(ent, Keys::KEY_HEIGHT).downcase
           hkey = Keys::WAVE_DEFAULT_HEIGHT if hkey.empty?
-          # The Oval Shelving extension has one graphic, priced on this row.
+          # Shelving has no graphic. The count stays 0.
           c.use("OVAL-SHELVING-#{code_token(hkey)}", 'Wave', 'each', source: 'Oval shelving',
-                graphic_qty: 1, graphic_unit: 'drops')
+                graphic_qty: 0, graphic_unit: 'drops')
           c.item('Wave', "Oval shelving #{nice(hkey)}")
         end
 
@@ -268,11 +274,12 @@ module ISOframe
           # A table attachment or free-standing counter has one graphic wrap.
           # That wrap is priced on this row, as one drop, not as part of the module.
           wrap = code_prefix == 'WAVE-TABLE' || code_prefix == 'WAVE-COUNTER'
+          # A media screen holder has no graphic. The count stays 0.
           c.use(
             "#{code_prefix}-#{code_token(kind)}", 'Wave', 'each',
             source: "#{label_prefix} #{kind}",
-            graphic_qty: wrap ? 1 : nil,
-            graphic_unit: wrap ? 'drops' : nil
+            graphic_qty: wrap ? 1 : 0,
+            graphic_unit: 'drops'
           )
           c.item('Wave', "#{label_prefix}: #{nice(kind)}")
         end
@@ -342,6 +349,35 @@ module ISOframe
             c.use('FABRIC-JOIN-SQUARE', 'Fabric', 'each', assembly: true, source: 'Fabric join')
             c.item('Fabric', 'Join: square')
           end
+        end
+
+        # Placed Fabric feet. No graphic. Double-sided side feet are one part
+        # whether they sit on the left end or the right end.
+        def fabric_base(ent, c, where)
+          if where == :mid
+            kind = attr_s(ent, 'fabric_mid_foot_kind')
+            code = kind == 'single' ? 'FABRIC-BASE-MID-SINGLE' : 'FABRIC-BASE-MID-DOUBLE'
+            label = kind == 'single' ? 'Mid base support, single' : 'Mid base support, double'
+          else
+            place = attr_s(ent, 'fabric_side_foot_place')
+            code, label = case place
+                          when 'double_left', 'double_right'
+                            ['FABRIC-BASE-SIDE-DOUBLE', 'Side base support, double']
+                          when 'wall_left'
+                            ['FABRIC-BASE-SIDE-SINGLE-LEFT', 'Side base support, single left']
+                          when 'wall_right'
+                            ['FABRIC-BASE-SIDE-SINGLE-RIGHT', 'Side base support, single right']
+                          else
+                            kind = attr_s(ent, 'fabric_side_foot_kind')
+                            if kind == 'double'
+                              ['FABRIC-BASE-SIDE-DOUBLE', 'Side base support, double']
+                            else
+                              ['FABRIC-BASE-SIDE-SINGLE-LEFT', 'Side base support, single left']
+                            end
+                          end
+          end
+          c.use(code, 'Fabric', 'each', source: label, graphic_qty: 0, graphic_unit: 'drops')
+          c.item('Fabric', label)
         end
 
         def fabric_counter(ent, c)

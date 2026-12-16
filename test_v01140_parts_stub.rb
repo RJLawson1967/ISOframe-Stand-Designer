@@ -225,6 +225,13 @@ oval_shelf = inst({ 'range' => 'wave', 'type' => 'extension', 'height' => 'midi'
 isobar = inst({ 'range' => 'isobar', 'type' => 'isobar_module' }, [grp('ISObar Graphic', 800, 20, 2000)], nil, 'ISObar')
 isobar30 = inst({ 'range' => 'isobar', 'type' => 'isobar_module', 'isobar_angle' => '30', 'isobar_role' => 'starter' }, [], nil, 'ISObar 30 starter')
 ripple_rear = inst({ 'range' => 'ripple', 'type' => 'ripple_panel', 'ripple_kind' => 'panel' }, [grp('Ripple Rear Graphic')], nil, 'Ripple rear')
+ripple_screen = inst({ 'ripple_acc' => 'screen' }, [], nil, 'Ripple screen')
+side_dl = inst({ 'fabric_side_foot' => '1', 'fabric_side_foot_place' => 'double_left' })
+side_dr = inst({ 'fabric_side_foot' => '1', 'fabric_side_foot_place' => 'double_right' })
+side_wl = inst({ 'fabric_side_foot' => '1', 'fabric_side_foot_place' => 'wall_left' })
+side_wr = inst({ 'fabric_side_foot' => '1', 'fabric_side_foot_place' => 'wall_right' })
+mid_d = inst({ 'fabric_mid_foot' => '1', 'fabric_mid_foot_kind' => 'double' })
+mid_s = inst({ 'fabric_mid_foot' => '1', 'fabric_mid_foot_kind' => 'single' })
 
 # A user group containing one more Wave extension (nested ISOframe item is found).
 nested_ext = inst({ 'range' => 'wave', 'type' => 'extension', 'height' => 'midi' }, wave_parts.call(flexi: true))
@@ -232,7 +239,8 @@ user_group = Sketchup::Group.new(name: 'my stuff', entities: [nested_ext])
 
 model = FakeModel.new([
   starter, ext_maxi, keyboard, oval, screen, floor, fabric, fab_join, fab_quad, fab_counter,
-  lum_a, lum_b, lum_c, lum_join, unknown, user_group, oval_shelf, isobar, isobar30, ripple_rear
+  lum_a, lum_b, lum_c, lum_join, unknown, user_group, oval_shelf, isobar, isobar30, ripple_rear,
+  ripple_screen, side_dl, side_dr, side_wl, side_wr, mid_d, mid_s
 ])
 
 scan = P::Scanner.scan(model)
@@ -261,9 +269,11 @@ check(total.call('WAVE-COUNTER-OVAL') == 1, 'oval counter counted')
 check(by['WAVE-COUNTER-OVAL'].first.graphic_unit == 'drops' && by['WAVE-COUNTER-OVAL'].first.graphic_qty == 1,
       'a free-standing counter counts one graphic wrap')
 check(total.call('WAVE-SCREEN-SMALL') == 1, 'media screen counted')
+check(by['WAVE-SCREEN-SMALL'].first.graphic_qty == 0 && by['WAVE-SCREEN-SMALL'].first.graphic_unit == 'drops',
+      'a media screen holder has a graphic count of 0')
 check(total.call('OVAL-SHELVING-MIDI') == 1, 'Oval shelving is its own line')
-check(by['OVAL-SHELVING-MIDI'].first.graphic_unit == 'drops' && by['OVAL-SHELVING-MIDI'].first.graphic_qty == 1,
-      'an Oval shelving extension counts one graphic')
+check(by['OVAL-SHELVING-MIDI'].first.graphic_unit == 'drops' && by['OVAL-SHELVING-MIDI'].first.graphic_qty == 0,
+      'an Oval shelving extension has a graphic count of 0')
 check(!by.key?('WAVE-EXTENSION-MIDI') || by['WAVE-EXTENSION-MIDI'].none? { |u| u.source == 'Oval shelving' },
       'Oval shelving is not counted again as a Wave extension')
 check(!by.keys.any? { |k| k =~ /floor/i }, 'floorspace group is ignored')
@@ -275,6 +285,17 @@ check(starter_gfx.graphic_unit == 'm2' && approx(starter_gfx.graphic_qty, 1.8 * 
       'Fabric graphic quantity is area, split across the modules, front and rear')
 check(by['FABRIC-EXT-1000-MIDI'].first.graphic_unit == 'm2', 'a Fabric extension uses square metres')
 check(total.call('FABRIC-JOIN-SQUARE') == 1 && total.call('FABRIC-QUADRANT') == 1, 'Fabric joins are one each, not pieces')
+check(total.call('FABRIC-BASE-SIDE-DOUBLE') == 2, 'double side base supports share one part')
+check(total.call('FABRIC-BASE-SIDE-SINGLE-LEFT') == 1 && total.call('FABRIC-BASE-SIDE-SINGLE-RIGHT') == 1,
+      'single side base supports are separate parts')
+check(total.call('FABRIC-BASE-MID-DOUBLE') == 1 && total.call('FABRIC-BASE-MID-SINGLE') == 1,
+      'mid base supports are counted')
+%w[FABRIC-BASE-SIDE-DOUBLE FABRIC-BASE-SIDE-SINGLE-LEFT FABRIC-BASE-MID-SINGLE].each do |code|
+  check(by[code].all? { |u| u.graphic_qty == 0 && u.graphic_unit == 'drops' },
+        "#{code} has a graphic count of 0")
+end
+check(total.call('RIPPLE-SCREEN') == 1 && by['RIPPLE-SCREEN'].first.graphic_qty == 0,
+      'a Ripple media screen has a graphic count of 0')
 check(total.call('FABRIC-COUNTER-MEDIUM-ENCLOSED') == 1, 'Fabric counter medium/enclosed counted')
 check(by['FABRIC-COUNTER-MEDIUM-ENCLOSED'].first.graphic_unit == 'drops' &&
       by['FABRIC-COUNTER-MEDIUM-ENCLOSED'].first.graphic_qty == 1,
@@ -319,6 +340,13 @@ check(real.by_code['WAVE-COUNTER-OVAL'].graphic_price.nil?,
 check(real.by_code['OVAL-SHELVING-MIDI'].graphic_price.nil? && real.by_code['OVAL-SHELVING-MIDI'].graphic_weight.nil? &&
       real.by_code['OVAL-SHELVING-MIDI'].supplier_part_no.to_s.empty?,
       'an Oval shelving extension leaves graphic GBP, graphic weight, and the part number blank')
+%w[FABRIC-BASE-SIDE-DOUBLE FABRIC-BASE-SIDE-SINGLE-LEFT FABRIC-BASE-SIDE-SINGLE-RIGHT
+   FABRIC-BASE-MID-DOUBLE FABRIC-BASE-MID-SINGLE].each do |code|
+  row = real.by_code[code]
+  check(row && row.weight.nil? && row.price_gbp.nil? && row.graphic_weight == :na &&
+        row.graphic_price == :na && row.case_fill.nil?,
+        "#{code} is listed with a blank price and weight and no graphic")
+end
 %w[ISOBAR-30-STARTER ISOBAR-30-EXTENSION ISOBAR-30-END].each do |code|
   row = real.by_code[code]
   check(row && row.graphic_price.nil? && row.graphic_weight.nil?,
@@ -348,6 +376,8 @@ all_codes = %w[mini midi maxi].flat_map { |h| ["WAVE-STARTER-#{h.upcase}", "WAVE
             %w[OVAL KIDNEY LARGE-CIRCULAR LARGE-RECTANGULAR SMALL-RECTANGULAR].map { |k| "WAVE-COUNTER-#{k}" } +
             %w[SMALL LARGE].map { |k| "WAVE-SCREEN-#{k}" } +
             %w[MINI MIDI MAXI].map { |h| "OVAL-SHELVING-#{h}" } +
+            %w[FABRIC-BASE-SIDE-DOUBLE FABRIC-BASE-SIDE-SINGLE-LEFT FABRIC-BASE-SIDE-SINGLE-RIGHT
+               FABRIC-BASE-MID-DOUBLE FABRIC-BASE-MID-SINGLE] +
             %w[MIDI MAXI SUPER-MAXI ULTRA-MAXI].flat_map { |h|
               ["FABRIC-STARTER-#{h}"] + [1000, 750, 500, 250].map { |w| "FABRIC-EXT-#{w}-#{h}" }
             } +
@@ -431,11 +461,11 @@ CSV
 oval_rep = P::Report.build(scan, P::PartsTable.from_text(oval_text))
 oval_line = oval_rep[:lines].find { |l| l[:part_code] == 'OVAL-SHELVING-MIDI' }
 light_blank = oval_rep[:lines].find { |l| l[:part_code] == 'WAVE-LIGHT-FLOOD' }
-check(oval_line[:graphic_qty] == 1 && oval_line[:graphic_weight] == 'n/a' &&
-      approx(oval_line[:graphic_line_price], 22) && oval_line[:part_no] == 'OV-42',
-      'an Oval extension graphic price shows, and the typed part number is kept')
+check(oval_line[:graphic_qty] == 0 && oval_line[:graphic_weight] == 'n/a' &&
+      oval_line[:graphic_line_price].to_f == 0 && oval_line[:part_no] == 'OV-42',
+      'an Oval shelving row keeps a graphic count of 0, and the typed part number is kept')
 check(light_blank[:part_no] == '', 'a blank part number stays blank')
-check(approx(oval_rep[:total_graphic_price], 22), 'the Oval extension graphic price is in the graphics total')
+check(oval_rep[:total_graphic_price].to_f == 0, 'a graphic count of 0 adds nothing to the graphics total')
 check(P::Report.to_csv(oval_rep).include?('Part number') && P::Report.to_csv(oval_rep).include?('OV-42'),
       'the exported CSV shows the part number')
 pdf_cols = P::Publish.parts_columns('GBP')
@@ -527,8 +557,10 @@ check(qty_new.call('FABRIC-COUNTER-LARGE-SHELF-DOOR') == 1, 'a Fabric counter wi
   use = by_new[code].first
   check(use && use.graphic_unit == 'drops' && use.graphic_qty == 1, "#{code} counts one graphic wrap")
 end
-check(by_new['RIPPLE-SPOTLIGHT'].first.graphic_unit.nil? && by_new['RIPPLE-SCREEN'].first.graphic_unit.nil?,
-      'a Ripple spotlight and media screen still have no graphic wrap')
+check(by_new['RIPPLE-SPOTLIGHT'].first.graphic_unit.nil?,
+      'a Ripple spotlight still has no graphic wrap')
+check(by_new['RIPPLE-SCREEN'].first.graphic_qty == 0 && by_new['RIPPLE-SCREEN'].first.graphic_unit == 'drops',
+      'a Ripple media screen has a graphic count of 0')
 more_wrap = <<~CSV
   part_code,product,count_rule,weight_kg_per_unit,price_gbp,graphic_weight,graphic_price_gbp
   FABRIC-COUNTER-SMALL-PLAIN,Fabric,each,,,n/a,20
