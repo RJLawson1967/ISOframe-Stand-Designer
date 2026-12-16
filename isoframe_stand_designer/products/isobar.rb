@@ -21,6 +21,12 @@ module ISOframe
         # Every other joint seats on the previous free mating face.
         STRAIGHT_LEFT_MM = 44.7
         STRAIGHT_GREEN_MM = -509.3
+        # World-axis step from the v0.1.188 place of a measured point on a
+        # 30° extension or end: (-0.2864, 0.4470, 0.0450) m to
+        # (1.8280, 1.8275, 0.0450) m. Starters and straight modules do not
+        # use this. Blue stays put.
+        CURVE_RED_MM = 2114.4
+        CURVE_GREEN_MM = 1380.5
 
         THIRTY = [
           { role: 'starter', file: 'ISObar-30-starter.skp', code: 'ISOBAR-30-STARTER', label: '30° Starter', yaw: 30.0, angle: '30' },
@@ -133,8 +139,9 @@ module ISOframe
         # to the next module's left face. Those faces are the same shape,
         # mirrored. A curve after a straight sits square on that right face.
         # A straight after a curve follows it. A curve after a curve turns
-        # 30°, then seats. Straight onto straight keeps the locked v0.1.178
-        # joint when the face seat would move it.
+        # 30°, then seats. A 30° extension or end then steps by the measured
+        # world delta. Starters never reach this. Straight onto straight
+        # keeps the locked v0.1.178 joint when the face seat would move it.
         def butt_transform(prev, new_defn, angle_deg, prev_inner = nil, new_inner = nil, prev_angle = nil)
           prev_inner = Geom::Transformation.new if prev_inner.nil?
           new_inner = Geom::Transformation.new if new_inner.nil?
@@ -145,8 +152,28 @@ module ISOframe
             return snapped
           end
           extra = curve_after_curve?(angle_deg, prev_angle) ? ANGLE : 0.0
-          seat_on_free_face(prev, new_defn, prev_inner, new_inner, extra) ||
+          seated = seat_on_free_face(prev, new_defn, prev_inner, new_inner, extra) ||
             plan_butt(prev, new_defn, extra, prev_inner, new_inner)
+          curve_follow?(angle_deg) ? curve_shift(seated) : seated
+        end
+
+        # Red and green are world axes. The move does not yaw, scale, or
+        # change height. Only a 30° extension or end, which is the only
+        # follow-on that arrives here with a 30° yaw.
+        def curve_follow?(angle_deg)
+          angle_deg.to_f.abs > 1e-6
+        end
+
+        def curve_shift(tr)
+          origin = tr.origin
+          Geom::Transformation.new(
+            tr.xaxis, tr.yaxis, tr.zaxis,
+            Geom::Point3d.new(
+              origin.x + CURVE_RED_MM.mm,
+              origin.y + CURVE_GREEN_MM.mm,
+              origin.z
+            )
+          )
         end
 
         # A 30° module adds a 30° twist only when the piece it joins is also

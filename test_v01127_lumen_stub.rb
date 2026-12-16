@@ -4253,10 +4253,14 @@ c = Math.cos(ang)
 s = Math.sin(ang)
 check((butt.xaxis.x - 1).abs < 1e-6 && butt.xaxis.y.abs < 1e-6,
       'ISObar a 30 degree module on a straight module sits square')
+check((iso::CURVE_RED_MM - ((1.8280 - -0.2864) * 1000)).abs < 1e-4 &&
+      (iso::CURVE_GREEN_MM - ((1.8275 - 0.4470) * 1000)).abs < 1e-4,
+      'ISObar a 30 degree extension or end steps 2114.4 mm along red and 1380.5 mm along green')
 left_hit = butt * Geom::Transformation.translation(Geom::Vector3d.new(-80.mm, 20.mm, 0))
-check((left_hit.origin.x - 900.mm).abs < 1.mm && (left_hit.origin.y - 100.mm).abs < 1.mm &&
+check((left_hit.origin.x - (900.mm + iso::CURVE_RED_MM.mm)).abs < 1.mm &&
+      (left_hit.origin.y - (100.mm + iso::CURVE_GREEN_MM.mm)).abs < 1.mm &&
       butt.origin.z.abs < 1e-6,
-      'ISObar the next left face sticks on the previous right face')
+      'ISObar a 30 degree extension or end keeps the v0.1.188 seat, then takes that world step')
 straight = iso.butt_transform(prev, next_def, 0, nil, nil, 'straight')
 check(straight.xaxis.y.abs < 1e-6 && (straight.xaxis.x - 1).abs < 1e-6,
       'ISObar a straight piece does not yaw 30 degrees')
@@ -4298,9 +4302,10 @@ again = iso.butt_transform(curve, curve_def, 30, nil, nil, '30')
 check((again.xaxis.x - c).abs < 1e-6 && (again.xaxis.y - s).abs < 1e-6,
       'ISObar a curve after a curve rotates 30 degrees, then seats')
 again_hit = again * Geom::Transformation.translation(Geom::Vector3d.new(-80.mm, 20.mm, 0))
-check((again_hit.origin.x - 700.mm).abs < 1.mm && (again_hit.origin.y - 80.mm).abs < 1.mm &&
+check((again_hit.origin.x - (700.mm + iso::CURVE_RED_MM.mm)).abs < 1.mm &&
+      (again_hit.origin.y - (80.mm + iso::CURVE_GREEN_MM.mm)).abs < 1.mm &&
       (again.origin.z - 5.mm).abs < 1e-6,
-      'ISObar that 30 degree twist still sticks the left face on the right face')
+      'ISObar a 30 degree module after a curve takes the same world step, and height stays')
 yawed_prev = Geom::Transformation.new(
   Geom::Vector3d.new(c, s, 0),
   Geom::Vector3d.new(-s, c, 0),
