@@ -21,6 +21,9 @@
 # v0.1.190: Oval, Kidney, large circular, and large rectangular with-shelf
 # drawings are the uploaded SKPs, used as-is.
 # v0.1.191: small rectangular with-shelf is the uploaded SKP, used as-is.
+# v0.1.192: with-shelf files are already upright. Re-baking them at +90°
+# shears the scaled mid-shelf. Those five are copied with the drawing's
+# own instance transform. Shelf: No still uses the upright bake.
 
 module ISOframe
   module StandDesigner
@@ -180,14 +183,15 @@ module ISOframe
       def definition_for!(model, kind, shelf: false)
         entry = REGISTRY[kind.to_s]
         raise ArgumentError, "Unknown counter: #{kind}" unless entry
-        defn_name = shelf ? "#{entry[:defn_name]} shelf" : entry[:defn_name]
+        return place_uploaded_shelf!(model, entry) if shelf
+        defn_name = entry[:defn_name]
         existing = model.definitions[defn_name]
         if existing && !existing.image? && existing.entities.size > 0
           Geometry.soften_definition_edges!(existing)
           return existing
         end
 
-        skp_name = shelf ? entry[:shelf_skp] : entry[:skp_file]
+        skp_name = entry[:skp_file]
         path = MeshImport.model_path!(skp_name)
 
         root = model.definitions.load(path)
@@ -204,10 +208,64 @@ module ISOframe
         inst = defn.entities.add_instance(src, local)
         inst.name = entry[:instance_name] if inst.respond_to?(:name=)
         Geometry.soften_definition_edges!(defn)
-        puts "[ISOframe] Counter bake kind=#{kind} skp=#{skp_name} shelf=#{shelf} " \
+        puts "[ISOframe] Counter bake kind=#{kind} skp=#{skp_name} shelf=false " \
              "src=#{src.name.inspect} upright_x=#{rot_x}° " \
              "soft_edges=true entities=#{defn.entities.size}"
         defn
+      end
+
+      # The with-shelf drawing is already standing up. Its mid-shelf is a
+      # scaled piece inside the counter. A fresh +90° bake turns that scale
+      # into a shear, so the shelf goes wavy. Copy the drawing's own
+      # instances and their transforms. Do not rotate, scale, explode, or soften.
+      def place_uploaded_shelf!(model, entry)
+        defn_name = "#{entry[:defn_name]} shelf"
+        existing = model.definitions[defn_name]
+        if existing && !existing.image? && existing.entities.size > 0
+          return existing
+        end
+        path = MeshImport.model_path!(entry[:shelf_skp])
+        root = model.definitions.load(path)
+        raise "Failed to load #{File.basename(path)}" unless root
+        defn = existing || model.definitions.add(defn_name)
+        defn.entities.clear! if defn.entities.size > 0
+        copied = copy_uploaded_instances!(defn, root)
+        raise "No counter geometry in #{File.basename(path)}" if copied.zero?
+        puts "[ISOframe] Counter shelf as uploaded kind=#{entry[:kind]} " \
+             "skp=#{entry[:shelf_skp]} copies=#{copied}"
+        defn
+      end
+
+      # Copy every instance except the floorspace, with the drawing's own
+      # transform. A later translation only slides that pose onto the click.
+      def copy_uploaded_instances!(defn, root)
+        kept = []
+        bb = Geom::BoundingBox.new
+        root.entities.each do |ent|
+          next unless ent.is_a?(Sketchup::ComponentInstance) || ent.is_a?(Sketchup::Group)
+          next unless ent.respond_to?(:definition) && ent.definition && ent.respond_to?(:transformation)
+          label = "#{ent.name} #{ent.definition.name}"
+          next if skip_named?(label)
+          kept << ent
+          if ent.respond_to?(:bounds) && ent.bounds && !ent.bounds.empty?
+            bb.add(ent.bounds)
+          end
+        end
+        return 0 if kept.empty?
+        dx = 0.0
+        dy = 0.0
+        dz = 0.0
+        unless bb.empty?
+          dx = -((bb.min.x + bb.max.x) * 0.5)
+          dy = -((bb.min.y + bb.max.y) * 0.5)
+          dz = -bb.min.z
+        end
+        shift = Geom::Transformation.translation(Geom::Vector3d.new(dx, dy, dz))
+        kept.each do |ent|
+          inst = defn.entities.add_instance(ent.definition, shift * ent.transformation)
+          inst.name = ent.name if inst.respond_to?(:name=)
+        end
+        kept.size
       end
 
       def upright_rot_x_deg_for(entry)
