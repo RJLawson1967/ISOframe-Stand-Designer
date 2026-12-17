@@ -4358,6 +4358,14 @@ check(counter_src.include?("UI.inputbox(['Shelf']") && counter_src.include?('Ova
       counter_src.include?('Small_Rectangular_Table_with_shelf.skp') &&
       counter_src.include?('A shelf is not invented'),
       'a Wave counter asks about a shelf and does not invent one')
+shelf_body = counter_src[/def place_uploaded_shelf!.*?(?=\n      def upright_rot_x_deg_for)/m].to_s
+check(counter_src.include?('return place_uploaded_shelf!(model, entry) if shelf') &&
+      shelf_body.include?('ent.transformation') &&
+      !shelf_body.include?('upright_sit_transform') &&
+      !shelf_body.include?('soften_definition_edges!'),
+      'a with-shelf counter keeps the drawing transform and is not turned or softened again')
+check(counter_src.include?('upright_sit_transform(src, kind'),
+      'Shelf: No still stands the without-shelf drawing up')
 %w[Oval_Counter_with_shelf.skp Kidney_Counter_with_shelf.skp
    Large_Circular_Table_with_shelf.skp Large_Rectangular_Table_with_shelf.skp
    Small_Rectangular_Table_with_shelf.skp].each do |name|
