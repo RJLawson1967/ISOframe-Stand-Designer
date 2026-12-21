@@ -127,7 +127,12 @@ module ISOframe
             spec = KINDS[kind.to_s]
             return nil unless spec
             @loaded ||= {}
-            return @loaded[spec[:skp]] if @loaded[spec[:skp]]
+            cached = @loaded[spec[:skp]]
+            if cached
+              defn, = cached
+              return cached if defn && (!defn.respond_to?(:valid?) || defn.valid?)
+              @loaded.delete(spec[:skp])
+            end
             path = MeshImport.model_path!(spec[:skp])
             root = model.definitions.load(path)
             raise "Could not load #{spec[:skp]}" unless root
