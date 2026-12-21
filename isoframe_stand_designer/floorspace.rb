@@ -145,13 +145,15 @@ module ISOframe
         nil
       end
 
-      # Remove SketchUp default scale figure (Sree / woman / named scale people).
+      # Remove SketchUp's default scale figure. 2027's person is Colin Holgate.
       def remove_scale_figures!(model = Sketchup.active_model)
         patterns = [
           /\Asree\z/i,
           /\Asusan\z/i,
           /\Asang\z/i,
           /\Achris\z/i,
+          /\Acolin\b/i,
+          /holgate/i,
           /scale\s*figure/i,
           /sketchup.*figure/i,
           /\Awoman\z/i,
@@ -160,12 +162,13 @@ module ISOframe
         model.active_entities.to_a.each do |ent|
           next unless ent.valid?
           next unless ent.is_a?(Sketchup::ComponentInstance) || ent.is_a?(Sketchup::Group)
-          name = if ent.respond_to?(:definition)
-                   ent.definition.name.to_s
-                 else
-                   ent.name.to_s
-                 end
-          ent.erase! if patterns.any? { |re| name =~ re }
+          names = [ent.respond_to?(:name) ? ent.name.to_s : '']
+          if ent.respond_to?(:definition) && ent.definition
+            names << ent.definition.name.to_s
+          end
+          next unless names.any? { |name| patterns.any? { |re| name =~ re } }
+          ent.locked = false if ent.respond_to?(:locked=)
+          ent.erase!
         end
       rescue StandardError
         nil

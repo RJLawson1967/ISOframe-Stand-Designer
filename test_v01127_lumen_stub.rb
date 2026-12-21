@@ -4366,6 +4366,14 @@ check(counter_src.include?('return place_uploaded_shelf!(model, entry) if shelf'
       'a with-shelf counter keeps the drawing transform and is not turned or softened again')
 check(counter_src.include?('upright_sit_transform(src, kind'),
       'Shelf: No still stands the without-shelf drawing up')
+check(counter_src.include?('shelf v193'),
+      'a with-shelf place does not reuse the earlier softened definition')
+con_floor = File.read(File.join(base, 'constraints.rb'))
+check(con_floor.include?("shelf != '1'") && con_floor.include?('soften_placed!'),
+      'sitting a with-shelf counter on the floor does not soften its shelf')
+floor_src = File.read(File.join(base, 'floorspace.rb'))
+check(floor_src.include?('holgate') && floor_src.include?('colin'),
+      'placing a floor removes the SketchUp 2027 scale figure')
 %w[Oval_Counter_with_shelf.skp Kidney_Counter_with_shelf.skp
    Large_Circular_Table_with_shelf.skp Large_Rectangular_Table_with_shelf.skp
    Small_Rectangular_Table_with_shelf.skp].each do |name|
