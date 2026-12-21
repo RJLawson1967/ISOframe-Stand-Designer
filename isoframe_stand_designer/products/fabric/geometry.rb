@@ -1139,13 +1139,56 @@ module ISOframe
             width = snap_width_mm(width_mm)
             hkey = height_key.to_s
             hkey = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(hkey)
+            build_frame!(defn, width, hkey, post_centres_mm(width))
+            ensure_definition_name!(defn, width, hkey)
+            ::ISOframe::StandDesigner::Geometry.soften_placed!(defn)
+            defn
+          end
+
+          # Same posts, rails, braces, feet, and fabric sheet as a fabric wall.
+          # The width is the width he chose. It is not snapped up to 900 mm.
+          def fixed_definition_name(width_mm, height_key)
+            w = width_mm.to_f
+            label = ((w - w.round).abs < 0.05) ? w.round.to_s : format('%.1f', w)
+            "ISOframe Fixed Frame #{height_key} w#{label}"
+          end
+
+          def fixed_post_centres_mm(width_mm)
+            width = width_mm.to_f
+            half = C::HALF_POST_MM
+            [half, width - half]
+          end
+
+          def definition_for_fixed!(model, width_mm, height_key)
+            width = width_mm.to_f
+            hkey = height_key.to_s
+            hkey = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(hkey)
+            name = fixed_definition_name(width, hkey)
+            defn = model.definitions[name]
+            defn = model.definitions.add(name) if defn.nil? || defn.image?
+            rebuild_fixed!(defn, width, hkey)
+            defn
+          end
+
+          def rebuild_fixed!(defn, width_mm, height_key)
+            defn.entities.clear! if defn.entities.size > 0
+            width = width_mm.to_f
+            hkey = height_key.to_s
+            hkey = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(hkey)
+            build_frame!(defn, width, hkey, fixed_post_centres_mm(width))
+            want = fixed_definition_name(width, hkey)
+            defn.name = want if defn.name.to_s != want
+            ::ISOframe::StandDesigner::Geometry.soften_placed!(defn)
+            defn
+          end
+
+          def build_frame!(defn, width, hkey, centres)
             sole = C::GRAPHIC_Z_BOT_MM
             tip = post_tip_mm(hkey) + sole
             g_h = height_mm(hkey)
             z_bot = sole.mm
             z_top = (g_h + sole).mm
 
-            centres = post_centres_mm(width)
             # Posts and the bottom rail sit on the round feet (sole = foot height).
             centres.each_with_index do |x_mm, i|
               add_post!(defn.entities, x_mm.mm, tip, "#{C::GROUP_POST}_#{i}")
@@ -1185,8 +1228,6 @@ module ISOframe
               z_top,
               C::GROUP_GRAPHIC
             )
-            ensure_definition_name!(defn, width, hkey)
-            ::ISOframe::StandDesigner::Geometry.soften_placed!(defn)
             defn
           end
 
@@ -1397,7 +1438,12 @@ module ISOframe
 
           def ensure_rear_graphic_on_definition!(defn, width_mm, height_key)
             return false unless defn && defn.valid?
-            width = snap_width_mm(width_mm)
+            # A fixed frame keeps the width it was placed at. A fabric wall still snaps.
+            width = if defn.name.to_s.start_with?('ISOframe Fixed Frame')
+                      width_mm.to_f
+                    else
+                      snap_width_mm(width_mm)
+                    end
             hkey = height_key.to_s
             hkey = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(hkey)
             sole = C::GRAPHIC_Z_BOT_MM

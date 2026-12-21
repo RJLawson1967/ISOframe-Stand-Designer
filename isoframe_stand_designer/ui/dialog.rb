@@ -79,7 +79,7 @@ module ISOframe
       def build_dialog
         dlg = UI::HtmlDialog.new(
           dialog_title: 'ISOframe Stand Designer',
-          preferences_key: 'ISOframeStandDesignerDialog_v0198',
+          preferences_key: 'ISOframeStandDesignerDialog_v0199',
           scrollable: true,
           resizable: true,
           width: 300,
@@ -143,6 +143,7 @@ module ISOframe
 
         # Fabric tab — Products::Fabric only (no Wave flex / no Edge Snap).
         bind.call('run_fabric_place') { Products::Fabric.run_place_midi! }
+        bind.call('run_fabric_fixed_frame') { Products::Fabric.run_place_fixed_frame! }
         bind.call('run_fabric_frame_size') { Products::Fabric.run_frame_size! }
         # Back-compat with older panel builds/users labeling this Height/Width.
         bind.call('run_fabric_height_width') { Products::Fabric.run_frame_size! }
@@ -178,7 +179,10 @@ module ISOframe
         bind.call('run_ripple_screen') { Products::Ripple.run_screen! }
         # Fabric counter accessory (v0.1.125): options come from the panel.
         bind.call('run_fabric_counter') { |_ctx, payload| Products::Fabric.run_counter!(payload) }
-        bind.call('run_fabric_counter_art') { Products::Fabric.run_counter_artwork! }
+        bind.call('run_fabric_counter_art') { Products::Fabric.run_counter_artwork_front! }
+        bind.call('run_fabric_counter_art_front') { Products::Fabric.run_counter_artwork_front! }
+        bind.call('run_fabric_counter_art_right') { Products::Fabric.run_counter_artwork_right! }
+        bind.call('run_fabric_counter_art_left') { Products::Fabric.run_counter_artwork_left! }
         bind.call('fabric_counter_state') do |*_|
           begin
             dlg.execute_script("isoFabricCounterState(#{Products::Fabric.counter_panel_state_json})")
