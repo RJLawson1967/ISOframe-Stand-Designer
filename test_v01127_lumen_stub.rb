@@ -4198,7 +4198,10 @@ check(!RP.outward_sheet_face?(Geom::Vector3d.new(0, -1, 0), sheet_mid, sheet_pat
       'R11 the back of the flex sheet is not the outward face')
 check(src.include?('def strip_floor!') && src.include?('floorspace'),
       'R9 the transport cases drop their floor')
-check(html.include?('run_fabric_counter_art'), 'R9 a Fabric counter paints the one face you click')
+check(html.include?('Apply artwork to the front') &&
+      html.include?('Apply artwork to the right-hand side') &&
+      html.include?('Apply artwork to the left-hand side'),
+      'R9 a Fabric counter paints the front, the right-hand side, or the left-hand side')
 wins3 = RP.artwork_windows(3)
 check(wins3.size == 3 && (wins3[0][1] - wins3[1][0]).abs < 1e-9 && (wins3[1][1] - wins3[2][0]).abs < 1e-9 && (wins3[2][1] - 1.0).abs < 1e-9,
       'R10 a run of three is three strips of one picture')
@@ -4217,11 +4220,11 @@ check(src.include?("WRAP_GROUP = 'Graphic wrap'") && src.include?('def wrap_face
       'R10 Case and Tube artwork paint the Graphic wrap group only')
 check(src.include?('Case to Counter v165') && src.include?('Tube to Counter v165'),
       'R10 the new counter files replace the cached definitions')
-check(RP.picture_uv(0.0, 0.0, true) == [0.0, 1.0] && RP.picture_uv(1.0, 0.0, true) == [0.0, 0.0],
-      'R12 the picture stands upright from the front')
-check(RP.picture_uv(0.0, 1.0, true) == [1.0, 1.0] && RP.picture_uv(1.0, 1.0, true) == [1.0, 0.0],
+check(RP.picture_uv(0.0, 0.0, true) == [0.0, 0.0] && RP.picture_uv(1.0, 0.0, true) == [1.0, 0.0],
+      'R12 the picture keeps its own orientation from the front')
+check(RP.picture_uv(0.0, 1.0, true) == [0.0, 1.0] && RP.picture_uv(1.0, 1.0, true) == [1.0, 1.0],
       'R12 the top of the picture is at the top of the module')
-check(RP.picture_uv(0.0, 0.0, false) == [0.0, 0.0] && RP.picture_uv(1.0, 1.0, false) == [1.0, 1.0],
+check(RP.picture_uv(0.0, 0.0, false) == [1.0, 0.0] && RP.picture_uv(1.0, 1.0, false) == [0.0, 1.0],
       'R12 the flex sheet keeps the same upright picture')
 check(src.include?('def restore_link_art!') && src.scan('restore_link_art!(link)').size >= 2,
       'R12 flexing or resizing the FlexiLink puts the artwork back on the sheet')
@@ -4230,10 +4233,12 @@ check(src.include?('Geom::Point3d.new(sample[:u] * tw, sample[:v] * th, 0)'),
 check(RP.clamp_art_strip(0, 3) == [0, 3] && RP.clamp_art_strip(1, 3) == [1, 3] && RP.clamp_art_strip(5, 3) == [2, 3],
       'R12 a bent flex sheet keeps its own strip of the picture')
 
-check(SA.fabric_picture_uv(0.0, 0.0) == [0.0, 1.0] && SA.fabric_picture_uv(1.0, 0.0) == [0.0, 0.0],
-      'A7 Fabric artwork stands upright, viewer-left at the left')
-check(SA.fabric_picture_uv(0.0, 1.0) == [1.0, 1.0] && SA.fabric_picture_uv(1.0, 1.0) == [1.0, 0.0],
+check(SA.fabric_picture_uv(0.0, 0.0) == [0.0, 0.0] && SA.fabric_picture_uv(1.0, 0.0) == [1.0, 0.0],
+      'A7 Fabric artwork keeps the picture orientation, viewer-left at the left')
+check(SA.fabric_picture_uv(0.0, 1.0) == [0.0, 1.0] && SA.fabric_picture_uv(1.0, 1.0) == [1.0, 1.0],
       'A7 the top of the Fabric picture is at the top of the wall')
+check(SA.fabric_picture_uv(0.0, 0.0) != [0.0, 1.0],
+      'A7 a portrait picture is not turned 90 degrees')
 check(sheet_src.include?('def map_fabric_upright!') && sheet_src.include?('Geom::Point3d.new(ua, za, 1)'),
       'A7 Lumen keeps the two-point map')
 geom_src = File.read(File.join(base, 'products/fabric/geometry.rb'))
@@ -4473,7 +4478,7 @@ check(counter_src.include?('shelf v195') && counter_src.include?('load_definitio
       'a with-shelf place does not reuse the earlier softened definition')
 panel_src = File.read(File.join(base, 'ui/dialog.rb'))
 check(panel_src.include?('set_html') && !panel_src.include?('dlg.set_file') &&
-      panel_src.include?('v0198'),
+      panel_src.include?('v0199'),
       'the panel is read from disk again so SketchUp 2027 cannot keep the old buttons')
 check(File.read(File.join(base, 'ui/dialog.html')).include?('Cache-Control'),
       'the panel asks SketchUp not to reuse a cached page')
@@ -4519,6 +4524,159 @@ check(pdf.include?('800') && pdf.include?('2200'),
       'P1 the PDF shows the key sizes')
 check(pdf.include?('Front') && pdf.include?('/Im1'),
       'P1 the PDF includes the views drawn from the model')
+
+# ---- v0.1.199 right-hand place ------------------------------------------
+load File.join(base, 'products/fabric/place_tool.rb')
+load File.join(base, 'products/lumen_right_place.rb')
+FP = ISOframe::StandDesigner::Products::Fabric::Place
+LR = ISOframe::StandDesigner::Products::Lumen::RightPlace
+
+def yaw_instance!(inst, deg)
+  a = deg * Math::PI / 180.0
+  rot = Geom::Transformation.rotation(
+    inst.transformation.origin,
+    Geom::Vector3d.new(0, 0, 1),
+    a
+  )
+  inst.transform!(rot)
+end
+
+clear_all!
+first = FP.place_wall!($model, pt(1200, 800))
+check(first && first.valid?, 'the first fabric wall is placed')
+check((first.transformation.origin.x - 1200.mm).abs < 0.2.mm &&
+      (first.transformation.origin.y - 800.mm).abs < 0.2.mm,
+      'the first fabric wall stays where he clicks')
+held_first = first.transformation
+second = FP.place_wall!($model, pt(9000, 9000))
+check(second && second.valid?, 'the second fabric wall is placed')
+check(tr_close?(held_first, first.transformation), 'the first fabric wall stays put when the next wall joins')
+check(run_gap_mm(first, :right, second).abs < 0.3,
+      "the second fabric wall joins the right of the first (#{run_gap_mm(first, :right, second).to_f.round(2)} mm)")
+check(axis_dot(second.transformation.xaxis, first.transformation.xaxis) > 0.999,
+      'the second fabric wall follows the first wall orientation')
+
+clear_all!
+first = FP.place_wall!($model, pt(0, 0))
+yaw_instance!(first, 90.0)
+moved = first.transformation
+second = FP.place_wall!($model, pt(4000, 4000))
+check(tr_close?(moved, first.transformation), 'a turned first fabric wall stays where he moved it')
+check(run_gap_mm(first, :right, second).abs < 0.3,
+      "after a turn the next fabric wall still joins the current right (#{run_gap_mm(first, :right, second).to_f.round(2)} mm)")
+check(axis_dot(second.transformation.yaxis, first.transformation.yaxis) > 0.999,
+      'after a turn the next fabric wall matches the current wall orientation')
+third = FP.place_wall!($model, pt(-2000, 5000))
+check(run_gap_mm(second, :right, third).abs < 0.3,
+      'the third fabric wall joins the right of the second, in order')
+
+clear_all!
+lm1 = LR.place_module!($model, pt(300, 200))
+check((lm1.transformation.origin.x - 300.mm).abs < 0.2.mm &&
+      (lm1.transformation.origin.y - 200.mm).abs < 0.2.mm,
+      'the first Lumen stays where he clicks')
+yaw_instance!(lm1, 90.0)
+held_l = lm1.transformation
+lm2 = LR.place_module!($model, pt(8000, 1000))
+check(tr_close?(held_l, lm1.transformation), 'a turned Lumen stays where he moved it')
+gap_l = begin
+  tip = L::Geometry.viewer_right_tip_world(lm1)
+  tips = [L::Geometry.viewer_left_tip_world(lm2), L::Geometry.viewer_right_tip_world(lm2)]
+  tips.map { |t| t.distance(tip) }.min * 25.4
+end
+check(gap_l < 0.3, "after a turn the next Lumen joins the current right (#{gap_l.round(2)} mm)")
+check(axis_dot(lm2.transformation.yaxis, lm1.transformation.yaxis) > 0.999,
+      'after a turn the next Lumen matches the current module orientation')
+
+clear_all!
+wv = new_wave(0, 0)
+yaw_instance!(wv, 90.0)
+held_w = wv.transformation
+lm = L::Geometry.place_module!($model, pt(6000, 6000))
+check(WJ.dock_wave_lumen!(wv, lm), 'a Lumen joins a Wave that was turned')
+check(tr_close?(held_w, wv.transformation), 'the turned Wave stays put')
+dock = WJ.wall_free_dock(wv)
+check(dock && dock[1] == :right, 'the Wave free end is still the right-hand end after the turn')
+target = DK.lumen_target(dock[0], dock[1], lm)
+check(DK.pose_close?(lm.transformation, target),
+      'the Lumen sits on the current right of the turned Wave')
+
+clear_all!
+wv = new_wave(500, 500)
+before_ext = WGEO.world_extension_placement(wv)
+yaw_instance!(wv, 90.0)
+after_ext = WGEO.world_extension_placement(wv)
+check(!tr_close?(before_ext, after_ext),
+      'after a Wave turn the next extension uses the current orientation')
+side = WGEO.module_continue_end_side(wv)
+tip = WGEO.world_continue_end(wv, side)
+attach = if side == :hinge
+           WGEO.open_end_local_point(0.0).transform(after_ext)
+         else
+           WGEO.hinge_center_local.transform(after_ext)
+         end
+check(attach.distance(tip) < 1.0.mm,
+      'the next Wave extension attaches at the current right-hand end')
+check(axis_dot(after_ext.yaxis, wv.transformation.yaxis) > 0.999,
+      'the next Wave extension matches the turned Wave')
+right = WGEO.graphic_front_right_vector(wv)
+check(right.x.abs + right.y.abs > 0.5, 'the turned Wave still has a right-hand direction')
+
+check(File.read(File.join(base, 'products/fabric/geometry.rb')).include?('def join_walls_at_type!'),
+      'internal, external, and straight fabric join stay in the join code')
+check(File.read(File.join(base, 'products/lumen/place_tool.rb')).include?('snap_module!'),
+      'the locked Lumen place tool is unchanged')
+check(File.read(File.join(base, 'products/fabric/screen_holders.rb')).include?('The wall may face any way in plan'),
+      'media-screen orientation from v0.1.198 is unchanged')
+
+# ---- fixed frame modules ------------------------------------------------
+load File.join(base, 'products/fabric/frame_size.rb')
+load File.join(base, 'products/fabric/fixed_frame.rb')
+FF = ISOframe::StandDesigner::Products::Fabric::FixedFrame
+html = File.read(File.join(base, 'ui/dialog.html'))
+check(html.include?('Place fixed frame module'), 'the panel has Place fixed frame module')
+check(FF.width_allowed?(250) && FF.width_allowed?(400) && FF.width_allowed?(1000),
+      'fixed frame widths 250, 400, and 1000 are allowed')
+check(!FF.width_allowed?(249) && !FF.width_allowed?(1001),
+      'a fixed frame width outside 250 to 1000 is rejected')
+check(FG.snap_width_mm(400) == 900.0, 'an expandable fabric wall still snaps a 400 mm width up to 900')
+
+fixed = FG.definition_for_fixed!($model, 400, 'midi')
+fw = named_zs(fixed, FC::GROUP_GRAPHIC)
+check(fw.any? && near(fw.min, 10.0, 0.05) && near(fw.max, 2280.0, 0.05),
+      'a Midi fixed frame uses the fabric graphic height')
+posts = fixed.entities.grep(Sketchup::Group).select { |g| g.name.to_s.start_with?(FC::GROUP_POST) }
+check(posts.size == 2, "a 400 mm fixed frame has the two fabric end posts (#{posts.size})")
+braces = fixed.entities.grep(Sketchup::Group).select { |g| g.name.to_s.start_with?(FC::GROUP_BRACE) }
+check(braces.size == FC::BRACE_Z_MM['midi'].size,
+      "a Midi fixed frame uses the fabric brace heights (#{braces.size})")
+xs = []
+fixed.entities.grep(Sketchup::Group).each do |g|
+  next unless g.name.to_s.start_with?(FC::GROUP_GRAPHIC)
+  g.entities.grep(Sketchup::Face).each { |f| f.pts.each { |p| xs << p.x * 25.4 } }
+end
+check(xs.any? && near(xs.max - xs.min, 400.0, 0.2),
+      "a 400 mm fixed frame stays 400 mm wide (#{xs.any? ? (xs.max - xs.min).round(2) : 'none'})")
+maxi = FG.definition_for_fixed!($model, 750, 'maxi')
+maxi_braces = maxi.entities.grep(Sketchup::Group).select { |g| g.name.to_s.start_with?(FC::GROUP_BRACE) }
+check(maxi_braces.size == FC::BRACE_Z_MM['maxi'].size,
+      'a Maxi fixed frame uses the Maxi fabric brace heights')
+
+clear_all!
+first_f = FF.place!($model, pt(200, 300), 'midi', 500)
+check(first_f && FF.fixed?(first_f), 'the first fixed frame is placed')
+check((first_f.transformation.origin.x - 200.mm).abs < 0.2.mm &&
+      (first_f.transformation.origin.y - 300.mm).abs < 0.2.mm,
+      'the first fixed frame stays where he clicks')
+check((FG.wall_local_width_mm(first_f) - 500.0).abs < 0.01, 'the placed fixed frame keeps the chosen width')
+held_f = first_f.transformation
+second_f = FF.place!($model, pt(8000, 8000), 'midi', 500)
+check(tr_close?(held_f, first_f.transformation), 'the first fixed frame stays put when the next one joins')
+check(run_gap_mm(first_f, :right, second_f).abs < 0.3,
+      "the next fixed frame joins the right of the previous one (#{run_gap_mm(first_f, :right, second_f).to_f.round(2)} mm)")
+check(File.read(File.join(base, 'products/fabric/frame_size.rb')).include?('A fixed frame module stays at the height and width chosen when it was placed.'),
+      'Frame Size does not expand a fixed frame')
+check((FG.wall_local_width_mm(first_f) - 500.0).abs < 0.01, 'the fixed frame width stays at the chosen size')
 
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)

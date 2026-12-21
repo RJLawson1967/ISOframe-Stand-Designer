@@ -97,7 +97,10 @@ module ISOframe
           model = Sketchup.active_model
           wall_id = Attributes.get(@anchor, Constants::KEY_WALL)
           @height = Attributes.get(@anchor, Constants::KEY_HEIGHT, Constants::DEFAULT_HEIGHT)
-          side = @attach_side || Geometry.module_continue_end_side(@anchor)
+          # Read the wall as it is now. A move or rotate after the tool opened
+          # still attaches the extension on the current right-hand end.
+          side = Geometry.module_continue_end_side(@anchor)
+          @attach_side = side
           open_before = Geometry.world_continue_end(@anchor, side)
           model.start_operation('Place Wave Extension', true)
           begin

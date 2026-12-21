@@ -38,6 +38,7 @@ module ISOframe
         products/fabric/geometry
         products/fabric/place_tool
         products/fabric/frame_size
+        products/fabric/fixed_frame
         products/fabric/side_feet
         products/fabric/mid_feet
         products/fabric/screen_holders
@@ -58,6 +59,7 @@ module ISOframe
         products/lumen/join_tool
         products/lumen/bridges
         products/lumen
+        products/lumen_right_place
         products/sheet_artwork
         products/ripple
         parts/parts

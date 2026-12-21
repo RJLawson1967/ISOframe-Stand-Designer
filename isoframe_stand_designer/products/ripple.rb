@@ -1996,19 +1996,14 @@ module ISOframe
 
         # across: 0 at the left of the bay, 1 at the right.
         # up: 0 at the bottom, 1 at the top.
-        # v0.1.167 put texture U across the bay and V up the panel. On a
-        # module that reads 90° clockwise. A counter-clockwise quarter turn
-        # stands it up: texture U runs up the panel, texture V runs from the
-        # right edge back to the left. The flex sheet is seen on the back of
-        # its face, which mirrors left to right, so that side flips V and
-        # matches the modules.
+        # The picture keeps its own orientation and is stretched to the bay.
+        # It is not turned 90 degrees. The flex sheet is seen on the back of
+        # its face, which mirrors left to right, so that side flips across.
         def picture_uv(across, up, front)
           a = unit_clamp(across)
           z = unit_clamp(up)
-          u = z
-          v = 1.0 - a
-          v = a unless front
-          [u, v]
+          u = front ? a : 1.0 - a
+          [u, z]
         end
 
         # After a bend the sheet is rebuilt blank. Put the same strip back.

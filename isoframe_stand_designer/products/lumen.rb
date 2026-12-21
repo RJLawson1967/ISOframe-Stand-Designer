@@ -31,7 +31,7 @@ module ISOframe
 
         def run_place_midi!
           return unless License.require_active!
-          Sketchup.active_model.select_tool(PlaceTool.new)
+          Sketchup.active_model.select_tool(RightPlaceTool.new)
           true
         end
 
@@ -56,11 +56,10 @@ module ISOframe
           return unless License.require_active!
           pair = Docking.selected_pair(Sketchup.active_model)
           if pair
-            # One Wave module + one Lumen module: always Straight (plus the 20 mm strip).
-            Sketchup.active_model.select_tool(
-              JoinTool.new(join_type: Constants::JOIN_TYPE_STRAIGHT, preset_walls: pair)
-            )
-            return true
+            # One Wave module + one Lumen module: the Lumen goes on the Wave's
+            # current right-hand end. The locked dock still places the strip.
+            return true if Products::Wave::Join.dock_wave_lumen!(pair[0], pair[1])
+            return false
           end
           walls = FrameSize.lumen_walls_in_selection
           # 3 or more modules selected: Straight only, snapped end to end in one line.

@@ -295,6 +295,7 @@
 
   <div id="panel-fabric" class="panel" role="tabpanel">
     <button type="button" class="action" onclick="isoRun('run_fabric_place')">Place Fabric Midi (900×2270)</button>
+    <button type="button" class="action" onclick="isoRun('run_fabric_fixed_frame')">Place fixed frame module</button>
     <button type="button" class="action" onclick="isoRun('run_fabric_frame_size')">Height / Width…</button>
     <button type="button" class="action" onclick="isoRun('run_fabric_join')">Join…</button>
     <button type="button" class="action" onclick="isoRun('run_fabric_rear_graphic')">Rear Graphic</button>
@@ -326,7 +327,9 @@
       <div class="row compact" id="fc-sizes"></div>
       <div class="variants" id="fc-variants" style="display:none"></div>
       <p class="sub" id="fc-note">1000 mm tall, 500 mm deep. Shelf, then a lockable door if you want one.</p>
-      <button type="button" class="action" onclick="isoRun('run_fabric_counter_art')">Apply Artwork</button>
+      <button type="button" class="action" onclick="isoRun('run_fabric_counter_art_front')">Apply artwork to the front</button>
+      <button type="button" class="action" onclick="isoRun('run_fabric_counter_art_right')">Apply artwork to the right-hand side</button>
+      <button type="button" class="action" onclick="isoRun('run_fabric_counter_art_left')">Apply artwork to the left-hand side</button>
     </div>
     <p class="hint">
       No flex. Place opens Height / Width as soon as the wall is on the floor.

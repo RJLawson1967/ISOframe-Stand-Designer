@@ -37,6 +37,10 @@ module ISOframe
           def prompt_wall!(wall, count: 1)
             return false unless License.require_active!
             return false unless wall && wall.valid?
+            if defined?(FixedFrame) && FixedFrame.fixed?(wall)
+              UI.messagebox('A fixed frame module stays at the height and width chosen when it was placed.')
+              return false
+            end
             cur_h = Fabric::Geometry.wall_height_key(wall)
             cur_w = Fabric::Geometry.wall_local_width_mm(wall).to_i
             cur_label = label_for_height(cur_h)

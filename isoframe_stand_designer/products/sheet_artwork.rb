@@ -383,8 +383,8 @@ module ISOframe
 
         # horiz: 0 at the left of the picture, 1 at the right.
         # up: 0 at the bottom of the wall, 1 at the top.
-        # U along the wall and V up it reads 90° clockwise on a Fabric wall.
-        # A counter-clockwise quarter turn stands the picture up.
+        # The picture keeps its own orientation. A portrait image is not
+        # turned 90 degrees to fit a landscape wall. It is stretched to the wall.
         def fabric_picture_uv(horiz, up)
           h = horiz.to_f
           z = up.to_f
@@ -392,7 +392,7 @@ module ISOframe
           h = 1.0 if h > 1.0
           z = 0.0 if z < 0.0
           z = 1.0 if z > 1.0
-          [z, 1.0 - h]
+          [h, z]
         end
 
         def map_face!(face, material, row, front_of_face = true)

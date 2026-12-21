@@ -71,6 +71,7 @@ module ISOframe
       def install_fabric_submenu!(menu)
         fabric = menu.add_submenu(Products.label_for('fabric'))
         fabric.add_item('Place Fabric Midi (900×2270)') { Products::Fabric.run_place_midi! }
+        fabric.add_item('Place fixed frame module') { Products::Fabric.run_place_fixed_frame! }
         fabric.add_item('Height / Width…') { Products::Fabric.run_frame_size! }
         fabric.add_item('Join…') { Products::Fabric.run_join! }
         fabric.add_item('Rear Graphic') { Products::Fabric.run_rear_graphic! }
@@ -111,7 +112,9 @@ module ISOframe
           label = counter::SIZES[size][:label]
           top.add_item(label) { Products::Fabric.run_counter_size!(size) }
         end
-        top.add_item('Apply Artwork') { Products::Fabric.run_counter_artwork! }
+        top.add_item('Apply artwork to the front') { Products::Fabric.run_counter_artwork_front! }
+        top.add_item('Apply artwork to the right-hand side') { Products::Fabric.run_counter_artwork_right! }
+        top.add_item('Apply artwork to the left-hand side') { Products::Fabric.run_counter_artwork_left! }
       end
 
       def install_ripple_submenu!(menu)

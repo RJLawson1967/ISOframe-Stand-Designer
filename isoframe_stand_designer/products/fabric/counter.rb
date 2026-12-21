@@ -353,16 +353,205 @@ module ISOframe
             false
           end
 
-          # One face. The rest of the counter stays as it was placed.
+          # Kept for an older panel. The three face buttons are the way to paint.
           def run_artwork!
+            run_artwork_side!('front')
+          end
+
+          # side: front, right, or left. Left and right are from the front.
+          # The counter cannot be painted by clicking one face.
+          def run_artwork_side!(side)
             return false unless License.require_active!
+            model = Sketchup.active_model
+            counter = selected_counter(model)
+            unless counter
+              UI.messagebox('Select a Fabric counter, then apply artwork to the front, the right-hand side, or the left-hand side.')
+              return false
+            end
             path = UI.openpanel('Choose counter artwork image', '', IMAGE_FILTER)
             return false if path.nil? || path.to_s.strip.empty?
-            Sketchup.active_model.select_tool(FacePaintTool.new(path))
-            true
-          rescue StandardError => e
-            UI.messagebox("Counter artwork failed:\n#{e.message}")
-            false
+            model.start_operation('Counter Artwork', true)
+            begin
+              n = paint_side!(counter, side, path)
+              if n.to_i < 1
+                model.abort_operation
+                UI.messagebox('That side of the counter has no face to paint.')
+                return false
+              end
+              model.commit_operation
+              Sketchup.status_text = "Painted the #{side_label(side)} of the counter."
+              true
+            rescue StandardError => e
+              model.abort_operation
+              UI.messagebox("Counter artwork failed:\n#{e.message}")
+              false
+            end
+          end
+
+          def side_label(side)
+            case side.to_s
+            when 'right' then 'right-hand side'
+            when 'left' then 'left-hand side'
+            else 'front'
+            end
+          end
+
+          def selected_counter(model)
+            return nil unless model && model.respond_to?(:selection)
+            model.selection.grep(Sketchup::ComponentInstance).find { |e| counter_instance?(e) }
+          rescue StandardError
+            nil
+          end
+
+          # Front of these counters is local -Y. From the front, right is local +X.
+          def side_normal(counter, side)
+            tr = counter.transformation
+            case side.to_s
+            when 'right'
+              tr.xaxis
+            when 'left'
+              Geom::Vector3d.new(-tr.xaxis.x, -tr.xaxis.y, -tr.xaxis.z)
+            else
+              Geom::Vector3d.new(-tr.yaxis.x, -tr.yaxis.y, -tr.yaxis.z)
+            end
+          end
+
+          def paint_side!(counter, side, path)
+            unique_tree!(counter)
+            want = side_normal(counter, side)
+            faces = side_faces(counter, want)
+            return 0 if faces.empty?
+            model = counter.model
+            name = "ISOframe Fabric Counter #{side_label(side)} #{counter.entityID}"
+            mat = model.materials[name] || model.materials.add(name)
+            mat.texture = path
+            faces.each { |face, tr| paint_stretched!(face, mat, tr, want) }
+            faces.size
+          end
+
+          def side_faces(counter, want)
+            found = []
+            walk_faces(counter.definition, counter.transformation) do |face, tr|
+              normal = world_normal(face, tr)
+              next unless normal
+              dot = normal.x * want.x + normal.y * want.y + normal.z * want.z
+              next unless dot.abs > 0.7
+              next if normal.z.abs > 0.45
+              found << [face, tr]
+            end
+            found
+          end
+
+          def walk_faces(defn, tr, seen = nil, &blk)
+            return unless defn && defn.respond_to?(:entities)
+            seen ||= {}
+            return if seen[defn.object_id]
+            seen[defn.object_id] = true
+            defn.entities.each do |ent|
+              next unless ent && ent.valid?
+              if ent.is_a?(Sketchup::Face)
+                blk.call(ent, tr)
+              elsif ent.is_a?(Sketchup::Group) || ent.is_a?(Sketchup::ComponentInstance)
+                child = ent.respond_to?(:transformation) ? tr * ent.transformation : tr
+                inner = ent.respond_to?(:definition) && ent.definition ? ent.definition : nil
+                inner = ent if ent.is_a?(Sketchup::Group) && inner.nil?
+                walk_faces(inner || ent, child, seen, &blk) if inner || ent.is_a?(Sketchup::Group)
+              end
+            end
+          end
+
+          def world_normal(face, tr)
+            n = face.normal
+            v = Geom::Vector3d.new(
+              tr.xaxis.x * n.x + tr.yaxis.x * n.y + tr.zaxis.x * n.z,
+              tr.xaxis.y * n.x + tr.yaxis.y * n.y + tr.zaxis.y * n.z,
+              tr.xaxis.z * n.x + tr.yaxis.z * n.y + tr.zaxis.z * n.z
+            )
+            len = v.length
+            return nil if len < 1e-9
+            v.length = 1.0
+            v
+          rescue StandardError
+            nil
+          end
+
+          def unique_tree!(inst)
+            inst.make_unique if inst.respond_to?(:make_unique)
+            walk = lambda do |defn, seen|
+              return unless defn && defn.respond_to?(:entities)
+              return if seen[defn.object_id]
+              seen[defn.object_id] = true
+              defn.entities.each do |ent|
+                next unless ent && ent.valid?
+                next unless ent.is_a?(Sketchup::Group) || ent.is_a?(Sketchup::ComponentInstance)
+                ent.make_unique if ent.respond_to?(:make_unique)
+                inner = ent.respond_to?(:definition) && ent.definition ? ent.definition : nil
+                walk.call(inner, seen) if inner
+                walk.call(ent, seen) if ent.is_a?(Sketchup::Group)
+              end
+            end
+            walk.call(inst.definition, {})
+          end
+
+          # Stretch the picture onto the face. Do not turn it 90 degrees.
+          # U runs across the face, V runs up it.
+          def paint_stretched!(face, mat, tr, outward)
+            face.material = mat
+            face.back_material = mat
+            return unless face.respond_to?(:position_material) && mat.texture
+            pts = face_points_world(face, tr)
+            return if pts.size < 3
+            across = Geom::Vector3d.new(-outward.y, outward.x, 0)
+            begin
+              across.length = 1.0
+            rescue StandardError
+              across = Geom::Vector3d.new(1, 0, 0)
+            end
+            dots = pts.map { |p| p.x * across.x + p.y * across.y }
+            zs = pts.map(&:z)
+            a0, a1 = dots.min, dots.max
+            z0, z1 = zs.min, zs.max
+            return if (a1 - a0).abs < 1e-6 || (z1 - z0).abs < 1e-6
+            tw = (a1 - a0)
+            th = (z1 - z0)
+            mat.texture.size = [tw, th] if mat.texture.respond_to?(:size=)
+            local = face_points_local(face)
+            samples = local.each_with_index.map do |lp, i|
+              wp = pts[i]
+              u = (dots[i] - a0) / (a1 - a0)
+              v = (wp.z - z0) / (z1 - z0)
+              { point: lp, u: u, v: v }
+            end
+            bl = samples.min_by { |s| s[:u] + s[:v] }
+            br = samples.max_by { |s| s[:u] - s[:v] }
+            tl = samples.max_by { |s| s[:v] - s[:u] }
+            face.position_material(
+              mat,
+              [
+                bl[:point], Geom::Point3d.new(bl[:u] * tw, bl[:v] * th, 1),
+                br[:point], Geom::Point3d.new(br[:u] * tw, br[:v] * th, 1),
+                tl[:point], Geom::Point3d.new(tl[:u] * tw, tl[:v] * th, 1)
+              ],
+              true
+            )
+          rescue StandardError
+            nil
+          end
+
+          def face_points_local(face)
+            if face.respond_to?(:outer_loop) && face.outer_loop
+              face.outer_loop.vertices.map(&:position)
+            elsif face.respond_to?(:vertices)
+              face.vertices.map(&:position)
+            elsif face.respond_to?(:pts)
+              face.pts
+            else
+              []
+            end
+          end
+
+          def face_points_world(face, tr)
+            face_points_local(face).map { |p| p.transform(tr) }
           end
         end
 

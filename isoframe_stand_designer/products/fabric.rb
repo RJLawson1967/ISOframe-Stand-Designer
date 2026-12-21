@@ -46,6 +46,10 @@ module ISOframe
           FrameSize.prompt_selected!
         end
 
+        def run_place_fixed_frame!
+          FixedFrame.start!
+        end
+
         # Back-compat aliases: older panel builds used "Height/Width" naming.
         def run_height_width!
           run_frame_size!
@@ -128,7 +132,19 @@ module ISOframe
         end
 
         def run_counter_artwork!
-          Counter.run_artwork!
+          Counter.run_artwork_side!('front')
+        end
+
+        def run_counter_artwork_front!
+          Counter.run_artwork_side!('front')
+        end
+
+        def run_counter_artwork_right!
+          Counter.run_artwork_side!('right')
+        end
+
+        def run_counter_artwork_left!
+          Counter.run_artwork_side!('left')
         end
 
         def run_counter_variant!(size, variant)
