@@ -24,6 +24,8 @@
 # v0.1.192: with-shelf files are already upright. Re-baking them at +90°
 # shears the scaled mid-shelf. Those five are copied with the drawing's
 # own instance transform. Shelf: No still uses the upright bake.
+# v0.1.193: the floor sit was still softening every edge, which made the
+# thin shelf look wavy. With-shelf copies are not softened. New drawings.
 
 module ISOframe
   module StandDesigner
@@ -219,7 +221,7 @@ module ISOframe
       # into a shear, so the shelf goes wavy. Copy the drawing's own
       # instances and their transforms. Do not rotate, scale, explode, or soften.
       def place_uploaded_shelf!(model, entry)
-        defn_name = "#{entry[:defn_name]} shelf"
+        defn_name = "#{entry[:defn_name]} shelf v193"
         existing = model.definitions[defn_name]
         if existing && !existing.image? && existing.entities.size > 0
           return existing

@@ -118,7 +118,10 @@ module ISOframe
 
       def mark_floor_slide!(entity)
         return unless entity && entity.valid?
-        Geometry.soften_placed!(entity) if defined?(Geometry)
+        # A with-shelf counter is a thin plate inside a hard-edged drawing.
+        # Softening every edge makes that shelf look wavy. Shelf: No still softens.
+        shelf = Attributes.get(entity, 'counter_shelf', '').to_s
+        Geometry.soften_placed!(entity) if defined?(Geometry) && shelf != '1'
         Attributes.set(entity, Constants::KEY_FLOOR_SLIDE, '1')
         watch_entity!(entity)
         entity
