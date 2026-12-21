@@ -40,6 +40,7 @@ module ISOframe
         products/fabric/frame_size
         products/fabric/side_feet
         products/fabric/mid_feet
+        products/fabric/screen_holders
         products/fabric/join_tool
         products/fabric/counter
         products/fabric

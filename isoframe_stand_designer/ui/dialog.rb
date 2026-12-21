@@ -147,6 +147,9 @@ module ISOframe
         bind.call('run_fabric_side_wall_right') { Products::Fabric.run_side_wall_right! }
         bind.call('run_fabric_mid_double') { Products::Fabric.run_mid_double! }
         bind.call('run_fabric_mid_single') { Products::Fabric.run_mid_single! }
+        bind.call('run_fabric_screen_double') { Products::Fabric.run_screen_double! }
+        bind.call('run_fabric_screen_single') { Products::Fabric.run_screen_single! }
+        bind.call('run_fabric_screen_post') { Products::Fabric.run_screen_post! }
         bind.call('run_model_select_all') { Dialog.select_model_all! }
         bind.call('run_parts_list') { Parts.show! }
         bind.call('run_publish') { Parts::Publish.run! }

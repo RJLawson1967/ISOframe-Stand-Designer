@@ -119,6 +119,7 @@ module ISOframe
           return :ignore if type == Keys::TYPE_FLOORSPACE
           return :fabric_side_foot if flag?(ent, 'fabric_side_foot')
           return :fabric_mid_foot if flag?(ent, 'fabric_mid_foot')
+          return :fabric_screen_holder if flag?(ent, 'fabric_screen_holder')
           return :oval_shelf if flag?(ent, Keys::KEY_OVAL_SHELVING)
           return :isobar if attr_s(ent, Keys::KEY_RANGE) == Keys::RANGE_ISOBAR || type.start_with?('isobar')
           return :table unless attr_s(ent, Keys::KEY_TABLE_KIND).empty?
@@ -158,6 +159,7 @@ module ISOframe
           when :fabric_counter then fabric_counter(ent, c)
           when :fabric_side_foot then fabric_base(ent, c, :side)
           when :fabric_mid_foot then fabric_base(ent, c, :mid)
+          when :fabric_screen_holder then fabric_screen_holder(ent, c)
           when :lumen_module then lumen_module(ent, world, c)
           when :lumen_join then lumen_join(ent, c)
           when :ripple_panel then ripple_piece(ent, c, 'RIPPLE-MODULE', 'Module', :module)
@@ -376,6 +378,21 @@ module ISOframe
                             end
                           end
           end
+          c.use(code, 'Fabric', 'each', source: label, graphic_qty: 0, graphic_unit: 'drops')
+          c.item('Fabric', label)
+        end
+
+        # Screen holders have no graphic. The count stays 0.
+        def fabric_screen_holder(ent, c)
+          kind = attr_s(ent, 'fabric_screen_holder_kind')
+          code, label = case kind
+                        when 'single'
+                          ['FABRIC-MEDIA-SCREEN-HOLDER-SINGLE', 'Media screen holder, single']
+                        when 'postmount'
+                          ['FABRIC-MEDIA-SCREEN-HOLDER-POSTMOUNT', 'Media screen holder, post mount']
+                        else
+                          ['FABRIC-MEDIA-SCREEN-HOLDER-DOUBLE', 'Media screen holder, double']
+                        end
           c.use(code, 'Fabric', 'each', source: label, graphic_qty: 0, graphic_unit: 'drops')
           c.item('Fabric', label)
         end

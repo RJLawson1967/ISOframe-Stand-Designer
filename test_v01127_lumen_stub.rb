@@ -3886,6 +3886,33 @@ check(html.include?('run_fabric_mid_double') && html.include?('run_fabric_mid_si
       'F3 Mid Double and Mid Single are on the Fabric tab')
 clear_all!
 
+# ---- v0.1.194: fabric media screen holders stay at the drawn height ----
+load File.join(base, 'products/fabric/screen_holders.rb')
+SH = ISOframe::StandDesigner::Products::Fabric::ScreenHolders
+check(SH.mid_post_centres_mm(900).empty?, 'a 900 mm wall has no mid post for a post mount')
+mids = SH.mid_post_centres_mm(1900)
+ends = FG.post_centres_mm(1900)
+check(mids.any? && !mids.include?(ends.first) && !mids.include?(ends.last),
+      'a post mount uses a mid post and never the far left or far right post')
+check(SH.nearest_mid_post_mm(ends.first, 1900) != ends.first &&
+      SH.nearest_mid_post_mm(ends.last, 1900) != ends.last,
+      'the nearest post-mount station is never an end post')
+check((SH.height_scale(3470) - 1.0).abs < 1e-9, 'the screen is not scaled to the wall height')
+check(SH.holder_label?('Fabric media post 2270.STL'), 'the holder mesh is the media post drawing')
+check(!SH.holder_label?('ISOframe Floorspace'), 'the floorspace in the drawing is not the holder')
+holder_src = File.read(File.join(base, 'products/fabric/screen_holders.rb'))
+check(!holder_src.include?('scaling') && holder_src.include?('DRAWING_FLOOR_MM'),
+      'holder placement keeps the drawn height')
+%w[FABRIC-MEDIA-SCREEN-HOLDER-DOUBLE.skp FABRIC-MEDIA-SCREEN-HOLDER-SINGLE.skp
+   FABRIC-MEDIA-SCREEN-HOLDER-POSTMOUNT.skp].each do |name|
+  check(File.file?(File.join(base, 'models', name)), "#{name} is shipped unchanged")
+end
+html = File.read(File.join(base, 'ui/dialog.html'))
+check(html.include?('run_fabric_screen_double') && html.include?('run_fabric_screen_single') &&
+      html.include?('run_fabric_screen_post'),
+      'the three screen holders are on the Fabric tab')
+clear_all!
+
 # ---- v0.1.154: Ripple panel, straight join, Wave bend on the graphic link ----
 load File.join(base, 'products/ripple.rb')
 RP = ISOframe::StandDesigner::Products::Ripple

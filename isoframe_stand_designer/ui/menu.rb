@@ -85,6 +85,10 @@ module ISOframe
         fabric.add_item('Mid Double-sided') { Products::Fabric.run_mid_double! }
         fabric.add_item('Mid Single-sided') { Products::Fabric.run_mid_single! }
         fabric.add_separator
+        fabric.add_item('Screen Holder Double') { Products::Fabric.run_screen_double! }
+        fabric.add_item('Screen Holder Single') { Products::Fabric.run_screen_single! }
+        fabric.add_item('Screen Holder Post Mount') { Products::Fabric.run_screen_post! }
+        fabric.add_separator
         install_fabric_counter_menu!(fabric)
       end
 
