@@ -166,6 +166,9 @@ module ISOframe
               next unless ent.valid?
               next unless Attributes.get(ent, KEY_FLAG).to_s == '1'
               next unless Attributes.get(ent, KEY_WALL).to_s == want
+              # A post-mount screen owns the foot under its post. That foot
+              # stays on the post when the wall width changes.
+              next if Attributes.get(ent, 'fabric_screen_foot').to_s == '1'
               kind = Attributes.get(ent, KEY_KIND).to_s == 'double' ? :double : :single
               loaded = load_foot(model, kind)
               next unless loaded

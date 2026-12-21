@@ -3911,6 +3911,55 @@ html = File.read(File.join(base, 'ui/dialog.html'))
 check(html.include?('run_fabric_screen_double') && html.include?('run_fabric_screen_single') &&
       html.include?('run_fabric_screen_post'),
       'the three screen holders are on the Fabric tab')
+media = html.index('>Media screens<')
+post_btn = html.index('>Post mount<')
+single_btn = html.index('>Single<')
+double_btn = html.index('>Double<')
+check(media && post_btn && single_btn && double_btn &&
+      media < post_btn && post_btn < single_btn && single_btn < double_btn &&
+      html.include?('run_fabric_screen_post') &&
+      html.index('run_fabric_screen_post') < html.index('run_fabric_screen_single') &&
+      html.index('run_fabric_screen_single') < html.index('run_fabric_screen_double'),
+      'Media screens buttons are Post mount, Single, Double on one line')
+check(holder_src.include?('spun_points') && holder_src.include?('post_centre_y_mm') &&
+      holder_src.include?('Mid Base Support Single Sided') == false &&
+      holder_src.include?("MidFeet.load_foot"),
+      'double and single turn 180 and seat the post, and post mount places the mid single foot')
+check(holder_src.include?("kind.to_s == 'postmount'") && holder_src.include?('graphic_front_mm - ymin'),
+      'post-mount screen orientation stays on the graphic front')
+# Single holder, as drawn after the instance transform: post on the high-Y side.
+single_pts = [
+  [0.0, 0.0, 0.0],
+  [1100.mm, 247.1.mm, 10.mm],
+  [0.0, 145.1.mm, 1300.mm],
+  [1100.mm, 170.1.mm, 1900.mm],
+  [531.5.mm, 200.1.mm, 2245.mm],
+  [568.5.mm, 237.1.mm, 2245.mm],
+  [531.5.mm, 200.1.mm, 10.mm],
+  [568.5.mm, 237.1.mm, 10.mm]
+]
+spun = SH.spun_points(single_pts)
+check((SH.post_centre_y_mm(single_pts) - 218.6).abs < 0.05,
+      'before the turn the single post sits forward of the wall posts')
+check((SH.post_centre_y_mm(spun) - 28.5).abs < 0.05,
+      'after the 180 turn the single post is still forward, ready to move back')
+seat = SH.local_transform(single_pts, 'single', 550.0)
+seated_post = single_pts.select { |p| p[2] >= 2245.mm - 0.01 }.map do |p|
+  seat.apply(Geom::Point3d.new(p[0], p[1], p[2]))
+end
+post_ys = seated_post.map { |p| p.y.to_f / 1.mm }
+check(post_ys.min && (post_ys.min + 18.5).abs < 0.2 && (post_ys.max - 18.5).abs < 0.2,
+      'the single 37 mm post sits in the same plane as the wall posts')
+screen_y = seat.apply(Geom::Point3d.new(single_pts[2][0], single_pts[2][1], single_pts[2][2])).y.to_f / 1.mm
+check(screen_y > 18.5, 'after the turn the single screen faces the graphic side')
+post_pts = [
+  [0.0, 145.1.mm, 1300.mm],
+  [1100.mm, 170.1.mm, 1900.mm]
+]
+post_tr = SH.local_transform(post_pts, 'postmount', 900.0)
+post_y = post_tr.apply(Geom::Point3d.new(post_pts[0][0], post_pts[0][1], post_pts[0][2])).y.to_f / 1.mm
+check((post_y - SH.graphic_front_mm).abs < 0.05,
+      'post mount still sets the screen on the graphic front')
 clear_all!
 
 # ---- v0.1.154: Ripple panel, straight join, Wave bend on the graphic link ----
@@ -4397,7 +4446,7 @@ check(counter_src.include?('shelf v195') && counter_src.include?('load_definitio
       'a with-shelf place does not reuse the earlier softened definition')
 panel_src = File.read(File.join(base, 'ui/dialog.rb'))
 check(panel_src.include?('set_html') && !panel_src.include?('dlg.set_file') &&
-      panel_src.include?('v0195'),
+      panel_src.include?('v0196'),
       'the panel is read from disk again so SketchUp 2027 cannot keep the old buttons')
 check(File.read(File.join(base, 'ui/dialog.html')).include?('Cache-Control'),
       'the panel asks SketchUp not to reuse a cached page')

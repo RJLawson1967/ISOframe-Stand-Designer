@@ -21,7 +21,12 @@ module ISOframe
           KEY_FROM_LEFT = 'fabric_screen_holder_from_left_mm'
           KEY_WALL = 'fabric_screen_holder_wall_pid'
           KEY_HEIGHT = 'fabric_screen_holder_height'
+          KEY_FOOT = 'fabric_screen_foot'
+          KEY_FOOT_WALL = 'fabric_screen_foot_wall_pid'
+          KEY_FOOT_X = 'fabric_screen_foot_x_mm'
+          KEY_FOOT_SCREEN = 'fabric_screen_foot_screen_pid'
           INSTANCE_NAME = 'ISOframe Fabric Screen Holder'
+          FOOT_NAME = 'ISOframe Fabric Screen Foot'
 
           # The drawings sit on the 10 mm floorspace. The wall's local Z 0 is
           # that same floor, so the holder drops by the floor thickness.
@@ -150,16 +155,62 @@ module ISOframe
             Constants::HALF_POST_MM + Constants::GRAPHIC_FRONT_CLEARANCE_MM + Constants::GRAPHIC_THICKNESS_MM
           end
 
+          def slide_kind?(kind)
+            kind.to_s == 'double' || kind.to_s == 'single'
+          end
+
+          # 180° about the upright holder's own centre. Double and single
+          # were facing the wrong way. Post mount is not turned.
+          def spun_points(points)
+            return points if points.nil? || points.size < 2
+            xs = points.map { |p| p[0].to_f }
+            ys = points.map { |p| p[1].to_f }
+            cx = (xs.min + xs.max) / 2.0
+            cy = (ys.min + ys.max) / 2.0
+            points.map { |p| [(2.0 * cx) - p[0].to_f, (2.0 * cy) - p[1].to_f, p[2].to_f] }
+          end
+
+          def spin_transform(points)
+            xs = points.map { |p| p[0].to_f }
+            ys = points.map { |p| p[1].to_f }
+            cx = (xs.min + xs.max) / 2.0
+            cy = (ys.min + ys.max) / 2.0
+            Geom::Transformation.rotation(
+              Geom::Point3d.new(cx, cy, 0),
+              Geom::Vector3d.new(0, 0, 1),
+              Math::PI
+            )
+          end
+
+          # The 37 mm post is the highest part of the holder. Its Y centre
+          # is the plane that must match the wall posts.
+          def post_centre_y_mm(points)
+            return 0.0 if points.nil? || points.size < 2
+            zmax = points.map { |p| p[2].to_f }.max
+            tol = 1.0.mm
+            top = points.select { |p| p[2].to_f >= zmax - tol }
+            top = points if top.size < 2
+            ys = top.map { |p| p[1].to_f }
+            ((ys.min + ys.max) / 2.0) / 1.mm
+          end
+
           def local_transform(points, kind, x_mm)
-            cx = centre_x_mm(points)
+            posed = slide_kind?(kind) ? spun_points(points) : points
+            cx = centre_x_mm(posed)
             dx = (x_mm.to_f - cx).mm
             dy = 0.0
             if kind.to_s == 'postmount'
-              _xmin, _xmax, ymin, = span_mm(points)
+              _xmin, _xmax, ymin, = span_mm(posed)
               dy = (graphic_front_mm - ymin).mm
+            elsif slide_kind?(kind)
+              # After the turn the post is still forward of the wall.
+              # Move it back until it shares the wall-post plane, Y = 0.
+              dy = (0.0 - post_centre_y_mm(posed)).mm
             end
             dz = -DRAWING_FLOOR_MM.mm
-            Geom::Transformation.translation(Geom::Vector3d.new(dx, dy, dz))
+            shift = Geom::Transformation.translation(Geom::Vector3d.new(dx, dy, dz))
+            return shift unless slide_kind?(kind)
+            shift * spin_transform(points)
           end
 
           def world_transform(wall, points, kind, x_mm, src)
@@ -191,6 +242,7 @@ module ISOframe
               if kind == 'postmount'
                 x = nearest_mid_post_mm(Attributes.get(ent, KEY_X).to_f, width)
                 if x.nil?
+                  erase_post_foot!(model, ent)
                   ent.erase!
                   next
                 end
@@ -202,6 +254,7 @@ module ISOframe
               ent.transformation = world_transform(wall, points, kind, x, src)
               Attributes.set(ent, KEY_X, x)
               Attributes.set(ent, KEY_HEIGHT, Geometry.wall_height_key(wall))
+              sync_post_foot!(model, wall, ent, x) if kind == 'postmount'
             end
           rescue StandardError => e
             puts "[ISOframe][Fabric] screen holder follow failed: #{e.message}"
@@ -253,6 +306,86 @@ module ISOframe
             model.selection.clear
             model.selection.add(inst)
             watch_wall!(wall)
+          end
+
+          def foot_on_wall?(ent, wall)
+            return false unless ent && ent.valid?
+            return false unless Attributes.get(ent, KEY_FOOT).to_s == '1'
+            Attributes.get(ent, KEY_FOOT_WALL).to_s == SideFeet.pid_of(wall)
+          end
+
+          def find_post_foot(model, screen)
+            want = SideFeet.pid_of(screen)
+            return nil if want.empty?
+            model.active_entities.grep(Sketchup::ComponentInstance).find do |ent|
+              ent.valid? && Attributes.get(ent, KEY_FOOT).to_s == '1' &&
+                Attributes.get(ent, KEY_FOOT_SCREEN).to_s == want
+            end
+          end
+
+          def link_post_foot!(foot, screen)
+            return unless foot && foot.valid? && screen && screen.valid?
+            Attributes.set(foot, KEY_FOOT_SCREEN, SideFeet.pid_of(screen))
+          end
+
+          def erase_post_foot!(model, screen)
+            foot = find_post_foot(model, screen)
+            foot.erase! if foot && foot.valid?
+          rescue StandardError
+            nil
+          end
+
+          def pose_post_foot!(foot, wall, x_mm)
+            loaded = MidFeet.load_foot(wall.model, 'single')
+            return unless loaded && foot && foot.valid?
+            _defn, src = loaded
+            points = SideFeet.points_of(foot.definition, src)
+            return if points.size < 2
+            local = SideFeet.slot_transform(points, :single, x_mm)
+            foot.transformation = wall.transformation * local * src
+            Attributes.set(foot, KEY_FOOT_X, x_mm)
+            width = Geometry.wall_local_width_mm(wall)
+            Attributes.set(foot, MidFeet::KEY_X, x_mm)
+            Attributes.set(foot, MidFeet::KEY_FROM_LEFT, MidFeet.from_left_mm(width, x_mm))
+          end
+
+          # Single-sided mid foot under the post-mount screen. Same drawing
+          # and the same slot as Mid Single. Wall height does not change it.
+          def add_post_foot!(model, wall, x_mm)
+            loaded = MidFeet.load_foot(model, 'single')
+            raise 'Could not find the single-sided foot.' unless loaded
+            defn, src = loaded
+            points = SideFeet.points_of(defn, src)
+            raise 'The single-sided foot has no geometry to place.' if points.size < 2
+            SideFeet.soften_placed!(defn)
+            SideFeet.paint_support!(defn)
+            local = SideFeet.slot_transform(points, :single, x_mm)
+            foot = model.active_entities.add_instance(defn, wall.transformation * local * src)
+            foot.name = FOOT_NAME
+            mat = SideFeet.support_material(model)
+            foot.material = mat if mat
+            width = Geometry.wall_local_width_mm(wall)
+            Attributes.set_many(foot, {
+              MidFeet::KEY_FLAG => '1',
+              MidFeet::KEY_KIND => 'single',
+              MidFeet::KEY_X => x_mm,
+              MidFeet::KEY_FROM_LEFT => MidFeet.from_left_mm(width, x_mm),
+              MidFeet::KEY_WALL => SideFeet.pid_of(wall),
+              KEY_FOOT => '1',
+              KEY_FOOT_WALL => SideFeet.pid_of(wall),
+              KEY_FOOT_X => x_mm
+            })
+            foot
+          end
+
+          def sync_post_foot!(model, wall, screen, x_mm)
+            foot = find_post_foot(model, screen)
+            if foot && foot.valid?
+              pose_post_foot!(foot, wall, x_mm)
+            else
+              foot = add_post_foot!(model, wall, x_mm)
+            end
+            link_post_foot!(foot, screen)
           end
 
           class SlideTool
@@ -416,6 +549,7 @@ module ISOframe
               @open = true
               @inst = model.active_entities.add_instance(@defn, transform_at(@x))
               @inst.name = INSTANCE_NAME
+              @foot = ScreenHolders.add_post_foot!(model, @wall, @x)
               Sketchup.status_text =
                 'Move to a mid post. Click to place. Esc cancels.'
             rescue StandardError => e
@@ -452,6 +586,7 @@ module ISOframe
               return unless snapped
               @x = snapped
               @inst.transformation = transform_at(@x)
+              ScreenHolders.pose_post_foot!(@foot, @wall, @x) if @foot && @foot.valid?
               view.invalidate
             end
 
@@ -495,7 +630,9 @@ module ISOframe
               end
               @x = snapped
               @inst.transformation = transform_at(@x)
+              ScreenHolders.pose_post_foot!(@foot, @wall, @x) if @foot && @foot.valid?
               ScreenHolders.commit_holder!(model, @wall, @inst, 'postmount', @x)
+              ScreenHolders.link_post_foot!(@foot, @inst)
               model.commit_operation
               @open = false
               @committed = true
