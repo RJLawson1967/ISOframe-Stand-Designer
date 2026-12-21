@@ -135,9 +135,14 @@ module ISOframe
             end
             path = MeshImport.model_path!(spec[:skp])
             root = model.definitions.load(path)
-            raise "Could not load #{spec[:skp]}" unless root
+            if !root || (root.respond_to?(:valid?) && !root.valid?)
+              root = model.definitions.load(MeshImport.fresh_copy_path(path))
+            end
+            raise "Could not load #{spec[:skp]}" unless root && (!root.respond_to?(:valid?) || root.valid?)
             found = find_base(root.entities, Geom::Transformation.new)
             raise "No mid foot component in #{spec[:skp]}" unless found
+            defn, = found
+            raise "No mid foot component in #{spec[:skp]}" if defn.respond_to?(:valid?) && !defn.valid?
             @loaded[spec[:skp]] = found
             found
           end

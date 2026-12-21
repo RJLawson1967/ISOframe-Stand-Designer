@@ -192,19 +192,42 @@ module ISOframe
             cached = @loaded[spec[:skp]]
             if cached
               defn, = cached
-              # Deleting the last holder can purge the definition. A cached
-              # reference to that deleted definition must not be reused.
+              # Deleting the last holder, or purging unused drawings after a
+              # wall is turned, can delete the definition. Do not reuse it.
               return cached if definition_live?(defn)
               @loaded.delete(spec[:skp])
-              @drawn_top.delete(spec[:skp]) if @drawn_top
             end
-            root = MeshImport.load_definition!(model, spec[:skp])
-            raise "Could not load #{spec[:skp]}" unless root
-            found = find_holder(root.entities, Geom::Transformation.new)
-            raise "No screen holder in #{spec[:skp]}" unless found
+            found = read_holder!(model, spec[:skp], false)
+            unless found && definition_live?(found[0])
+              found = read_holder!(model, spec[:skp], true)
+            end
+            raise "No screen holder in #{spec[:skp]}" unless found && definition_live?(found[0])
             @loaded[spec[:skp]] = found
             remember_drawn_top!(kind, found[0], found[1])
             found
+          end
+
+          # fresh true loads a new copy so SketchUp cannot hand back a
+          # definition that was deleted after the wall was turned.
+          def read_holder!(model, filename, fresh)
+            path = MeshImport.model_path!(filename)
+            path = fresh_holder_copy(path) if fresh
+            root = model.definitions.load(fresh ? path : MeshImport.fresh_copy_path(path))
+            return nil unless definition_live?(root)
+            find_holder(root.entities, Geom::Transformation.new)
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] screen holder load failed: #{e.message}"
+            nil
+          end
+
+          def fresh_holder_copy(path)
+            require 'fileutils'
+            require 'tmpdir'
+            dir = File.join(Dir.tmpdir, 'isoframe-skp', 'holders')
+            FileUtils.mkdir_p(dir)
+            dest = File.join(dir, "#{File.basename(path, '.skp')}-#{Time.now.to_i}-#{rand(100000)}.skp")
+            FileUtils.cp(path, dest)
+            dest
           end
 
           def remember_drawn_top!(kind, defn, src)
@@ -227,6 +250,7 @@ module ISOframe
             return nil if entities.nil? || depth > 12
             entities.each do |ent|
               next unless SideFeet.group_or_instance?(ent)
+              next unless definition_live?(ent.definition)
               label = SideFeet.foot_label(ent)
               child_tr = parent_tr * ent.transformation
               return [ent.definition, child_tr] if holder_label?(label)
@@ -326,7 +350,30 @@ module ISOframe
           end
 
           def world_transform(wall, points, kind, x_mm, src)
+            # The wall may face any way in plan. The screen uses that same turn.
             wall.transformation * local_transform(points, kind, x_mm) * src
+          end
+
+          # Load again if the cached drawing was deleted, then place it on
+          # the wall's current orientation.
+          def add_holder_instance!(model, wall, kind, x_mm)
+            loaded = load_holder(model, kind)
+            raise 'Could not find that screen holder.' unless loaded
+            defn, src = loaded
+            points = upright_points(defn, src)
+            raise 'That screen holder has no geometry to place.' if points.size < 2
+            tr = world_transform(wall, points, kind, x_mm, src)
+            begin
+              model.active_entities.add_instance(defn, tr)
+            rescue StandardError
+              @loaded.delete(KINDS[kind.to_s][:skp]) if @loaded && KINDS[kind.to_s]
+              loaded = load_holder(model, kind)
+              raise 'Could not find that screen holder.' unless loaded
+              defn, src = loaded
+              points = upright_points(defn, src)
+              tr = world_transform(wall, points, kind, x_mm, src)
+              model.active_entities.add_instance(defn, tr)
+            end
           end
 
           def station_mm(wall, world_point, width_mm, half_mm)
@@ -520,7 +567,14 @@ module ISOframe
                 return
               end
               @defn, @src = loaded
-              @points = ScreenHolders.upright_points(@defn, @src)
+              begin
+                @points = ScreenHolders.upright_points(@defn, @src)
+              rescue StandardError
+                @loaded_retry = ScreenHolders.load_holder(model, @kind)
+                raise unless @loaded_retry
+                @defn, @src = @loaded_retry
+                @points = ScreenHolders.upright_points(@defn, @src)
+              end
               if @points.size < 2
                 UI.messagebox('That screen holder has no geometry to place.')
                 @committed = true
@@ -532,7 +586,7 @@ module ISOframe
               @x = ScreenHolders.clamp_station(@width / 2.0, @width, @half)
               model.start_operation('Fabric Screen Holder', true)
               @open = true
-              @inst = model.active_entities.add_instance(@defn, transform_at(@x))
+              @inst = ScreenHolders.add_holder_instance!(model, @wall, @kind, @x)
               @inst.name = INSTANCE_NAME
               Sketchup.status_text =
                 'Slide the screen holder along the wall. Click to place. Esc cancels.'
@@ -651,7 +705,14 @@ module ISOframe
                 return
               end
               @defn, @src = loaded
-              @points = ScreenHolders.upright_points(@defn, @src)
+              begin
+                @points = ScreenHolders.upright_points(@defn, @src)
+              rescue StandardError
+                retried = ScreenHolders.load_holder(model, 'postmount')
+                raise unless retried
+                @defn, @src = retried
+                @points = ScreenHolders.upright_points(@defn, @src)
+              end
               if @points.size < 2
                 UI.messagebox('That screen holder has no geometry to place.')
                 @committed = true
@@ -661,7 +722,7 @@ module ISOframe
               @x = @mids.first
               model.start_operation('Fabric Screen Holder', true)
               @open = true
-              @inst = model.active_entities.add_instance(@defn, transform_at(@x))
+              @inst = ScreenHolders.add_holder_instance!(model, @wall, 'postmount', @x)
               @inst.name = INSTANCE_NAME
               @foot = ScreenHolders.add_post_foot!(model, @wall, @x)
               Sketchup.status_text =
