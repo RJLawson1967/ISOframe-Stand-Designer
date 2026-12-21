@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 # Fixed frame modules. Same fabric wall geometry and layout, including the
-# rail heights and the bracing beam heights. The frame is not expandable:
-# height and width are chosen before it is placed, and Frame Size leaves it.
+# rail heights and the bracing beam heights. The width stays as placed.
+# After placement the height can change to Midi, Maxi, Super-Maxi, or Ultra-Maxi.
 
 module ISOframe
   module StandDesigner

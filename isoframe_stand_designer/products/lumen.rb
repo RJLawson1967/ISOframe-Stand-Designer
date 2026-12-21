@@ -31,7 +31,7 @@ module ISOframe
 
         def run_place_midi!
           return unless License.require_active!
-          Sketchup.active_model.select_tool(RightPlaceTool.new)
+          Sketchup.active_model.select_tool(PlaceTool.new)
           true
         end
 
