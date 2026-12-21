@@ -1,8 +1,9 @@
 # frozen_string_literal: true
 # Click floorspace to place a Fabric Midi starter (900 × 2270). No flex.
-# v0.1.199: the first wall stays where he clicks. Each later wall joins the
-# right-hand side of the previous wall, using that wall's current position
-# and orientation. Internal, external, and straight Join are unchanged.
+# v0.1.200: every wall stays where he clicks. A later wall does not join
+# the previous wall on place. He selects both walls and chooses the join.
+# The earlier wall stays put. The later wall moves onto the earlier wall's
+# right-hand side. Internal, external, and straight Join geometry is unchanged.
 
 module ISOframe
   module StandDesigner
@@ -39,37 +40,22 @@ module ISOframe
             fabric_walls(model).map { |w| place_seq(w) }.max.to_i + 1
           end
 
-          # Last wall placed, or the newest wall if this model has no place order yet.
-          def previous_wall(model)
-            walls = fabric_walls(model)
-            return nil if walls.empty?
-            walls.max_by { |w| [place_seq(w), w.persistent_id.to_i] }
-          end
-
-          def tip_near?(a, b, tol_mm = 2.0)
-            a.distance(b) <= tol_mm.mm
+          # Earlier wall first. Place order wins. Walls from before this order
+          # use the lower persistent id as the earlier wall.
+          def earlier_wall?(a, b)
+            sa = place_seq(a)
+            sb = place_seq(b)
+            return sa < sb if sa != sb && sa > 0 && sb > 0
+            return true if sa > 0 && sb <= 0
+            return false if sb > 0 && sa <= 0
+            a.persistent_id.to_i <= b.persistent_id.to_i
           rescue StandardError
-            false
+            true
           end
 
-          # The free right-hand end of the run that starts at `wall`.
-          # Tips are read from each wall's current transform.
-          def right_anchor(model, wall)
-            return nil unless wall && wall.valid?
-            seen = {}
-            current = wall
-            while current && current.valid? && !seen[current.entityID]
-              seen[current.entityID] = true
-              tip = Geometry.viewer_right_tip_world(current)
-              nxt = fabric_walls(model).find do |other|
-                next false if other.entityID == current.entityID || seen[other.entityID]
-                tip_near?(Geometry.viewer_left_tip_world(other), tip) ||
-                  tip_near?(Geometry.viewer_right_tip_world(other), tip)
-              end
-              break unless nxt
-              current = nxt
-            end
-            current
+          def order_for_join(wall_a, wall_b)
+            return [wall_a, wall_b] if earlier_wall?(wall_a, wall_b)
+            [wall_b, wall_a]
           end
 
           def write_wall_attrs!(inst, width, height, seq)
@@ -86,35 +72,19 @@ module ISOframe
             })
           end
 
-          # Place one Midi wall. The first wall uses `point`. Each later wall
-          # is joined straight onto the previous wall's current right-hand side.
+          # Place one Midi wall at the click. It does not join another wall.
           def place_wall!(model, point)
             width = Fabric::Constants::STARTER_WIDTH_MM
             height = Fabric::Constants::DEFAULT_HEIGHT
             Fabric::Geometry.purge_unused_fabric_defs!(model)
             defn = Fabric::Geometry.definition_for!(model, width, height)
-            prev = previous_wall(model)
-            anchor = prev ? right_anchor(model, prev) : nil
-            origin = if anchor && anchor.valid?
-                       Fabric::Geometry.viewer_right_tip_world(anchor)
-                     else
-                       Geom::Point3d.new(point.x, point.y, Floorspace.module_base_z(model))
-                     end
+            origin = Geom::Point3d.new(point.x, point.y, Floorspace.module_base_z(model))
             tr = Fabric::Geometry.placement_transform(origin)
             inst = model.active_entities.add_instance(defn, tr)
             inst.name = Fabric::Constants::INSTANCE_NAME
             write_wall_attrs!(inst, width, height, next_seq(model))
             Constraints.mark_floor_slide!(inst)
             Constraints.snap_floor_sitting_to_floor!(inst)
-            if anchor && anchor.valid?
-              joined = Fabric::Geometry.join_walls_at_type!(
-                anchor, inst,
-                join_type: Fabric::Constants::JOIN_TYPE_STRAIGHT_180,
-                end_a: :right,
-                end_b: :left
-              )
-              raise 'Could not join the new wall to the right of the previous wall.' unless joined
-            end
             inst
           end
         end
@@ -165,14 +135,8 @@ module ISOframe
           private
 
           def update_status
-            model = Sketchup.active_model
-            if Place.previous_wall(model)
-              Sketchup.status_text =
-                'Fabric: click to join the next Midi wall to the right of the previous wall. Esc cancels.'
-            else
-              Sketchup.status_text =
-                'Fabric: click floorspace to place Midi starter (900 × 2270 mm). Esc cancels.'
-            end
+            Sketchup.status_text =
+              'Fabric: click floorspace to place Midi starter (900 × 2270 mm). Esc cancels.'
           end
 
           def place_at(point)
@@ -184,11 +148,8 @@ module ISOframe
               inst = Place.place_wall!(model, point)
               model.selection.clear
               model.selection.add(inst)
-              Sketchup.status_text = if Place.fabric_walls(model).size > 1
-                                       'Fabric wall joined on the right — set height and width. Cancel keeps this size.'
-                                     else
-                                       'Fabric Midi 900×2270 placed — set height and width. Cancel keeps this size.'
-                                     end
+              Sketchup.status_text =
+                'Fabric Midi 900×2270 placed — set height and width. Cancel keeps this size.'
               model.commit_operation
               schedule_frame_size(inst)
             rescue StandardError => e

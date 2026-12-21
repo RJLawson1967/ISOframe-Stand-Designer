@@ -4478,7 +4478,7 @@ check(counter_src.include?('shelf v195') && counter_src.include?('load_definitio
       'a with-shelf place does not reuse the earlier softened definition')
 panel_src = File.read(File.join(base, 'ui/dialog.rb'))
 check(panel_src.include?('set_html') && !panel_src.include?('dlg.set_file') &&
-      panel_src.include?('v0199'),
+      panel_src.include?('v0200'),
       'the panel is read from disk again so SketchUp 2027 cannot keep the old buttons')
 check(File.read(File.join(base, 'ui/dialog.html')).include?('Cache-Control'),
       'the panel asks SketchUp not to reuse a cached page')
@@ -4525,11 +4525,10 @@ check(pdf.include?('800') && pdf.include?('2200'),
 check(pdf.include?('Front') && pdf.include?('/Im1'),
       'P1 the PDF includes the views drawn from the model')
 
-# ---- v0.1.199 right-hand place ------------------------------------------
+# ---- v0.1.200 place stays put; join is chosen afterwards ----------------
 load File.join(base, 'products/fabric/place_tool.rb')
-load File.join(base, 'products/lumen_right_place.rb')
+load File.join(base, 'products/fabric/join_tool.rb')
 FP = ISOframe::StandDesigner::Products::Fabric::Place
-LR = ISOframe::StandDesigner::Products::Lumen::RightPlace
 
 def yaw_instance!(inst, deg)
   a = deg * Math::PI / 180.0
@@ -4550,11 +4549,20 @@ check((first.transformation.origin.x - 1200.mm).abs < 0.2.mm &&
 held_first = first.transformation
 second = FP.place_wall!($model, pt(9000, 9000))
 check(second && second.valid?, 'the second fabric wall is placed')
-check(tr_close?(held_first, first.transformation), 'the first fabric wall stays put when the next wall joins')
+check(tr_close?(held_first, first.transformation), 'the first fabric wall stays put when the next wall is placed')
+check((second.transformation.origin.x - 9000.mm).abs < 0.2.mm &&
+      (second.transformation.origin.y - 9000.mm).abs < 0.2.mm,
+      'the second fabric wall stays where he clicks')
+check(run_gap_mm(first, :right, second).abs > 1.0,
+      'placing the second fabric wall does not join it to the first')
+earlier, later = FP.order_for_join(second, first)
+check(earlier.entityID == first.entityID && later.entityID == second.entityID,
+      'the earlier fabric wall is the one placed first')
+check(FG.join_walls_at_type!(earlier, later, join_type: FC::JOIN_TYPE_STRAIGHT_180, end_a: :right, end_b: :left),
+      'a chosen straight join attaches the later wall')
+check(tr_close?(held_first, first.transformation), 'the earlier fabric wall stays put when the later wall joins')
 check(run_gap_mm(first, :right, second).abs < 0.3,
-      "the second fabric wall joins the right of the first (#{run_gap_mm(first, :right, second).to_f.round(2)} mm)")
-check(axis_dot(second.transformation.xaxis, first.transformation.xaxis) > 0.999,
-      'the second fabric wall follows the first wall orientation')
+      "the later fabric wall joins the right of the earlier wall (#{run_gap_mm(first, :right, second).to_f.round(2)} mm)")
 
 clear_all!
 first = FP.place_wall!($model, pt(0, 0))
@@ -4562,31 +4570,43 @@ yaw_instance!(first, 90.0)
 moved = first.transformation
 second = FP.place_wall!($model, pt(4000, 4000))
 check(tr_close?(moved, first.transformation), 'a turned first fabric wall stays where he moved it')
+check((second.transformation.origin.x - 4000.mm).abs < 0.2.mm &&
+      (second.transformation.origin.y - 4000.mm).abs < 0.2.mm,
+      'after a turn the next fabric wall still stays where he clicks')
+check(FG.join_walls_at_type!(first, second, join_type: FC::JOIN_TYPE_STRAIGHT_180, end_a: :right, end_b: :left),
+      'after a turn the chosen join still uses the earlier wall')
+check(tr_close?(moved, first.transformation), 'the turned earlier wall stays put when the later wall joins')
 check(run_gap_mm(first, :right, second).abs < 0.3,
-      "after a turn the next fabric wall still joins the current right (#{run_gap_mm(first, :right, second).to_f.round(2)} mm)")
+      "after a turn the later wall joins the current right (#{run_gap_mm(first, :right, second).to_f.round(2)} mm)")
 check(axis_dot(second.transformation.yaxis, first.transformation.yaxis) > 0.999,
-      'after a turn the next fabric wall matches the current wall orientation')
+      'after a turn the later fabric wall matches the current wall orientation')
 third = FP.place_wall!($model, pt(-2000, 5000))
+check((third.transformation.origin.x - (-2000).mm).abs < 0.2.mm &&
+      (third.transformation.origin.y - 5000.mm).abs < 0.2.mm,
+      'the third fabric wall stays where he clicks')
+check(FG.join_walls_at_type!(second, third, join_type: FC::JOIN_TYPE_STRAIGHT_180, end_a: :right, end_b: :left),
+      'the third fabric wall joins when he chooses the join')
 check(run_gap_mm(second, :right, third).abs < 0.3,
       'the third fabric wall joins the right of the second, in order')
 
 clear_all!
-lm1 = LR.place_module!($model, pt(300, 200))
+lm1 = L::Geometry.place_module!($model, pt(300, 200))
 check((lm1.transformation.origin.x - 300.mm).abs < 0.2.mm &&
       (lm1.transformation.origin.y - 200.mm).abs < 0.2.mm,
       'the first Lumen stays where he clicks')
 yaw_instance!(lm1, 90.0)
 held_l = lm1.transformation
-lm2 = LR.place_module!($model, pt(8000, 1000))
+lm2 = L::Geometry.place_module!($model, pt(8000, 1000))
 check(tr_close?(held_l, lm1.transformation), 'a turned Lumen stays where he moved it')
-gap_l = begin
-  tip = L::Geometry.viewer_right_tip_world(lm1)
-  tips = [L::Geometry.viewer_left_tip_world(lm2), L::Geometry.viewer_right_tip_world(lm2)]
-  tips.map { |t| t.distance(tip) }.min * 25.4
-end
-check(gap_l < 0.3, "after a turn the next Lumen joins the current right (#{gap_l.round(2)} mm)")
-check(axis_dot(lm2.transformation.yaxis, lm1.transformation.yaxis) > 0.999,
-      'after a turn the next Lumen matches the current module orientation')
+check((lm2.transformation.origin.x - 8000.mm).abs < 0.2.mm &&
+      (lm2.transformation.origin.y - 1000.mm).abs < 0.2.mm,
+      'the next Lumen stays where he clicks')
+check(File.read(File.join(base, 'products/lumen.rb')).include?('PlaceTool.new') &&
+      !File.read(File.join(base, 'products/lumen.rb')).include?('RightPlaceTool.new'),
+      'placing a Lumen does not auto-join it')
+check(File.read(File.join(base, 'products/fabric/join_tool.rb')).include?('Place.order_for_join') &&
+      File.read(File.join(base, 'products/fabric/join_tool.rb')).include?('@end_a = :right'),
+      'a fabric join keeps the earlier wall and uses its right-hand side')
 
 clear_all!
 wv = new_wave(0, 0)
@@ -4674,9 +4694,30 @@ second_f = FF.place!($model, pt(8000, 8000), 'midi', 500)
 check(tr_close?(held_f, first_f.transformation), 'the first fixed frame stays put when the next one joins')
 check(run_gap_mm(first_f, :right, second_f).abs < 0.3,
       "the next fixed frame joins the right of the previous one (#{run_gap_mm(first_f, :right, second_f).to_f.round(2)} mm)")
-check(File.read(File.join(base, 'products/fabric/frame_size.rb')).include?('A fixed frame module stays at the height and width chosen when it was placed.'),
-      'Frame Size does not expand a fixed frame')
+check(File.read(File.join(base, 'products/fabric/frame_size.rb')).include?('apply_height_to_all!'),
+      'Frame Size can change the height of highlighted frames together')
 check((FG.wall_local_width_mm(first_f) - 500.0).abs < 0.01, 'the fixed frame width stays at the chosen size')
+FSZ = ISOframe::StandDesigner::Products::Fabric::FrameSize
+check(FSZ.apply_height!(first_f, 'maxi'), 'a fixed frame height can change after it is placed')
+check(FG.wall_height_key(first_f) == 'maxi', 'the fixed frame takes the new height')
+check((FG.wall_local_width_mm(first_f) - 500.0).abs < 0.01, 'changing height keeps the fixed frame width')
+maxi_posts = first_f.definition.entities.grep(Sketchup::Group).select { |g| g.name.to_s.start_with?(FC::GROUP_BRACE) }
+check(maxi_posts.size == FC::BRACE_Z_MM['maxi'].size, 'the taller fixed frame uses the Maxi fabric braces')
+wall_h = FP.place_wall!($model, pt(1500, 1500))
+$model.define_singleton_method(:start_operation) { |*_| true }
+$model.define_singleton_method(:commit_operation) { true }
+$model.define_singleton_method(:abort_operation) { true }
+sel = []
+sel.define_singleton_method(:clear) { replace([]) }
+sel.define_singleton_method(:add) { |ent| push(ent) }
+$model.define_singleton_method(:selection) { sel }
+Sketchup.define_singleton_method(:status_text=) { |_text| true }
+check(FSZ.apply_height_to_all!([first_f, wall_h], 'super_maxi'), 'one height change updates a fixed frame and a fabric wall together')
+check(FG.wall_height_key(first_f) == 'super_maxi' && FG.wall_height_key(wall_h) == 'super_maxi',
+      'every highlighted frame takes the chosen height')
+check((FG.wall_local_width_mm(first_f) - 500.0).abs < 0.01 &&
+      (FG.wall_local_width_mm(wall_h) - 900.0).abs < 0.01,
+      'the shared height change keeps each placed width')
 
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)

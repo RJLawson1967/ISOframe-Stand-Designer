@@ -117,11 +117,12 @@ module ISOframe
             a = walls[0]
             b = walls[1]
             return unless a && a.valid? && b && b.valid?
-            end_a, end_b = Fabric::Geometry.best_mating_ends(a, b)
+            # Earlier wall stays. Later wall moves onto the earlier wall's right.
+            a, b = Place.order_for_join(a, b)
             @wall_a = a
             @wall_b = b
-            @end_a = end_a
-            @end_b = end_b
+            @end_a = :right
+            @end_b = :left
             # Defer finish_join until tool is fully active — start_operation during
             # activate is a common first-attempt fail (second click then works).
             UI.start_timer(0.0, false) do
@@ -180,6 +181,13 @@ module ISOframe
             if @join_type == Fabric::Constants::JOIN_TYPE_STRAIGHT_180
               Fabric::Geometry.drop_selected_fabric_joins!(model)
             end
+            earlier, later = Place.order_for_join(@wall_a, @wall_b)
+            later_end = later.entityID == @wall_b.entityID ? @end_b : @end_a
+            later_end = :left if later_end.nil?
+            @wall_a = earlier
+            @wall_b = later
+            @end_a = :right
+            @end_b = later_end
             model.start_operation("Fabric Join #{type_label}", true)
             begin
               join = Fabric::Geometry.join_walls_at_type!(

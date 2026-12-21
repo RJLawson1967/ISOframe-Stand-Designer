@@ -26,11 +26,38 @@ module ISOframe
             walls = fabric_walls_in_selection(model)
             if walls.empty?
               UI.messagebox(
-                'Select a Fabric wall (blue frame), then Frame Size.'
+                'Select a Fabric wall or a fixed frame module, then Frame Size.'
               )
               return false
             end
-            prompt_wall!(walls.first, count: walls.size)
+            # Several walls, or any fixed frame: change height only.
+            # Each piece keeps the width it already has.
+            if walls.size > 1 || walls.any? { |w| defined?(FixedFrame) && FixedFrame.fixed?(w) }
+              return prompt_height_for!(walls)
+            end
+            prompt_wall!(walls.first, count: 1)
+          end
+
+          # Height only. Every highlighted fabric wall and fixed frame takes it.
+          def prompt_height_for!(walls)
+            walls = Array(walls).select { |w| w && w.valid? }
+            return false if walls.empty?
+            cur_label = label_for_height(Fabric::Geometry.wall_height_key(walls.first))
+            labels = HEIGHT_CHOICES.map { |_, lab| lab }
+            title = walls.size <= 1 ? 'Fixed frame height' : "Height (#{walls.size} selected)"
+            input = UI.inputbox(
+              ['Height'],
+              [cur_label],
+              [labels.join('|')],
+              title
+            )
+            return false unless input
+            height_key = height_key_from_label(input[0])
+            unless height_key
+              UI.messagebox("Unknown height: #{input[0]}")
+              return false
+            end
+            apply_height_to_all!(walls, height_key)
           end
 
           # One wall, already chosen. Cancel leaves the size it has.
@@ -38,8 +65,7 @@ module ISOframe
             return false unless License.require_active!
             return false unless wall && wall.valid?
             if defined?(FixedFrame) && FixedFrame.fixed?(wall)
-              UI.messagebox('A fixed frame module stays at the height and width chosen when it was placed.')
-              return false
+              return prompt_height_for!([wall])
             end
             cur_h = Fabric::Geometry.wall_height_key(wall)
             cur_w = Fabric::Geometry.wall_local_width_mm(wall).to_i
@@ -123,6 +149,65 @@ module ISOframe
               UI.messagebox("Fabric Frame Size failed:\n#{e.message}")
               false
             end
+          end
+
+          # Change height and keep each piece's current width.
+          # A fixed frame is rebuilt at that same width. It is not expanded.
+          def apply_height_to_all!(walls, height_key)
+            height = height_key.to_s
+            height = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(height)
+            walls = Array(walls).select { |w| w && w.valid? }
+            return false if walls.empty?
+            model = walls.first.model
+            model.start_operation('Fabric Height', true)
+            begin
+              walls.each { |wall| apply_height!(wall, height) }
+              model.selection.clear
+              walls.each { |wall| model.selection.add(wall) if wall.valid? }
+              Sketchup.status_text =
+                "Height → #{label_for_height(height)} on #{walls.size} " \
+                "#{walls.size == 1 ? 'frame' : 'frames'}. Widths stay as placed."
+              model.commit_operation
+              true
+            rescue StandardError => e
+              model.abort_operation
+              UI.messagebox("Height change failed:\n#{e.message}")
+              false
+            end
+          end
+
+          def apply_height!(wall, height_key)
+            return false unless wall && wall.valid?
+            height = height_key.to_s
+            height = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(height)
+            width = Fabric::Geometry.wall_local_width_mm(wall)
+            fixed = defined?(FixedFrame) && FixedFrame.fixed?(wall)
+            wall.make_unique if wall.respond_to?(:make_unique)
+            if fixed
+              Fabric::Geometry.rebuild_fixed!(wall.definition, width, height)
+            else
+              width = Fabric::Geometry.snap_width_mm(width)
+              Fabric::Geometry.rebuild!(wall.definition, width, height)
+              Fabric::Geometry.ensure_definition_name!(wall.definition, width, height)
+            end
+            Attributes.set(wall, ::ISOframe::StandDesigner::Constants::KEY_HEIGHT, height)
+            Attributes.set(
+              wall,
+              ::ISOframe::StandDesigner::Constants::KEY_FABRIC_WIDTH_MM,
+              width.to_f
+            )
+            if Fabric::Geometry.rear_graphic_enabled?(wall)
+              Fabric::Geometry.ensure_rear_graphic_on_definition!(
+                wall.definition, width, height
+              )
+            end
+            Constraints.mark_floor_slide!(wall)
+            Constraints.snap_floor_sitting_to_floor!(wall)
+            Fabric::Geometry.sync_joins_for_wall_height!(wall)
+            if defined?(ScreenHolders) && ScreenHolders.respond_to?(:sync_wall!)
+              ScreenHolders.sync_wall!(wall)
+            end
+            true
           end
 
           def label_for_height(key)
