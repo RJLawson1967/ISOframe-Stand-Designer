@@ -31,6 +31,8 @@ module ISOframe
           # The drawings sit on the 10 mm floorspace. The wall's local Z 0 is
           # that same floor, so the holder drops by the floor thickness.
           DRAWING_FLOOR_MM = 10.0
+          # The holder drawings are the 2270 mm media post. Midi is that height.
+          DRAWING_HEIGHT_MM = 2270.0
 
           KINDS = {
             'double' => { skp: SKP_DOUBLE, slide: true }.freeze,
@@ -92,6 +94,91 @@ module ISOframe
             1.0
           end
 
+          # How far the mount posts move when the wall leaves the drawn 2270 mm.
+          # Midi stays at the drawing. The screen itself is not moved.
+          def post_rise_mm(wall_height_mm)
+            wall_height_mm.to_f - DRAWING_HEIGHT_MM
+          end
+
+          def fit_posts_to_wall!(inst, src, kind, wall)
+            return unless inst && inst.valid? && slide_kind?(kind)
+            return unless wall && wall.valid? && src
+            rise = post_rise_mm(Geometry.height_mm(Geometry.wall_height_key(wall)))
+            inst.make_unique if inst.respond_to?(:make_unique)
+            stretch_post_tops!(inst.definition, src, rise, kind)
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] screen post height failed: #{e.message}"
+          end
+
+          # Move only the post tops. Screen vertices stay where they were drawn.
+          # Upright Z is the drawing's vertical after src, not the raw SKP axis.
+          def stretch_post_tops!(defn, src, rise_mm, kind)
+            return unless defn && definition_live?(defn) && src
+            inv = src.inverse
+            verts = holder_vertices(defn)
+            return if verts.empty?
+            upright = verts.map { |v| [v, v.position.transform(src)] }
+            zmax = upright.map { |_, p| p.z.to_f }.max
+            tops = upright.select { |_, p| p.z.to_f >= zmax - 1.0.mm }
+            return if tops.size < 2
+            boxes = post_boxes(tops.map { |_, p| p })
+            return if boxes.empty?
+            drawn_top = @drawn_top && @drawn_top[kind.to_s]
+            return unless drawn_top
+            target = drawn_top + rise_mm.to_f.mm
+            delta = target - zmax
+            return if delta.abs < 0.05.mm
+            move_v = []
+            move_d = []
+            upright.each do |v, p|
+              next unless p.z.to_f >= zmax - 1.0.mm
+              next unless in_post_box?(p, boxes)
+              dest = Geom::Point3d.new(p.x, p.y, p.z + delta)
+              move_v << v
+              move_d << (dest.transform(inv) - v.position)
+            end
+            return if move_v.empty?
+            defn.entities.transform_by_vectors(move_v, move_d)
+          end
+
+          def holder_vertices(defn)
+            seen = {}
+            out = []
+            defn.entities.grep(Sketchup::Edge).each do |edge|
+              edge.vertices.each do |v|
+                next if seen[v]
+                seen[v] = true
+                out << v
+              end
+            end
+            out
+          rescue StandardError
+            []
+          end
+
+          def post_boxes(top_points)
+            boxes = []
+            top_points.each do |p|
+              hit = boxes.find { |b| (p.x.to_f - b[:cx]).abs <= 40.0.mm && (p.y.to_f - b[:cy]).abs <= 40.0.mm }
+              if hit
+                hit[:xs] << p.x.to_f
+                hit[:ys] << p.y.to_f
+                hit[:cx] = (hit[:xs].min + hit[:xs].max) / 2.0
+                hit[:cy] = (hit[:ys].min + hit[:ys].max) / 2.0
+              else
+                boxes << { xs: [p.x.to_f], ys: [p.y.to_f], cx: p.x.to_f, cy: p.y.to_f }
+              end
+            end
+            boxes
+          end
+
+          def in_post_box?(point, boxes)
+            boxes.any? do |b|
+              point.x.to_f >= b[:xs].min - 1.0.mm && point.x.to_f <= b[:xs].max + 1.0.mm &&
+                point.y.to_f >= b[:ys].min - 1.0.mm && point.y.to_f <= b[:ys].max + 1.0.mm
+            end
+          end
+
           def holder_label?(label)
             text = label.to_s.downcase
             return false if text =~ /floorspace|sree/
@@ -102,13 +189,38 @@ module ISOframe
             spec = KINDS[kind.to_s]
             return nil unless spec
             @loaded ||= {}
-            return @loaded[spec[:skp]] if @loaded[spec[:skp]]
+            cached = @loaded[spec[:skp]]
+            if cached
+              defn, = cached
+              # Deleting the last holder can purge the definition. A cached
+              # reference to that deleted definition must not be reused.
+              return cached if definition_live?(defn)
+              @loaded.delete(spec[:skp])
+              @drawn_top.delete(spec[:skp]) if @drawn_top
+            end
             root = MeshImport.load_definition!(model, spec[:skp])
             raise "Could not load #{spec[:skp]}" unless root
             found = find_holder(root.entities, Geom::Transformation.new)
             raise "No screen holder in #{spec[:skp]}" unless found
             @loaded[spec[:skp]] = found
+            remember_drawn_top!(kind, found[0], found[1])
             found
+          end
+
+          def remember_drawn_top!(kind, defn, src)
+            return unless slide_kind?(kind) && defn && src
+            pts = upright_points(defn, src)
+            return if pts.size < 2
+            @drawn_top ||= {}
+            @drawn_top[kind.to_s] = pts.map { |p| p[2].to_f }.max
+          end
+
+          def definition_live?(defn)
+            return false unless defn
+            return true unless defn.respond_to?(:valid?)
+            defn.valid?
+          rescue StandardError
+            false
           end
 
           def find_holder(entities, parent_tr, depth = 0)
@@ -254,6 +366,7 @@ module ISOframe
               ent.transformation = world_transform(wall, points, kind, x, src)
               Attributes.set(ent, KEY_X, x)
               Attributes.set(ent, KEY_HEIGHT, Geometry.wall_height_key(wall))
+              fit_posts_to_wall!(ent, src, kind, wall)
               sync_post_foot!(model, wall, ent, x) if kind == 'postmount'
             end
           rescue StandardError => e
@@ -489,6 +602,7 @@ module ISOframe
               width = Geometry.wall_local_width_mm(@wall)
               @x = ScreenHolders.clamp_station(@x, width, @half)
               @inst.transformation = transform_at(@x)
+              ScreenHolders.fit_posts_to_wall!(@inst, @src, @kind, @wall)
               ScreenHolders.commit_holder!(model, @wall, @inst, @kind, @x)
               model.commit_operation
               @open = false

@@ -101,6 +101,11 @@ module ISOframe
               Constraints.snap_floor_sitting_to_floor!(wall)
               # Live connector height: square/quadrant → min tip of the two walls.
               Fabric::Geometry.sync_joins_for_wall_height!(wall)
+              # Wall posts rebuild with the new height. Single and double
+              # screen-mount posts follow that height. The screen stays drawn.
+              if defined?(ScreenHolders) && ScreenHolders.respond_to?(:sync_wall!)
+                ScreenHolders.sync_wall!(wall)
+              end
               model.selection.clear
               model.selection.add(wall)
               segs = Fabric::Geometry.decompose_width_mm(width)

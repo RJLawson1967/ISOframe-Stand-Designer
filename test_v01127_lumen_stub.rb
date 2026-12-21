@@ -3960,6 +3960,17 @@ post_tr = SH.local_transform(post_pts, 'postmount', 900.0)
 post_y = post_tr.apply(Geom::Point3d.new(post_pts[0][0], post_pts[0][1], post_pts[0][2])).y.to_f / 1.mm
 check((post_y - SH.graphic_front_mm).abs < 0.05,
       'post mount still sets the screen on the graphic front')
+check(holder_src.include?('definition_live?') && holder_src.include?('@loaded.delete'),
+      'a deleted screen-holder definition is loaded again instead of reused')
+check(File.read(File.join(base, 'products/fabric/mid_feet.rb')).include?('defn.valid?'),
+      'a deleted foot definition is loaded again instead of reused')
+check((SH.post_rise_mm(2270) - 0.0).abs < 1e-9 && (SH.post_rise_mm(2470) - 200.0).abs < 1e-9 &&
+      (SH.post_rise_mm(3000) - 730.0).abs < 1e-9 && (SH.post_rise_mm(3470) - 1200.0).abs < 1e-9,
+      'mount posts follow midi, maxi, super-maxi, and ultra-maxi')
+check(holder_src.include?('stretch_post_tops!') && holder_src.include?('height_scale'),
+      'post tops follow the wall and the screen is not scaled')
+check(File.read(File.join(base, 'products/fabric/frame_size.rb')).include?('ScreenHolders.sync_wall!'),
+      'changing the wall height updates the screen-mount posts')
 clear_all!
 
 # ---- v0.1.154: Ripple panel, straight join, Wave bend on the graphic link ----
@@ -4446,7 +4457,7 @@ check(counter_src.include?('shelf v195') && counter_src.include?('load_definitio
       'a with-shelf place does not reuse the earlier softened definition')
 panel_src = File.read(File.join(base, 'ui/dialog.rb'))
 check(panel_src.include?('set_html') && !panel_src.include?('dlg.set_file') &&
-      panel_src.include?('v0196'),
+      panel_src.include?('v0197'),
       'the panel is read from disk again so SketchUp 2027 cannot keep the old buttons')
 check(File.read(File.join(base, 'ui/dialog.html')).include?('Cache-Control'),
       'the panel asks SketchUp not to reuse a cached page')
