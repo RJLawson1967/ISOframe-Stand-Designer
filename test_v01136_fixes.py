@@ -67,7 +67,7 @@ FILE_MD5 = {
     "follow": "f08876322c2044cfe9729d83e22d36ad",
     "geometry": "513ed0200541fd6feedea4aeb708e426",
     "constants": "00931fcd4d829c8b866dfdcdfb7c2e01",
-    "frame_size": "a990ba8add63e51e1a3dcf2395317d99",
+    "frame_size": "f96c19e263c56090b7d0f5e18dff62bd",
     "place_tool": "2b0beec3c24bdfa442ca4c4dc591b6e8",
 }
 

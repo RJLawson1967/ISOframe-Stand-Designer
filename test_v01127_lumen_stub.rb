@@ -2512,7 +2512,7 @@ LOCK_FILES = {
   'follow' => 'f08876322c2044cfe9729d83e22d36ad',
   'geometry' => '513ed0200541fd6feedea4aeb708e426',
   'constants' => '4c9b6fec988b9539a43b79db54fe97be',
-  'frame_size' => '374b3c105687cc42891a3f468c6ad6c1',
+  'frame_size' => 'f96c19e263c56090b7d0f5e18dff62bd',
   'place_tool' => '72bd156804b8217111d59508c389b558',
 }
 LOCK_FILES.each do |f, dig|
@@ -2995,29 +2995,29 @@ BR.follow_fabric_length!(fb)
 check(tr_close?(before, lm.transformation), 'P8 a left-end Lumen stays put when the Fabric grows')
 check(run_gap_mm(fb, :left, lm).abs < 0.3, 'P8 the left join is still closed')
 
-# Lumen width, larger or smaller: the Fabric stays on the Lumen.
+# Lumen width, larger or smaller: the Fabric stays where it is, and the Lumen
+# stays on the same end.
 clear_all!
 lm = new_module(0, 0)
 fb = new_fabric(5000, 0)
 BR.join_pair!(lm, :right, fb, :left, :straight)
+held_fb = fb.transformation
 widen_lumen!(lm, 1000)
-held = lm.transformation
-moved = fb.transformation
 BR.follow_lumen_width!(lm)
-check(tr_close?(held, lm.transformation), 'P9 enlarging the Lumen does not slide the Lumen itself')
-check(!tr_close?(moved, fb.transformation, 1.0) && run_gap_mm(lm, :right, fb).abs < 0.3 && planes_flush?(fb, lm),
-      "P9 the Fabric stays on the enlarged Lumen (#{run_gap_mm(lm, :right, fb).to_f.round(2)} mm)")
+check(tr_close?(held_fb, fb.transformation), 'P9 enlarging the Lumen leaves the Fabric where it is')
+check(run_gap_mm(lm, :right, fb).abs < 0.3 && planes_flush?(fb, lm),
+      "P9 the Lumen stays on the Fabric after it grows (#{run_gap_mm(lm, :right, fb).to_f.round(2)} mm)")
 
 clear_all!
 lm = new_module(0, 0)
 widen_lumen!(lm, 1000)
 fb = new_fabric(6000, 0)
 BR.join_pair!(lm, :right, fb, :left, :straight)
+held_fb = fb.transformation
 widen_lumen!(lm, 800)
-held = lm.transformation
 BR.follow_lumen_width!(lm)
-check(tr_close?(held, lm.transformation) && run_gap_mm(lm, :right, fb).abs < 0.3,
-      "P9 the Fabric stays on the reduced Lumen (#{run_gap_mm(lm, :right, fb).to_f.round(2)} mm)")
+check(tr_close?(held_fb, fb.transformation) && run_gap_mm(lm, :right, fb).abs < 0.3,
+      "P9 the Lumen stays on the Fabric after it shrinks (#{run_gap_mm(lm, :right, fb).to_f.round(2)} mm)")
 
 # Mutation: a no-op follow leaves the right-end Lumen at the old tip.
 clear_all!
@@ -3714,12 +3714,12 @@ load File.join(base, 'products/lumen/frame_size.rb')
 load File.join(base, 'products/wave.rb')
 FS = L::FrameSize
 spec = FS.dialog_spec(la)
-check(spec[:lists][1] == '', 'L1 Lumen width is a text field so the box can open')
-check(spec[:defaults][1] == 800, 'L1 a new module offers 800')
-check([800, 900, 1000].include?(spec[:defaults][1]), 'L1 the offered width is 800, 900, or 1000')
+check(spec[:lists][1] == '800 mm|900 mm|1000 mm', 'L1 Lumen width is a dropdown of 800, 900, and 1000 mm')
+check(spec[:defaults][1] == '800 mm', 'L1 a new module offers 800 mm')
+check(spec[:lists][1].split('|').include?(spec[:defaults][1]), 'L1 the width default is one of the list items')
 check(spec[:lists][0].include?(spec[:defaults][0]), 'L1 the height default is one of the list items')
 check(spec[:lists][0].include?('Midi 2270') && spec[:lists][0].include?('Maxi 2470'), 'L1 height is Midi or Maxi')
-check(!spec[:lists].join.include?('800|900|1000'), 'L1 width is not a bare-number dropdown')
+check(!spec[:lists][1].split('|').include?('800'), 'L1 width labels are not bare numbers')
 
 WV = ISOframe::StandDesigner::Products::Wave
 check(WV.accept_starter_height('Mini') == 'mini', 'W1 Mini is a starter height')
@@ -4478,7 +4478,7 @@ check(counter_src.include?('shelf v195') && counter_src.include?('load_definitio
       'a with-shelf place does not reuse the earlier softened definition')
 panel_src = File.read(File.join(base, 'ui/dialog.rb'))
 check(panel_src.include?('set_html') && !panel_src.include?('dlg.set_file') &&
-      panel_src.include?('v0200'),
+      panel_src.include?('v0201'),
       'the panel is read from disk again so SketchUp 2027 cannot keep the old buttons')
 check(File.read(File.join(base, 'ui/dialog.html')).include?('Cache-Control'),
       'the panel asks SketchUp not to reuse a cached page')
@@ -4718,6 +4718,126 @@ check(FG.wall_height_key(first_f) == 'super_maxi' && FG.wall_height_key(wall_h) 
 check((FG.wall_local_width_mm(first_f) - 500.0).abs < 0.01 &&
       (FG.wall_local_width_mm(wall_h) - 900.0).abs < 0.01,
       'the shared height change keeps each placed width')
+
+# ---- v0.1.201 placement, artwork, hidden ISObar tab ----------------------
+[250, 400, 500, 750, 1000].each do |w|
+  parsed = FF.parse_width("#{w} mm")
+  check(parsed && FF.width_allowed?(parsed) && (parsed - w).abs < 0.01,
+        "the fixed frame dropdown width #{w} mm is accepted")
+end
+check(FF.width_allowed?(FF.parse_width('625')) && FF.width_allowed?(FF.parse_width('625 mm')),
+      'a typed special width from 250 to 1000 is accepted')
+check(!FF.width_allowed?(FF.parse_width('249 mm')) && !FF.width_allowed?(FF.parse_width('1001')),
+      'a fixed frame width outside 250 to 1000 is still rejected')
+
+fake = Object.new
+def fake.outer_loop
+  verts = [
+    Geom::Point3d.new(0, 0, 0),
+    Geom::Point3d.new(10, 0, 0),
+    Geom::Point3d.new(10, 0, 20),
+    Geom::Point3d.new(0, 0, 20)
+  ].map { |p| Struct.new(:position).new(p) }
+  Struct.new(:vertices).new(verts)
+end
+outline = SA.face_points(fake)
+check(outline.size == 4 && (outline.map(&:z).max - outline.map(&:z).min) > 1.0,
+      'artwork reads a SketchUp face outline instead of looking for pts')
+check(SA.fabric_picture_uv(0.0, 0.0) == [0.0, 0.0] && SA.fabric_picture_uv(1.0, 1.0) == [1.0, 1.0],
+      'a landscape picture on a portrait wall keeps its own orientation')
+check(File.read(File.join(base, 'products/sheet_artwork.rb')).include?('sample[:v] * th, 1'),
+      'the wall picture is mapped with the image upright')
+counter_art = File.read(File.join(base, 'products/fabric/counter.rb'))
+check(counter_art.include?('attach_texture!') && counter_art.include?('position_material(mat, mapping, false)'),
+      'fabric counter artwork loads the image and maps it onto the face')
+
+panel_html = File.read(File.join(base, 'ui/dialog.html'))
+check(!panel_html.include?('data-tab="isobar"'), 'the ISObar tab is hidden')
+check(panel_html.include?('data-tab="wave"') && panel_html.include?('data-tab="fabric"') &&
+      panel_html.include?('data-tab="lumen"') && panel_html.include?('data-tab="ripple"'),
+      'the other product tabs stay')
+check(panel_html.include?('panel-isobar') && panel_html.include?('run_isobar_straight_starter'),
+      'the ISObar panel markup stays in the plugin')
+menu_install = File.read(File.join(base, 'ui/menu.rb')).split('def install!').last.split('def install_wave_submenu!').first
+check(!menu_install.include?('install_isobar_submenu!'),
+      'the ISObar menu is hidden')
+check(File.file?(File.join(base, 'products/isobar.rb')) &&
+      File.file?(File.join(base, 'models/ISObar-straight-starter.skp')),
+      'ISObar code and drawings stay in the plugin')
+
+# A Lumen joined on the right of two fabric modules stays on that side when
+# its height or width changes. The fabric modules stay on the main wall.
+# Later sections rebind G, so these helpers use the Lumen geometry directly.
+LG = L::Geometry
+def resize_fabric(x, y, width = 900.0)
+  defn = $model.definitions.add("fabric#{rand(1_000_000)}")
+  y0 = FC::HALF_POST_MM + FC::GRAPHIC_FRONT_CLEARANCE_MM
+  LG.add_box!(defn.entities, Geom::Point3d.new(0, y0.mm, 0), Geom::Point3d.new(width.mm, (y0 + FC::GRAPHIC_THICKNESS_MM).mm, 100.mm),
+              Sketchup::Color.new(210, 220, 235), 'FabricGraphic')
+  tr = Geom::Transformation.new(Geom::Vector3d.new(-1, 0, 0), Geom::Vector3d.new(0, -1, 0), Geom::Vector3d.new(0, 0, 1),
+                                Geom::Point3d.new(x.mm, y.mm, 10.0.mm))
+  inst = $model.active_entities.add_instance(defn, tr)
+  ISOframe::StandDesigner::Attributes.set_many(inst, {
+    SDC::KEY_RANGE => SDC::RANGE_FABRIC, SDC::KEY_TYPE => SDC::TYPE_FABRIC_WALL,
+    SDC::KEY_FABRIC_WIDTH_MM => width, SDC::KEY_HEIGHT => 'midi', SDC::KEY_FLOOR_SLIDE => '1'
+  })
+  inst
+end
+
+def resize_lumen(x, y)
+  defn = LG.definition_for!($model, 800.0, 'midi')
+  tr = LG.placement_transform(Geom::Point3d.new(x.mm, y.mm, 10.0.mm))
+  inst = $model.active_entities.add_instance(defn, tr)
+  LG.write_attrs!(inst, 800.0, 'midi', true, true)
+  inst
+end
+
+def lumen_on_fabric_right?(fabric, lumen)
+  centre = lumen.transformation.origin
+  centre.distance(FG.viewer_right_tip_world(fabric)) < centre.distance(FG.viewer_left_tip_world(fabric))
+end
+
+clear_all!
+fa = resize_fabric(0, 0)
+fb = resize_fabric(4000, 0)
+check(FG.join_walls_at_type!(fa, fb, join_type: FC::JOIN_TYPE_STRAIGHT_180, end_a: :right, end_b: :left),
+      'two fabric modules join into one wall')
+lm = resize_lumen(9000, 0)
+check(BR.join_pair!(fb, :right, lm, :left, :straight), 'a Lumen joins the right of that wall')
+held_fa = fa.transformation
+held_fb = fb.transformation
+check(lumen_on_fabric_right?(fb, lm), 'the Lumen starts on the right of the fabric module')
+LG.apply_size!(lm, LG.wall_width_mm(lm), 'maxi')
+check(tr_close?(held_fa, fa.transformation) && tr_close?(held_fb, fb.transformation),
+      'changing the Lumen height leaves both fabric modules where they are')
+check(lumen_on_fabric_right?(fb, lm) && run_gap_mm(fb, :right, lm).abs < 0.3,
+      "a height change keeps the Lumen on the right of the same module (#{run_gap_mm(fb, :right, lm).to_f.round(2)} mm)")
+check(run_gap_mm(fa, :right, fb).abs < 0.3, 'a height change leaves the fabric modules joined')
+LG.apply_size!(lm, 1000.0, 'maxi')
+check(tr_close?(held_fa, fa.transformation) && tr_close?(held_fb, fb.transformation),
+      'changing the Lumen width leaves both fabric modules where they are')
+check(lumen_on_fabric_right?(fb, lm) && run_gap_mm(fb, :right, lm).abs < 0.3,
+      "a width change keeps the Lumen on the right of the same module (#{run_gap_mm(fb, :right, lm).to_f.round(2)} mm)")
+check(run_gap_mm(fa, :right, fb).abs < 0.3, 'a width change leaves the fabric modules joined')
+
+clear_all!
+fa = resize_fabric(0, 0)
+fb = resize_fabric(5000, 0)
+check(FG.join_walls_at_type!(fa, fb, join_type: FC::JOIN_TYPE_INTERNAL_90, end_a: :right, end_b: :left),
+      'two fabric modules join on an internal corner')
+lm = resize_lumen(12000, 0)
+check(BR.join_pair!(fb, :right, lm, :right, :internal_90), 'a Lumen joins that corner wall')
+held_fa = fa.transformation
+held_fb = fb.transformation
+side_before = lumen_on_fabric_right?(fb, lm)
+posts_before = $model.active_entities.grep(Sketchup::ComponentInstance).count { |e| fabric_join?(e) }
+LG.apply_size!(lm, 1000.0, 'maxi')
+check(tr_close?(held_fa, fa.transformation) && tr_close?(held_fb, fb.transformation),
+      'resizing the Lumen does not move the corner fabric modules')
+check(lumen_on_fabric_right?(fb, lm) == side_before,
+      'resizing the Lumen keeps it on the same side of the corner module')
+check($model.active_entities.grep(Sketchup::ComponentInstance).count { |e| fabric_join?(e) } == posts_before,
+      'resizing the Lumen leaves the fabric corner post in place')
 
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)

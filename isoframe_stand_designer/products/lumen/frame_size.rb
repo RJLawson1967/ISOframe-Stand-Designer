@@ -18,7 +18,7 @@ module ISOframe
             ['maxi', 'Maxi 2470']
           ].freeze
 
-          WIDTH_CHOICES = C::WIDTHS_MM.map { |w| w.to_i.to_s }.freeze
+          WIDTH_CHOICES = C::WIDTHS_MM.map { |w| "#{w.to_i} mm" }.freeze
 
           def prompt_selected!
             return false unless License.require_active!
@@ -31,23 +31,26 @@ module ISOframe
             prompt_wall!(walls.first, count: walls.size)
           end
 
-          # Height is a dropdown. Width is a text field, same shape as the Fabric
-          # dialog that does open. A dropdown of bare millimetres ("800|900|1000")
-          # makes SketchUp drop the whole box: it rewrites the default into model
-          # units and that value is no longer in the list. The three widths are
-          # still the only ones stored — apply! snaps to 800, 900, or 1000.
+          # Height and width are both dropdowns. Width labels carry " mm", the
+          # same shape as the height labels. A bare "800|900|1000" list is what
+          # SketchUp rewrote into model units, and that dropped the box.
           def dialog_spec(wall)
             labels = HEIGHT_CHOICES.map { |_, lab| lab }
             height = label_for_height(Lumen::Geometry.wall_height_key(wall))
             height = labels.first unless labels.include?(height)
-            allowed = WIDTH_CHOICES.map(&:to_i)
-            width = Lumen::Geometry.wall_width_mm(wall).to_i
-            width = allowed.min_by { |c| (c - width).abs } unless allowed.include?(width)
+            width = width_label(Lumen::Geometry.wall_width_mm(wall))
             {
-              prompts: ['Height', 'Width (800, 900 or 1000)'],
+              prompts: ['Height', 'Width'],
               defaults: [height, width],
-              lists: [labels.join('|'), '']
+              lists: [labels.join('|'), WIDTH_CHOICES.join('|')]
             }
+          end
+
+          def width_label(width_mm)
+            allowed = C::WIDTHS_MM.map(&:to_i)
+            width = width_mm.to_i
+            width = allowed.min_by { |c| (c - width).abs } unless allowed.include?(width)
+            "#{width} mm"
           end
 
           # One module, already chosen. Cancel leaves the size it has.

@@ -424,7 +424,16 @@ module ISOframe
             model = counter.model
             name = "ISOframe Fabric Counter #{side_label(side)} #{counter.entityID}"
             mat = model.materials[name] || model.materials.add(name)
-            mat.texture = path
+            load_path = path
+            if defined?(SheetArtwork)
+              load_path = SheetArtwork.safe_image_path(SheetArtwork.normalize_image_path(path)) || path
+              unless SheetArtwork.attach_texture!(mat, load_path)
+                raise 'SketchUp could not load that image.'
+              end
+            else
+              mat.texture = load_path
+            end
+            raise 'SketchUp could not load that image.' unless mat.texture
             faces.each { |face, tr| paint_stretched!(face, mat, tr, want) }
             faces.size
           end
@@ -525,15 +534,15 @@ module ISOframe
             bl = samples.min_by { |s| s[:u] + s[:v] }
             br = samples.max_by { |s| s[:u] - s[:v] }
             tl = samples.max_by { |s| s[:v] - s[:u] }
-            face.position_material(
-              mat,
-              [
-                bl[:point], Geom::Point3d.new(bl[:u] * tw, bl[:v] * th, 1),
-                br[:point], Geom::Point3d.new(br[:u] * tw, br[:v] * th, 1),
-                tl[:point], Geom::Point3d.new(tl[:u] * tw, tl[:v] * th, 1)
-              ],
-              true
-            )
+            mapping = [
+              bl[:point], Geom::Point3d.new(bl[:u] * tw, bl[:v] * th, 1),
+              br[:point], Geom::Point3d.new(br[:u] * tw, br[:v] * th, 1),
+              tl[:point], Geom::Point3d.new(tl[:u] * tw, tl[:v] * th, 1)
+            ]
+            # Map the side that faces out, and the other side too, so the
+            # picture is visible whichever way the counter face was drawn.
+            face.position_material(mat, mapping, true)
+            face.position_material(mat, mapping, false)
           rescue StandardError
             nil
           end

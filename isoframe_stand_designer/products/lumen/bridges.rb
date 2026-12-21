@@ -776,8 +776,10 @@ module ISOframe
             false
           end
 
-          # Lumen width changes on the viewer-right. Every Fabric linked to this
-          # module is posed again so it stays on the end it was joined to.
+          # Height or width change. The Fabric wall stays where it is, including
+          # every module already joined to it. The Lumen is posed back onto the
+          # same Fabric end it was joined to, so it stays on that side.
+          # A fresh join still uses join_lumen_fabric!, which may move a free wall.
           def follow_lumen_width!(lumen)
             return false unless lumen?(lumen)
             moved = false
@@ -786,14 +788,45 @@ module ISOframe
               next unless info
               fabric = find_pid(lumen.model, info[:pid])
               next unless fabric_wall?(fabric)
-              with_merged_op(lumen.model, 'Fabric stays on Lumen') do
-                join_lumen_fabric!(lumen, en, fabric, info[:end], info[:kind])
+              with_merged_op(lumen.model, 'Lumen stays on Fabric') do
+                reseat_lumen_on_fabric!(lumen, en, fabric, info[:end], info[:kind])
               end
               moved = true
             end
             moved
           rescue StandardError => e
             puts "[ISOframe][Lumen] lumen width follow failed: #{e.message}"
+            false
+          end
+
+          # Pose only. Do not resolve ends, and do not run the join erase pass:
+          # that pass removes a Fabric corner post beside the joined module.
+          def reseat_lumen_on_fabric!(lumen, lumen_end, fabric, fabric_end, kind)
+            return false unless lumen?(lumen) && fabric_wall?(fabric)
+            lumen_end = lumen_end.to_sym == :left ? :left : :right
+            fabric_end = fabric_end.to_sym == :left ? :left : :right
+            model = lumen.model
+            Attributes.set(lumen, SD::KEY_FABRIC_WIDTH_MM, G.wall_width_mm(lumen))
+            graph = CH.build_graph(model)
+            group = CH.component(graph, lumen)
+            old = lumen.transformation
+            type = kind == INTERNAL ? FC::JOIN_TYPE_INTERNAL_90 : FC::JOIN_TYPE_STRAIGHT_180
+            posed = Products::Fabric::Geometry.pose_wall_for_join_type!(
+              fabric, lumen, type, end_a: fabric_end, end_b: lumen_end
+            )
+            return false unless posed
+            align_graphic_planes!(lumen, lumen, nil)
+            if group.size > 1
+              delta = lumen.transformation * old.inverse
+              CH.carry!(group, CH.connectors_inside(graph, group), lumen, delta)
+            end
+            write_link!(lumen, :lumen, lumen_end, pid(fabric), fabric_end, kind)
+            write_link!(fabric, :fabric, fabric_end, pid(lumen), lumen_end, kind)
+            Follow.snapshot!(model)
+            snapshot!(model)
+            true
+          rescue StandardError => e
+            puts "[ISOframe][Lumen] lumen reseat failed: #{e.message}"
             false
           end
 
