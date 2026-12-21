@@ -91,5 +91,7 @@ FABRIC-STOARAGE-ROOM-MODULE-LEFT,Fabric,each,,,,,,,Not drawn yet. Not placeable.
 FABRIC-STOARAGE-ROOM-MODULE-RIGHT,Fabric,each,,,,,,,Not drawn yet. Not placeable. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
 FABRIC-CEILING-MODULE,Fabric,each,,,,,,,Not drawn yet. Not placeable. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
 FABRIC-CEILING-MODULE-LUMEN,Fabric,each,,,,,,,Not drawn yet. Not placeable. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
-FABRIC-MEDIA-SCREEN-HOLDER-DOUBLE,Fabric,each,,,,,,,Not drawn yet. Not placeable. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
+FABRIC-MEDIA-SCREEN-HOLDER-DOUBLE,Fabric,each,,,n/a,n/a,,,No graphic. Media screen holder, double.
+FABRIC-MEDIA-SCREEN-HOLDER-SINGLE,Fabric,each,,,n/a,n/a,,,No graphic. Media screen holder, single.
+FABRIC-MEDIA-SCREEN-HOLDER-POSTMOUNT,Fabric,each,,,n/a,n/a,,,No graphic. Media screen holder, post mount.
 RIPPLE-MODULE-DOUBLE-SIDED-GRAPHIC,Ripple,each,,,,,,,Not drawn yet. Not placeable. One graphic. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.

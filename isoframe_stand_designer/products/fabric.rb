@@ -175,6 +175,18 @@ module ISOframe
           MidFeet.start!('single')
         end
 
+        def run_screen_double!
+          ScreenHolders.start!('double')
+        end
+
+        def run_screen_single!
+          ScreenHolders.start!('single')
+        end
+
+        def run_screen_post!
+          ScreenHolders.start!('postmount')
+        end
+
         # Select a Fabric wall → toggle rear graphic (add if absent, remove if present).
         def run_rear_graphic!
           return unless License.require_active!

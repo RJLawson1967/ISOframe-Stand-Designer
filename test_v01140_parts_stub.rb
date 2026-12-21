@@ -232,6 +232,9 @@ side_wl = inst({ 'fabric_side_foot' => '1', 'fabric_side_foot_place' => 'wall_le
 side_wr = inst({ 'fabric_side_foot' => '1', 'fabric_side_foot_place' => 'wall_right' })
 mid_d = inst({ 'fabric_mid_foot' => '1', 'fabric_mid_foot_kind' => 'double' })
 mid_s = inst({ 'fabric_mid_foot' => '1', 'fabric_mid_foot_kind' => 'single' })
+hold_d = inst({ 'fabric_screen_holder' => '1', 'fabric_screen_holder_kind' => 'double' })
+hold_s = inst({ 'fabric_screen_holder' => '1', 'fabric_screen_holder_kind' => 'single' })
+hold_p = inst({ 'fabric_screen_holder' => '1', 'fabric_screen_holder_kind' => 'postmount' })
 
 # A user group containing one more Wave extension (nested ISOframe item is found).
 nested_ext = inst({ 'range' => 'wave', 'type' => 'extension', 'height' => 'midi' }, wave_parts.call(flexi: true))
@@ -240,7 +243,7 @@ user_group = Sketchup::Group.new(name: 'my stuff', entities: [nested_ext])
 model = FakeModel.new([
   starter, ext_maxi, keyboard, oval, screen, floor, fabric, fab_join, fab_quad, fab_counter,
   lum_a, lum_b, lum_c, lum_join, unknown, user_group, oval_shelf, isobar, isobar30, ripple_rear,
-  ripple_screen, side_dl, side_dr, side_wl, side_wr, mid_d, mid_s
+  ripple_screen, side_dl, side_dr, side_wl, side_wr, mid_d, mid_s, hold_d, hold_s, hold_p
 ])
 
 scan = P::Scanner.scan(model)
@@ -290,6 +293,15 @@ check(total.call('FABRIC-BASE-SIDE-SINGLE-LEFT') == 1 && total.call('FABRIC-BASE
       'single side base supports are separate parts')
 check(total.call('FABRIC-BASE-MID-DOUBLE') == 1 && total.call('FABRIC-BASE-MID-SINGLE') == 1,
       'mid base supports are counted')
+check(total.call('FABRIC-MEDIA-SCREEN-HOLDER-DOUBLE') == 1 &&
+      total.call('FABRIC-MEDIA-SCREEN-HOLDER-SINGLE') == 1 &&
+      total.call('FABRIC-MEDIA-SCREEN-HOLDER-POSTMOUNT') == 1,
+      'fabric media screen holders are counted')
+%w[FABRIC-MEDIA-SCREEN-HOLDER-DOUBLE FABRIC-MEDIA-SCREEN-HOLDER-SINGLE
+   FABRIC-MEDIA-SCREEN-HOLDER-POSTMOUNT].each do |code|
+  check(by[code].all? { |u| u.graphic_qty == 0 && u.graphic_unit == 'drops' },
+        "#{code} has a graphic count of 0")
+end
 %w[FABRIC-BASE-SIDE-DOUBLE FABRIC-BASE-SIDE-SINGLE-LEFT FABRIC-BASE-MID-SINGLE].each do |code|
   check(by[code].all? { |u| u.graphic_qty == 0 && u.graphic_unit == 'drops' },
         "#{code} has a graphic count of 0")
@@ -341,7 +353,9 @@ check(real.by_code['OVAL-SHELVING-MIDI'].graphic_price.nil? && real.by_code['OVA
       real.by_code['OVAL-SHELVING-MIDI'].supplier_part_no.to_s.empty?,
       'an Oval shelving extension leaves graphic GBP, graphic weight, and the part number blank')
 %w[FABRIC-BASE-SIDE-DOUBLE FABRIC-BASE-SIDE-SINGLE-LEFT FABRIC-BASE-SIDE-SINGLE-RIGHT
-   FABRIC-BASE-MID-DOUBLE FABRIC-BASE-MID-SINGLE].each do |code|
+   FABRIC-BASE-MID-DOUBLE FABRIC-BASE-MID-SINGLE
+   FABRIC-MEDIA-SCREEN-HOLDER-DOUBLE FABRIC-MEDIA-SCREEN-HOLDER-SINGLE
+   FABRIC-MEDIA-SCREEN-HOLDER-POSTMOUNT].each do |code|
   row = real.by_code[code]
   check(row && row.weight.nil? && row.price_gbp.nil? && row.graphic_weight == :na &&
         row.graphic_price == :na && row.case_fill.nil?,
@@ -355,7 +369,7 @@ end
 %w[WAVE-COUNTER-OVAL-SHELF WAVE-COUNTER-KIDNEY-SHELF WAVE-COUNTER-LARGE-CIRCULAR-SHELF
    WAVE-COUNTER-LARGE-RECTANGULAR-SHELF WAVE-COUNTER-SMALL-RECTANGULAR-SHELF
    FABRIC-STOARAGE-ROOM-MODULE-LEFT FABRIC-STOARAGE-ROOM-MODULE-RIGHT
-   FABRIC-CEILING-MODULE FABRIC-CEILING-MODULE-LUMEN FABRIC-MEDIA-SCREEN-HOLDER-DOUBLE
+   FABRIC-CEILING-MODULE FABRIC-CEILING-MODULE-LUMEN
    RIPPLE-MODULE-DOUBLE-SIDED-GRAPHIC].each do |code|
   row = real.by_code[code]
   check(row && row.weight.nil? && row.price_gbp.nil? && row.graphic_weight.nil? &&
@@ -377,7 +391,9 @@ all_codes = %w[mini midi maxi].flat_map { |h| ["WAVE-STARTER-#{h.upcase}", "WAVE
             %w[SMALL LARGE].map { |k| "WAVE-SCREEN-#{k}" } +
             %w[MINI MIDI MAXI].map { |h| "OVAL-SHELVING-#{h}" } +
             %w[FABRIC-BASE-SIDE-DOUBLE FABRIC-BASE-SIDE-SINGLE-LEFT FABRIC-BASE-SIDE-SINGLE-RIGHT
-               FABRIC-BASE-MID-DOUBLE FABRIC-BASE-MID-SINGLE] +
+               FABRIC-BASE-MID-DOUBLE FABRIC-BASE-MID-SINGLE
+               FABRIC-MEDIA-SCREEN-HOLDER-DOUBLE FABRIC-MEDIA-SCREEN-HOLDER-SINGLE
+               FABRIC-MEDIA-SCREEN-HOLDER-POSTMOUNT] +
             %w[MIDI MAXI SUPER-MAXI ULTRA-MAXI].flat_map { |h|
               ["FABRIC-STARTER-#{h}"] + [1000, 750, 500, 250].map { |w| "FABRIC-EXT-#{w}-#{h}" }
             } +
@@ -400,7 +416,8 @@ check(rep0[:total_weight_kg].nil?, 'blank weights add nothing, so the total weig
 check(rep0[:column_totals][:qty].to_f > 0, 'the quantity column still has a total')
 check(rep0[:unweighted_count] > 0 && st['UNWEIGHTED'], 'UNWEIGHTED lines flagged')
 check(rep0[:unweighted_count] == st['UNWEIGHTED'].size, 'unweighted count at the bottom matches flagged lines')
-check(rep0[:lines].none? { |l| l[:part_code] =~ /POST|FOOT|FLEXILINK|GRAPHIC|FRAME|RAIL|BRACE/ },
+check(rep0[:lines].none? { |l| l[:part_code] =~ /POST|FOOT|FLEXILINK|GRAPHIC|FRAME|RAIL|BRACE/ &&
+        l[:part_code] !~ /SCREEN-HOLDER/ },
       'a module with no weight is still one line, not its pieces')
 wave = rep0[:lines].find { |l| l[:part_code] == 'WAVE-STARTER-MIDI' }
 check(wave && wave[:graphic_unit] == 'drops' && wave[:graphic_qty] == 1, 'the report shows the Wave drop count on the row')
