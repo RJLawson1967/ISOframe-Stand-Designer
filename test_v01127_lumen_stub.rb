@@ -3971,6 +3971,22 @@ check(holder_src.include?('stretch_post_tops!') && holder_src.include?('height_s
       'post tops follow the wall and the screen is not scaled')
 check(File.read(File.join(base, 'products/fabric/frame_size.rb')).include?('ScreenHolders.sync_wall!'),
       'changing the wall height updates the screen-mount posts')
+check(holder_src.include?('fresh_holder_copy') && holder_src.include?('add_holder_instance!'),
+      'a deleted screen drawing is loaded again before the holder is placed')
+turned = new_fabric(0, 0, 90.0)
+plain = new_fabric(0, 0, 0.0)
+post_pts = [
+  [0.0, 145.1.mm, 1300.mm],
+  [1100.mm, 170.1.mm, 1900.mm]
+]
+ident = Geom::Transformation.new
+flat = SH.world_transform(plain, post_pts, 'postmount', 450.0, ident)
+spun_wall = SH.world_transform(turned, post_pts, 'postmount', 450.0, ident)
+check((axis_dot(flat.xaxis, plain.transformation.xaxis) - 1.0).abs < 1e-6,
+      'an unturned wall keeps the post-mount screen on that wall')
+check((axis_dot(spun_wall.xaxis, turned.transformation.xaxis) - 1.0).abs < 1e-6 &&
+      (axis_dot(spun_wall.yaxis, turned.transformation.yaxis) - 1.0).abs < 1e-6,
+      'a wall turned 90 degrees turns the screen with it')
 clear_all!
 
 # ---- v0.1.154: Ripple panel, straight join, Wave bend on the graphic link ----
@@ -4457,7 +4473,7 @@ check(counter_src.include?('shelf v195') && counter_src.include?('load_definitio
       'a with-shelf place does not reuse the earlier softened definition')
 panel_src = File.read(File.join(base, 'ui/dialog.rb'))
 check(panel_src.include?('set_html') && !panel_src.include?('dlg.set_file') &&
-      panel_src.include?('v0197'),
+      panel_src.include?('v0198'),
       'the panel is read from disk again so SketchUp 2027 cannot keep the old buttons')
 check(File.read(File.join(base, 'ui/dialog.html')).include?('Cache-Control'),
       'the panel asks SketchUp not to reuse a cached page')
