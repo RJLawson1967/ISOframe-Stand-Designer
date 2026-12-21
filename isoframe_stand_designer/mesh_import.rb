@@ -49,6 +49,31 @@ module ISOframe
         File.join(models_dir, name)
       end
 
+      # SketchUp can hand back the component it already loaded from this path,
+      # even after the file on disk has been replaced. Load a versioned copy
+      # so a new plugin build reads the drawing that shipped with it.
+      def load_definition!(model, filename)
+        path = model_path!(filename)
+        model.definitions.load(fresh_copy_path(path))
+      end
+
+      def fresh_copy_path(path)
+        require 'fileutils'
+        require 'tmpdir'
+        ver = if defined?(::ISOframe::StandDesigner::EXTENSION_VERSION)
+                ::ISOframe::StandDesigner::EXTENSION_VERSION.to_s
+              else
+                '0'
+              end
+        dir = File.join(Dir.tmpdir, 'isoframe-skp', ver)
+        FileUtils.mkdir_p(dir)
+        dest = File.join(dir, File.basename(path))
+        unless File.file?(dest) && File.size(dest) == File.size(path)
+          FileUtils.cp(path, dest)
+        end
+        dest
+      end
+
       # Raise with a full tried-path dump when the bundled file is missing.
       def model_path!(filename)
         name = filename.to_s

@@ -60,6 +60,9 @@ module ISOframe
 
       def show!
         if @dialog && @dialog.visible?
+          # SketchUp 2027 can keep the page it already loaded for this file.
+          # Read the panel from disk again so a new build's buttons appear.
+          load_panel!(@dialog)
           @dialog.bring_to_front
           return
         end
@@ -76,7 +79,7 @@ module ISOframe
       def build_dialog
         dlg = UI::HtmlDialog.new(
           dialog_title: 'ISOframe Stand Designer',
-          preferences_key: 'ISOframeStandDesignerDialog_v0198',
+          preferences_key: 'ISOframeStandDesignerDialog_v0195',
           scrollable: true,
           resizable: true,
           width: 300,
@@ -87,9 +90,17 @@ module ISOframe
         # CRITICAL: add_action_callback BEFORE set_file / show (SketchUp 2026).
         wire_callbacks!(dlg)
 
-        html = File.join(File.dirname(__FILE__), 'dialog.html')
-        dlg.set_file(html)
+        load_panel!(dlg)
         dlg
+      end
+
+      # set_html, not set_file: the 2027 dialog cache can keep an older panel.
+      def load_panel!(dlg)
+        html = File.join(File.dirname(__FILE__), 'dialog.html')
+        text = File.read(html)
+        ver = StandDesigner::EXTENSION_VERSION.to_s
+        text = text.sub('ISOframe Stand Designer</h1>', "ISOframe Stand Designer #{ver}</h1>")
+        dlg.set_html(text)
       end
 
       def wire_callbacks!(dlg)

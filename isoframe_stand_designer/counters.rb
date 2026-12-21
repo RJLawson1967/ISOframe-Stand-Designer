@@ -221,13 +221,12 @@ module ISOframe
       # into a shear, so the shelf goes wavy. Copy the drawing's own
       # instances and their transforms. Do not rotate, scale, explode, or soften.
       def place_uploaded_shelf!(model, entry)
-        defn_name = "#{entry[:defn_name]} shelf v193"
+        defn_name = "#{entry[:defn_name]} shelf v195"
         existing = model.definitions[defn_name]
         if existing && !existing.image? && existing.entities.size > 0
           return existing
         end
-        path = MeshImport.model_path!(entry[:shelf_skp])
-        root = model.definitions.load(path)
+        root = MeshImport.load_definition!(model, entry[:shelf_skp])
         raise "Failed to load #{File.basename(path)}" unless root
         defn = existing || model.definitions.add(defn_name)
         defn.entities.clear! if defn.entities.size > 0
