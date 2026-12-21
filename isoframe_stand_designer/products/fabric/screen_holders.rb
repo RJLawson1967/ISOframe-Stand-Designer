@@ -98,8 +98,7 @@ module ISOframe
             return nil unless spec
             @loaded ||= {}
             return @loaded[spec[:skp]] if @loaded[spec[:skp]]
-            path = MeshImport.model_path!(spec[:skp])
-            root = model.definitions.load(path)
+            root = MeshImport.load_definition!(model, spec[:skp])
             raise "Could not load #{spec[:skp]}" unless root
             found = find_holder(root.entities, Geom::Transformation.new)
             raise "No screen holder in #{spec[:skp]}" unless found

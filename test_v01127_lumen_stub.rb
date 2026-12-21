@@ -4393,8 +4393,16 @@ check(counter_src.include?('return place_uploaded_shelf!(model, entry) if shelf'
       'a with-shelf counter keeps the drawing transform and is not turned or softened again')
 check(counter_src.include?('upright_sit_transform(src, kind'),
       'Shelf: No still stands the without-shelf drawing up')
-check(counter_src.include?('shelf v193'),
+check(counter_src.include?('shelf v195') && counter_src.include?('load_definition!'),
       'a with-shelf place does not reuse the earlier softened definition')
+panel_src = File.read(File.join(base, 'ui/dialog.rb'))
+check(panel_src.include?('set_html') && !panel_src.include?('dlg.set_file') &&
+      panel_src.include?('v0195'),
+      'the panel is read from disk again so SketchUp 2027 cannot keep the old buttons')
+check(File.read(File.join(base, 'ui/dialog.html')).include?('Cache-Control'),
+      'the panel asks SketchUp not to reuse a cached page')
+check(File.read(File.join(base, 'mesh_import.rb')).include?('def fresh_copy_path'),
+      'a replaced drawing is loaded from a versioned copy')
 con_floor = File.read(File.join(base, 'constraints.rb'))
 check(con_floor.include?("shelf != '1'") && con_floor.include?('soften_placed!'),
       'sitting a with-shelf counter on the floor does not soften its shelf')
