@@ -34,7 +34,7 @@ module ISOframe
         install_fabric_submenu!(menu)
         install_lumen_submenu!(menu)
         install_ripple_submenu!(menu)
-        install_isobar_submenu!(menu)
+        # ISObar stays in the plugin. The tab and menu are hidden for now.
         install_shell_submenu!(menu, 'express', Products::Express)
 
         @installed = true

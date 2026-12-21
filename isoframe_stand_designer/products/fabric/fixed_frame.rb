@@ -30,10 +30,13 @@ module ISOframe
             w >= WIDTH_MIN_MM && w <= WIDTH_MAX_MM
           end
 
+          # Dropdown labels are "250 mm". A typed special width may be "500" or "500 mm".
           def parse_width(raw)
             text = raw.to_s.strip.tr(',', '.')
             return nil if text.empty?
-            Float(text)
+            match = text.match(/\A(-?\d+(?:\.\d+)?)/)
+            return nil unless match
+            Float(match[1])
           rescue StandardError
             nil
           end

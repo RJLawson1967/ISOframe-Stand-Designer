@@ -364,6 +364,16 @@ module ISOframe
         end
 
         def face_points(face)
+          # SketchUp faces have no pts. Read the real outline so the picture
+          # can be mapped. The stub still supplies pts.
+          if face.respond_to?(:outer_loop) && face.outer_loop
+            pts = face.outer_loop.vertices.map(&:position)
+            return pts if pts.size >= 3
+          end
+          if face.respond_to?(:vertices)
+            pts = face.vertices.map(&:position)
+            return pts if pts.size >= 3
+          end
           raw = face.respond_to?(:pts) ? face.pts : []
           list = raw.respond_to?(:flatten) ? raw.flatten : Array(raw)
           list.filter_map do |p|
@@ -446,7 +456,7 @@ module ISOframe
           tl = samples.max_by { |sample| sample[:up] - sample[:horiz] }
           return if [bl, br, tl].uniq { |sample| sample[:point] }.size < 3
           uv = lambda do |sample|
-            Geom::Point3d.new(sample[:u] * tw, sample[:v] * th, 0)
+            Geom::Point3d.new(sample[:u] * tw, sample[:v] * th, 1)
           end
           face.position_material(
             material,
