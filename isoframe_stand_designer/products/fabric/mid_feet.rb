@@ -37,7 +37,7 @@ module ISOframe
               UI.messagebox('Unknown mid foot.')
               return false
             end
-            walls = FrameSize.fabric_walls_in_selection
+            walls = FrameSize.accessory_hosts_in_selection
             if walls.empty?
               UI.messagebox('Select a Fabric wall, then slide the mid foot along the bottom rail.')
               return false
@@ -74,10 +74,23 @@ module ISOframe
             (x_mm.to_f - post).abs <= Constants::POST_MM.to_f
           end
 
-          def joined_end_for(wall, x_mm, width_mm)
+          def joined_end_for(wall, x_mm, width_mm, run = nil)
             %i[left right].find do |side|
-              SideFeet.end_joined?(wall, side) && at_junction?(x_mm, width_mm, side)
+              SideFeet.end_joined?(wall, side, run) && at_junction?(x_mm, width_mm, side)
             end
+          end
+
+          def host_run_at(wall, world_point)
+            return 'front' unless defined?(LeftReturn) && LeftReturn.return_module?(wall)
+            LeftReturn.nearest_run(wall, world_point)
+          end
+
+          def host_width_mm(wall, run)
+            SideFeet.host_width_mm(wall, run)
+          end
+
+          def host_transform(wall, run)
+            SideFeet.host_transform(wall, run)
           end
 
           def remove_at_end!(wall, side)
@@ -112,8 +125,8 @@ module ISOframe
             0.0
           end
 
-          def station_mm(wall, world_point, width_mm, half_mm)
-            local = world_point.transform(wall.transformation.inverse)
+          def station_mm(wall, world_point, width_mm, half_mm, run = nil)
+            local = world_point.transform(host_transform(wall, run).inverse)
             clamp_station(local.x.to_f / 1.mm, width_mm, half_mm)
           end
 
@@ -170,7 +183,6 @@ module ISOframe
             return unless wall && wall.valid?
             @syncing = true
             model = wall.model
-            width = Geometry.wall_local_width_mm(wall)
             want = SideFeet.pid_of(wall)
             model.active_entities.grep(Sketchup::ComponentInstance).each do |ent|
               next unless ent.valid?
@@ -180,6 +192,8 @@ module ISOframe
               # stays on the post when the wall width changes.
               next if Attributes.get(ent, 'fabric_screen_foot').to_s == '1'
               kind = Attributes.get(ent, KEY_KIND).to_s == 'double' ? :double : :single
+              run = defined?(LeftReturn) ? LeftReturn.stored_run(ent) : 'front'
+              width = host_width_mm(wall, run)
               loaded = load_foot(model, kind)
               next unless loaded
               _defn, src = loaded
@@ -189,7 +203,7 @@ module ISOframe
               from_left = Attributes.get(ent, KEY_FROM_LEFT).to_f
               x = x_after_resize(width, from_left, half)
               local = SideFeet.slot_transform(points, kind, x)
-              ent.transformation = wall.transformation * local * src
+              ent.transformation = host_transform(wall, run) * local * src
               Attributes.set(ent, KEY_X, x)
             end
           rescue StandardError => e
@@ -256,7 +270,8 @@ module ISOframe
                 return
               end
               @half = MidFeet.half_span_mm(@points, @kind)
-              @width = Geometry.wall_local_width_mm(@wall)
+              @run = 'front'
+              @width = MidFeet.host_width_mm(@wall, @run)
               @x = MidFeet.clamp_station(@width / 2.0, @width, @half)
               model.start_operation('Fabric Mid Foot', true)
               @open = true
@@ -297,7 +312,9 @@ module ISOframe
               return unless @inst && @inst.valid? && @ip
               @ip.pick(view, x, y)
               return unless @ip.valid?
-              @x = MidFeet.station_mm(@wall, @ip.position, @width, @half)
+              @run = MidFeet.host_run_at(@wall, @ip.position)
+              @width = MidFeet.host_width_mm(@wall, @run)
+              @x = MidFeet.station_mm(@wall, @ip.position, @width, @half, @run)
               @inst.transformation = transform_at(@x)
               view.invalidate
             end
@@ -307,7 +324,9 @@ module ISOframe
               if @ip
                 @ip.pick(view, x, y)
                 if @ip.valid?
-                  @x = MidFeet.station_mm(@wall, @ip.position, @width, @half)
+                  @run = MidFeet.host_run_at(@wall, @ip.position)
+                  @width = MidFeet.host_width_mm(@wall, @run)
+                  @x = MidFeet.station_mm(@wall, @ip.position, @width, @half, @run)
                 end
               end
               finish!
@@ -328,17 +347,22 @@ module ISOframe
 
             def transform_at(x_mm)
               local = SideFeet.slot_transform(@points, @kind, x_mm)
-              @wall.transformation * local * @src
+              MidFeet.host_transform(@wall, @run) * local * @src
             end
 
             def finish!
               return if @committed || !@open
               model = @wall.model
-              width = Geometry.wall_local_width_mm(@wall)
+              width = MidFeet.host_width_mm(@wall, @run)
               @x = MidFeet.clamp_station(@x, width, @half)
-              if MidFeet.joined_end_for(@wall, @x, width)
+              if MidFeet.joined_end_for(@wall, @x, width, @run)
                 abort_open!
-                UI.messagebox(SideFeet::JOINED_MSG)
+                msg = if defined?(LeftReturn) && LeftReturn.return_module?(@wall)
+                        LeftReturn::JUNCTION_MSG
+                      else
+                        SideFeet::JOINED_MSG
+                      end
+                UI.messagebox(msg)
                 return
               end
               @inst.transformation = transform_at(@x)
@@ -347,7 +371,8 @@ module ISOframe
                 KEY_KIND => @kind.to_s,
                 KEY_X => @x,
                 KEY_FROM_LEFT => MidFeet.from_left_mm(width, @x),
-                KEY_WALL => SideFeet.pid_of(@wall)
+                KEY_WALL => SideFeet.pid_of(@wall),
+                'fabric_return_run' => @run.to_s
               })
               model.selection.clear
               model.selection.add(@inst)

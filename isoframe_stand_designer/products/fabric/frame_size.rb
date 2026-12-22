@@ -271,6 +271,15 @@ module ISOframe
             nil
           end
 
+          # Side feet, mid feet, and screen holders can sit on a fabric wall
+          # or on a return module. Frame Size still keeps returns on their own path.
+          def accessory_hosts_in_selection(model = Sketchup.active_model)
+            walls = fabric_walls_in_selection(model)
+            return walls unless walls.empty?
+            return [] unless defined?(LeftReturn)
+            LeftReturn.returns_in_selection(model)
+          end
+
           def fabric_walls_in_selection(model = Sketchup.active_model)
             out = []
             return out unless model

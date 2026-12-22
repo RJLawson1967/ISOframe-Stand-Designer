@@ -212,7 +212,8 @@ fy = group_span_mm(front, :y)
 rx = group_span_mm(retg, :x)
 ry = group_span_mm(retg, :y)
 check(fx.any? && (fx.min - 0.0).abs < 0.2, 'front sheet starts at the right-hand outer face')
-check(fx.any? && fx.max > 900.0, "front sheet runs past the 900 mm corner (#{fx.max.round(2)})")
+check(fx.any? && (fx.max - 903.0).abs < 0.2, "front sheet meets the return sheet 1 mm off the corner post (#{fx.max.round(2)})")
+check(rx.any? && (rx.min - 901.0).abs < 0.2, "return sheet sits 1 mm off the return posts (#{rx.min.round(2)})")
 check(ry.any? && ry.min < -380.0, "return sheet covers the 400 mm return (min y #{ry.min.round(2)})")
 check(fy.any? && ry.any? && (fy.max - ry.max).abs < 0.2,
       'the two outside sheets meet at the same outer corner plane')
@@ -233,6 +234,14 @@ check(LR.snap_return_width_mm(400) == 400.0, 'a 400 mm return stays 400 mm')
 rh = LR.definition_for!($model, 'right', 900, 400, 400, 'midi')
 rh_right = rh.entities.grep(Sketchup::Group).find { |g| g.name.to_s == LR::GROUP_GRAPHIC_RETURN_RIGHT }
 check(!rh_right.nil?, 'a right-hand return draws the right outside sheet')
+rhx = group_span_mm(rh_right, :x)
+check(rhx.any? && (rhx.max + 1.0).abs < 0.2, "right return sheet sits 1 mm off the return posts (#{rhx.max.round(2)})")
+check(LR.junction_end_for?('left', 'front', :left) && !LR.junction_end_for?('left', 'front', :right),
+      'a left-hand return front takes a right-hand base support and not a left-hand one')
+check(!LR.junction_end_for?('left', 'left', :left) && LR.junction_end_for?('left', 'left', :right),
+      'the left-hand return leg takes a left-hand base support away from the corner')
+check(LR.junction_end_for?('both', 'front', :left) && LR.junction_end_for?('both', 'front', :right),
+      'a left and right return takes no side base support on the front ends')
 both = LR.definition_for!($model, 'both', 900, 400, 400, 'midi')
 both_groups = both.entities.grep(Sketchup::Group)
 check(both_groups.any? { |g| g.name.to_s == LR::GROUP_GRAPHIC_RETURN } &&

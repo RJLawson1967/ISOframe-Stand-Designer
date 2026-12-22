@@ -1,9 +1,11 @@
 # frozen_string_literal: true
-# Fabric return modules (v0.1.209).
+# Fabric return modules (v0.1.210).
 # LH return, RH return, and L and R return. Starting size is a 900 mm front
 # and 400 mm returns going backwards. Height is a standard fabric height.
 # Width entry matches fabric Midi: type any length, snap to the nearest
-# standard, unless he keeps a special size. Fabric sheets are 2 mm.
+# standard, unless he keeps a special size. Fabric sheets are 2 mm and sit
+# 1 mm off the framework. Base supports, media screens, and ceiling modules
+# can sit on each run. No base support sits where two graphics meet.
 
 module ISOframe
   module StandDesigner
@@ -27,7 +29,12 @@ module ISOframe
           TYPE = 'fabric_left_return'
           GROUP_GRAPHIC_RETURN = 'FabricGraphicReturn'
           GROUP_GRAPHIC_RETURN_RIGHT = 'FabricGraphicReturnRight'
-          DEFN_PREFIX = 'ISOframe Return v209'
+          DEFN_PREFIX = 'ISOframe Return v210'
+          RUN_FRONT = 'front'
+          RUN_LEFT = 'left'
+          RUN_RIGHT = 'right'
+          KEY_RUN = 'fabric_return_run'
+          JUNCTION_MSG = 'No base support can be placed where the two fabric graphics meet.'
 
           def left_return?(ent)
             return_module?(ent)
@@ -258,14 +265,17 @@ module ISOframe
 
             g_in = graphic_inner_mm
             g_out = graphic_outer_mm
-            x0 = has_right?(kind) ? -g_out : 0.0
-            x1 = has_left?(kind) ? front + g_out : front
+            # Return sheets sit 1 mm off the outside post face, the same gap
+            # as the front sheet. The front sheet runs on to that outer corner.
+            sheet = C::GRAPHIC_FRONT_CLEARANCE_MM + C::GRAPHIC_THICKNESS_MM
+            x0 = has_right?(kind) ? -sheet : 0.0
+            x1 = has_left?(kind) ? front + sheet : front
             add_front_graphic!(defn.entities, x0, x1, g_in, g_out, z_bot, z_top)
             if has_left?(kind)
               add_return_graphic!(
                 defn.entities,
-                front + g_in,
-                front + g_out,
+                front + C::GRAPHIC_FRONT_CLEARANCE_MM,
+                front + sheet,
                 return_far_outer_y_mm(left),
                 g_out,
                 z_bot,
@@ -276,8 +286,8 @@ module ISOframe
             if has_right?(kind)
               add_return_graphic!(
                 defn.entities,
-                -g_out,
-                -g_in,
+                -sheet,
+                -C::GRAPHIC_FRONT_CLEARANCE_MM,
                 return_far_outer_y_mm(right),
                 g_out,
                 z_bot,
@@ -595,6 +605,7 @@ module ISOframe
               end
               Constraints.mark_floor_slide!(inst)
               Constraints.snap_floor_sitting_to_floor!(inst)
+              sync_accessories!(inst)
               model.selection.clear
               model.selection.add(inst)
               Sketchup.status_text =
@@ -629,6 +640,154 @@ module ISOframe
             )
             return false unless size
             apply_size!(inst, size[0], size[1], size[2], size[3])
+          end
+
+          def sync_accessories!(inst)
+            return unless inst && inst.valid?
+            SideFeet.sync_wall!(inst) if defined?(SideFeet) && SideFeet.respond_to?(:sync_wall!)
+            MidFeet.sync_wall!(inst) if defined?(MidFeet) && MidFeet.respond_to?(:sync_wall!)
+            ScreenHolders.sync_wall!(inst) if defined?(ScreenHolders) && ScreenHolders.respond_to?(:sync_wall!)
+            Ceiling.sync_wall!(inst) if defined?(Ceiling) && Ceiling.respond_to?(:sync_wall!)
+            LumenCeiling.sync_wall!(inst) if defined?(LumenCeiling) && LumenCeiling.respond_to?(:sync_wall!)
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] return accessory follow failed: #{e.message}"
+          end
+
+          def run_ids(inst)
+            return [RUN_FRONT] unless return_module?(inst)
+            kind = kind_of(inst)
+            ids = [RUN_FRONT]
+            ids << RUN_LEFT if has_left?(kind)
+            ids << RUN_RIGHT if has_right?(kind)
+            ids
+          end
+
+          def run_width_mm(inst, run)
+            case run.to_s
+            when RUN_LEFT then return_width_mm(inst)
+            when RUN_RIGHT then right_return_width_mm(inst)
+            else front_width_mm(inst)
+            end
+          end
+
+          def host_width_mm(wall, run = nil)
+            return Geometry.wall_local_width_mm(wall) unless return_module?(wall)
+            run_width_mm(wall, run || RUN_FRONT)
+          end
+
+          # Viewer-right of the left return is the corner. Viewer-right of the
+          # right return is the free far end. Left and right stay as seen from
+          # outside that run.
+          def junction_end_for?(kind, run, side)
+            side = side.to_sym == :left ? :left : :right
+            case run.to_s
+            when RUN_LEFT
+              side == :right
+            when RUN_RIGHT
+              side == :left
+            else
+              side == :left ? has_left?(kind) : has_right?(kind)
+            end
+          end
+
+          def junction_end?(inst, run, side)
+            return false unless return_module?(inst)
+            junction_end_for?(kind_of(inst), run, side)
+          end
+
+          def run_for_free_side(inst, side)
+            run_ids(inst).find { |run| !junction_end?(inst, run, side) }
+          end
+
+          def run_local_transform(inst, run)
+            run = run.to_s
+            return Geom::Transformation.new if !return_module?(inst) || run == RUN_FRONT
+            half = C::HALF_POST_MM
+            if run == RUN_LEFT
+              origin = Geom::Point3d.new((front_width_mm(inst) - half).mm, half.mm, 0)
+              Geom::Transformation.new(
+                Geom::Vector3d.new(0, -1, 0),
+                Geom::Vector3d.new(1, 0, 0),
+                Geom::Vector3d.new(0, 0, 1),
+                origin
+              )
+            else
+              origin = Geom::Point3d.new(half.mm, (half - right_return_width_mm(inst)).mm, 0)
+              Geom::Transformation.new(
+                Geom::Vector3d.new(0, 1, 0),
+                Geom::Vector3d.new(-1, 0, 0),
+                Geom::Vector3d.new(0, 0, 1),
+                origin
+              )
+            end
+          end
+
+          def run_transform(inst, run)
+            inst.transformation * run_local_transform(inst, run)
+          end
+
+          def host_transform(wall, run = nil)
+            return wall.transformation unless return_module?(wall)
+            run_transform(wall, run || RUN_FRONT)
+          end
+
+          def stored_run(accessory)
+            run = Attributes.get(accessory, KEY_RUN, RUN_FRONT).to_s
+            return RUN_LEFT if run == RUN_LEFT
+            return RUN_RIGHT if run == RUN_RIGHT
+            RUN_FRONT
+          rescue StandardError
+            RUN_FRONT
+          end
+
+          def nearest_run(inst, world_point)
+            return RUN_FRONT unless return_module?(inst) && world_point
+            local = world_point.transform(inst.transformation.inverse)
+            x = local.x.to_f * 25.4
+            y = local.y.to_f * 25.4
+            half = C::HALF_POST_MM
+            best = RUN_FRONT
+            best_d = dist_to_rail(x, y, 0.0, 0.0, front_width_mm(inst), 0.0)
+            if has_left?(kind_of(inst))
+              d = dist_to_rail(
+                x, y,
+                front_width_mm(inst) - half, 0.0,
+                front_width_mm(inst) - half, half - return_width_mm(inst)
+              )
+              if d < best_d
+                best = RUN_LEFT
+                best_d = d
+              end
+            end
+            if has_right?(kind_of(inst))
+              d = dist_to_rail(
+                x, y,
+                half, 0.0,
+                half, half - right_return_width_mm(inst)
+              )
+              best = RUN_RIGHT if d < best_d
+            end
+            best
+          rescue StandardError
+            RUN_FRONT
+          end
+
+          def dist_to_rail(px, py, x0, y0, x1, y1)
+            dx = x1 - x0
+            dy = y1 - y0
+            len2 = (dx * dx) + (dy * dy)
+            t = len2 <= 1e-9 ? 0.0 : (((px - x0) * dx) + ((py - y0) * dy)) / len2
+            t = 0.0 if t < 0.0
+            t = 1.0 if t > 1.0
+            qx = x0 + (t * dx)
+            qy = y0 + (t * dy)
+            Math.hypot(px - qx, py - qy)
+          end
+
+          def run_post_centres_mm(inst, run)
+            width = run_width_mm(inst, run)
+            first = run.to_s == RUN_FRONT ? FRONT_START_MM : RETURN_START_MM
+            post_centres_mm(width, first)
           end
 
           def returns_in_selection(model = Sketchup.active_model)

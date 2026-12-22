@@ -233,22 +233,23 @@ module ISOframe
           end
 
           # 18.5 mm away from the fabric wall, the same clearance as the fabric ceiling.
-          def placement_transform(wall, station_mm)
+          def placement_transform(wall, station_mm, run = nil)
             shift = Geom::Transformation.translation(
               Geom::Vector3d.new(station_mm.to_f.mm, WALL_CLEAR_MM.mm, 0)
             )
-            wall.transformation * shift
+            Ceiling.host_transform(wall, run) * shift
           end
 
           def place_on_wall!(model, wall, point, depth_mm, height_key = nil)
+            run = Ceiling.host_run_at(wall, point)
             place_on_wall_at!(
               model, wall,
-              Ceiling.station_for_click_mm(wall, point),
-              depth_mm, height_key
+              Ceiling.station_for_click_mm(wall, point, run),
+              depth_mm, height_key, run
             )
           end
 
-          def place_on_wall_at!(model, wall, station_mm, depth_mm, height_key = nil)
+          def place_on_wall_at!(model, wall, station_mm, depth_mm, height_key = nil, run = nil)
             raise 'Select a fabric back wall.' unless Ceiling.back_wall?(wall)
             raise TOO_TALL_PLACE if wall_taller_than_maxi?(wall)
             depth = depth_mm.to_f
@@ -256,16 +257,18 @@ module ISOframe
             height = height_key.to_s
             height = lumen_height_for(wall) unless HEIGHT_KEYS.include?(height)
             raise 'Lumen ceiling modules are Midi or Maxi only.' unless HEIGHT_KEYS.include?(height)
-            station = Ceiling.clamp_station_mm(station_mm, Geometry.wall_local_width_mm(wall))
+            run = run.to_s.empty? ? 'front' : run.to_s
+            station = Ceiling.clamp_station_mm(station_mm, Ceiling.host_width_mm(wall, run))
             feet = Products::Lumen::Feet::DEPLOYED
             defn = definition_for!(model, height, depth, feet)
-            inst = model.active_entities.add_instance(defn, placement_transform(wall, station))
+            inst = model.active_entities.add_instance(defn, placement_transform(wall, station, run))
             inst.name = INSTANCE_NAME
             Attributes.set_many(inst, {
               KEY_FLAG => '1',
               KEY_WALL => Ceiling.pid_of(wall),
               KEY_DEPTH => depth,
               KEY_STATION => station,
+              'fabric_return_run' => run,
               LC::KEY_FEET => feet,
               ::ISOframe::StandDesigner::Constants::KEY_HEIGHT => height,
               ::ISOframe::StandDesigner::Constants::KEY_FABRIC_WIDTH_MM => WIDTH_MM,
@@ -302,7 +305,8 @@ module ISOframe
               next unless inst.valid?
               depth = Attributes.get(inst, KEY_DEPTH, DEPTHS_MM.first).to_f
               station = Attributes.get(inst, KEY_STATION, 0).to_f
-              station = Ceiling.clamp_station_mm(station, Geometry.wall_local_width_mm(wall))
+              run = defined?(LeftReturn) ? LeftReturn.stored_run(inst) : 'front'
+              station = Ceiling.clamp_station_mm(station, Ceiling.host_width_mm(wall, run))
               stored = Attributes.get(inst, ::ISOframe::StandDesigner::Constants::KEY_HEIGHT, 'midi').to_s
               height = followed_height(wall, stored)
               feet = Products::Lumen::Feet.normalize_code(
@@ -310,7 +314,7 @@ module ISOframe
               )
               inst.make_unique if inst.respond_to?(:make_unique)
               rebuild!(inst.definition, height, depth, feet)
-              inst.transformation = placement_transform(wall, station)
+              inst.transformation = placement_transform(wall, station, run)
               Attributes.set(inst, ::ISOframe::StandDesigner::Constants::KEY_HEIGHT, height)
               Attributes.set(inst, KEY_STATION, station)
               Constraints.snap_floor_sitting_to_floor!(inst) if defined?(Constraints)
@@ -422,9 +426,11 @@ module ISOframe
                 @inst = @existing
                 @depth_mm = Attributes.get(@inst, KEY_DEPTH, DEPTHS_MM.first).to_f
                 @station = Attributes.get(@inst, KEY_STATION, 0).to_f
+                @run = defined?(LeftReturn) ? LeftReturn.stored_run(@inst) : 'front'
               else
-                @station = Ceiling.clamp_station_mm(0.0, Geometry.wall_local_width_mm(@wall))
-                @inst = LumenCeiling.place_on_wall_at!(model, @wall, @station, @depth_mm, @height_key)
+                @run = 'front'
+                @station = Ceiling.clamp_station_mm(0.0, Ceiling.host_width_mm(@wall, @run))
+                @inst = LumenCeiling.place_on_wall_at!(model, @wall, @station, @depth_mm, @height_key, @run)
               end
               update_status
             rescue StandardError => e
@@ -455,8 +461,9 @@ module ISOframe
               return unless @inst && @inst.valid? && @ip && @wall && @wall.valid?
               @ip.pick(view, x, y)
               return unless @ip.valid?
-              @station = Ceiling.station_for_click_mm(@wall, @ip.position)
-              @inst.transformation = LumenCeiling.placement_transform(@wall, @station)
+              @run = Ceiling.host_run_at(@wall, @ip.position)
+              @station = Ceiling.station_for_click_mm(@wall, @ip.position, @run)
+              @inst.transformation = LumenCeiling.placement_transform(@wall, @station, @run)
               view.invalidate
             end
 
@@ -464,7 +471,10 @@ module ISOframe
               return unless @inst && @inst.valid?
               if @ip
                 @ip.pick(view, x, y)
-                @station = Ceiling.station_for_click_mm(@wall, @ip.position) if @ip.valid?
+                if @ip.valid?
+                  @run = Ceiling.host_run_at(@wall, @ip.position)
+                  @station = Ceiling.station_for_click_mm(@wall, @ip.position, @run)
+                end
               end
               finish!
               view.invalidate if view
@@ -493,9 +503,11 @@ module ISOframe
             def finish!
               return if @committed || !@open
               model = @wall.model
-              @station = Ceiling.clamp_station_mm(@station, Geometry.wall_local_width_mm(@wall))
-              @inst.transformation = LumenCeiling.placement_transform(@wall, @station)
+              @run = @run.to_s.empty? ? 'front' : @run.to_s
+              @station = Ceiling.clamp_station_mm(@station, Ceiling.host_width_mm(@wall, @run))
+              @inst.transformation = LumenCeiling.placement_transform(@wall, @station, @run)
               Attributes.set(@inst, KEY_STATION, @station)
+              Attributes.set(@inst, 'fabric_return_run', @run)
               Constraints.snap_floor_sitting_to_floor!(@inst) if defined?(Constraints)
               model.selection.clear
               model.selection.add(@inst)
