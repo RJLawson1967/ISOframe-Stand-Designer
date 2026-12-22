@@ -16,7 +16,7 @@ def check(cond, msg):
 
 
 reg = (ROOT / "isoframe_stand_designer.rb").read_text()
-check("EXTENSION_VERSION = '0.1.205'" in reg, "version")
+check("EXTENSION_VERSION = '0.1.206'" in reg, "version")
 
 ceil = (BASE / "products/fabric/ceiling.rb").read_text()
 html = (BASE / "ui/dialog.html").read_text()
@@ -34,7 +34,7 @@ check("WIDTH_MM = 1000.0" in ceil, "ceiling is 1000 mm wide")
 check("DEPTHS_MM = [2470.0, 3000.0]" in ceil, "depths 2470 and 3000")
 check("2.47 m" in ceil and "3 m" in ceil, "panel asks only the depth")
 check("double_left" in ceil and "double_right" in ceil, "double left and double right feet")
-check("definition_for_fixed!" in ceil, "upright uses the fixed-frame geometry")
+check("rebuild_fixed!" in ceil, "upright uses the fixed-frame geometry")
 check("GROUP_PANEL" in ceil and "panel_top_mm" in ceil, "ceiling panel stays")
 check("stand_top_mm" in ceil and "max_allowed_z_mm" in ceil, "flush stand-top rule")
 check("Nothing on the module rises above" in ceil, "nothing protrudes above stand height")
