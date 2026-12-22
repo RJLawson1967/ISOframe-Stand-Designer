@@ -16,7 +16,7 @@ def check(cond, msg):
 
 
 reg = (ROOT / "isoframe_stand_designer.rb").read_text()
-check("EXTENSION_VERSION = '0.1.203'" in reg, "version")
+check("EXTENSION_VERSION = '0.1.204'" in reg, "version")
 
 ceil = (BASE / "products/fabric/ceiling.rb").read_text()
 lumen_ceil = (BASE / "products/fabric/lumen_ceiling.rb").read_text()
@@ -54,7 +54,7 @@ check("fabric_ceiling_screen" in scanner, "ceiling media screen is priced on its
 check("Place fabric Midi, 900 by 2270" in html, "icon hover text")
 check("fabric-place-icon" in html and "run_fabric_place" in html, "icon and existing Place Fabric control")
 check("Place Fabric Midi (900×2270)" in html, "existing fabric place button stays")
-check('width: 248px' in html and "width: 86%" in html, "panel buttons are narrower than the tab row")
+check('width: 228px' in html and "width: 168px" in html, "panel buttons are narrower than the tab row")
 check(".tabs {" in html and "width: 100%" in html, "tab row stays the full panel width")
 check("Instructions" in html and "isoOpenInstructions" in html and "isoCloseInstructions" in html,
       "Instructions opens the help text and Close returns to the panel")
