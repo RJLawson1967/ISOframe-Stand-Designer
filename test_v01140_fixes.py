@@ -129,7 +129,9 @@ def main():
     assert_("run_parts_list" in read(IS + "ui/dialog.rb"), "panel callback")
     html = read(IS + "ui/dialog.html")
     assert_("run_parts_list" in html, "panel button")
-    assert_(html.index("run_parts_list") < html.index('class="tabs"'), "Parts List button is above the product tabs")
+    assert_(html.index("run_parts_list") > html.index('id="panel-ripple"'), "Parts List button is at the bottom of the panel")
+    assert_(html.index("run_publish") > html.index('id="panel-ripple"'), "Publish button is at the bottom of the panel")
+    assert_('id="panel-foot"' in html, "Parts List and Publish stay outside the product tabs")
 
     # --- firewall: read-only module ----------------------------------------
     for name in ("scanner.rb", "report.rb", "table.rb", "keys.rb", "pricing.rb", "csv_lite.rb"):

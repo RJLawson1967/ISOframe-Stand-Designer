@@ -60,6 +60,7 @@ module ISOframe
         products/lumen/join_tool
         products/lumen/bridges
         products/lumen
+        products/fabric/lumen_ceiling
         products/lumen_right_place
         products/sheet_artwork
         products/ripple

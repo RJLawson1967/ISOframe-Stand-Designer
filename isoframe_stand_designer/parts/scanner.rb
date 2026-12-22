@@ -120,6 +120,8 @@ module ISOframe
           return :fabric_side_foot if flag?(ent, 'fabric_side_foot')
           return :fabric_mid_foot if flag?(ent, 'fabric_mid_foot')
           return :fabric_screen_holder if flag?(ent, 'fabric_screen_holder')
+          return :fabric_ceiling if flag?(ent, 'fabric_ceiling')
+          return :lumen_ceiling if flag?(ent, 'lumen_ceiling')
           return :oval_shelf if flag?(ent, Keys::KEY_OVAL_SHELVING)
           return :isobar if attr_s(ent, Keys::KEY_RANGE) == Keys::RANGE_ISOBAR || type.start_with?('isobar')
           return :table unless attr_s(ent, Keys::KEY_TABLE_KIND).empty?
@@ -160,6 +162,8 @@ module ISOframe
           when :fabric_side_foot then fabric_base(ent, c, :side)
           when :fabric_mid_foot then fabric_base(ent, c, :mid)
           when :fabric_screen_holder then fabric_screen_holder(ent, c)
+          when :fabric_ceiling then fabric_ceiling(ent, c)
+          when :lumen_ceiling then lumen_ceiling(ent, c)
           when :lumen_module then lumen_module(ent, world, c)
           when :lumen_join then lumen_join(ent, c)
           when :ripple_panel then ripple_piece(ent, c, 'RIPPLE-MODULE', 'Module', :module)
@@ -383,6 +387,22 @@ module ISOframe
         end
 
         # Screen holders have no graphic. The count stays 0.
+        def fabric_ceiling(ent, c)
+          c.use('FABRIC-CEILING-MODULE', 'Fabric', 'each', source: 'Ceiling module',
+                graphic_qty: 1, graphic_unit: 'drops')
+          c.item('Fabric', 'Ceiling module')
+          return unless flag?(ent, 'fabric_ceiling_screen')
+          c.use('FABRIC-MEDIA-SCREEN-HOLDER-POSTMOUNT', 'Fabric', 'each',
+                source: 'Ceiling media screen', graphic_qty: 0, graphic_unit: 'drops')
+          c.item('Fabric', 'Ceiling media screen')
+        end
+
+        def lumen_ceiling(ent, c)
+          c.use('FABRIC-CEILING-MODULE-LUMEN', 'Fabric', 'each', source: 'Lumen ceiling module',
+                graphic_qty: 1, graphic_unit: 'drops')
+          c.item('Fabric', 'Lumen ceiling module')
+        end
+
         def fabric_screen_holder(ent, c)
           kind = attr_s(ent, 'fabric_screen_holder_kind')
           code, label = case kind

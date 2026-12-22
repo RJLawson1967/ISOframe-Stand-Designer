@@ -24,7 +24,10 @@ module ISOframe
           KEY_WALL = 'fabric_ceiling_wall_pid'
           KEY_DEPTH = 'fabric_ceiling_depth_mm'
           KEY_STATION = 'fabric_ceiling_station_mm'
+          KEY_SCREEN = 'fabric_ceiling_screen'
           INSTANCE_NAME = 'ISOframe Ceiling Module'
+          SCREEN_NAME = 'ISOframe Ceiling Media Screen'
+          BEAM_NAME = 'CeilingScreenBeam'
           UPRIGHT_NAME = 'ISOframe Ceiling Upright'
           FOOT_NAME = 'ISOframe Ceiling Foot'
           GROUP_PANEL = C::GROUP_GRAPHIC
@@ -104,6 +107,7 @@ module ISOframe
           def back_wall?(ent)
             return false unless ent && ent.valid? && ent.is_a?(Sketchup::ComponentInstance)
             return false if ceiling?(ent)
+            return false if defined?(LumenCeiling) && LumenCeiling.ceiling?(ent)
             return true if defined?(FixedFrame) && FixedFrame.fixed?(ent)
             type = Attributes.get(ent, ::ISOframe::StandDesigner::Constants::KEY_TYPE).to_s
             type == ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_WALL
@@ -120,17 +124,165 @@ module ISOframe
             walls.first
           end
 
+          def selected_ceiling(model = Sketchup.active_model)
+            return nil unless model
+            model.selection.each { |ent| return ent if ceiling?(ent) }
+            nil
+          end
+
+          def wall_for_ceiling(inst)
+            return nil unless inst && inst.valid?
+            want = Attributes.get(inst, KEY_WALL).to_s
+            return nil if want.empty?
+            inst.model.active_entities.grep(Sketchup::ComponentInstance).find do |ent|
+              ent.valid? && pid_of(ent) == want
+            end
+          rescue StandardError
+            nil
+          end
+
           def start!
             return false unless License.require_active!
-            wall = selected_back_wall
+            model = Sketchup.active_model
+            existing = selected_ceiling(model)
+            if existing
+              wall = wall_for_ceiling(existing)
+              unless wall
+                UI.messagebox('That ceiling module is not connected to a fabric back wall.')
+                return false
+              end
+              model.select_tool(SlideTool.new(wall, existing))
+              return true
+            end
+            wall = selected_back_wall(model)
             unless wall
               UI.messagebox('Select the fabric back wall, then place the ceiling module.')
               return false
             end
             depth = prompt_depth!
             return false unless depth
-            Sketchup.active_model.select_tool(PlaceTool.new(wall, depth))
+            model.select_tool(SlideTool.new(wall, nil, depth))
             true
+          end
+
+          def screen?(ent)
+            ceiling?(ent) && Attributes.get(ent, KEY_SCREEN).to_s == '1'
+          rescue StandardError
+            false
+          end
+
+          # Select a fabric ceiling, then place the existing post-mount screen
+          # on the centre of the upright's outside face. Priced on its own.
+          def start_screen!
+            return false unless License.require_active!
+            inst = selected_ceiling
+            unless inst
+              UI.messagebox('Select a ceiling module, then place the ceiling media screen.')
+              return false
+            end
+            model = inst.model
+            model.start_operation('Ceiling media screen', true)
+            begin
+              inst.make_unique if inst.respond_to?(:make_unique)
+              add_screen!(inst)
+              Attributes.set(inst, KEY_SCREEN, '1')
+              model.selection.clear
+              model.selection.add(inst)
+              model.commit_operation
+              Sketchup.status_text = 'Ceiling media screen placed on the upright.'
+              true
+            rescue StandardError => e
+              model.abort_operation
+              UI.messagebox("Ceiling media screen failed:\n#{e.message}")
+              false
+            end
+          end
+
+          def add_screen!(inst)
+            return unless inst && inst.valid?
+            depth = Attributes.get(inst, KEY_DEPTH, DEPTHS_MM.first).to_f
+            height = Attributes.get(inst, ::ISOframe::StandDesigner::Constants::KEY_HEIGHT, C::DEFAULT_HEIGHT).to_s
+            remove_screen_bits!(inst.definition)
+            add_post_screen!(inst.definition, depth)
+            add_screen_beams!(inst.definition, height, depth)
+          end
+
+          def remove_screen_bits!(defn)
+            return unless defn && defn.valid?
+            defn.entities.to_a.each do |ent|
+              next unless ent && ent.valid?
+              name = ent.respond_to?(:name) ? ent.name.to_s : ''
+              ent.erase! if name == SCREEN_NAME || name.start_with?(BEAM_NAME)
+            end
+          rescue StandardError
+            nil
+          end
+
+          # Two horizontal 37 mm beams behind the screen, flush with the
+          # upright's 37 mm frame.
+          def add_screen_beams!(defn, height_key, depth_mm)
+            top = stand_top_mm(height_key)
+            y0 = depth_mm.to_f - C::HALF_POST_MM
+            y1 = depth_mm.to_f + C::HALF_POST_MM
+            zs = screen_beam_zs_mm(defn, height_key)
+            zs.each_with_index do |z_mm, i|
+              z1 = [z_mm + C::POST_MM, top].min
+              z0 = z1 - C::POST_MM
+              next if z0 < C::GRAPHIC_Z_BOT_MM
+              add_box_mm!(
+                defn.entities,
+                C::POST_MM, WIDTH_MM - C::POST_MM,
+                y0, y1,
+                z0, z1,
+                C::POST_RGB,
+                "#{BEAM_NAME}_#{i}"
+              )
+            end
+          end
+
+          def screen_beam_zs_mm(defn, height_key)
+            measured = screen_span_z_mm(defn)
+            if measured
+              low, high = measured
+              return [low, [high - C::POST_MM, low + C::POST_MM].max]
+            end
+            h = Geometry.height_mm(height_key)
+            low = [900.0, h - 400.0].min
+            high = [1500.0, h - 200.0].min
+            high = low + 200.0 if high <= low
+            [low, high]
+          end
+
+          def screen_span_z_mm(defn)
+            return nil unless defn && defn.valid?
+            inst = defn.entities.find { |ent| ent.respond_to?(:name) && ent.name.to_s == SCREEN_NAME }
+            return nil unless inst && inst.respond_to?(:bounds) && inst.bounds
+            b = inst.bounds
+            z0 = b.min.z.to_f * 25.4
+            z1 = b.max.z.to_f * 25.4
+            return nil if z1 <= z0
+            [z0, z1]
+          rescue StandardError
+            nil
+          end
+
+          def add_post_screen!(defn, depth_mm)
+            return unless defined?(ScreenHolders)
+            model = defn.model
+            loaded = ScreenHolders.load_holder(model, 'postmount')
+            return unless loaded
+            screen_defn, src = loaded
+            points = ScreenHolders.upright_points(screen_defn, src)
+            return if points.size < 2
+            # Centre of the 1000 mm upright, on its outside face.
+            local = ScreenHolders.local_transform(points, 'postmount', WIDTH_MM / 2.0)
+            upright = Geom::Transformation.translation(Geom::Vector3d.new(0, depth_mm.to_f.mm, 0))
+            inst = defn.entities.add_instance(screen_defn, upright * local * src)
+            inst.name = SCREEN_NAME
+            inst
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] ceiling screen failed: #{e.class}"
+            nil
           end
 
           def definition_name(height_key, depth_mm)
@@ -325,12 +477,16 @@ module ISOframe
           end
 
           def place_on_wall!(model, wall, point, depth_mm)
+            place_on_wall_at!(model, wall, station_for_click_mm(wall, point), depth_mm)
+          end
+
+          def place_on_wall_at!(model, wall, station_mm, depth_mm)
             raise 'Select a fabric back wall.' unless back_wall?(wall)
             depth = depth_mm.to_f
             raise 'Ceiling depth must be 2470 mm or 3000 mm.' unless depth_allowed?(depth)
             height = Geometry.wall_height_key(wall)
             height = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(height)
-            station = station_for_click_mm(wall, point)
+            station = clamp_station_mm(station_mm, Geometry.wall_local_width_mm(wall))
             defn = definition_for!(model, height, depth)
             inst = model.active_entities.add_instance(defn, placement_transform(wall, station))
             inst.name = INSTANCE_NAME
@@ -373,6 +529,7 @@ module ISOframe
               station = clamp_station_mm(station, Geometry.wall_local_width_mm(wall))
               inst.make_unique if inst.respond_to?(:make_unique)
               rebuild!(inst.definition, height, depth)
+              add_screen!(inst) if Attributes.get(inst, KEY_SCREEN).to_s == '1'
               inst.transformation = placement_transform(wall, station)
               Attributes.set(inst, ::ISOframe::StandDesigner::Constants::KEY_HEIGHT, height)
               Attributes.set(inst, KEY_STATION, station)
@@ -426,41 +583,79 @@ module ISOframe
             ''
           end
 
-          class PlaceTool
-            def initialize(wall, depth_mm)
+          # Slide the ceiling left and right along the fabric wall, the same
+          # way a mid foot and a single or double media screen slide. Click
+          # sets the position. The connection, feet, flush top, depth, and
+          # height follow stay as they were.
+          class SlideTool
+            def initialize(wall, existing = nil, depth_mm = nil)
               @wall = wall
-              @depth_mm = depth_mm.to_f
+              @existing = existing
+              @depth_mm = depth_mm
+              @committed = false
+              @open = false
             end
 
             def activate
               @ip = Sketchup::InputPoint.new
+              model = @wall.model
+              unless Floorspace.require_defined!
+                @committed = true
+                model.select_tool(nil)
+                return
+              end
+              model.start_operation(@existing ? 'Slide ceiling module' : 'Place ceiling module', true)
+              @open = true
+              if @existing && @existing.valid?
+                @inst = @existing
+                @depth_mm = Attributes.get(@inst, KEY_DEPTH, DEPTHS_MM.first).to_f
+                @station = Attributes.get(@inst, KEY_STATION, 0).to_f
+              else
+                @station = Ceiling.clamp_station_mm(0.0, Geometry.wall_local_width_mm(@wall))
+                @inst = Ceiling.place_on_wall_at!(model, @wall, @station, @depth_mm)
+              end
               update_status
+            rescue StandardError => e
+              abort_open!
+              @committed = true
+              UI.messagebox("Ceiling module failed:\n#{e.message}")
+              model.select_tool(nil) if model
             end
 
             def deactivate(view)
-              view.invalidate
+              abort_open! unless @committed
+              view.invalidate if view
             end
 
             def resume(view)
               update_status
-              view.invalidate
+              view.invalidate if view
             end
 
             def onCancel(_reason, view)
-              view.invalidate
+              model = @wall && @wall.valid? ? @wall.model : nil
+              abort_open!
+              model.select_tool(nil) if model
+              view.invalidate if view
             end
 
             def onMouseMove(_flags, x, y, view)
+              return unless @inst && @inst.valid? && @ip && @wall && @wall.valid?
               @ip.pick(view, x, y)
-              view.tooltip = @ip.tooltip if @ip.valid?
+              return unless @ip.valid?
+              @station = Ceiling.station_for_click_mm(@wall, @ip.position)
+              @inst.transformation = Ceiling.placement_transform(@wall, @station)
               view.invalidate
             end
 
             def onLButtonDown(_flags, x, y, view)
-              @ip.pick(view, x, y)
-              return unless @ip.valid?
-              place_at(@ip.position)
-              view.invalidate
+              return unless @inst && @inst.valid?
+              if @ip
+                @ip.pick(view, x, y)
+                @station = Ceiling.station_for_click_mm(@wall, @ip.position) if @ip.valid?
+              end
+              finish!
+              view.invalidate if view
             end
 
             def draw(view)
@@ -470,39 +665,54 @@ module ISOframe
 
             def getExtents
               bb = Geom::BoundingBox.new
-              bb.add(@ip.position) if @ip && @ip.valid?
+              bb.add(@inst.bounds) if @inst && @inst.valid? && @inst.respond_to?(:bounds)
               bb
+            rescue StandardError
+              Geom::BoundingBox.new
             end
 
             private
 
             def update_status
-              h = Geometry.height_mm(Geometry.wall_height_key(@wall)).to_i
               Sketchup.status_text =
-                "Ceiling module: click the back wall to place 1000 × #{h} mm, depth #{@depth_mm.to_i} mm. Esc cancels."
+                'Slide the ceiling module left or right along the fabric wall. Click to set the position. Esc cancels.'
             end
 
-            def place_at(point)
-              return unless License.require_active!
-              return unless Floorspace.require_defined!
-              unless @wall && @wall.valid?
-                UI.messagebox('The fabric back wall is no longer there.')
-                return
-              end
-              model = Sketchup.active_model
-              model.start_operation('Place ceiling module', true)
-              begin
-                inst = Ceiling.place_on_wall!(model, @wall, point, @depth_mm)
-                model.selection.clear
-                model.selection.add(inst)
-                h = Geometry.height_mm(Geometry.wall_height_key(@wall)).to_i
-                Sketchup.status_text =
-                  "Ceiling module placed — 1000 × #{h} mm, depth #{@depth_mm.to_i} mm. Height follows the back wall."
-                model.commit_operation
-              rescue StandardError => e
-                model.abort_operation
-                UI.messagebox("Place ceiling module failed:\n#{e.message}")
-              end
+            def finish!
+              return if @committed || !@open
+              model = @wall.model
+              @station = Ceiling.clamp_station_mm(@station, Geometry.wall_local_width_mm(@wall))
+              @inst.transformation = Ceiling.placement_transform(@wall, @station)
+              Attributes.set(@inst, KEY_STATION, @station)
+              Constraints.snap_floor_sitting_to_floor!(@inst) if defined?(Constraints)
+              model.selection.clear
+              model.selection.add(@inst)
+              Ceiling.watch_wall!(@wall)
+              model.commit_operation
+              @open = false
+              @committed = true
+              Sketchup.status_text = 'Ceiling module position set.'
+              model.select_tool(nil)
+            rescue StandardError => e
+              abort_open!
+              UI.messagebox("Ceiling module failed:\n#{e.message}")
+            end
+
+            def abort_open!
+              return if @committed
+              @committed = true
+              return unless @open && @wall && @wall.valid?
+              @wall.model.abort_operation
+              @open = false
+            rescue StandardError
+              @open = false
+            end
+          end
+
+          # Kept so an older click still places with the same connection.
+          class PlaceTool < SlideTool
+            def initialize(wall, depth_mm)
+              super(wall, nil, depth_mm)
             end
           end
         end

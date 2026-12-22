@@ -49,6 +49,10 @@ module ISOframe
         end
 
         def run_feet!
+          if defined?(Products::Fabric::LumenCeiling) &&
+             Products::Fabric::LumenCeiling.prompt_feet_selected!
+            return true
+          end
           Feet.prompt_selected!
         end
 
