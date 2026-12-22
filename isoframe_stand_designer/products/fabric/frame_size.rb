@@ -23,7 +23,16 @@ module ISOframe
           def prompt_selected!
             return false unless License.require_active!
             model = Sketchup.active_model
+            returns = defined?(LeftReturn) ? LeftReturn.returns_in_selection(model) : []
+            if returns.size == 1
+              return LeftReturn.prompt_selected!(returns.first)
+            end
+            if returns.size > 1
+              UI.messagebox('Select one left-hand return, then Height / Width.')
+              return false
+            end
             walls = fabric_walls_in_selection(model)
+            walls = walls.reject { |w| defined?(LeftReturn) && LeftReturn.left_return?(w) }
             if walls.empty?
               UI.messagebox(
                 'Select a Fabric wall or a fixed frame module, then Frame Size.'
@@ -272,6 +281,7 @@ module ISOframe
           def collect_fabric!(ent, out, depth = 0)
             return if ent.nil? || depth > 12
             if ent.is_a?(Sketchup::ComponentInstance)
+              return if defined?(LeftReturn) && LeftReturn.left_return?(ent)
               out << ent if fabric_wall?(ent)
               ent.definition.entities.each do |child|
                 next unless child.is_a?(Sketchup::ComponentInstance) || child.is_a?(Sketchup::Group)

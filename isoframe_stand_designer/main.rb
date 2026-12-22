@@ -39,6 +39,7 @@ module ISOframe
         products/fabric/place_tool
         products/fabric/frame_size
         products/fabric/fixed_frame
+        products/fabric/left_return
         products/fabric/ceiling
         products/fabric/side_feet
         products/fabric/mid_feet

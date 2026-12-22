@@ -72,6 +72,7 @@ module ISOframe
         fabric = menu.add_submenu(Products.label_for('fabric'))
         fabric.add_item('Place Fabric Midi (900×2270)') { Products::Fabric.run_place_midi! }
         fabric.add_item('Place fixed frame module') { Products::Fabric.run_place_fixed_frame! }
+        fabric.add_item('Place left-hand return') { Products::Fabric.run_place_left_return! }
         fabric.add_item('Place ceiling module') { Products::Fabric.run_place_ceiling! }
         fabric.add_item('Lumen ceiling module') { Products::Fabric.run_place_lumen_ceiling! }
         fabric.add_item('Ceiling') { Products::Fabric.run_ceiling_screen! }

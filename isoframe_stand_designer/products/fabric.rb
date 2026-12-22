@@ -50,6 +50,10 @@ module ISOframe
           FixedFrame.start!
         end
 
+        def run_place_left_return!
+          LeftReturn.start!
+        end
+
         def run_place_ceiling!
           Ceiling.start!
         end
