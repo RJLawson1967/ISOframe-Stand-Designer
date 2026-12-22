@@ -4866,13 +4866,15 @@ check(html_panel.include?('Place fabric Midi, 900 by 2270'),
       'the Place fabric icon hover text is Place fabric Midi, 900 by 2270')
 check(html_panel.include?('Place Fabric Midi (900×2270)'),
       'the existing Place Fabric Midi control stays')
-check(html_panel.include?('width: 248px') && html_panel.include?('width: 86%'),
+check(html_panel.include?('width: 228px') && html_panel.include?('width: 168px'),
       'buttons under the tab row are narrower than the full-width tabs')
+check(html_panel.include?('fabric-wall-icon') && html_panel.include?('fw-frame'),
+      'the Place fabric trial button draws a fabric-wall icon')
 check(html_panel.include?('Instructions') && html_panel.include?('isoOpenInstructions') &&
       html_panel.include?('.hint { display: none; }'),
       'help text opens from Instructions and does not stay on the panel')
-check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.203'"),
-      'version is 0.1.203')
+check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.204'"),
+      'version is 0.1.204')
 
 def ceiling_group_zs(defn, prefix)
   zs = []
