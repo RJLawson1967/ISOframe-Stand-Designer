@@ -50,6 +50,10 @@ module ISOframe
           FixedFrame.start!
         end
 
+        def run_place_ceiling!
+          Ceiling.start!
+        end
+
         # Back-compat aliases: older panel builds used "Height/Width" naming.
         def run_height_width!
           run_frame_size!

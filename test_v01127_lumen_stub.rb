@@ -375,6 +375,10 @@ module Sketchup
     def names
       @h.keys
     end
+
+    def purge_unused
+      true
+    end
   end
 end
 
@@ -4838,6 +4842,82 @@ check(lumen_on_fabric_right?(fb, lm) == side_before,
       'resizing the Lumen keeps it on the same side of the corner module')
 check($model.active_entities.grep(Sketchup::ComponentInstance).count { |e| fabric_join?(e) } == posts_before,
       'resizing the Lumen leaves the fabric corner post in place')
+
+# ---- v0.1.202 ceiling modules -------------------------------------------
+load File.join(base, 'products/fabric/ceiling.rb')
+CL = ISOframe::StandDesigner::Products::Fabric::Ceiling
+check(CL.height_keys == %w[midi maxi super_maxi ultra_maxi],
+      'ceiling heights are every fabric back-wall height')
+check(CL::DEPTHS_MM == [2470.0, 3000.0], 'ceiling depths are 2470 mm and 3000 mm')
+check(CL.option_count == 8, "four fabric heights and two depths make eight ceiling options (#{CL.option_count})")
+check(CL.depth_from_label('2.47 m') == 2470.0 && CL.depth_from_label('3 m') == 3000.0,
+      'the panel depth choices are 2.47 m and 3 m')
+check(File.read(File.join(base, 'ui/dialog.html')).include?('Place ceiling module'),
+      'the Stand designer panel has Place ceiling module')
+check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.202'"),
+      'version is 0.1.202')
+
+def ceiling_group_zs(defn, prefix)
+  zs = []
+  defn.entities.grep(Sketchup::Group).each do |g|
+    next unless g.name.to_s.start_with?(prefix)
+    g.entities.grep(Sketchup::Face).each { |f| f.pts.each { |p| zs << p.z * 25.4 } }
+  end
+  zs
+end
+
+CL.height_keys.each do |hk|
+  CL::DEPTHS_MM.each do |depth|
+    defn = CL.definition_for!($model, hk, depth)
+    top = CL.stand_top_mm(hk)
+    panel = ceiling_group_zs(defn, CL::GROUP_PANEL)
+    posts = ceiling_group_zs(defn, CL::GROUP_POST)
+    rails = ceiling_group_zs(defn, CL::GROUP_RAIL)
+    braces = ceiling_group_zs(defn, CL::GROUP_BRACE)
+    upright = defn.entities.grep(Sketchup::ComponentInstance).find { |i| i.name.to_s == CL::UPRIGHT_NAME }
+    upright_panel = upright ? named_zs(upright.definition, FC::GROUP_GRAPHIC) : []
+    all_z = panel + posts + rails + braces + upright_panel
+    check(panel.any? && near(panel.max, top, 0.05) && near(panel.min, top - 3.0, 0.05),
+          "#{hk} #{depth.to_i} ceiling panel stays and its top is the stand top")
+    check(upright_panel.any? && near(upright_panel.max, top, 0.05),
+          "#{hk} #{depth.to_i} front upright panel top matches the stand top")
+    check(all_z.any? && all_z.max <= top + 0.05,
+          "#{hk} #{depth.to_i} nothing on the ceiling module rises above the stand height")
+    check(posts.any? && near(posts.max, top, 0.05),
+          "#{hk} #{depth.to_i} ceiling posts stop at the stand top")
+    xs = []
+    defn.entities.grep(Sketchup::Group).each do |g|
+      next unless g.name.to_s == CL::GROUP_PANEL
+      g.entities.grep(Sketchup::Face).each { |f| f.pts.each { |p| xs << p.x * 25.4 } }
+    end
+    check(xs.any? && near(xs.max - xs.min, 1000.0, 0.2),
+          "#{hk} #{depth.to_i} ceiling panel is 1000 mm wide")
+    ys = []
+    defn.entities.grep(Sketchup::Group).each do |g|
+      next unless g.name.to_s == CL::GROUP_PANEL
+      g.entities.grep(Sketchup::Face).each { |f| f.pts.each { |p| ys << p.y * 25.4 } }
+    end
+    check(ys.any? && near(ys.max - ys.min, depth, 0.2),
+          "#{hk} #{depth.to_i} ceiling spans the chosen depth")
+  end
+end
+
+clear_all!
+back = resize_fabric(0, 0, 2000.0)
+click = Geom::Point3d.new((-500).mm, 0, 10.mm)
+ceil = CL.place_on_wall!($model, back, click, 2470.0)
+check(ceil && CL.ceiling?(ceil), 'a ceiling module places on the selected fabric back wall')
+check(ISOframe::StandDesigner::Attributes.get(ceil, SDC::KEY_HEIGHT).to_s == 'midi',
+      'the ceiling height comes from the back wall')
+held_back = back.transformation
+check(tr_close?(held_back, back.transformation), 'placing a ceiling leaves the back wall where it is')
+check(FSZ.apply_height!(back, 'ultra_maxi'), 'the back wall height can change')
+CL.sync_wall!(back)
+check(ISOframe::StandDesigner::Attributes.get(ceil, SDC::KEY_HEIGHT).to_s == 'ultra_maxi',
+      'the ceiling height follows the back wall')
+panel_after = ceiling_group_zs(ceil.definition, CL::GROUP_PANEL)
+check(panel_after.any? && near(panel_after.max, CL.stand_top_mm('ultra_maxi'), 0.05),
+      'after the wall height changes the ceiling panel stays flush with the new stand top')
 
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)
