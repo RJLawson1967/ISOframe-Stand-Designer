@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.210 fabric 2 mm sheets, return snap, RH and both returns, no rear graphic."""
+"""v0.1.211 fabric 2 mm sheets, return snap, RH and both returns, no rear graphic."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -27,8 +27,8 @@ ceil = (BASE / "products/fabric/ceiling.rb").read_text()
 lumen_ceil = (BASE / "products/fabric/lumen_ceiling.rb").read_text()
 wave = (BASE / "geometry.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.210'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0210" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.211'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0211" in dialog, "dialog key keeps v0201")
 check("GRAPHIC_THICKNESS_MM = 2.0" in const, "fabric graphic thickness is 2 mm")
 check("GRAPHIC_THICKNESS_MM = 3.0" in wave, "Wave graphic thickness stays 3 mm")
 check(">LH return</button>" in html and ">RH return</button>" in html and ">L and R return</button>" in html,

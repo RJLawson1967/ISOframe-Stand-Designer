@@ -3988,6 +3988,14 @@ check(File.read(File.join(base, 'products/fabric/frame_size.rb')).include?('Scre
       'changing the wall height updates the screen-mount posts')
 check(holder_src.include?('fresh_holder_copy') && holder_src.include?('add_holder_instance!'),
       'a deleted screen drawing is loaded again before the holder is placed')
+check(SH::SCREEN_RGB == [77, 78, 77] && holder_src.include?('paint_post_screen!'),
+      'post mount and ceiling screens use RGB 77, 78, 77')
+check(holder_src.include?('FRAME_RGB') && holder_src.include?('add_outward_screen!'),
+      'the post-mount screen frame stays black')
+check(holder_src.include?('strip_drawn_feet!') && holder_src.include?('sync_slide_feet!'),
+      'single and double screens use the mid single base support')
+check(File.read(File.join(base, 'products/fabric/ceiling.rb')).include?('paint_post_screen!'),
+      'the ceiling media screen uses the post-mount screen colour')
 turned = new_fabric(0, 0, 90.0)
 plain = new_fabric(0, 0, 0.0)
 post_pts = [
@@ -4888,8 +4896,8 @@ check(html_panel.include?('fabric-wall-icon') && html_panel.include?('fw-frame')
 check(html_panel.include?('Instructions') && html_panel.include?('isoOpenInstructions') &&
       html_panel.include?('.hint { display: none; }'),
       'help text opens from Instructions and does not stay on the panel')
-check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.210'"),
-      'version is 0.1.210')
+check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.211'"),
+      'version is 0.1.211')
 check(CL::WALL_CLEAR_MM == 18.5 && LCEL::WALL_CLEAR_MM == 18.5,
       'both ceiling modules sit 18.5 mm away from the fabric wall')
 check(LCEL::FRAME_MM == 37.0, 'the Lumen ceiling frame is 37 mm square')

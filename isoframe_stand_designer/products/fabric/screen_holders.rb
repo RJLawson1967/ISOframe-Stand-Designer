@@ -33,6 +33,14 @@ module ISOframe
           DRAWING_FLOOR_MM = 10.0
           # The holder drawings are the 2270 mm media post. Midi is that height.
           DRAWING_HEIGHT_MM = 2270.0
+          # Single and double already show this screen colour. Post mount and
+          # the ceiling screen use the same colour. The frame stays black.
+          SCREEN_RGB = [77, 78, 77].freeze
+          FRAME_RGB = [20, 19, 19].freeze
+          DRAWN_FOOT_RGB = [179, 179, 179].freeze
+          SCREEN_MAT = 'ISOframe Media Screen'
+          FRAME_MAT = 'ISOframe Media Screen Frame'
+          KEY_SCREEN_FACE = 'fabric_screen_face'
 
           KINDS = {
             'double' => { skp: SKP_DOUBLE, slide: true }.freeze,
@@ -210,7 +218,10 @@ module ISOframe
               defn, = cached
               # Deleting the last holder, or purging unused drawings after a
               # wall is turned, can delete the definition. Do not reuse it.
-              return cached if definition_live?(defn)
+              if definition_live?(defn)
+                paint_post_screen!(defn) if kind.to_s == 'postmount'
+                return cached
+              end
               @loaded.delete(spec[:skp])
             end
             found = read_holder!(model, spec[:skp], false)
@@ -220,6 +231,7 @@ module ISOframe
             raise "No screen holder in #{spec[:skp]}" unless found && definition_live?(found[0])
             @loaded[spec[:skp]] = found
             remember_drawn_top!(kind, found[0], found[1])
+            paint_post_screen!(found[0]) if kind.to_s == 'postmount'
             found
           end
 
@@ -431,7 +443,12 @@ module ISOframe
               Attributes.set(ent, KEY_X, x)
               Attributes.set(ent, KEY_HEIGHT, Geometry.wall_height_key(wall))
               fit_posts_to_wall!(ent, src, kind, wall)
-              sync_post_foot!(model, wall, ent, x, run) if kind == 'postmount'
+              if kind == 'postmount'
+                sync_post_foot!(model, wall, ent, x, run)
+              else
+                prepare_slide_holder!(ent)
+                sync_slide_feet!(model, wall, ent, run)
+              end
             end
           rescue StandardError => e
             puts "[ISOframe][Fabric] screen holder follow failed: #{e.message}"
@@ -494,12 +511,18 @@ module ISOframe
           end
 
           def find_post_foot(model, screen)
+            find_screen_feet(model, screen).first
+          end
+
+          def find_screen_feet(model, screen)
             want = SideFeet.pid_of(screen)
-            return nil if want.empty?
-            model.active_entities.grep(Sketchup::ComponentInstance).find do |ent|
+            return [] if want.empty? || model.nil?
+            model.active_entities.grep(Sketchup::ComponentInstance).select do |ent|
               ent.valid? && Attributes.get(ent, KEY_FOOT).to_s == '1' &&
                 Attributes.get(ent, KEY_FOOT_SCREEN).to_s == want
-            end
+            end.sort_by { |ent| Attributes.get(ent, KEY_FOOT_X).to_f }
+          rescue StandardError
+            []
           end
 
           def link_post_foot!(foot, screen)
@@ -508,8 +531,9 @@ module ISOframe
           end
 
           def erase_post_foot!(model, screen)
-            foot = find_post_foot(model, screen)
-            foot.erase! if foot && foot.valid?
+            find_screen_feet(model, screen).each do |foot|
+              foot.erase! if foot && foot.valid?
+            end
           rescue StandardError
             nil
           end
@@ -571,6 +595,177 @@ module ISOframe
             link_post_foot!(foot, screen)
           end
 
+          # Single and double drawings include their own feet. Those feet are
+          # removed from this placed copy, and a mid single support is put
+          # under each screen post. The cached drawing stays as exported.
+          def prepare_slide_holder!(inst)
+            return unless inst && inst.valid?
+            inst.make_unique if inst.respond_to?(:make_unique)
+            strip_drawn_feet!(inst.definition)
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] screen foot replace failed: #{e.message}"
+          end
+
+          def strip_drawn_feet!(defn)
+            return unless defn && definition_live?(defn)
+            faces = defn.entities.grep(Sketchup::Face).select { |face| drawn_foot_face?(face) }
+            return if faces.empty?
+            edges = faces.flat_map { |face| face.respond_to?(:edges) ? face.edges.to_a : [] }.uniq
+            faces.each { |face| face.erase! if face.valid? }
+            edges.each do |edge|
+              next unless edge && edge.valid?
+              edge.erase! if edge.respond_to?(:faces) && edge.faces.empty?
+            end
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] drawn screen foot failed: #{e.message}"
+          end
+
+          def drawn_foot_face?(face)
+            rgb = material_rgb(face.material) || material_rgb(face.back_material)
+            return false unless rgb
+            rgb.zip(DRAWN_FOOT_RGB).all? { |a, b| (a - b).abs <= 2 }
+          rescue StandardError
+            false
+          end
+
+          def slide_post_stations_mm(inst, wall, run)
+            return [] unless inst && inst.valid? && inst.definition
+            tr = inst.transformation
+            pts = []
+            inst.definition.entities.grep(Sketchup::Face).each do |face|
+              face.vertices.each { |vertex| pts << vertex.position.transform(tr) }
+            end
+            return [] if pts.size < 2
+            zmax = pts.map { |p| p.z.to_f }.max
+            tops = pts.select { |p| p.z.to_f >= zmax - 1.0.mm }
+            boxes = post_boxes(tops)
+            boxes.map do |box|
+              world = Geom::Point3d.new(box[:cx], box[:cy], zmax)
+              local = world.transform(host_transform(wall, run).inverse)
+              local.x.to_f / 1.mm
+            end.sort
+          rescue StandardError
+            []
+          end
+
+          def sync_slide_feet!(model, wall, screen, run = nil)
+            return unless model && wall && screen && screen.valid?
+            stations = slide_post_stations_mm(screen, wall, run)
+            return if stations.empty?
+            feet = find_screen_feet(model, screen)
+            stations.each_with_index do |x_mm, i|
+              foot = feet[i]
+              if foot && foot.valid?
+                pose_post_foot!(foot, wall, x_mm, run)
+              else
+                foot = add_post_foot!(model, wall, x_mm, run)
+                feet[i] = foot
+              end
+              link_post_foot!(foot, screen)
+            end
+            feet.drop(stations.size).each { |foot| foot.erase! if foot && foot.valid? }
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] screen mid foot failed: #{e.message}"
+          end
+
+          def material_rgb(mat)
+            return nil unless mat
+            colour = mat.respond_to?(:color) ? mat.color : mat
+            return nil unless colour && colour.respond_to?(:red)
+            [colour.red.to_i, colour.green.to_i, colour.blue.to_i]
+          rescue StandardError
+            nil
+          end
+
+          def named_material(model, name, rgb)
+            return nil unless model && model.respond_to?(:materials)
+            mat = model.materials[name]
+            mat = model.materials.add(name) unless mat
+            mat.color = Sketchup::Color.new(*rgb)
+            mat.alpha = 1.0 if mat.respond_to?(:alpha=)
+            mat
+          rescue StandardError
+            nil
+          end
+
+          def paint_face!(face, mat)
+            return unless face && mat
+            face.material = mat
+            face.back_material = mat if face.respond_to?(:back_material=)
+          end
+
+          # Post mount faces the aisle with the back of the drawing. Single
+          # and double face the aisle with the grey screen and the black frame.
+          # Paint that outward screen 77, 78, 77 and leave the frame black.
+          # Placement and size stay as they are.
+          def paint_post_screen!(defn)
+            return unless defn && definition_live?(defn)
+            model = defn.respond_to?(:model) ? defn.model : nil
+            screen_mat = named_material(model, SCREEN_MAT, SCREEN_RGB)
+            frame_mat = named_material(model, FRAME_MAT, FRAME_RGB)
+            return unless screen_mat && frame_mat
+            faces = defn.entities.grep(Sketchup::Face)
+            screen_face = faces.find { |face| screen_panel_face?(face) }
+            faces.each do |face|
+              if screen_panel_face?(face) || Attributes.get(face, KEY_SCREEN_FACE).to_s == '1'
+                paint_face!(face, screen_mat)
+              elsif frame_face?(face)
+                paint_face!(face, frame_mat)
+              end
+            end
+            add_outward_screen!(defn, screen_face, screen_mat) if screen_face
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] screen colour failed: #{e.message}"
+          end
+
+          def screen_panel_face?(face)
+            name = face.material.respond_to?(:name) ? face.material.name.to_s : ''
+            return true if name == 'Material2' || name == SCREEN_MAT
+            rgb = material_rgb(face.material)
+            rgb && rgb.zip(SCREEN_RGB).all? { |a, b| (a - b).abs <= 1 }
+          rescue StandardError
+            false
+          end
+
+          def frame_face?(face)
+            name = face.material.respond_to?(:name) ? face.material.name.to_s : ''
+            return true if name == 'Material1' || name == FRAME_MAT
+            rgb = material_rgb(face.material)
+            rgb && rgb.zip(FRAME_RGB).all? { |a, b| (a - b).abs <= 2 }
+          rescue StandardError
+            false
+          end
+
+          def add_outward_screen!(defn, screen_face, screen_mat)
+            return if defn.entities.grep(Sketchup::Face).any? { |face| Attributes.get(face, KEY_SCREEN_FACE).to_s == '1' }
+            return unless screen_face && screen_face.respond_to?(:vertices)
+            normal = screen_face.normal
+            return unless normal
+            backs = defn.entities.grep(Sketchup::Face).select do |face|
+              next false if face == screen_face
+              next false unless frame_face?(face)
+              face.normal && face.normal.dot(normal) < -0.9
+            end
+            back = backs.max_by { |face| face.vertices.size }
+            return unless back
+            shift = normal.reverse
+            origin = back.vertices.first.position
+            pts = screen_face.vertices.map do |vertex|
+              pos = vertex.position
+              # Drop the screen outline onto the back face, then step 0.2 mm out.
+              along = (origin - pos).dot(normal)
+              pos.offset(normal, along).offset(shift, 0.2.mm)
+            end
+            return if pts.size < 3
+            face = defn.entities.add_face(pts)
+            return unless face
+            paint_face!(face, screen_mat)
+            Attributes.set(face, KEY_SCREEN_FACE, '1')
+            face.edges.each { |edge| edge.soft = true if edge.respond_to?(:soft=) } if face.respond_to?(:edges)
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] outward screen failed: #{e.message}"
+          end
+
           class SlideTool
             def initialize(wall, kind)
               @wall = wall
@@ -612,6 +807,8 @@ module ISOframe
               @open = true
               @inst = ScreenHolders.add_holder_instance!(model, @wall, @kind, @x, @run)
               @inst.name = INSTANCE_NAME
+              ScreenHolders.prepare_slide_holder!(@inst)
+              ScreenHolders.sync_slide_feet!(model, @wall, @inst, @run)
               Sketchup.status_text =
                 'Slide the screen holder along the wall. Click to place. Esc cancels.'
             rescue StandardError => e
@@ -647,6 +844,7 @@ module ISOframe
               @width = ScreenHolders.host_width_mm(@wall, @run)
               @x = ScreenHolders.station_mm(@wall, @ip.position, @width, @half, @run)
               @inst.transformation = transform_at(@x)
+              ScreenHolders.sync_slide_feet!(@wall.model, @wall, @inst, @run)
               view.invalidate
             end
 
@@ -660,6 +858,7 @@ module ISOframe
                   @x = ScreenHolders.station_mm(@wall, @ip.position, @width, @half, @run)
                 end
               end
+              ScreenHolders.sync_slide_feet!(@wall.model, @wall, @inst, @run)
               finish!
               view.invalidate if view
             end
@@ -685,6 +884,7 @@ module ISOframe
               @x = ScreenHolders.clamp_station(@x, width, @half)
               @inst.transformation = transform_at(@x)
               ScreenHolders.fit_posts_to_wall!(@inst, @src, @kind, @wall)
+              ScreenHolders.sync_slide_feet!(model, @wall, @inst, @run)
               ScreenHolders.commit_holder!(model, @wall, @inst, @kind, @x, @run)
               model.commit_operation
               @open = false

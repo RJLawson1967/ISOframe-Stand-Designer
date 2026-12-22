@@ -295,6 +295,7 @@ module ISOframe
             upright = Geom::Transformation.translation(Geom::Vector3d.new(0, upright_y_mm(depth_mm).mm, 0))
             inst = defn.entities.add_instance(screen_defn, upright * local * src)
             inst.name = SCREEN_NAME
+            ScreenHolders.paint_post_screen!(screen_defn)
             fit_screen_width!(inst)
             inst
           rescue StandardError => e
