@@ -16,7 +16,7 @@ def check(cond, msg):
 
 
 reg = (ROOT / "isoframe_stand_designer.rb").read_text()
-check("EXTENSION_VERSION = '0.1.204'" in reg, "version")
+check("EXTENSION_VERSION = '0.1.205'" in reg, "version")
 
 ceil = (BASE / "products/fabric/ceiling.rb").read_text()
 lumen_ceil = (BASE / "products/fabric/lumen_ceiling.rb").read_text()
@@ -31,10 +31,10 @@ feet = (BASE / "products/lumen/feet.rb").read_text()
 
 check("Place ceiling module" in html, "panel button")
 check("Lumen ceiling module" in html, "Lumen ceiling button")
-check("Ceiling media screen" in html, "ceiling media screen button")
+check("run_fabric_ceiling_screen" in html and ">Ceiling</button>" in html, "ceiling media screen button")
 check("run_fabric_ceiling" in html and "run_fabric_lumen_ceiling" in html, "ceiling callbacks on the panel")
 check("run_fabric_ceiling_screen" in dialog, "ceiling screen callback")
-check("Lumen ceiling module" in menu and "Ceiling media screen" in menu, "menu items")
+check("Lumen ceiling module" in menu and "Ceiling" in menu, "menu items")
 check("products/fabric/ceiling" in main and "products/fabric/lumen_ceiling" in main, "ceiling files load")
 check("class SlideTool" in ceil and "Slide the ceiling module" in ceil, "fabric ceiling slides along the wall")
 check("place_on_wall_at!" in ceil and "station_for_click_mm" in ceil, "slide keeps the ceiling station math")
@@ -54,7 +54,7 @@ check("fabric_ceiling_screen" in scanner, "ceiling media screen is priced on its
 check("Place fabric Midi, 900 by 2270" in html, "icon hover text")
 check("fabric-place-icon" in html and "run_fabric_place" in html, "icon and existing Place Fabric control")
 check("Place Fabric Midi (900×2270)" in html, "existing fabric place button stays")
-check('width: 228px' in html and "width: 168px" in html, "panel buttons are narrower than the tab row")
+check('width: 228px' in html and "width: 168px" not in html, "button rows match the tab-row width")
 check(".tabs {" in html and "width: 100%" in html, "tab row stays the full panel width")
 check("Instructions" in html and "isoOpenInstructions" in html and "isoCloseInstructions" in html,
       "Instructions opens the help text and Close returns to the panel")

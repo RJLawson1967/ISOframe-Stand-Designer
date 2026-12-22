@@ -53,7 +53,7 @@
     .panel { display: none; }
     .panel.active { display: block; }
     .panel button.action {
-      display: block; width: 168px; margin: 0 0 6px; padding: 7px 8px;
+      display: block; width: 100%; margin: 0 0 6px; padding: 7px 8px;
       font-size: 12px; cursor: pointer; border: 1px solid #ccc; border-radius: 4px;
       background: #f7f7f7; white-space: normal; box-sizing: border-box;
     }
@@ -68,7 +68,7 @@
     .panel > .row,
     .panel > .counter,
     .panel > .hint {
-      width: 168px;
+      width: 100%;
     }
     .counter .row { width: 100%; }
     .row button.action {
@@ -77,7 +77,7 @@
       margin: 0;
     }
     .panel-foot {
-      width: 168px;
+      width: 100%;
       margin: 10px 0 0;
     }
     .panel-foot button.action {
@@ -98,7 +98,7 @@
     .counter {
       border: 1px solid #ccc; border-radius: 4px; background: #fafafa;
       padding: 8px 10px; margin: 8px 0 6px; font-size: 12px;
-      width: 168px;
+      width: 100%;
       box-sizing: border-box;
     }
     .counter h2 { font-size: 12px; margin: 0 0 6px; }
@@ -119,8 +119,8 @@
     .hint { display: none; }
     .instructions-btn {
       display: block;
-      width: 168px;
-      margin: 0 0 8px;
+      width: 100%;
+      margin: 8px 0 0;
       padding: 7px 8px;
       font-size: 12px;
       cursor: pointer;
@@ -139,7 +139,9 @@
       width: 100%;
     }
     body.showing-instructions .tabs,
-    body.showing-instructions .panel { display: none; }
+    body.showing-instructions .panel,
+    body.showing-instructions #panel-foot,
+    body.showing-instructions #instructions-btn { display: none; }
     .icon-trial {
       display: inline-flex;
       align-items: center;
@@ -365,7 +367,6 @@
     <button type="button" data-tab="lumen" onclick="isoShowTab('lumen')">Lumen</button>
     <button type="button" data-tab="ripple" onclick="isoShowTab('ripple')">Ripple</button>
   </div>
-  <button type="button" class="instructions-btn" id="instructions-btn" onclick="isoOpenInstructions()">Instructions</button>
   <div id="instructions-view">
     <p class="instructions-text" id="instructions-text"></p>
     <button type="button" class="instructions-btn" id="instructions-close" onclick="isoCloseInstructions()">Close</button>
@@ -443,7 +444,6 @@
       <button type="button" class="action" onclick="isoRun('run_fabric_ceiling')">Place ceiling module</button>
       <button type="button" class="action" onclick="isoRun('run_fabric_lumen_ceiling')">Lumen ceiling module</button>
     </div>
-    <button type="button" class="action" onclick="isoRun('run_fabric_ceiling_screen')">Ceiling media screen</button>
     <button type="button" class="action" onclick="isoRun('run_fabric_frame_size')">Height / Width…</button>
     <button type="button" class="action" onclick="isoRun('run_fabric_join')">Join…</button>
     <button type="button" class="action" onclick="isoRun('run_fabric_rear_graphic')">Rear Graphic</button>
@@ -465,10 +465,11 @@
       <button type="button" class="action" onclick="isoRun('run_fabric_mid_single')">Mid Single</button>
     </div>
     <h2 class="piece-title">Media screens</h2>
-    <div class="row">
+    <div class="row compact">
       <button type="button" class="action" onclick="isoRun('run_fabric_screen_post')">Post mount</button>
       <button type="button" class="action" onclick="isoRun('run_fabric_screen_single')">Single</button>
       <button type="button" class="action" onclick="isoRun('run_fabric_screen_double')">Double</button>
+      <button type="button" class="action" onclick="isoRun('run_fabric_ceiling_screen')">Ceiling</button>
     </div>
     <div class="counter" id="fabric-counter">
       <h2>Counter</h2>
@@ -581,5 +582,6 @@
     <button type="button" class="action" onclick="isoRun('run_parts_list')">Parts List</button>
     <button type="button" class="action" onclick="isoRun('run_publish')">Publish</button>
   </div>
+  <button type="button" class="instructions-btn" id="instructions-btn" onclick="isoOpenInstructions()">Instructions</button>
 </body>
 </html>
