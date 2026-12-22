@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.208 left-hand return panel — source checks. Not a SketchUp run."""
+"""v0.1.209 left-hand return panel — source checks. Not a SketchUp run."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -27,25 +27,25 @@ geo = (BASE / "products/fabric/geometry.rb").read_text()
 ceil = (BASE / "products/fabric/ceiling.rb").read_text()
 lumen_ceil = (BASE / "products/fabric/lumen_ceiling.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.208'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0208" in dialog, "dialog key keeps v0201")
-check("Place left-hand return" in html, "Fabric tab has Place left-hand return")
+check("EXTENSION_VERSION = '0.1.209'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0209" in dialog, "dialog key keeps v0201")
+check("LH return" in html, "Fabric tab has LH return")
 check("run_fabric_left_return" in html and "run_fabric_left_return" in dialog,
-      "the Place left-hand return control is wired")
-check("Place left-hand return" in menu, "Fabric menu has Place left-hand return")
+      "the LH return control is wired")
+check("LH return" in menu, "Fabric menu has LH return")
 check("products/fabric/left_return" in main, "left return file is loaded")
 check("run_place_left_return!" in fabric, "Fabric starts the left-hand return")
 check("FRONT_START_MM = 900.0" in ret and "RETURN_START_MM = 400.0" in ret,
       "starting size is 900 mm front and 400 mm return")
-check("EXT_CHOICES_MM = [250.0, 500.0, 750.0, 1000.0]" in ret,
-      "extension choices are 250, 500, 750, and 1000")
-check("SPECIAL" in ret and "special length" in ret, "a special length can be typed")
+check("snap_return_width_mm" in ret and "Front width (mm)" in ret,
+      "return widths are typed in millimetres and snap to the nearest standard")
+check("Keep" in ret and "special" in ret, "a special size can be kept")
 check("width_allowed?" in ret and "MIN_WIDTH_MM" in ret, "any typed width is accepted above the minimum")
 check("HEIGHT_CHOICES" in ret, "height uses the standard fabric heights")
 check("FabricGraphicReturn" in ret, "the return has its own outside fabric sheet")
 check("front + g_out" in ret and "g_out" in ret, "the two outside sheets run to the corner")
-check("Place right-hand" not in html and "both-sides" not in html.lower(),
-      "right-hand and both-sides returns are not on the panel")
+check("RH return" in html and "L and R return" in html,
+      "RH return and L and R return sit with LH return")
 check("LeftReturn.prompt_selected!" in frame, "Height / Width can resize a left-hand return")
 check("width: 168px" not in html, "button rows stay the same width as the tabs")
 check(".tabs {" in html and "width: 100%" in html, "tab row sets the panel width")

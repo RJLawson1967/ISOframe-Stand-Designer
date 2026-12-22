@@ -1,10 +1,9 @@
 # frozen_string_literal: true
-# Left-hand return panel (v0.1.208). One L-shaped fabric module.
-# Starting size: front 900 mm, left return 400 mm. Height is a standard
-# fabric height. Either width can be any length he types. The 250 / 500 /
-# 750 / 1000 mm choices add that much, the same way a starter grows.
-# The two outside fabric sheets meet close to the corner.
-# Right-hand return and both-sides return are not in this build.
+# Fabric return modules (v0.1.209).
+# LH return, RH return, and L and R return. Starting size is a 900 mm front
+# and 400 mm returns going backwards. Height is a standard fabric height.
+# Width entry matches fabric Midi: type any length, snap to the nearest
+# standard, unless he keeps a special size. Fabric sheets are 2 mm.
 
 module ISOframe
   module StandDesigner
@@ -17,21 +16,45 @@ module ISOframe
 
           FRONT_START_MM = 900.0
           RETURN_START_MM = 400.0
-          EXT_CHOICES_MM = [250.0, 500.0, 750.0, 1000.0].freeze
           MIN_WIDTH_MM = 50.0
-          SPECIAL = 'Special'
+          KIND_LEFT = 'left'
+          KIND_RIGHT = 'right'
+          KIND_BOTH = 'both'
           KEY_FLAG = 'fabric_left_return'
+          KEY_KIND = 'fabric_return_kind'
           KEY_RETURN_MM = 'fabric_return_width_mm'
+          KEY_RETURN_RIGHT_MM = 'fabric_return_right_width_mm'
           TYPE = 'fabric_left_return'
-          INSTANCE_NAME = 'ISOframe Left-hand Return'
           GROUP_GRAPHIC_RETURN = 'FabricGraphicReturn'
-          DEFN_PREFIX = 'ISOframe Left Return v208'
+          GROUP_GRAPHIC_RETURN_RIGHT = 'FabricGraphicReturnRight'
+          DEFN_PREFIX = 'ISOframe Return v209'
 
           def left_return?(ent)
+            return_module?(ent)
+          end
+
+          def return_module?(ent)
             return false unless ent && ent.valid? && ent.is_a?(Sketchup::ComponentInstance)
             Attributes.get(ent, KEY_FLAG).to_s == '1'
           rescue StandardError
             false
+          end
+
+          def kind_of(ent)
+            k = Attributes.get(ent, KEY_KIND, KIND_LEFT).to_s
+            return KIND_RIGHT if k == KIND_RIGHT
+            return KIND_BOTH if k == KIND_BOTH
+            KIND_LEFT
+          rescue StandardError
+            KIND_LEFT
+          end
+
+          def instance_name(kind)
+            case kind.to_s
+            when KIND_RIGHT then 'ISOframe Right-hand Return'
+            when KIND_BOTH then 'ISOframe Left and Right Return'
+            else 'ISOframe Left-hand Return'
+            end
           end
 
           def width_allowed?(width_mm)
@@ -48,6 +71,41 @@ module ISOframe
             nil
           end
 
+          # Same nearest-standard rule as fabric Midi, with a 400 mm return start.
+          # 4000 mm snaps to 3900 mm: 400 plus the packed 250 mm steps.
+          def snap_return_width_mm(raw_mm)
+            w = raw_mm.to_f
+            base = RETURN_START_MM
+            step = C::WIDTH_STEP_MM
+            w = base if w < base
+            rem = w - base
+            steps = (rem / step).round
+            steps = 0 if steps < 0
+            snapped = base + (steps * step)
+            snapped = 50_000.0 if snapped > 50_000.0
+            snapped.to_f
+          end
+
+          def resolve_width!(typed, snapped, label)
+            typed = typed.to_f
+            snapped = snapped.to_f
+            return snapped if (typed - snapped).abs < 0.5
+            unless width_allowed?(typed)
+              UI.messagebox("Width must be at least #{MIN_WIDTH_MM.to_i} mm.")
+              return nil
+            end
+            snap_lab = "#{snapped.to_i} mm"
+            keep_lab = "Keep #{label_mm(typed)} mm special"
+            input = UI.inputbox(
+              [label],
+              [snap_lab],
+              ["#{snap_lab}|#{keep_lab}"],
+              "#{label} — nearest standard"
+            )
+            return nil unless input
+            input[0].to_s.start_with?('Keep') ? typed : snapped
+          end
+
           def front_width_mm(inst)
             Attributes.get(
               inst,
@@ -60,12 +118,16 @@ module ISOframe
             Attributes.get(inst, KEY_RETURN_MM, RETURN_START_MM).to_f
           end
 
+          def right_return_width_mm(inst)
+            Attributes.get(inst, KEY_RETURN_RIGHT_MM, RETURN_START_MM).to_f
+          end
+
           def height_key(inst)
             Geometry.wall_height_key(inst)
           end
 
-          def definition_name(front_mm, return_mm, height_key)
-            "#{DEFN_PREFIX} #{height_key} f#{label_mm(front_mm)} r#{label_mm(return_mm)}"
+          def definition_name(kind, front_mm, left_mm, right_mm, height_key)
+            "#{DEFN_PREFIX} #{kind} #{height_key} f#{label_mm(front_mm)} l#{label_mm(left_mm)} r#{label_mm(right_mm)}"
           end
 
           def label_mm(width_mm)
@@ -73,8 +135,6 @@ module ISOframe
             ((w - w.round).abs < 0.05) ? w.round.to_s : format('%.1f', w)
           end
 
-          # End posts, a starter-style first bay, then packed extensions.
-          # A typed leftover stays as its own last bay.
           def post_centres_mm(width_mm, first_bay_mm)
             width = width_mm.to_f
             half = C::HALF_POST_MM
@@ -105,29 +165,40 @@ module ISOframe
             centres.sort
           end
 
-          def definition_for!(model, front_mm, return_mm, height_key)
+          def definition_for!(model, kind, front_mm, left_mm, right_mm, height_key)
+            kind = normalize_kind(kind)
             front = front_mm.to_f
-            ret = return_mm.to_f
+            left = left_mm.to_f
+            right = right_mm.to_f
             hkey = height_key.to_s
             hkey = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(hkey)
-            name = definition_name(front, ret, hkey)
+            name = definition_name(kind, front, left, right, hkey)
             defn = model.definitions[name]
             defn = model.definitions.add(name) if defn.nil? || defn.image?
-            rebuild!(defn, front, ret, hkey)
+            rebuild!(defn, kind, front, left, right, hkey)
             defn
           end
 
-          def rebuild!(defn, front_mm, return_mm, height_key)
+          def rebuild!(defn, kind, front_mm, left_mm, right_mm, height_key)
             defn.entities.clear! if defn.entities.size > 0
+            kind = normalize_kind(kind)
             front = front_mm.to_f
-            ret = return_mm.to_f
+            left = left_mm.to_f
+            right = right_mm.to_f
             hkey = height_key.to_s
             hkey = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(hkey)
-            build_l!(defn, front, ret, hkey)
-            want = definition_name(front, ret, hkey)
+            build!(defn, kind, front, left, right, hkey)
+            want = definition_name(kind, front, left, right, hkey)
             defn.name = want if defn.name.to_s != want
             soften!(defn)
             defn
+          end
+
+          def normalize_kind(kind)
+            k = kind.to_s
+            return KIND_RIGHT if k == KIND_RIGHT
+            return KIND_BOTH if k == KIND_BOTH
+            KIND_LEFT
           end
 
           def soften!(defn)
@@ -145,14 +216,21 @@ module ISOframe
             graphic_inner_mm + C::GRAPHIC_THICKNESS_MM
           end
 
-          # Return outer-to-outer is the typed return width, the same way a
-          # fabric wall width is outer-to-outer. The near outer face is the
-          # aisle face of the shared corner post.
           def return_far_outer_y_mm(return_mm)
             C::HALF_POST_MM - return_mm.to_f
           end
 
-          def build_l!(defn, front, ret, hkey)
+          def has_left?(kind)
+            k = normalize_kind(kind)
+            k == KIND_LEFT || k == KIND_BOTH
+          end
+
+          def has_right?(kind)
+            k = normalize_kind(kind)
+            k == KIND_RIGHT || k == KIND_BOTH
+          end
+
+          def build!(defn, kind, front, left, right, hkey)
             sole = C::GRAPHIC_Z_BOT_MM
             tip = Geometry.post_tip_mm(hkey) + sole
             g_h = Geometry.height_mm(hkey)
@@ -175,36 +253,53 @@ module ISOframe
             end
             add_braces_x!(defn.entities, front_centres, hkey, tip, 'f')
 
-            # Shared corner post is the left-hand front post. Return posts
-            # run back from that corner. Local −Y is behind the front face.
-            ret_x = front - half
-            ret_centres = return_post_ys_mm(ret)
+            add_return_leg!(defn, front - half, left, tip, hkey, 'L') if has_left?(kind)
+            add_return_leg!(defn, half, right, tip, hkey, 'R') if has_right?(kind)
+
+            g_in = graphic_inner_mm
+            g_out = graphic_outer_mm
+            x0 = has_right?(kind) ? -g_out : 0.0
+            x1 = has_left?(kind) ? front + g_out : front
+            add_front_graphic!(defn.entities, x0, x1, g_in, g_out, z_bot, z_top)
+            if has_left?(kind)
+              add_return_graphic!(
+                defn.entities,
+                front + g_in,
+                front + g_out,
+                return_far_outer_y_mm(left),
+                g_out,
+                z_bot,
+                z_top,
+                GROUP_GRAPHIC_RETURN
+              )
+            end
+            if has_right?(kind)
+              add_return_graphic!(
+                defn.entities,
+                -g_out,
+                -g_in,
+                return_far_outer_y_mm(right),
+                g_out,
+                z_bot,
+                z_top,
+                GROUP_GRAPHIC_RETURN_RIGHT
+              )
+            end
+            defn
+          end
+
+          def add_return_leg!(defn, ret_x, ret_mm, tip, hkey, tag)
+            ret_centres = return_post_ys_mm(ret_mm)
             far_y = ret_centres.min
             ret_centres.each_with_index do |y_mm, i|
               next if y_mm.abs < 0.05
-              add_post_xy!(defn.entities, ret_x, y_mm, tip, "#{C::GROUP_POST}_r#{i}")
+              add_post_xy!(defn.entities, ret_x, y_mm, tip, "#{C::GROUP_POST}_#{tag}#{i}")
             end
-            add_return_rails!(defn.entities, ret_x, far_y, 0.0, tip)
-            return_foot_ys_mm(ret).each_with_index do |y_mm, i|
-              add_foot_xy!(defn.entities, ret_x, y_mm, "#{C::GROUP_FOOT}_r#{i}")
+            add_return_rails!(defn.entities, ret_x, far_y, 0.0, tip, tag)
+            return_foot_ys_mm(ret_mm).each_with_index do |y_mm, i|
+              add_foot_xy!(defn.entities, ret_x, y_mm, "#{C::GROUP_FOOT}_#{tag}#{i}")
             end
-            add_braces_y!(defn.entities, ret_x, ret_centres, hkey, tip)
-
-            # Outside sheets. Front graphic faces local +Y. Return graphic
-            # faces local +X. Both run past the corner so they meet close.
-            g_in = graphic_inner_mm
-            g_out = graphic_outer_mm
-            add_front_graphic!(defn.entities, 0.0, front + g_out, g_in, g_out, z_bot, z_top)
-            add_return_graphic!(
-              defn.entities,
-              front + C::GRAPHIC_FRONT_CLEARANCE_MM,
-              front + g_out,
-              return_far_outer_y_mm(ret),
-              g_out,
-              z_bot,
-              z_top
-            )
-            defn
+            add_braces_y!(defn.entities, ret_x, ret_centres, hkey, tip, tag)
           end
 
           def return_post_ys_mm(return_mm)
@@ -238,7 +333,7 @@ module ISOframe
             end
           end
 
-          def add_braces_y!(ents, x_mm, ys, hkey, tip)
+          def add_braces_y!(ents, x_mm, ys, hkey, tip, tag)
             ordered = ys.sort
             zs = Geometry.brace_z_list(hkey)
             (0...(ordered.size - 1)).each do |i|
@@ -246,7 +341,7 @@ module ISOframe
                 next if z_mm >= tip
                 add_brace_y!(
                   ents, x_mm, ordered[i], ordered[i + 1], z_mm,
-                  "#{C::GROUP_BRACE}_r#{i}_#{zi}"
+                  "#{C::GROUP_BRACE}_#{tag}#{i}_#{zi}"
                 )
               end
             end
@@ -266,7 +361,7 @@ module ISOframe
             )
           end
 
-          def add_return_rails!(ents, x_mm, y_far_centre, y_corner_centre, tip_mm)
+          def add_return_rails!(ents, x_mm, y_far_centre, y_corner_centre, tip_mm, tag)
             half = C::HALF_POST_MM.mm
             rail = C::POST_MM.mm
             sole = C::GRAPHIC_Z_BOT_MM.mm
@@ -281,14 +376,14 @@ module ISOframe
               Geom::Point3d.new(x - half, y0, z0),
               Geom::Point3d.new(x + half, y1, tip),
               Sketchup::Color.new(*C::POST_RGB),
-              "#{C::GROUP_RAIL_TOP}_return"
+              "#{C::GROUP_RAIL_TOP}_#{tag}"
             )
             Geometry.add_box!(
               ents,
               Geom::Point3d.new(x - half, y0, sole),
               Geom::Point3d.new(x + half, y1, sole + rail),
               Sketchup::Color.new(*C::POST_RGB),
-              "#{C::GROUP_RAIL_BOT}_return"
+              "#{C::GROUP_RAIL_BOT}_#{tag}"
             )
           end
 
@@ -324,7 +419,7 @@ module ISOframe
             end
             group
           rescue StandardError => e
-            puts "[ISOframe][Fabric] left return brace failed: #{e.message}"
+            puts "[ISOframe][Fabric] return brace failed: #{e.message}"
             nil
           end
 
@@ -358,7 +453,7 @@ module ISOframe
             end
             group
           rescue StandardError => e
-            puts "[ISOframe][Fabric] left return foot failed: #{e.message}"
+            puts "[ISOframe][Fabric] return foot failed: #{e.message}"
             nil
           end
 
@@ -372,104 +467,94 @@ module ISOframe
             )
           end
 
-          def add_return_graphic!(ents, x0_mm, x1_mm, y0_mm, y1_mm, z_bot, z_top)
+          def add_return_graphic!(ents, x0_mm, x1_mm, y0_mm, y1_mm, z_bot, z_top, name)
             Geometry.add_box!(
               ents,
               Geom::Point3d.new(x0_mm.to_f.mm, y0_mm.to_f.mm, z_bot),
               Geom::Point3d.new(x1_mm.to_f.mm, y1_mm.to_f.mm, z_top),
               Sketchup::Color.new(*C::GRAPHIC_RGB),
-              GROUP_GRAPHIC_RETURN
+              name
             )
           end
 
-          def choice_labels(start_mm, current_mm)
-            totals = [start_mm.to_f] + EXT_CHOICES_MM.map { |e| start_mm.to_f + e }
-            labels = totals.map { |w| "#{label_mm(w)} mm" }
-            cur = current_mm.to_f
-            unless totals.any? { |w| (w - cur).abs < 0.05 }
-              labels.unshift("#{label_mm(cur)} mm")
-            end
-            labels << SPECIAL
-            labels
-          end
-
-          def prompt_extension_or_width!(title, start_mm, current_mm)
-            labels = choice_labels(start_mm, current_mm)
-            default = "#{label_mm(current_mm)} mm"
-            default = labels.first unless labels.include?(default)
-            input = UI.inputbox(['Width'], [default], [labels.join('|')], title)
-            return nil unless input
-            choice = input[0].to_s.strip
-            width = if choice == SPECIAL
-                      special = UI.inputbox(
-                        ['Width (mm)'],
-                        [label_mm(current_mm)],
-                        [''],
-                        "#{title} — special length"
-                      )
-                      return nil unless special
-                      parse_width(special[0])
-                    else
-                      parse_width(choice)
-                    end
-            unless width && width_allowed?(width)
-              UI.messagebox("Width must be at least #{MIN_WIDTH_MM.to_i} mm.")
-              return nil
-            end
-            width.to_f
-          end
-
-          # Height, then front width, then return width. Cancel keeps the size.
-          def prompt_size!(height_key, front_mm, return_mm)
+          # Same entry as fabric Midi: height dropdown, then typed widths.
+          def prompt_size!(kind, height_key, front_mm, left_mm, right_mm)
+            kind = normalize_kind(kind)
             labels = FrameSize::HEIGHT_CHOICES.map { |_, lab| lab }
             cur_label = FrameSize.label_for_height(height_key)
-            height_in = UI.inputbox(
-              ['Height'],
-              [cur_label],
-              [labels.join('|')],
-              'Left-hand return — height'
-            )
-            return nil unless height_in
-            hkey = FrameSize.height_key_from_label(height_in[0])
+            prompts = ['Height', 'Front width (mm)']
+            defaults = [cur_label, front_mm.to_i]
+            lists = [labels.join('|'), '']
+            if has_left?(kind)
+              prompts << (kind == KIND_BOTH ? 'Left return (mm)' : 'Return width (mm)')
+              defaults << left_mm.to_i
+              lists << ''
+            end
+            if has_right?(kind)
+              prompts << (kind == KIND_BOTH ? 'Right return (mm)' : 'Return width (mm)')
+              defaults << right_mm.to_i
+              lists << ''
+            end
+            input = UI.inputbox(prompts, defaults, lists, instance_name(kind))
+            return nil unless input
+            hkey = FrameSize.height_key_from_label(input[0])
             unless hkey
-              UI.messagebox("Unknown height: #{height_in[0]}")
+              UI.messagebox("Unknown height: #{input[0]}")
               return nil
             end
-            front = prompt_extension_or_width!(
-              'Left-hand return — front width', FRONT_START_MM, front_mm
-            )
+            front_typed = parse_width(input[1])
+            return nil unless front_typed
+            front = resolve_width!(front_typed, Geometry.snap_width_mm(front_typed), 'Front width')
             return nil unless front
-            ret = prompt_extension_or_width!(
-              'Left-hand return — return width', RETURN_START_MM, return_mm
-            )
-            return nil unless ret
-            [hkey, front, ret]
+            idx = 2
+            left = left_mm.to_f
+            right = right_mm.to_f
+            if has_left?(kind)
+              typed = parse_width(input[idx])
+              return nil unless typed
+              left = resolve_width!(typed, snap_return_width_mm(typed), 'Return width')
+              return nil unless left
+              idx += 1
+            end
+            if has_right?(kind)
+              typed = parse_width(input[idx])
+              return nil unless typed
+              right = resolve_width!(typed, snap_return_width_mm(typed), 'Return width')
+              return nil unless right
+            end
+            left = RETURN_START_MM unless has_left?(kind)
+            right = RETURN_START_MM unless has_right?(kind)
+            [hkey, front, left, right]
           end
 
-          def start!
+          def start!(kind = KIND_LEFT)
             return false unless License.require_active!
-            Sketchup.active_model.select_tool(PlaceTool.new)
+            Sketchup.active_model.select_tool(PlaceTool.new(kind))
             true
           end
 
-          def place!(model, point, height_key, front_mm, return_mm)
+          def place!(model, point, kind, height_key, front_mm, left_mm, right_mm)
+            kind = normalize_kind(kind)
             front = front_mm.to_f
-            ret = return_mm.to_f
-            raise "Width must be at least #{MIN_WIDTH_MM.to_i} mm." unless width_allowed?(front) && width_allowed?(ret)
+            left = left_mm.to_f
+            right = right_mm.to_f
+            raise "Width must be at least #{MIN_WIDTH_MM.to_i} mm." unless width_allowed?(front)
+            raise "Width must be at least #{MIN_WIDTH_MM.to_i} mm." if has_left?(kind) && !width_allowed?(left)
+            raise "Width must be at least #{MIN_WIDTH_MM.to_i} mm." if has_right?(kind) && !width_allowed?(right)
             height = height_key.to_s
             height = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(height)
-            defn = definition_for!(model, front, ret, height)
+            defn = definition_for!(model, kind, front, left, right, height)
             origin = Geom::Point3d.new(point.x, point.y, Floorspace.module_base_z(model))
             tr = Geometry.placement_transform(origin)
             inst = model.active_entities.add_instance(defn, tr)
-            inst.name = INSTANCE_NAME
-            write_attrs!(inst, height, front, ret)
+            inst.name = instance_name(kind)
+            write_attrs!(inst, kind, height, front, left, right)
             Constraints.mark_floor_slide!(inst)
             Constraints.snap_floor_sitting_to_floor!(inst)
             inst
           end
 
-          def write_attrs!(inst, height, front, ret)
+          def write_attrs!(inst, kind, height, front, left, right)
             Attributes.set_many(inst, {
               ::ISOframe::StandDesigner::Constants::KEY_RANGE =>
                 ::ISOframe::StandDesigner::Constants::RANGE_FABRIC,
@@ -479,54 +564,78 @@ module ISOframe
               ::ISOframe::StandDesigner::Constants::KEY_FLOOR_SLIDE => '1',
               ::ISOframe::StandDesigner::Constants::KEY_FLEX => 0.0,
               KEY_FLAG => '1',
-              KEY_RETURN_MM => ret.to_f
+              KEY_KIND => normalize_kind(kind),
+              KEY_RETURN_MM => left.to_f,
+              KEY_RETURN_RIGHT_MM => right.to_f
             })
           end
 
-          def apply_size!(inst, height_key, front_mm, return_mm)
-            return false unless inst && inst.valid? && left_return?(inst)
+          def apply_size!(inst, height_key, front_mm, left_mm, right_mm)
+            return false unless inst && inst.valid? && return_module?(inst)
+            kind = kind_of(inst)
             front = front_mm.to_f
-            ret = return_mm.to_f
-            return false unless width_allowed?(front) && width_allowed?(ret)
+            left = left_mm.to_f
+            right = right_mm.to_f
+            return false unless width_allowed?(front)
             height = height_key.to_s
             height = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(height)
             old_front = front_width_mm(inst)
             model = inst.model
-            model.start_operation('Left-hand return size', true)
+            model.start_operation("#{instance_name(kind)} size", true)
             begin
               inst.make_unique if inst.respond_to?(:make_unique)
-              rebuild!(inst.definition, front, ret, height)
-              write_attrs!(inst, height, front, ret)
-              # Front grows to the right, same as a starter. The left return stays.
-              Geometry.shift_for_widen_right!(inst, old_front, front)
+              rebuild!(inst.definition, kind, front, left, right, height)
+              write_attrs!(inst, kind, height, front, left, right)
+              # Left-anchored like a starter, except a right-hand return keeps
+              # its right-hand return still and grows the front to the left.
+              if kind == KIND_RIGHT
+                shift_for_widen_left!(inst, old_front, front)
+              else
+                Geometry.shift_for_widen_right!(inst, old_front, front)
+              end
               Constraints.mark_floor_slide!(inst)
               Constraints.snap_floor_sitting_to_floor!(inst)
               model.selection.clear
               model.selection.add(inst)
               Sketchup.status_text =
-                "Left-hand return → #{FrameSize.label_for_height(height)} × " \
-                "front #{front.to_i} mm × return #{ret.to_i} mm"
+                "#{instance_name(kind)} → #{FrameSize.label_for_height(height)} × " \
+                "front #{front.to_i} mm"
               model.commit_operation
               true
             rescue StandardError => e
               model.abort_operation
-              UI.messagebox("Left-hand return size failed:\n#{e.message}")
+              UI.messagebox("#{instance_name(kind)} size failed:\n#{e.message}")
               false
             end
           end
 
+          # Keep the viewer-right return fixed; extra front length appears left.
+          def shift_for_widen_left!(wall, old_width_mm, new_width_mm)
+            return unless wall && wall.valid?
+            delta = new_width_mm.to_f - old_width_mm.to_f
+            return if delta.abs < 0.5
+            Constraints.snap_floor_sitting_to_floor!(wall)
+          end
+
           def prompt_selected!(inst)
-            return false unless inst && inst.valid? && left_return?(inst)
-            size = prompt_size!(height_key(inst), front_width_mm(inst), return_width_mm(inst))
+            return false unless inst && inst.valid? && return_module?(inst)
+            kind = kind_of(inst)
+            size = prompt_size!(
+              kind,
+              height_key(inst),
+              front_width_mm(inst),
+              return_width_mm(inst),
+              right_return_width_mm(inst)
+            )
             return false unless size
-            apply_size!(inst, size[0], size[1], size[2])
+            apply_size!(inst, size[0], size[1], size[2], size[3])
           end
 
           def returns_in_selection(model = Sketchup.active_model)
             out = []
             return out unless model
             model.selection.each do |ent|
-              out << ent if left_return?(ent)
+              out << ent if return_module?(ent)
             end
             out
           rescue StandardError
@@ -534,6 +643,10 @@ module ISOframe
           end
 
           class PlaceTool
+            def initialize(kind = KIND_LEFT)
+              @kind = LeftReturn.normalize_kind(kind)
+            end
+
             def activate
               @ip = Sketchup::InputPoint.new
               update_status
@@ -580,27 +693,28 @@ module ISOframe
 
             def update_status
               Sketchup.status_text =
-                'Left-hand return: click floorspace to place 900 mm front × 400 mm return. Esc cancels.'
+                "#{LeftReturn.instance_name(@kind)}: click floorspace to place. Esc cancels."
             end
 
             def place_at(point)
               return unless License.require_active!
               return unless Floorspace.require_defined!
               model = Sketchup.active_model
-              model.start_operation('Place left-hand return', true)
+              model.start_operation("Place #{LeftReturn.instance_name(@kind)}", true)
               begin
                 inst = LeftReturn.place!(
-                  model, point, C::DEFAULT_HEIGHT, FRONT_START_MM, RETURN_START_MM
+                  model, point, @kind, C::DEFAULT_HEIGHT,
+                  FRONT_START_MM, RETURN_START_MM, RETURN_START_MM
                 )
                 model.selection.clear
                 model.selection.add(inst)
                 Sketchup.status_text =
-                  'Left-hand return placed — set height, front width, and return width. Cancel keeps 900 × 400 Midi.'
+                  "#{LeftReturn.instance_name(@kind)} placed — set height and widths. Cancel keeps the starting size."
                 model.commit_operation
                 schedule_size(inst)
               rescue StandardError => e
                 model.abort_operation
-                UI.messagebox("Place left-hand return failed:\n#{e.message}")
+                UI.messagebox("Place #{LeftReturn.instance_name(@kind)} failed:\n#{e.message}")
               end
             end
 

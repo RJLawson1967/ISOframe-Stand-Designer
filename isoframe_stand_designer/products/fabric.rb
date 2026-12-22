@@ -51,7 +51,15 @@ module ISOframe
         end
 
         def run_place_left_return!
-          LeftReturn.start!
+          LeftReturn.start!(LeftReturn::KIND_LEFT)
+        end
+
+        def run_place_right_return!
+          LeftReturn.start!(LeftReturn::KIND_RIGHT)
+        end
+
+        def run_place_both_return!
+          LeftReturn.start!(LeftReturn::KIND_BOTH)
         end
 
         def run_place_ceiling!
@@ -223,6 +231,13 @@ module ISOframe
         def run_rear_graphic!
           return unless License.require_active!
           model = Sketchup.active_model
+          returns = defined?(LeftReturn) ? LeftReturn.returns_in_selection(model) : []
+          unless returns.empty?
+            UI.messagebox(
+              'A return module has an external corner and cannot take a fabric graphic on the rear.'
+            )
+            return false
+          end
           walls = FrameSize.fabric_walls_in_selection(model)
           if walls.empty?
             UI.messagebox(

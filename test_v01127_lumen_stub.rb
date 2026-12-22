@@ -4888,8 +4888,8 @@ check(html_panel.include?('fabric-wall-icon') && html_panel.include?('fw-frame')
 check(html_panel.include?('Instructions') && html_panel.include?('isoOpenInstructions') &&
       html_panel.include?('.hint { display: none; }'),
       'help text opens from Instructions and does not stay on the panel')
-check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.208'"),
-      'version is 0.1.208')
+check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.209'"),
+      'version is 0.1.209')
 check(CL::WALL_CLEAR_MM == 18.5 && LCEL::WALL_CLEAR_MM == 18.5,
       'both ceiling modules sit 18.5 mm away from the fabric wall')
 check(LCEL::FRAME_MM == 37.0, 'the Lumen ceiling frame is 37 mm square')
@@ -4928,7 +4928,7 @@ CL.height_keys.each do |hk|
     check(upright_rear.any?,
           "#{hk} #{depth.to_i} fabric upright has a rear graphic")
     all_z = panel + posts + rails + braces + upright_panel
-    check(panel.any? && near(panel.max, top - FC::POST_MM, 0.05) && near(panel.min, top - FC::POST_MM - 3.0, 0.05),
+    check(panel.any? && near(panel.max, top - FC::POST_MM, 0.05) && near(panel.min, top - FC::POST_MM - FC::GRAPHIC_THICKNESS_MM, 0.05),
           "#{hk} #{depth.to_i} ceiling panel sits on the underside of the ceiling frame")
     check(upright_panel.any? && near(upright_panel.max, top, 0.05),
           "#{hk} #{depth.to_i} front upright panel top matches the stand top")

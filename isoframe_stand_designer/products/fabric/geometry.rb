@@ -1441,6 +1441,9 @@ module ISOframe
 
           def ensure_rear_graphic_on_definition!(defn, width_mm, height_key)
             return false unless defn && defn.valid?
+            if defined?(LeftReturn) && defn.name.to_s.start_with?(LeftReturn::DEFN_PREFIX)
+              return false
+            end
             # A fixed frame keeps the width it was placed at. A fabric wall still snaps.
             width = if defn.name.to_s.start_with?('ISOframe Fixed Frame')
                       width_mm.to_f
@@ -1473,6 +1476,9 @@ module ISOframe
           # Select wall → add/replace one rear graphic (same size as front). Front unchanged.
           def place_rear_graphic!(wall)
             return false unless wall && wall.valid?
+            if defined?(LeftReturn) && LeftReturn.return_module?(wall)
+              return false
+            end
             wall.make_unique if wall.respond_to?(:make_unique)
             # Re-fetch definition after make_unique (shared-def race → wrong axes).
             defn = wall.definition
@@ -1515,6 +1521,9 @@ module ISOframe
           # Toggle: has rear → remove; else → place same-size rear.
           def toggle_rear_graphic!(wall)
             return false unless wall && wall.valid?
+            if defined?(LeftReturn) && LeftReturn.return_module?(wall)
+              return false
+            end
             if rear_graphic_enabled?(wall)
               remove_rear_graphic!(wall)
             else

@@ -26,7 +26,8 @@ module ISOframe
           # Kept for tests / angle helpers.
           JOIN_ANGLES_DEG = [90, 180, 270].freeze
           # Graphic fabric sheet thickness (mm) on the Al posts (front).
-          GRAPHIC_THICKNESS_MM = 3.0
+          # v0.1.209: 2 mm throughout fabric, kept as the standard.
+          GRAPHIC_THICKNESS_MM = 2.0
           GRAPHIC_FRONT_CLEARANCE_MM = 1.0
           # v0.1.138: small round feet under the bottom profile. The sheet and the
           # aluminium sit on top of them, so the graphic bottom matches the Wave
