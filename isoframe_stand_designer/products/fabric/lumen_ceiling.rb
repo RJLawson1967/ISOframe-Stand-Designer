@@ -5,7 +5,8 @@
 # upright top. Depth is 2470 mm or 3000 mm. The module slides along the
 # fabric back wall the same way a fabric ceiling module slides. The ceiling
 # frame is 37 mm square all around. The module sits 18.5 mm away from the
-# fabric wall.
+# fabric wall. The ceiling panel stays where it is. The vertical Lumen at
+# the front sits 37 mm further forward.
 
 module ISOframe
   module StandDesigner
@@ -30,6 +31,8 @@ module ISOframe
           # 37 mm square members all around the Lumen ceiling.
           FRAME_MM = 37.0
           WALL_CLEAR_MM = 18.5
+          # The vertical Lumen moves this far forward. The ceiling panel stays.
+          UPRIGHT_FORWARD_MM = 37.0
 
           def ceiling?(ent)
             return false unless ent && ent.valid? && ent.is_a?(Sketchup::ComponentInstance)
@@ -189,7 +192,9 @@ module ISOframe
               model, WIDTH_MM, height_key,
               front: true, rear: true, feet: feet
             )
-            tr = Geom::Transformation.translation(Geom::Vector3d.new(0, depth_mm.to_f.mm, 0))
+            tr = Geom::Transformation.translation(
+              Geom::Vector3d.new(0, (depth_mm.to_f + UPRIGHT_FORWARD_MM).mm, 0)
+            )
             inst = defn.entities.add_instance(upright_defn, tr)
             inst.name = UPRIGHT_NAME
             inst

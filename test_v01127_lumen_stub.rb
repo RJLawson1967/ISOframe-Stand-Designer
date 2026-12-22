@@ -4877,14 +4877,20 @@ check(html_panel.include?('fabric-wall-icon') && html_panel.include?('fw-frame')
 check(html_panel.include?('Instructions') && html_panel.include?('isoOpenInstructions') &&
       html_panel.include?('.hint { display: none; }'),
       'help text opens from Instructions and does not stay on the panel')
-check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.205'"),
-      'version is 0.1.205')
+check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.206'"),
+      'version is 0.1.206')
 check(CL::WALL_CLEAR_MM == 18.5 && LCEL::WALL_CLEAR_MM == 18.5,
       'both ceiling modules sit 18.5 mm away from the fabric wall')
 check(LCEL::FRAME_MM == 37.0, 'the Lumen ceiling frame is 37 mm square')
 check(CL::SCREEN_WIDTH_MM == 950.0, 'the ceiling media screen is 950 mm wide')
-check(File.read(File.join(base, 'products/fabric/ceiling.rb')).include?('add_flipped_panel!'),
-      'the fabric ceiling panel is flipped so the fabric faces down')
+check(CL::UPRIGHT_FORWARD_MM == 18.5, 'the fabric ceiling upright moves 18.5 mm forward')
+check(LCEL::UPRIGHT_FORWARD_MM == 37.0, 'the Lumen ceiling upright moves 37 mm forward')
+check(CL::BEAM_SHIFT_MM == 200.0, 'the ceiling screen beams move 200 mm toward each other')
+ceil_src = File.read(File.join(base, 'products/fabric/ceiling.rb'))
+check(ceil_src.include?('turn_panel_180_about_y!') && ceil_src.include?('Vector3d.new(0, 1, 0)'),
+      'the fabric ceiling panel turns 180 degrees around the green Y axis')
+check(!ceil_src.include?('Vector3d.new(1, 0, 0)'),
+      'the fabric ceiling panel is not turned around the red X axis')
 
 def ceiling_group_zs(defn, prefix)
   zs = []
@@ -4905,6 +4911,11 @@ CL.height_keys.each do |hk|
     braces = ceiling_group_zs(defn, CL::GROUP_BRACE)
     upright = defn.entities.grep(Sketchup::ComponentInstance).find { |i| i.name.to_s == CL::UPRIGHT_NAME }
     upright_panel = upright ? named_zs(upright.definition, FC::GROUP_GRAPHIC) : []
+    upright_rear = upright ? named_zs(upright.definition, FC::GROUP_GRAPHIC_REAR) : []
+    check(upright && near(upright.transformation.origin.y * 25.4, depth + CL::UPRIGHT_FORWARD_MM, 0.2),
+          "#{hk} #{depth.to_i} fabric upright sits 18.5 mm further forward")
+    check(upright_rear.any?,
+          "#{hk} #{depth.to_i} fabric upright has a rear graphic")
     all_z = panel + posts + rails + braces + upright_panel
     check(panel.any? && near(panel.max, top, 0.05) && near(panel.min, top - 3.0, 0.05),
           "#{hk} #{depth.to_i} ceiling panel stays and its top is the stand top")
@@ -4964,8 +4975,13 @@ beams = ceil.definition.entities.grep(Sketchup::Group).select { |g| g.name.to_s.
 check(beams.size == 2, "a ceiling media screen adds two 37 mm beams (#{beams.size})")
 beam_ys = []
 beams.each { |g| g.entities.grep(Sketchup::Face).each { |f| f.pts.each { |p| beam_ys << p.y * 25.4 } } }
-check(beam_ys.any? && near(beam_ys.min, 2470.0 - 18.5, 0.2) && near(beam_ys.max, 2470.0 + 18.5, 0.2),
-      'the ceiling screen beams sit flush with the upright 37 mm frame')
+beam_uy = 2470.0 + CL::UPRIGHT_FORWARD_MM
+check(beam_ys.any? && near(beam_ys.min, beam_uy - 18.5, 0.2) && near(beam_ys.max, beam_uy + 18.5, 0.2),
+      'the ceiling screen beams sit flush with the moved upright 37 mm frame')
+beam_zs = []
+beams.each { |g| g.entities.grep(Sketchup::Face).each { |f| f.pts.each { |p| beam_zs << p.z * 25.4 } } }
+check(beam_zs.any? && near(beam_zs.min, 1100.0, 0.2) && near(beam_zs.max, 1337.0, 0.2),
+      "the bottom beam moves up 200 mm and the top beam moves down 200 mm (#{beam_zs.min.round(1)}..#{beam_zs.max.round(1)})")
 
 check(LCEL.height_keys == %w[midi maxi], 'Lumen ceiling heights are Midi and Maxi only')
 check(LCEL::WIDTH_MM == 1000.0, 'a Lumen ceiling is always 1000 mm wide')
@@ -4990,6 +5006,15 @@ check((lumen_frame.max <= lumen_top + 0.05) && (lumen_panel.max <= lumen_top + 0
       'nothing on the Lumen ceiling rises above the stand height')
 upright_l = lumen_defn.entities.grep(Sketchup::ComponentInstance).find { |i| i.name.to_s == LCEL::UPRIGHT_NAME }
 check(upright_l, 'the Lumen ceiling has a Lumen upright')
+check(upright_l && near(upright_l.transformation.origin.y * 25.4, 2470.0 + LCEL::UPRIGHT_FORWARD_MM, 0.2),
+      'the Lumen upright sits 37 mm further forward')
+lumen_panel_ys = []
+lumen_defn.entities.grep(Sketchup::Group).each do |g|
+  next unless g.name.to_s == LCEL::GROUP_PANEL
+  g.entities.grep(Sketchup::Face).each { |f| f.pts.each { |p| lumen_panel_ys << p.y * 25.4 } }
+end
+check(lumen_panel_ys.any? && near(lumen_panel_ys.min, 0.0, 0.2) && near(lumen_panel_ys.max, 2470.0, 0.2),
+      'the Lumen ceiling panel stays where it is')
 check(!lumen_defn.name.to_s.downcase.include?('tv'), 'a Lumen ceiling has no TV')
 
 clear_all!

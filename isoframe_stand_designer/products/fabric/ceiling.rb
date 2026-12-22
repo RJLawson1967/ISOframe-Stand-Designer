@@ -4,10 +4,13 @@
 # right foot, and a horizontal fixed frame on top. The ceiling artwork faces
 # down. Depth is 2470 mm or 3000 mm. The user chooses only the depth.
 #
-# The ceiling panel stays. It is flipped 180° so the fabric faces down.
-# Its top is flush with the top of the front upright panel and the top of
-# the back wall. Nothing on the module rises above that stand height.
-# The module sits 18.5 mm away from the fabric wall.
+# The ceiling panel stays where it is. It is turned 180° around the green
+# Y axis so the fabric faces down. Its top is flush with the top of the
+# front upright panel and the top of the back wall. Nothing on the module
+# rises above that stand height. Nothing on the module rises above that
+# height. The module sits 18.5 mm away from the fabric wall. The vertical
+# front panel sits 18.5 mm further forward and carries a front and a rear
+# graphic.
 
 module ISOframe
   module StandDesigner
@@ -32,6 +35,9 @@ module ISOframe
           SCREEN_WIDTH_MM = 950.0
           # Half the 37 mm wall post. Both ceiling modules sit this far off the wall.
           WALL_CLEAR_MM = 18.5
+          # The vertical front panel moves this far forward. The ceiling panel stays.
+          UPRIGHT_FORWARD_MM = 18.5
+          BEAM_SHIFT_MM = 200.0
           UPRIGHT_NAME = 'ISOframe Ceiling Upright'
           FOOT_NAME = 'ISOframe Ceiling Foot'
           GROUP_PANEL = C::GROUP_GRAPHIC
@@ -223,11 +229,13 @@ module ISOframe
           end
 
           # Two horizontal 37 mm beams behind the screen, flush with the
-          # upright's 37 mm frame.
+          # upright's 37 mm frame. The top beam sits 200 mm lower and the
+          # bottom beam sits 200 mm higher than the screen edges.
           def add_screen_beams!(defn, height_key, depth_mm)
             top = stand_top_mm(height_key)
-            y0 = depth_mm.to_f - C::HALF_POST_MM
-            y1 = depth_mm.to_f + C::HALF_POST_MM
+            uy = upright_y_mm(depth_mm)
+            y0 = uy - C::HALF_POST_MM
+            y1 = uy + C::HALF_POST_MM
             zs = screen_beam_zs_mm(defn, height_key)
             zs.each_with_index do |z_mm, i|
               z1 = [z_mm + C::POST_MM, top].min
@@ -248,13 +256,15 @@ module ISOframe
             measured = screen_span_z_mm(defn)
             if measured
               low, high = measured
-              return [low, [high - C::POST_MM, low + C::POST_MM].max]
+              top_beam = [high - C::POST_MM, low + C::POST_MM].max
+            else
+              h = Geometry.height_mm(height_key)
+              low = [900.0, h - 400.0].min
+              high = [1500.0, h - 200.0].min
+              high = low + 200.0 if high <= low
+              top_beam = high
             end
-            h = Geometry.height_mm(height_key)
-            low = [900.0, h - 400.0].min
-            high = [1500.0, h - 200.0].min
-            high = low + 200.0 if high <= low
-            [low, high]
+            [low + BEAM_SHIFT_MM, top_beam - BEAM_SHIFT_MM]
           end
 
           def screen_span_z_mm(defn)
@@ -280,7 +290,7 @@ module ISOframe
             return if points.size < 2
             # Centre of the 1000 mm upright, on its outside face.
             local = ScreenHolders.local_transform(points, 'postmount', WIDTH_MM / 2.0)
-            upright = Geom::Transformation.translation(Geom::Vector3d.new(0, depth_mm.to_f.mm, 0))
+            upright = Geom::Transformation.translation(Geom::Vector3d.new(0, upright_y_mm(depth_mm).mm, 0))
             inst = defn.entities.add_instance(screen_defn, upright * local * src)
             inst.name = SCREEN_NAME
             fit_screen_width!(inst)
@@ -388,69 +398,88 @@ module ISOframe
               add_span_brace!(ents, half.mm, (width - half).mm, y_mm, brace_z, "#{GROUP_BRACE}_#{i}")
             end
 
-            # Flip the ceiling panel 180°. The fabric faces down. The panel
-            # top stays flush with the stand. Nothing is built above it.
-            add_flipped_panel!(ents, width, depth, panel_bot, top)
+            # Turn the ceiling panel 180° around the green Y axis. The fabric
+            # faces down. The panel stays where it is, with its top flush.
+            add_turned_panel!(ents, width, depth, panel_bot, top)
             defn
           end
 
-          # Same 3 mm box as the wall sheet, turned 180° so the fabric front
-          # points down. The top stays at the stand top.
-          def add_flipped_panel!(ents, width_mm, depth_mm, z0_mm, z1_mm)
-            group = ents.add_group
-            group.name = GROUP_PANEL
-            x0 = 0.0
-            x1 = width_mm.to_f.mm
-            y0 = 0.0
-            y1 = depth_mm.to_f.mm
-            z0 = z0_mm.to_f.mm
-            z1 = z1_mm.to_f.mm
-            bot = [
-              Geom::Point3d.new(x0, y0, z0),
-              Geom::Point3d.new(x1, y0, z0),
-              Geom::Point3d.new(x1, y1, z0),
-              Geom::Point3d.new(x0, y1, z0)
-            ]
-            top = [
-              Geom::Point3d.new(x0, y0, z1),
-              Geom::Point3d.new(x1, y0, z1),
-              Geom::Point3d.new(x1, y1, z1),
-              Geom::Point3d.new(x0, y1, z1)
-            ]
-            faces = []
-            # Opposite winding to the wall box: the underside is the fabric front.
-            faces << group.entities.add_face(bot[0], bot[3], bot[2], bot[1])
-            faces << group.entities.add_face(top[0], top[1], top[2], top[3])
-            4.times do |i|
-              j = (i + 1) % 4
-              faces << group.entities.add_face(bot[i], top[i], top[j], bot[j])
-            end
-            color = Sketchup::Color.new(*C::GRAPHIC_RGB)
-            faces.compact.each do |face|
-              next unless face
-              face.material = color
-              face.back_material = color
-            end
+          # Build the ceiling sheet, then turn it 180° around local green Y
+          # through the panel centre. The box stays in place. Top stays flush.
+          def add_turned_panel!(ents, width_mm, depth_mm, z0_mm, z1_mm)
+            group = add_box_mm!(ents, 0.0, width_mm, 0.0, depth_mm, z0_mm, z1_mm, C::GRAPHIC_RGB, GROUP_PANEL)
+            turn_panel_180_about_y!(group, width_mm, depth_mm, z0_mm, z1_mm)
+            face_panel_down!(group)
             group
+          end
+
+          # SketchUp green is Y. Rotate about the module's local Y, not red X
+          # or blue Z. A 180° turn about Y swaps top and bottom and keeps the
+          # panel in the same place.
+          def turn_panel_180_about_y!(group, width_mm, depth_mm, z0_mm, z1_mm)
+            return unless group && group.respond_to?(:entities)
+            cx = (width_mm.to_f / 2.0).mm
+            cy = (depth_mm.to_f / 2.0).mm
+            cz = ((z0_mm.to_f + z1_mm.to_f) / 2.0).mm
+            origin = Geom::Point3d.new(cx, cy, cz)
+            axis = Geom::Vector3d.new(0, 1, 0)
+            if group.respond_to?(:transform!)
+              group.transform!(Geom::Transformation.rotation(origin, axis, Math::PI))
+              return
+            end
+            group.entities.grep(Sketchup::Face).each do |face|
+              next unless face && face.respond_to?(:pts)
+              turned = face.pts.map do |pt|
+                Geom::Point3d.new((2.0 * cx) - pt.x, pt.y, (2.0 * cz) - pt.z)
+              end
+              face.instance_variable_set(:@pts, turned) if face.instance_variable_defined?(:@pts)
+            end
           rescue StandardError => e
-            puts "[ISOframe][Fabric] ceiling panel failed: #{e.message}"
-            group
+            puts "[ISOframe][Fabric] ceiling panel turn failed: #{e.message}"
+          end
+
+          def face_panel_down!(group)
+            return unless group && group.respond_to?(:entities)
+            group.entities.grep(Sketchup::Face).each do |face|
+              next unless face && face.respond_to?(:normal) && face.normal
+              face.reverse! if face.normal.z.to_f > 0.5
+            end
+          rescue StandardError
+            nil
+          end
+
+          def upright_y_mm(depth_mm)
+            depth_mm.to_f + UPRIGHT_FORWARD_MM
           end
 
           def add_upright!(defn, height_key, depth_mm)
             model = defn.model
-            upright_defn = Geometry.definition_for_fixed!(model, WIDTH_MM, height_key)
-            tr = Geom::Transformation.translation(Geom::Vector3d.new(0, depth_mm.to_f.mm, 0))
+            upright_defn = ceiling_upright_definition!(model, height_key)
+            tr = Geom::Transformation.translation(Geom::Vector3d.new(0, upright_y_mm(depth_mm).mm, 0))
             inst = defn.entities.add_instance(upright_defn, tr)
             inst.name = UPRIGHT_NAME
             inst
+          end
+
+          # Own definition so the shared fixed-frame module stays front-only.
+          # The ceiling upright carries the standard front and rear graphics.
+          def ceiling_upright_definition!(model, height_key)
+            hkey = height_key.to_s
+            hkey = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(hkey)
+            name = "ISOframe Ceiling Upright #{hkey}"
+            defn = model.definitions[name]
+            defn = model.definitions.add(name) if defn.nil? || defn.image?
+            Geometry.rebuild_fixed!(defn, WIDTH_MM, hkey)
+            defn.name = name if defn.name.to_s != name
+            Geometry.ensure_rear_graphic_on_definition!(defn, WIDTH_MM, hkey)
+            defn
           end
 
           def add_double_feet!(defn, depth_mm)
             return unless defined?(SideFeet) && defined?(MeshImport)
             model = defn.model
             return unless model && model.definitions.class.public_method_defined?(:load)
-            upright_tr = Geom::Transformation.translation(Geom::Vector3d.new(0, depth_mm.to_f.mm, 0))
+            upright_tr = Geom::Transformation.translation(Geom::Vector3d.new(0, upright_y_mm(depth_mm).mm, 0))
             %w[double_left double_right].each do |place_key|
               spec = SideFeet::PLACEMENTS[place_key]
               next unless spec
