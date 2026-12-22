@@ -3996,6 +3996,12 @@ check(holder_src.include?('strip_drawn_feet!') && holder_src.include?('sync_slid
       'single and double screens use the mid single base support')
 check(File.read(File.join(base, 'products/fabric/ceiling.rb')).include?('paint_post_screen!'),
       'the ceiling media screen uses the post-mount screen colour')
+check(File.read(File.join(base, 'products/fabric/floodlight.rb')).include?('Lights.flood_definition!'),
+      'the fabric floodlight uses the Wave light')
+check(File.read(File.join(base, 'ui/dialog.html')).include?('>Floodlight<'),
+      'the Fabric tab has a Floodlight button')
+check(holder_src.include?('sweep_orphan_feet!') && holder_src.include?('erase_feet_for_pid!'),
+      'deleting a media screen deletes its base supports')
 turned = new_fabric(0, 0, 90.0)
 plain = new_fabric(0, 0, 0.0)
 post_pts = [
@@ -4896,8 +4902,8 @@ check(html_panel.include?('fabric-wall-icon') && html_panel.include?('fw-frame')
 check(html_panel.include?('Instructions') && html_panel.include?('isoOpenInstructions') &&
       html_panel.include?('.hint { display: none; }'),
       'help text opens from Instructions and does not stay on the panel')
-check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.211'"),
-      'version is 0.1.211')
+check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.212'"),
+      'version is 0.1.212')
 check(CL::WALL_CLEAR_MM == 18.5 && LCEL::WALL_CLEAR_MM == 18.5,
       'both ceiling modules sit 18.5 mm away from the fabric wall')
 check(LCEL::FRAME_MM == 37.0, 'the Lumen ceiling frame is 37 mm square')

@@ -215,6 +215,10 @@ module ISOframe
           MidFeet.start!('single')
         end
 
+        def run_floodlight!
+          Floodlight.start!
+        end
+
         def run_screen_double!
           ScreenHolders.start!('double')
         end

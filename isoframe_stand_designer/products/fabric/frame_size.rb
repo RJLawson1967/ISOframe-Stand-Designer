@@ -148,6 +148,9 @@ module ISOframe
               if defined?(ScreenHolders) && ScreenHolders.respond_to?(:sync_wall!)
                 ScreenHolders.sync_wall!(wall)
               end
+              if defined?(Floodlight) && Floodlight.respond_to?(:sync_wall!)
+                Floodlight.sync_wall!(wall)
+              end
               if defined?(Ceiling) && Ceiling.respond_to?(:sync_wall!)
                 Ceiling.sync_wall!(wall)
               end
@@ -232,6 +235,9 @@ module ISOframe
             Fabric::Geometry.sync_joins_for_wall_height!(wall)
             if defined?(ScreenHolders) && ScreenHolders.respond_to?(:sync_wall!)
               ScreenHolders.sync_wall!(wall)
+            end
+            if defined?(Floodlight) && Floodlight.respond_to?(:sync_wall!)
+              Floodlight.sync_wall!(wall)
             end
             if defined?(Ceiling) && Ceiling.respond_to?(:sync_wall!)
               Ceiling.sync_wall!(wall)
