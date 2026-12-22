@@ -27,6 +27,15 @@ module UI
     def stop_timer(id)
       @timers[id - 1] = nil
     end
+
+    def messagebox(msg)
+      @last_message = msg.to_s
+      1
+    end
+
+    def last_message
+      @last_message.to_s
+    end
   end
 end
 
@@ -3082,8 +3091,10 @@ check(radii.all? { |r| (r - 10.0).abs < 0.2 }, "each foot is 20 mm across (radii
 check(centres_y.all? { |y| y.abs < 0.2 }, "feet sit on the profile centreline (y #{centres_y.map { |y| y.round(2) }.inspect})")
 post = FG.join_post_definition!($model, FG.post_tip_mm('midi'))
 jz = named_zs(post, FC::GROUP_POST)
-check(jz.any? && near(jz.min, 10.0, 0.05) && near(jz.max, FG.post_tip_mm('midi') + 10.0, 0.05),
-      "the Fabric join post starts on the same sole (#{jz.min.round(2)}..#{jz.max.round(2)})")
+check(jz.any? && near(jz.min, 0.0, 0.05) && near(jz.max, FG.post_tip_mm('midi') + 10.0, 0.05),
+      "the Fabric corner joining post reaches the floor and stays below the stand top (#{jz.min.round(2)}..#{jz.max.round(2)})")
+check(jz.max <= FG.height_mm('midi') + FC::GRAPHIC_Z_BOT_MM + 0.05,
+      'the Fabric corner joining post does not rise above the stand top')
 
 # Mutation: a sheet that still starts at 0 fails this check.
 FC.send(:remove_const, :GRAPHIC_Z_BOT_MM)
@@ -4877,8 +4888,8 @@ check(html_panel.include?('fabric-wall-icon') && html_panel.include?('fw-frame')
 check(html_panel.include?('Instructions') && html_panel.include?('isoOpenInstructions') &&
       html_panel.include?('.hint { display: none; }'),
       'help text opens from Instructions and does not stay on the panel')
-check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.206'"),
-      'version is 0.1.206')
+check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.207'"),
+      'version is 0.1.207')
 check(CL::WALL_CLEAR_MM == 18.5 && LCEL::WALL_CLEAR_MM == 18.5,
       'both ceiling modules sit 18.5 mm away from the fabric wall')
 check(LCEL::FRAME_MM == 37.0, 'the Lumen ceiling frame is 37 mm square')
@@ -4917,8 +4928,8 @@ CL.height_keys.each do |hk|
     check(upright_rear.any?,
           "#{hk} #{depth.to_i} fabric upright has a rear graphic")
     all_z = panel + posts + rails + braces + upright_panel
-    check(panel.any? && near(panel.max, top, 0.05) && near(panel.min, top - 3.0, 0.05),
-          "#{hk} #{depth.to_i} ceiling panel stays and its top is the stand top")
+    check(panel.any? && near(panel.max, top - FC::POST_MM, 0.05) && near(panel.min, top - FC::POST_MM - 3.0, 0.05),
+          "#{hk} #{depth.to_i} ceiling panel sits on the underside of the ceiling frame")
     check(upright_panel.any? && near(upright_panel.max, top, 0.05),
           "#{hk} #{depth.to_i} front upright panel top matches the stand top")
     check(all_z.any? && all_z.max <= top + 0.05,
@@ -4956,8 +4967,8 @@ CL.sync_wall!(back)
 check(ISOframe::StandDesigner::Attributes.get(ceil, SDC::KEY_HEIGHT).to_s == 'ultra_maxi',
       'the ceiling height follows the back wall')
 panel_after = ceiling_group_zs(ceil.definition, CL::GROUP_PANEL)
-check(panel_after.any? && near(panel_after.max, CL.stand_top_mm('ultra_maxi'), 0.05),
-      'after the wall height changes the ceiling panel stays flush with the new stand top')
+check(panel_after.any? && near(panel_after.max, CL.stand_top_mm('ultra_maxi') - FC::POST_MM, 0.05),
+      'after the wall height changes the ceiling panel stays on the underside of the frame')
 
 check(CL.clamp_station_mm(200.0, 2000.0) == 200.0, 'a ceiling station stays on the wall')
 check(CL.clamp_station_mm(-40.0, 2000.0) == 0.0, 'a ceiling cannot slide past the right end')
@@ -5028,9 +5039,27 @@ check(ISOframe::StandDesigner::Attributes.get(lumen_ceil, SDC::KEY_HEIGHT).to_s 
       'a Midi back wall gives a Midi Lumen ceiling')
 check(LCEL.followed_height(back_l, 'maxi') == 'midi',
       'a Lumen ceiling follows a Midi or Maxi back wall')
-FSZ.apply_height!(back_l, 'ultra_maxi')
-check(LCEL.followed_height(back_l, 'maxi') == 'maxi',
-      'a Lumen ceiling stays Midi or Maxi when the back wall is taller')
+check(!FSZ.apply_height!(back_l, 'ultra_maxi'),
+      'a wall with a Lumen ceiling cannot be raised above Maxi')
+check(ISOframe::StandDesigner::Attributes.get(back_l, SDC::KEY_HEIGHT).to_s == 'midi',
+      'the refused height change leaves the back wall at Midi')
+check(UI.last_message.include?('cannot go any higher'),
+      'raising a wall with a Lumen ceiling above Maxi tells him he cannot do that')
+check(LCEL.followed_height(back_l, 'maxi') == 'midi',
+      'the Lumen ceiling stays at the Midi wall height')
+
+clear_all!
+tall = resize_fabric(0, 0, 2000.0)
+check(FSZ.apply_height!(tall, 'super_maxi'), 'a wall without a Lumen ceiling can still go above Maxi')
+placed_tall = begin
+  LCEL.place_on_wall_at!($model, tall, 300.0, 3000.0, 'midi')
+rescue StandardError => e
+  e.message
+end
+check(placed_tall.is_a?(String) && placed_tall.include?('cannot go any higher'),
+      'a Lumen ceiling cannot be placed on a wall taller than Maxi')
+check(LCEL.ceilings_for_wall(tall).empty?,
+      'the refused Lumen ceiling is not placed')
 
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)

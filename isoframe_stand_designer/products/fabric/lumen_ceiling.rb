@@ -20,6 +20,8 @@ module ISOframe
           WIDTH_MM = 1000.0
           DEPTHS_MM = Ceiling::DEPTHS_MM
           HEIGHT_KEYS = %w[midi maxi].freeze
+          TOO_TALL_PLACE = 'A Lumen ceiling module only works at Midi and Maxi heights and cannot go any higher. You cannot place it on this wall.'
+          TOO_TALL_HEIGHT = 'A Lumen ceiling module only works at Midi and Maxi heights and cannot go any higher. You cannot raise this wall above Maxi.'
           KEY_FLAG = 'lumen_ceiling'
           KEY_WALL = 'lumen_ceiling_wall_pid'
           KEY_DEPTH = 'lumen_ceiling_depth_mm'
@@ -83,6 +85,28 @@ module ISOframe
             nil
           end
 
+          def wall_taller_than_maxi?(wall)
+            return false unless wall && wall.valid?
+            lumen_height_for(wall).nil?
+          end
+
+          def height_above_maxi?(height_key)
+            !HEIGHT_KEYS.include?(height_key.to_s)
+          end
+
+          def attached_to?(wall)
+            ceilings_for_wall(wall).any?
+          end
+
+          # True when this wall may take the new height. A Lumen ceiling
+          # cannot follow a wall above Maxi, so the height stays as it is.
+          def allow_wall_height?(wall, height_key)
+            return true unless height_above_maxi?(height_key)
+            return true unless attached_to?(wall)
+            UI.messagebox(TOO_TALL_HEIGHT)
+            false
+          end
+
           def prompt_height!
             input = UI.inputbox(
               ['Height'],
@@ -116,9 +140,13 @@ module ISOframe
               UI.messagebox('Select the fabric back wall, then place the Lumen ceiling module.')
               return false
             end
+            if wall_taller_than_maxi?(wall)
+              UI.messagebox(TOO_TALL_PLACE)
+              return false
+            end
             depth = Ceiling.prompt_depth!
             return false unless depth
-            height = lumen_height_for(wall) || prompt_height!
+            height = lumen_height_for(wall)
             return false unless height
             model.select_tool(SlideTool.new(wall, nil, depth, height))
             true
@@ -222,10 +250,11 @@ module ISOframe
 
           def place_on_wall_at!(model, wall, station_mm, depth_mm, height_key = nil)
             raise 'Select a fabric back wall.' unless Ceiling.back_wall?(wall)
+            raise TOO_TALL_PLACE if wall_taller_than_maxi?(wall)
             depth = depth_mm.to_f
             raise 'Ceiling depth must be 2470 mm or 3000 mm.' unless depth_allowed?(depth)
             height = height_key.to_s
-            height = lumen_height_for(wall) || 'midi' unless HEIGHT_KEYS.include?(height)
+            height = lumen_height_for(wall) unless HEIGHT_KEYS.include?(height)
             raise 'Lumen ceiling modules are Midi or Maxi only.' unless HEIGHT_KEYS.include?(height)
             station = Ceiling.clamp_station_mm(station_mm, Geometry.wall_local_width_mm(wall))
             feet = Products::Lumen::Feet::DEPLOYED

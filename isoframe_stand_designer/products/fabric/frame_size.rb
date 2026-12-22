@@ -93,6 +93,9 @@ module ISOframe
             return false unless wall && wall.valid?
             height = height_key.to_s
             height = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(height)
+            if defined?(LumenCeiling) && LumenCeiling.respond_to?(:allow_wall_height?)
+              return false unless LumenCeiling.allow_wall_height?(wall, height)
+            end
             width = Fabric::Geometry.snap_width_mm(width_mm)
             model = wall.model
             old_width = Fabric::Geometry.wall_local_width_mm(wall)
@@ -164,6 +167,11 @@ module ISOframe
             height = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(height)
             walls = Array(walls).select { |w| w && w.valid? }
             return false if walls.empty?
+            if defined?(LumenCeiling) && LumenCeiling.respond_to?(:allow_wall_height?)
+              walls.each do |wall|
+                return false unless LumenCeiling.allow_wall_height?(wall, height)
+              end
+            end
             model = walls.first.model
             model.start_operation('Fabric Height', true)
             begin
@@ -186,6 +194,9 @@ module ISOframe
             return false unless wall && wall.valid?
             height = height_key.to_s
             height = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(height)
+            if defined?(LumenCeiling) && LumenCeiling.respond_to?(:allow_wall_height?)
+              return false unless LumenCeiling.allow_wall_height?(wall, height)
+            end
             width = Fabric::Geometry.wall_local_width_mm(wall)
             fixed = defined?(FixedFrame) && FixedFrame.fixed?(wall)
             wall.make_unique if wall.respond_to?(:make_unique)
