@@ -4,12 +4,12 @@
 # right foot, and a horizontal fixed frame on top. The ceiling artwork faces
 # down. Depth is 2470 mm or 3000 mm. The user chooses only the depth.
 #
-# The ceiling panel stays where it is. It is turned 180° around the green
-# Y axis so the fabric faces down. Its top is flush with the top of the
-# front upright panel and the top of the back wall. Nothing on the module
-# rises above that stand height. Nothing on the module rises above that
-# height. The module sits 18.5 mm away from the fabric wall. The vertical
-# front panel sits 18.5 mm further forward and carries a front and a rear
+# The ceiling panel sits on the underside of the ceiling frame. It is
+# turned 180° around the green Y axis so the fabric faces down. The frame
+# top stays flush with the top of the front upright panel and the top of
+# the back wall. Nothing on the module rises above that stand height.
+# The module sits 18.5 mm away from the fabric wall. The vertical front
+# panel sits 18.5 mm further forward and carries a front and a rear
 # graphic.
 
 module ISOframe
@@ -70,12 +70,13 @@ module ISOframe
             C::GRAPHIC_Z_BOT_MM + Geometry.height_mm(height_key)
           end
 
+          # Underside of the 37 mm ceiling frame. The panel hangs below that.
           def panel_top_mm(height_key)
-            stand_top_mm(height_key)
+            stand_top_mm(height_key) - C::POST_MM
           end
 
           def panel_bottom_mm(height_key)
-            stand_top_mm(height_key) - C::GRAPHIC_THICKNESS_MM
+            panel_top_mm(height_key) - C::GRAPHIC_THICKNESS_MM
           end
 
           # Highest Z any ceiling part is allowed to reach.
@@ -361,9 +362,9 @@ module ISOframe
             defn
           end
 
-          # Horizontal fixed frame. Posts, rails, and braces hang below the
-          # panel. The panel is flipped so the fabric faces down. The panel
-          # top is the stand top. Nothing is built above it.
+          # Horizontal fixed frame. The panel sits on the underside of the
+          # frame and is turned so the fabric faces down. The frame top is
+          # the stand top. Nothing is built above it.
           def build_span!(defn, height_key, depth_mm)
             ents = defn.entities
             top = stand_top_mm(height_key)
@@ -399,13 +400,13 @@ module ISOframe
             end
 
             # Turn the ceiling panel 180° around the green Y axis. The fabric
-            # faces down. The panel stays where it is, with its top flush.
-            add_turned_panel!(ents, width, depth, panel_bot, top)
+            # faces down. The panel sits on the underside of the frame.
+            add_turned_panel!(ents, width, depth, panel_bot, panel_top_mm(height_key))
             defn
           end
 
           # Build the ceiling sheet, then turn it 180° around local green Y
-          # through the panel centre. The box stays in place. Top stays flush.
+          # through the panel centre. The box stays in place on the underside.
           def add_turned_panel!(ents, width_mm, depth_mm, z0_mm, z1_mm)
             group = add_box_mm!(ents, 0.0, width_mm, 0.0, depth_mm, z0_mm, z1_mm, C::GRAPHIC_RGB, GROUP_PANEL)
             turn_panel_180_about_y!(group, width_mm, depth_mm, z0_mm, z1_mm)

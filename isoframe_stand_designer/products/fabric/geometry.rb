@@ -165,10 +165,13 @@ module ISOframe
             end
             defn.entities.clear! if defn.entities.size > 0
             half = C::HALF_POST_MM.mm
+            # Wall posts sit on the 10 mm feet. The corner joining post is
+            # 10 mm longer so it reaches the floor the stand sits on. The top
+            # stays at the post tip, below the stand top.
             sole = C::GRAPHIC_Z_BOT_MM.mm
             add_box!(
               defn.entities,
-              Geom::Point3d.new(-half, -half, sole),
+              Geom::Point3d.new(-half, -half, 0),
               Geom::Point3d.new(half, half, tip.mm + sole),
               Sketchup::Color.new(*C::POST_RGB),
               C::GROUP_POST
