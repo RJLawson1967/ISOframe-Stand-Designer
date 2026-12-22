@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.210 return accessories and 1 mm graphic gap. Source checks."""
+"""v0.1.211 return accessories and 1 mm graphic gap. Source checks."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -29,8 +29,8 @@ frame = (BASE / "products/fabric/frame_size.rb").read_text()
 fabric = (BASE / "products/fabric.rb").read_text()
 wave = (BASE / "geometry.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.210'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0210" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.211'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0211" in dialog, "dialog key keeps v0201")
 check("GRAPHIC_THICKNESS_MM = 2.0" in const, "fabric graphic thickness stays 2 mm")
 check("GRAPHIC_FRONT_CLEARANCE_MM = 1.0" in const, "fabric graphic clearance stays 1 mm")
 check("GRAPHIC_THICKNESS_MM = 3.0" in wave, "Wave graphic thickness stays 3 mm")
