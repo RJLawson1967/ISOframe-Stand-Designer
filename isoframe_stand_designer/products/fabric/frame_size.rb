@@ -136,6 +136,9 @@ module ISOframe
               if defined?(ScreenHolders) && ScreenHolders.respond_to?(:sync_wall!)
                 ScreenHolders.sync_wall!(wall)
               end
+              if defined?(Ceiling) && Ceiling.respond_to?(:sync_wall!)
+                Ceiling.sync_wall!(wall)
+              end
               model.selection.clear
               model.selection.add(wall)
               segs = Fabric::Geometry.decompose_width_mm(width)
@@ -206,6 +209,9 @@ module ISOframe
             Fabric::Geometry.sync_joins_for_wall_height!(wall)
             if defined?(ScreenHolders) && ScreenHolders.respond_to?(:sync_wall!)
               ScreenHolders.sync_wall!(wall)
+            end
+            if defined?(Ceiling) && Ceiling.respond_to?(:sync_wall!)
+              Ceiling.sync_wall!(wall)
             end
             true
           end
