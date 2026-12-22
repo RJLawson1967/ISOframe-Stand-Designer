@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.202 ceiling modules — source checks. Not a SketchUp run."""
+"""v0.1.202 ceiling modules — source checks. Not a SketchUp run. Version gate follows the current build."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -16,7 +16,7 @@ def check(cond, msg):
 
 
 reg = (ROOT / "isoframe_stand_designer.rb").read_text()
-check("EXTENSION_VERSION = '0.1.202'" in reg, "version")
+check("EXTENSION_VERSION = '0.1.203'" in reg, "version")
 
 ceil = (BASE / "products/fabric/ceiling.rb").read_text()
 html = (BASE / "ui/dialog.html").read_text()

@@ -4845,17 +4845,34 @@ check($model.active_entities.grep(Sketchup::ComponentInstance).count { |e| fabri
 
 # ---- v0.1.202 ceiling modules -------------------------------------------
 load File.join(base, 'products/fabric/ceiling.rb')
+load File.join(base, 'products/fabric/lumen_ceiling.rb')
 CL = ISOframe::StandDesigner::Products::Fabric::Ceiling
+LCEL = ISOframe::StandDesigner::Products::Fabric::LumenCeiling
 check(CL.height_keys == %w[midi maxi super_maxi ultra_maxi],
       'ceiling heights are every fabric back-wall height')
 check(CL::DEPTHS_MM == [2470.0, 3000.0], 'ceiling depths are 2470 mm and 3000 mm')
 check(CL.option_count == 8, "four fabric heights and two depths make eight ceiling options (#{CL.option_count})")
 check(CL.depth_from_label('2.47 m') == 2470.0 && CL.depth_from_label('3 m') == 3000.0,
       'the panel depth choices are 2.47 m and 3 m')
-check(File.read(File.join(base, 'ui/dialog.html')).include?('Place ceiling module'),
+html_panel = File.read(File.join(base, 'ui/dialog.html'))
+check(html_panel.include?('Place ceiling module'),
       'the Stand designer panel has Place ceiling module')
-check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.202'"),
-      'version is 0.1.202')
+check(html_panel.include?('Lumen ceiling module'),
+      'the Stand designer panel has Lumen ceiling module')
+check(html_panel.include?('run_fabric_ceiling') && html_panel.include?('run_fabric_lumen_ceiling') &&
+      html_panel.include?('class="row compact"'),
+      'Place ceiling module and Lumen ceiling module sit on one row')
+check(html_panel.include?('Place fabric Midi, 900 by 2270'),
+      'the Place fabric icon hover text is Place fabric Midi, 900 by 2270')
+check(html_panel.include?('Place Fabric Midi (900×2270)'),
+      'the existing Place Fabric Midi control stays')
+check(html_panel.include?('width: 248px') && html_panel.include?('width: 86%'),
+      'buttons under the tab row are narrower than the full-width tabs')
+check(html_panel.include?('Instructions') && html_panel.include?('isoOpenInstructions') &&
+      html_panel.include?('.hint { display: none; }'),
+      'help text opens from Instructions and does not stay on the panel')
+check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.203'"),
+      'version is 0.1.203')
 
 def ceiling_group_zs(defn, prefix)
   zs = []
@@ -4918,6 +4935,50 @@ check(ISOframe::StandDesigner::Attributes.get(ceil, SDC::KEY_HEIGHT).to_s == 'ul
 panel_after = ceiling_group_zs(ceil.definition, CL::GROUP_PANEL)
 check(panel_after.any? && near(panel_after.max, CL.stand_top_mm('ultra_maxi'), 0.05),
       'after the wall height changes the ceiling panel stays flush with the new stand top')
+
+check(CL.clamp_station_mm(200.0, 2000.0) == 200.0, 'a ceiling station stays on the wall')
+check(CL.clamp_station_mm(-40.0, 2000.0) == 0.0, 'a ceiling cannot slide past the right end')
+check(CL.clamp_station_mm(1800.0, 2000.0) == 1000.0, 'a ceiling cannot slide past the left end')
+moved = CL.place_on_wall_at!($model, back, 400.0, 2470.0)
+check(moved && CL.ceiling?(moved), 'a ceiling can be placed at a station along the wall')
+check((ISOframe::StandDesigner::Attributes.get(moved, CL::KEY_STATION).to_f - 400.0).abs < 0.05,
+      'the placed ceiling keeps the chosen station')
+
+CL.add_screen_beams!(ceil.definition, 'ultra_maxi', 2470.0)
+beams = ceil.definition.entities.grep(Sketchup::Group).select { |g| g.name.to_s.start_with?(CL::BEAM_NAME) }
+check(beams.size == 2, "a ceiling media screen adds two 37 mm beams (#{beams.size})")
+beam_ys = []
+beams.each { |g| g.entities.grep(Sketchup::Face).each { |f| f.pts.each { |p| beam_ys << p.y * 25.4 } } }
+check(beam_ys.any? && near(beam_ys.min, 2470.0 - 18.5, 0.2) && near(beam_ys.max, 2470.0 + 18.5, 0.2),
+      'the ceiling screen beams sit flush with the upright 37 mm frame')
+
+check(LCEL.height_keys == %w[midi maxi], 'Lumen ceiling heights are Midi and Maxi only')
+check(LCEL::WIDTH_MM == 1000.0, 'a Lumen ceiling is always 1000 mm wide')
+lumen_defn = LCEL.definition_for!($model, 'midi', 2470.0)
+lumen_top = LCEL.stand_top_mm('midi')
+lumen_panel = ceiling_group_zs(lumen_defn, LCEL::GROUP_PANEL)
+lumen_frame = ceiling_group_zs(lumen_defn, LCEL::GROUP_FRAME)
+check(lumen_frame.any? && near(lumen_frame.max, lumen_top, 0.05),
+      'the Lumen ceiling frame top is flush with the stand top')
+check(lumen_panel.any? && lumen_panel.max < lumen_top,
+      'the Lumen ceiling artwork faces down and stays below the stand top')
+check((lumen_frame.max <= lumen_top + 0.05) && (lumen_panel.max <= lumen_top + 0.05),
+      'nothing on the Lumen ceiling rises above the stand height')
+upright_l = lumen_defn.entities.grep(Sketchup::ComponentInstance).find { |i| i.name.to_s == LCEL::UPRIGHT_NAME }
+check(upright_l, 'the Lumen ceiling has a Lumen upright')
+check(!lumen_defn.name.to_s.downcase.include?('tv'), 'a Lumen ceiling has no TV')
+
+clear_all!
+back_l = resize_fabric(0, 0, 2000.0)
+lumen_ceil = LCEL.place_on_wall_at!($model, back_l, 300.0, 3000.0, 'midi')
+check(lumen_ceil && LCEL.ceiling?(lumen_ceil), 'a Lumen ceiling places on the fabric back wall')
+check(ISOframe::StandDesigner::Attributes.get(lumen_ceil, SDC::KEY_HEIGHT).to_s == 'midi',
+      'a Midi back wall gives a Midi Lumen ceiling')
+check(LCEL.followed_height(back_l, 'maxi') == 'midi',
+      'a Lumen ceiling follows a Midi or Maxi back wall')
+FSZ.apply_height!(back_l, 'ultra_maxi')
+check(LCEL.followed_height(back_l, 'maxi') == 'maxi',
+      'a Lumen ceiling stays Midi or Maxi when the back wall is taller')
 
 puts $failures.empty? ? "\nALL OK" : "\nFAILURES: #{$failures.size}"
 exit($failures.empty? ? 0 : 1)

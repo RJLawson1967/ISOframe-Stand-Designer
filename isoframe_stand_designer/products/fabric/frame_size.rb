@@ -139,6 +139,9 @@ module ISOframe
               if defined?(Ceiling) && Ceiling.respond_to?(:sync_wall!)
                 Ceiling.sync_wall!(wall)
               end
+              if defined?(LumenCeiling) && LumenCeiling.respond_to?(:sync_wall!)
+                LumenCeiling.sync_wall!(wall)
+              end
               model.selection.clear
               model.selection.add(wall)
               segs = Fabric::Geometry.decompose_width_mm(width)
@@ -212,6 +215,9 @@ module ISOframe
             end
             if defined?(Ceiling) && Ceiling.respond_to?(:sync_wall!)
               Ceiling.sync_wall!(wall)
+            end
+            if defined?(LumenCeiling) && LumenCeiling.respond_to?(:sync_wall!)
+              LumenCeiling.sync_wall!(wall)
             end
             true
           end

@@ -89,8 +89,8 @@ WAVE-COUNTER-LARGE-RECTANGULAR-SHELF,Wave,each,,,,,,,Not drawn yet. Not placeabl
 WAVE-COUNTER-SMALL-RECTANGULAR-SHELF,Wave,each,,,,,,,Not drawn yet. Not placeable. No graphic. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
 FABRIC-STOARAGE-ROOM-MODULE-LEFT,Fabric,each,,,,,,,Not drawn yet. Not placeable. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
 FABRIC-STOARAGE-ROOM-MODULE-RIGHT,Fabric,each,,,,,,,Not drawn yet. Not placeable. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
-FABRIC-CEILING-MODULE,Fabric,each,,,,,,,Not drawn yet. Not placeable. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
-FABRIC-CEILING-MODULE-LUMEN,Fabric,each,,,,,,,Not drawn yet. Not placeable. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
+FABRIC-CEILING-MODULE,Fabric,each,,,,,,,Placed from the Fabric panel. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
+FABRIC-CEILING-MODULE-LUMEN,Fabric,each,,,,,,,Placed from the Fabric panel. Midi or Maxi. Weight, GBP, graphic weight, graphic GBP, and case fill are left blank.
 FABRIC-MEDIA-SCREEN-HOLDER-DOUBLE,Fabric,each,,,n/a,n/a,,,No graphic. Media screen holder, double.
 FABRIC-MEDIA-SCREEN-HOLDER-SINGLE,Fabric,each,,,n/a,n/a,,,No graphic. Media screen holder, single.
 FABRIC-MEDIA-SCREEN-HOLDER-POSTMOUNT,Fabric,each,,,n/a,n/a,,,No graphic. Media screen holder, post mount.

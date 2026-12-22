@@ -145,6 +145,8 @@ module ISOframe
         bind.call('run_fabric_place') { Products::Fabric.run_place_midi! }
         bind.call('run_fabric_fixed_frame') { Products::Fabric.run_place_fixed_frame! }
         bind.call('run_fabric_ceiling') { Products::Fabric.run_place_ceiling! }
+        bind.call('run_fabric_ceiling_screen') { Products::Fabric.run_ceiling_screen! }
+        bind.call('run_fabric_lumen_ceiling') { Products::Fabric.run_place_lumen_ceiling! }
         bind.call('run_fabric_frame_size') { Products::Fabric.run_frame_size! }
         # Back-compat with older panel builds/users labeling this Height/Width.
         bind.call('run_fabric_height_width') { Products::Fabric.run_frame_size! }

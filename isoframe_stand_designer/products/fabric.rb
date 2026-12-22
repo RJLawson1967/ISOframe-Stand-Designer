@@ -54,6 +54,14 @@ module ISOframe
           Ceiling.start!
         end
 
+        def run_ceiling_screen!
+          Ceiling.start_screen!
+        end
+
+        def run_place_lumen_ceiling!
+          LumenCeiling.start!
+        end
+
         # Back-compat aliases: older panel builds used "Height/Width" naming.
         def run_height_width!
           run_frame_size!
