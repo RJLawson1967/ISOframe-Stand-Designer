@@ -74,7 +74,7 @@ module ISOframe
         fabric.add_item('Place fixed frame module') { Products::Fabric.run_place_fixed_frame! }
         fabric.add_item('Place ceiling module') { Products::Fabric.run_place_ceiling! }
         fabric.add_item('Lumen ceiling module') { Products::Fabric.run_place_lumen_ceiling! }
-        fabric.add_item('Ceiling media screen') { Products::Fabric.run_ceiling_screen! }
+        fabric.add_item('Ceiling') { Products::Fabric.run_ceiling_screen! }
         fabric.add_item('Height / Width…') { Products::Fabric.run_frame_size! }
         fabric.add_item('Join…') { Products::Fabric.run_join! }
         fabric.add_item('Rear Graphic') { Products::Fabric.run_rear_graphic! }

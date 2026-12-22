@@ -4,9 +4,10 @@
 # right foot, and a horizontal fixed frame on top. The ceiling artwork faces
 # down. Depth is 2470 mm or 3000 mm. The user chooses only the depth.
 #
-# The ceiling panel stays. Its top is flush with the top of the front upright
-# panel and the top of the back wall. Nothing on the module rises above that
-# stand height. This applies to every fabric height and both depths.
+# The ceiling panel stays. It is flipped 180° so the fabric faces down.
+# Its top is flush with the top of the front upright panel and the top of
+# the back wall. Nothing on the module rises above that stand height.
+# The module sits 18.5 mm away from the fabric wall.
 
 module ISOframe
   module StandDesigner
@@ -28,6 +29,9 @@ module ISOframe
           INSTANCE_NAME = 'ISOframe Ceiling Module'
           SCREEN_NAME = 'ISOframe Ceiling Media Screen'
           BEAM_NAME = 'CeilingScreenBeam'
+          SCREEN_WIDTH_MM = 950.0
+          # Half the 37 mm wall post. Both ceiling modules sit this far off the wall.
+          WALL_CLEAR_MM = 18.5
           UPRIGHT_NAME = 'ISOframe Ceiling Upright'
           FOOT_NAME = 'ISOframe Ceiling Foot'
           GROUP_PANEL = C::GROUP_GRAPHIC
@@ -279,9 +283,40 @@ module ISOframe
             upright = Geom::Transformation.translation(Geom::Vector3d.new(0, depth_mm.to_f.mm, 0))
             inst = defn.entities.add_instance(screen_defn, upright * local * src)
             inst.name = SCREEN_NAME
+            fit_screen_width!(inst)
             inst
           rescue StandardError => e
             puts "[ISOframe][Fabric] ceiling screen failed: #{e.class}"
+            nil
+          end
+
+          # Scale the post-mount screen so it is 950 mm wide, in proportion.
+          def fit_screen_width!(inst)
+            return unless inst && inst.valid? && inst.respond_to?(:bounds) && inst.bounds
+            box = inst.bounds
+            width_mm = (box.max.x - box.min.x).to_f * 25.4
+            return if width_mm <= 1.0
+            scale = SCREEN_WIDTH_MM / width_mm
+            return if (scale - 1.0).abs < 0.001
+            centre = Geom::Point3d.new(
+              (box.min.x + box.max.x) / 2.0,
+              (box.min.y + box.max.y) / 2.0,
+              (box.min.z + box.max.z) / 2.0
+            )
+            inst.transform!(Geom::Transformation.scaling(centre, scale))
+            recentre_screen!(inst)
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] ceiling screen scale failed: #{e.class}"
+          end
+
+          def recentre_screen!(inst)
+            return unless inst && inst.respond_to?(:bounds) && inst.bounds
+            box = inst.bounds
+            cx_mm = ((box.min.x + box.max.x) / 2.0) * 25.4
+            dx = (WIDTH_MM / 2.0) - cx_mm
+            return if dx.abs < 0.05
+            inst.transform!(Geom::Transformation.translation(Geom::Vector3d.new(dx.mm, 0, 0)))
+          rescue StandardError
             nil
           end
 
@@ -317,7 +352,8 @@ module ISOframe
           end
 
           # Horizontal fixed frame. Posts, rails, and braces hang below the
-          # panel. The panel top is the stand top. Nothing is built above it.
+          # panel. The panel is flipped so the fabric faces down. The panel
+          # top is the stand top. Nothing is built above it.
           def build_span!(defn, height_key, depth_mm)
             ents = defn.entities
             top = stand_top_mm(height_key)
@@ -352,16 +388,53 @@ module ISOframe
               add_span_brace!(ents, half.mm, (width - half).mm, y_mm, brace_z, "#{GROUP_BRACE}_#{i}")
             end
 
-            # Panel stays. Top flush with the stand. Artwork faces down.
-            add_box_mm!(
-              ents,
-              0.0, width,
-              0.0, depth,
-              panel_bot, top,
-              C::GRAPHIC_RGB,
-              GROUP_PANEL
-            )
+            # Flip the ceiling panel 180°. The fabric faces down. The panel
+            # top stays flush with the stand. Nothing is built above it.
+            add_flipped_panel!(ents, width, depth, panel_bot, top)
             defn
+          end
+
+          # Same 3 mm box as the wall sheet, turned 180° so the fabric front
+          # points down. The top stays at the stand top.
+          def add_flipped_panel!(ents, width_mm, depth_mm, z0_mm, z1_mm)
+            group = ents.add_group
+            group.name = GROUP_PANEL
+            x0 = 0.0
+            x1 = width_mm.to_f.mm
+            y0 = 0.0
+            y1 = depth_mm.to_f.mm
+            z0 = z0_mm.to_f.mm
+            z1 = z1_mm.to_f.mm
+            bot = [
+              Geom::Point3d.new(x0, y0, z0),
+              Geom::Point3d.new(x1, y0, z0),
+              Geom::Point3d.new(x1, y1, z0),
+              Geom::Point3d.new(x0, y1, z0)
+            ]
+            top = [
+              Geom::Point3d.new(x0, y0, z1),
+              Geom::Point3d.new(x1, y0, z1),
+              Geom::Point3d.new(x1, y1, z1),
+              Geom::Point3d.new(x0, y1, z1)
+            ]
+            faces = []
+            # Opposite winding to the wall box: the underside is the fabric front.
+            faces << group.entities.add_face(bot[0], bot[3], bot[2], bot[1])
+            faces << group.entities.add_face(top[0], top[1], top[2], top[3])
+            4.times do |i|
+              j = (i + 1) % 4
+              faces << group.entities.add_face(bot[i], top[i], top[j], bot[j])
+            end
+            color = Sketchup::Color.new(*C::GRAPHIC_RGB)
+            faces.compact.each do |face|
+              next unless face
+              face.material = color
+              face.back_material = color
+            end
+            group
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] ceiling panel failed: #{e.message}"
+            group
           end
 
           def add_upright!(defn, height_key, depth_mm)
@@ -469,9 +542,10 @@ module ISOframe
             right
           end
 
+          # 18.5 mm away from the fabric wall, toward the floorspace.
           def placement_transform(wall, station_mm)
             shift = Geom::Transformation.translation(
-              Geom::Vector3d.new(station_mm.to_f.mm, 0, 0)
+              Geom::Vector3d.new(station_mm.to_f.mm, WALL_CLEAR_MM.mm, 0)
             )
             wall.transformation * shift
           end

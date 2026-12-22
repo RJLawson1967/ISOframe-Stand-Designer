@@ -4866,15 +4866,25 @@ check(html_panel.include?('Place fabric Midi, 900 by 2270'),
       'the Place fabric icon hover text is Place fabric Midi, 900 by 2270')
 check(html_panel.include?('Place Fabric Midi (900×2270)'),
       'the existing Place Fabric Midi control stays')
-check(html_panel.include?('width: 228px') && html_panel.include?('width: 168px'),
-      'buttons under the tab row are narrower than the full-width tabs')
+check(html_panel.include?('width: 228px') && !html_panel.include?('width: 168px'),
+      'button rows match the full-width tab row')
+check(html_panel.include?('>Ceiling</button>') && html_panel.include?('run_fabric_ceiling_screen'),
+      'the Ceiling screen button sits with Post mount, Single, and Double')
+check(html_panel.rindex('Instructions') > html_panel.rindex('run_publish'),
+      'Instructions is the last control on the panel')
 check(html_panel.include?('fabric-wall-icon') && html_panel.include?('fw-frame'),
       'the Place fabric trial button draws a fabric-wall icon')
 check(html_panel.include?('Instructions') && html_panel.include?('isoOpenInstructions') &&
       html_panel.include?('.hint { display: none; }'),
       'help text opens from Instructions and does not stay on the panel')
-check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.204'"),
-      'version is 0.1.204')
+check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.205'"),
+      'version is 0.1.205')
+check(CL::WALL_CLEAR_MM == 18.5 && LCEL::WALL_CLEAR_MM == 18.5,
+      'both ceiling modules sit 18.5 mm away from the fabric wall')
+check(LCEL::FRAME_MM == 37.0, 'the Lumen ceiling frame is 37 mm square')
+check(CL::SCREEN_WIDTH_MM == 950.0, 'the ceiling media screen is 950 mm wide')
+check(File.read(File.join(base, 'products/fabric/ceiling.rb')).include?('add_flipped_panel!'),
+      'the fabric ceiling panel is flipped so the fabric faces down')
 
 def ceiling_group_zs(defn, prefix)
   zs = []
@@ -4945,6 +4955,9 @@ moved = CL.place_on_wall_at!($model, back, 400.0, 2470.0)
 check(moved && CL.ceiling?(moved), 'a ceiling can be placed at a station along the wall')
 check((ISOframe::StandDesigner::Attributes.get(moved, CL::KEY_STATION).to_f - 400.0).abs < 0.05,
       'the placed ceiling keeps the chosen station')
+ceil_local = moved.transformation.origin.transform(back.transformation.inverse)
+check(near(ceil_local.y * 25.4, 18.5, 0.2),
+      "the fabric ceiling sits 18.5 mm away from the fabric wall (#{(ceil_local.y * 25.4).round(2)})")
 
 CL.add_screen_beams!(ceil.definition, 'ultra_maxi', 2470.0)
 beams = ceil.definition.entities.grep(Sketchup::Group).select { |g| g.name.to_s.start_with?(CL::BEAM_NAME) }
@@ -4962,6 +4975,15 @@ lumen_panel = ceiling_group_zs(lumen_defn, LCEL::GROUP_PANEL)
 lumen_frame = ceiling_group_zs(lumen_defn, LCEL::GROUP_FRAME)
 check(lumen_frame.any? && near(lumen_frame.max, lumen_top, 0.05),
       'the Lumen ceiling frame top is flush with the stand top')
+check(lumen_frame.any? && near(lumen_frame.max - lumen_frame.min, 37.0, 0.2),
+      "the Lumen ceiling frame is 37 mm thick (#{(lumen_frame.max - lumen_frame.min).round(2)})")
+lumen_right_xs = []
+lumen_defn.entities.grep(Sketchup::Group).each do |g|
+  next unless g.name.to_s == "#{LCEL::GROUP_FRAME}_right"
+  g.entities.grep(Sketchup::Face).each { |f| f.pts.each { |p| lumen_right_xs << p.x * 25.4 } }
+end
+check(lumen_right_xs.any? && near(lumen_right_xs.max - lumen_right_xs.min, 37.0, 0.2),
+      'the Lumen ceiling frame members are 37 mm square')
 check(lumen_panel.any? && lumen_panel.max < lumen_top,
       'the Lumen ceiling artwork faces down and stays below the stand top')
 check((lumen_frame.max <= lumen_top + 0.05) && (lumen_panel.max <= lumen_top + 0.05),
@@ -4974,6 +4996,9 @@ clear_all!
 back_l = resize_fabric(0, 0, 2000.0)
 lumen_ceil = LCEL.place_on_wall_at!($model, back_l, 300.0, 3000.0, 'midi')
 check(lumen_ceil && LCEL.ceiling?(lumen_ceil), 'a Lumen ceiling places on the fabric back wall')
+lumen_local = lumen_ceil.transformation.origin.transform(back_l.transformation.inverse)
+check(near(lumen_local.y * 25.4, 18.5, 0.2),
+      "the Lumen ceiling sits 18.5 mm away from the fabric wall (#{(lumen_local.y * 25.4).round(2)})")
 check(ISOframe::StandDesigner::Attributes.get(lumen_ceil, SDC::KEY_HEIGHT).to_s == 'midi',
       'a Midi back wall gives a Midi Lumen ceiling')
 check(LCEL.followed_height(back_l, 'maxi') == 'midi',

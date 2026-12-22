@@ -3,7 +3,9 @@
 # The upright is a Lumen module, so the four feet fold the same way as a
 # normal Lumen module. The horizontal Lumen ceiling stays flush with the
 # upright top. Depth is 2470 mm or 3000 mm. The module slides along the
-# fabric back wall the same way a fabric ceiling module slides.
+# fabric back wall the same way a fabric ceiling module slides. The ceiling
+# frame is 37 mm square all around. The module sits 18.5 mm away from the
+# fabric wall.
 
 module ISOframe
   module StandDesigner
@@ -25,6 +27,9 @@ module ISOframe
           UPRIGHT_NAME = 'ISOframe Lumen Ceiling Upright'
           GROUP_PANEL = 'LumenCeilingPanel'
           GROUP_FRAME = 'LumenCeilingFrame'
+          # 37 mm square members all around the Lumen ceiling.
+          FRAME_MM = 37.0
+          WALL_CLEAR_MM = 18.5
 
           def ceiling?(ent)
             return false unless ent && ent.valid? && ent.is_a?(Sketchup::ComponentInstance)
@@ -147,15 +152,15 @@ module ISOframe
             defn
           end
 
-          # Horizontal Lumen frame. The 74 mm Lumen depth becomes the ceiling
-          # thickness. The top stays flush with the upright. Artwork faces down.
-          # Nothing is built above the stand top. No TV.
+          # Horizontal Lumen frame. Every member is 37 mm square. The top stays
+          # flush with the upright. Artwork faces down. Nothing is built above
+          # the stand top. No TV.
           def build_span!(defn, height_key, depth_mm)
             ents = defn.entities
             top = stand_top_mm(height_key)
-            thick = LC::FRAME_DEPTH_MM
+            thick = FRAME_MM
             frame_bot = top - thick
-            t = LC::FRAME_THICK_MM
+            t = FRAME_MM
             width = WIDTH_MM
             depth = depth_mm.to_f
             rgb = LC::FRAME_RGB
@@ -194,8 +199,12 @@ module ISOframe
             Ceiling.add_box_mm!(ents, x0, x1, y0, y1, z0, z1, rgb, name)
           end
 
+          # 18.5 mm away from the fabric wall, the same clearance as the fabric ceiling.
           def placement_transform(wall, station_mm)
-            Ceiling.placement_transform(wall, station_mm)
+            shift = Geom::Transformation.translation(
+              Geom::Vector3d.new(station_mm.to_f.mm, WALL_CLEAR_MM.mm, 0)
+            )
+            wall.transformation * shift
           end
 
           def place_on_wall!(model, wall, point, depth_mm, height_key = nil)
