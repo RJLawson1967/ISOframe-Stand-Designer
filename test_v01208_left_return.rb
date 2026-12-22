@@ -190,7 +190,7 @@ LR = ISOframe::StandDesigner::Products::Fabric::LeftReturn
 FC = ISOframe::StandDesigner::Products::Fabric::Constants
 $model = Sketchup::Model.new
 
-defn = LR.definition_for!($model, 900, 400, 'midi')
+defn = LR.definition_for!($model, 'left', 900, 400, 400, 'midi')
 groups = defn.entities.grep(Sketchup::Group)
 posts = groups.select { |g| g.name.to_s.start_with?(FC::GROUP_POST) }
 check(posts.size == 3, "900 x 400 left return has three posts (#{posts.size})")
@@ -223,11 +223,29 @@ zs = group_span_mm(front, :z)
 check(zs.any? && (zs.min - 10.0).abs < 0.05 && (zs.max - 2280.0).abs < 0.05,
       'Midi left return uses the fabric graphic height')
 
+check((fy.max - fy.min - 2.0).abs < 0.05, "front sheet is 2 mm thick (#{(fy.max - fy.min).round(2)})")
+check((rx.max - rx.min - 2.0).abs < 0.05, "return sheet is 2 mm thick (#{(rx.max - rx.min).round(2)})")
+check(ISOframe::StandDesigner::Products::Fabric::Geometry.snap_width_mm(4000) == 3900.0,
+      'a typed 4000 mm front snaps to 3900 mm')
+check(LR.snap_return_width_mm(4000) == 3900.0, 'a typed 4000 mm return snaps to 3900 mm')
+check(LR.snap_return_width_mm(400) == 400.0, 'a 400 mm return stays 400 mm')
+
+rh = LR.definition_for!($model, 'right', 900, 400, 400, 'midi')
+rh_right = rh.entities.grep(Sketchup::Group).find { |g| g.name.to_s == LR::GROUP_GRAPHIC_RETURN_RIGHT }
+check(!rh_right.nil?, 'a right-hand return draws the right outside sheet')
+both = LR.definition_for!($model, 'both', 900, 400, 400, 'midi')
+both_groups = both.entities.grep(Sketchup::Group)
+check(both_groups.any? { |g| g.name.to_s == LR::GROUP_GRAPHIC_RETURN } &&
+      both_groups.any? { |g| g.name.to_s == LR::GROUP_GRAPHIC_RETURN_RIGHT },
+      'a left and right return draws both outside sheets')
+check(both_groups.none? { |g| g.name.to_s == FC::GROUP_GRAPHIC_REAR },
+      'a return module has no rear graphic sheet')
+
 check(LR.width_allowed?(1234) && LR.width_allowed?(50), 'any typed width from 50 mm up is allowed')
 check(!LR.width_allowed?(49), 'a width under 50 mm is rejected')
 check(LR.parse_width('875 mm') == 875.0, 'a typed special length is read')
 
-wide = LR.definition_for!($model, 1234, 875, 'maxi')
+wide = LR.definition_for!($model, 'left', 1234, 875, 400, 'maxi')
 wposts = wide.entities.grep(Sketchup::Group).select { |g| g.name.to_s.start_with?(FC::GROUP_POST) }
 check(wposts.size >= 4, "a typed 1234 x 875 return adds posts for the longer legs (#{wposts.size})")
 wfront = wide.entities.grep(Sketchup::Group).find { |g| g.name.to_s == FC::GROUP_GRAPHIC }

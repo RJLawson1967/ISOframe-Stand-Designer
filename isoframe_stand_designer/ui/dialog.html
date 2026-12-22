@@ -440,7 +440,11 @@
     </button>
     <button type="button" class="action" onclick="isoRun('run_fabric_place')">Place Fabric Midi (900×2270)</button>
     <button type="button" class="action" onclick="isoRun('run_fabric_fixed_frame')">Place fixed frame module</button>
-    <button type="button" class="action" onclick="isoRun('run_fabric_left_return')">Place left-hand return</button>
+    <div class="row compact">
+      <button type="button" class="action" onclick="isoRun('run_fabric_left_return')">LH return</button>
+      <button type="button" class="action" onclick="isoRun('run_fabric_right_return')">RH return</button>
+      <button type="button" class="action" onclick="isoRun('run_fabric_both_return')">L and R return</button>
+    </div>
     <div class="row compact">
       <button type="button" class="action" onclick="isoRun('run_fabric_ceiling')">Place ceiling module</button>
       <button type="button" class="action" onclick="isoRun('run_fabric_lumen_ceiling')">Lumen ceiling module</button>
@@ -482,7 +486,7 @@
       <button type="button" class="action" onclick="isoRun('run_fabric_counter_art_left')">Apply artwork to the left-hand side</button>
     </div>
     <p class="hint">
-      Place left-hand return puts an L-shaped fabric module on the floor. It starts as a 900 mm front and a 400 mm left return. Height is Midi, Maxi, Super-Maxi, or Ultra-Maxi. The front and the return can each grow by 250, 500, 750, or 1000 mm, or you can type any width. The two outside fabric sheets meet close to the corner.
+      LH return, RH return, and L and R return place a fabric return module. Each starts as a 900 mm front and 400 mm returns going backwards. Height and widths are keyed in the same way as a fabric Midi. A typed width snaps to the nearest standard unless you keep a special size. Fabric sheets are 2 mm. A return module cannot take a rear graphic.
       Ceiling module: select the fabric back wall, choose depth 2.47 m or 3 m, then slide the module left or right along the wall and click. The module is 1000 mm wide. Its height is the height of that back wall. The upright stands in front of the wall, the ceiling spans back to the wall, and a double left foot and a double right foot sit on the upright. The ceiling panel stays, and its top stays flush with the top of the front upright and the back wall. Nothing on the ceiling module rises above that stand height. Select a placed ceiling to slide it again. Ceiling media screen: select a ceiling module. The existing post-mount screen sits on the centre of the upright outside face, with two 37 mm beams behind it. Lumen ceiling module: Midi or Maxi only, always 1000 mm wide, no TV. The feet fold the same way as a normal Lumen module. It slides along the fabric wall the same way.
       No flex. Place opens Height / Width as soon as the wall is on the floor.
       Cancel leaves 900×2270 Midi. Place Midi is always that size until you change it. Frame Size grows

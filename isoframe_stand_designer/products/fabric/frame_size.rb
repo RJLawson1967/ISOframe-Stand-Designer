@@ -28,7 +28,7 @@ module ISOframe
               return LeftReturn.prompt_selected!(returns.first)
             end
             if returns.size > 1
-              UI.messagebox('Select one left-hand return, then Height / Width.')
+              UI.messagebox('Select one return module, then Height / Width.')
               return false
             end
             walls = fabric_walls_in_selection(model)
