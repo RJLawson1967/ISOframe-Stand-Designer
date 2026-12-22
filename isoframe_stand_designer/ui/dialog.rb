@@ -79,7 +79,7 @@ module ISOframe
       def build_dialog
         dlg = UI::HtmlDialog.new(
           dialog_title: 'ISOframe Stand Designer',
-          preferences_key: 'ISOframeStandDesignerDialog_v0201_v0207',
+          preferences_key: 'ISOframeStandDesignerDialog_v0201_v0208',
           scrollable: true,
           resizable: true,
           width: 248,
@@ -144,6 +144,7 @@ module ISOframe
         # Fabric tab — Products::Fabric only (no Wave flex / no Edge Snap).
         bind.call('run_fabric_place') { Products::Fabric.run_place_midi! }
         bind.call('run_fabric_fixed_frame') { Products::Fabric.run_place_fixed_frame! }
+        bind.call('run_fabric_left_return') { Products::Fabric.run_place_left_return! }
         bind.call('run_fabric_ceiling') { Products::Fabric.run_place_ceiling! }
         bind.call('run_fabric_ceiling_screen') { Products::Fabric.run_ceiling_screen! }
         bind.call('run_fabric_lumen_ceiling') { Products::Fabric.run_place_lumen_ceiling! }
