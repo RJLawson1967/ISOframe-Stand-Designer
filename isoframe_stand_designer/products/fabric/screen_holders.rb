@@ -47,7 +47,7 @@ module ISOframe
               UI.messagebox('Unknown screen holder.')
               return false
             end
-            walls = FrameSize.fabric_walls_in_selection
+            walls = FrameSize.accessory_hosts_in_selection
             if walls.empty?
               UI.messagebox('Select a Fabric wall, then place the screen holder.')
               return false
@@ -65,16 +65,32 @@ module ISOframe
           end
 
           # Posts that are not the far left or far right post.
-          def mid_post_centres_mm(width_mm)
-            centres = Geometry.post_centres_mm(width_mm)
+          def mid_post_centres_mm(width_mm, wall = nil, run = nil)
+            centres = if wall && defined?(LeftReturn) && LeftReturn.return_module?(wall)
+                        LeftReturn.run_post_centres_mm(wall, run || 'front')
+                      else
+                        Geometry.post_centres_mm(width_mm)
+                      end
             return [] if centres.size < 3
             centres[1..-2]
           end
 
-          def nearest_mid_post_mm(x_mm, width_mm)
-            mids = mid_post_centres_mm(width_mm)
+          def nearest_mid_post_mm(x_mm, width_mm, wall = nil, run = nil)
+            mids = mid_post_centres_mm(width_mm, wall, run)
             return nil if mids.empty?
             mids.min_by { |c| (c - x_mm.to_f).abs }
+          end
+
+          def host_run_at(wall, world_point)
+            MidFeet.host_run_at(wall, world_point)
+          end
+
+          def host_width_mm(wall, run)
+            MidFeet.host_width_mm(wall, run)
+          end
+
+          def host_transform(wall, run)
+            MidFeet.host_transform(wall, run)
           end
 
           def clamp_station(x_mm, width_mm, half_mm)
@@ -349,20 +365,20 @@ module ISOframe
             shift * spin_transform(points)
           end
 
-          def world_transform(wall, points, kind, x_mm, src)
+          def world_transform(wall, points, kind, x_mm, src, run = nil)
             # The wall may face any way in plan. The screen uses that same turn.
-            wall.transformation * local_transform(points, kind, x_mm) * src
+            host_transform(wall, run) * local_transform(points, kind, x_mm) * src
           end
 
           # Load again if the cached drawing was deleted, then place it on
           # the wall's current orientation.
-          def add_holder_instance!(model, wall, kind, x_mm)
+          def add_holder_instance!(model, wall, kind, x_mm, run = nil)
             loaded = load_holder(model, kind)
             raise 'Could not find that screen holder.' unless loaded
             defn, src = loaded
             points = upright_points(defn, src)
             raise 'That screen holder has no geometry to place.' if points.size < 2
-            tr = world_transform(wall, points, kind, x_mm, src)
+            tr = world_transform(wall, points, kind, x_mm, src, run)
             begin
               model.active_entities.add_instance(defn, tr)
             rescue StandardError
@@ -371,13 +387,13 @@ module ISOframe
               raise 'Could not find that screen holder.' unless loaded
               defn, src = loaded
               points = upright_points(defn, src)
-              tr = world_transform(wall, points, kind, x_mm, src)
+              tr = world_transform(wall, points, kind, x_mm, src, run)
               model.active_entities.add_instance(defn, tr)
             end
           end
 
-          def station_mm(wall, world_point, width_mm, half_mm)
-            local = world_point.transform(wall.transformation.inverse)
+          def station_mm(wall, world_point, width_mm, half_mm, run = nil)
+            local = world_point.transform(host_transform(wall, run).inverse)
             clamp_station(local.x.to_f / 1.mm, width_mm, half_mm)
           end
 
@@ -386,20 +402,21 @@ module ISOframe
             return unless wall && wall.valid?
             @syncing = true
             model = wall.model
-            width = Geometry.wall_local_width_mm(wall)
             want = SideFeet.pid_of(wall)
             model.active_entities.grep(Sketchup::ComponentInstance).each do |ent|
               next unless ent.valid?
               next unless Attributes.get(ent, KEY_FLAG).to_s == '1'
               next unless Attributes.get(ent, KEY_WALL).to_s == want
               kind = Attributes.get(ent, KEY_KIND).to_s
+              run = defined?(LeftReturn) ? LeftReturn.stored_run(ent) : 'front'
+              width = host_width_mm(wall, run)
               loaded = load_holder(model, kind)
               next unless loaded
               _defn, src = loaded
               points = upright_points(ent.definition, src)
               next if points.size < 2
               if kind == 'postmount'
-                x = nearest_mid_post_mm(Attributes.get(ent, KEY_X).to_f, width)
+                x = nearest_mid_post_mm(Attributes.get(ent, KEY_X).to_f, width, wall, run)
                 if x.nil?
                   erase_post_foot!(model, ent)
                   ent.erase!
@@ -410,11 +427,11 @@ module ISOframe
                 from_left = Attributes.get(ent, KEY_FROM_LEFT).to_f
                 x = x_after_resize(width, from_left, half)
               end
-              ent.transformation = world_transform(wall, points, kind, x, src)
+              ent.transformation = world_transform(wall, points, kind, x, src, run)
               Attributes.set(ent, KEY_X, x)
               Attributes.set(ent, KEY_HEIGHT, Geometry.wall_height_key(wall))
               fit_posts_to_wall!(ent, src, kind, wall)
-              sync_post_foot!(model, wall, ent, x) if kind == 'postmount'
+              sync_post_foot!(model, wall, ent, x, run) if kind == 'postmount'
             end
           rescue StandardError => e
             puts "[ISOframe][Fabric] screen holder follow failed: #{e.message}"
@@ -453,15 +470,17 @@ module ISOframe
             end
           end
 
-          def commit_holder!(model, wall, inst, kind, x_mm)
-            width = Geometry.wall_local_width_mm(wall)
+          def commit_holder!(model, wall, inst, kind, x_mm, run = nil)
+            run = run.to_s.empty? ? 'front' : run.to_s
+            width = host_width_mm(wall, run)
             Attributes.set_many(inst, {
               KEY_FLAG => '1',
               KEY_KIND => kind.to_s,
               KEY_X => x_mm,
               KEY_FROM_LEFT => from_left_mm(width, x_mm),
               KEY_WALL => SideFeet.pid_of(wall),
-              KEY_HEIGHT => Geometry.wall_height_key(wall)
+              KEY_HEIGHT => Geometry.wall_height_key(wall),
+              'fabric_return_run' => run
             })
             model.selection.clear
             model.selection.add(inst)
@@ -495,36 +514,39 @@ module ISOframe
             nil
           end
 
-          def pose_post_foot!(foot, wall, x_mm)
+          def pose_post_foot!(foot, wall, x_mm, run = nil)
             loaded = MidFeet.load_foot(wall.model, 'single')
             return unless loaded && foot && foot.valid?
             _defn, src = loaded
             points = SideFeet.points_of(foot.definition, src)
             return if points.size < 2
+            run = run.to_s.empty? ? 'front' : run.to_s
             local = SideFeet.slot_transform(points, :single, x_mm)
-            foot.transformation = wall.transformation * local * src
+            foot.transformation = host_transform(wall, run) * local * src
             Attributes.set(foot, KEY_FOOT_X, x_mm)
-            width = Geometry.wall_local_width_mm(wall)
+            width = host_width_mm(wall, run)
             Attributes.set(foot, MidFeet::KEY_X, x_mm)
             Attributes.set(foot, MidFeet::KEY_FROM_LEFT, MidFeet.from_left_mm(width, x_mm))
+            Attributes.set(foot, 'fabric_return_run', run)
           end
 
           # Single-sided mid foot under the post-mount screen. Same drawing
           # and the same slot as Mid Single. Wall height does not change it.
-          def add_post_foot!(model, wall, x_mm)
+          def add_post_foot!(model, wall, x_mm, run = nil)
             loaded = MidFeet.load_foot(model, 'single')
             raise 'Could not find the single-sided foot.' unless loaded
             defn, src = loaded
             points = SideFeet.points_of(defn, src)
             raise 'The single-sided foot has no geometry to place.' if points.size < 2
+            run = run.to_s.empty? ? 'front' : run.to_s
             SideFeet.soften_placed!(defn)
             SideFeet.paint_support!(defn)
             local = SideFeet.slot_transform(points, :single, x_mm)
-            foot = model.active_entities.add_instance(defn, wall.transformation * local * src)
+            foot = model.active_entities.add_instance(defn, host_transform(wall, run) * local * src)
             foot.name = FOOT_NAME
             mat = SideFeet.support_material(model)
             foot.material = mat if mat
-            width = Geometry.wall_local_width_mm(wall)
+            width = host_width_mm(wall, run)
             Attributes.set_many(foot, {
               MidFeet::KEY_FLAG => '1',
               MidFeet::KEY_KIND => 'single',
@@ -533,17 +555,18 @@ module ISOframe
               MidFeet::KEY_WALL => SideFeet.pid_of(wall),
               KEY_FOOT => '1',
               KEY_FOOT_WALL => SideFeet.pid_of(wall),
-              KEY_FOOT_X => x_mm
+              KEY_FOOT_X => x_mm,
+              'fabric_return_run' => run
             })
             foot
           end
 
-          def sync_post_foot!(model, wall, screen, x_mm)
+          def sync_post_foot!(model, wall, screen, x_mm, run = nil)
             foot = find_post_foot(model, screen)
             if foot && foot.valid?
-              pose_post_foot!(foot, wall, x_mm)
+              pose_post_foot!(foot, wall, x_mm, run)
             else
-              foot = add_post_foot!(model, wall, x_mm)
+              foot = add_post_foot!(model, wall, x_mm, run)
             end
             link_post_foot!(foot, screen)
           end
@@ -582,11 +605,12 @@ module ISOframe
                 return
               end
               @half = ScreenHolders.half_span_mm(@points)
-              @width = Geometry.wall_local_width_mm(@wall)
+              @run = 'front'
+              @width = ScreenHolders.host_width_mm(@wall, @run)
               @x = ScreenHolders.clamp_station(@width / 2.0, @width, @half)
               model.start_operation('Fabric Screen Holder', true)
               @open = true
-              @inst = ScreenHolders.add_holder_instance!(model, @wall, @kind, @x)
+              @inst = ScreenHolders.add_holder_instance!(model, @wall, @kind, @x, @run)
               @inst.name = INSTANCE_NAME
               Sketchup.status_text =
                 'Slide the screen holder along the wall. Click to place. Esc cancels.'
@@ -619,7 +643,9 @@ module ISOframe
               return unless @inst && @inst.valid? && @ip
               @ip.pick(view, x, y)
               return unless @ip.valid?
-              @x = ScreenHolders.station_mm(@wall, @ip.position, @width, @half)
+              @run = ScreenHolders.host_run_at(@wall, @ip.position)
+              @width = ScreenHolders.host_width_mm(@wall, @run)
+              @x = ScreenHolders.station_mm(@wall, @ip.position, @width, @half, @run)
               @inst.transformation = transform_at(@x)
               view.invalidate
             end
@@ -629,7 +655,9 @@ module ISOframe
               if @ip
                 @ip.pick(view, x, y)
                 if @ip.valid?
-                  @x = ScreenHolders.station_mm(@wall, @ip.position, @width, @half)
+                  @run = ScreenHolders.host_run_at(@wall, @ip.position)
+                  @width = ScreenHolders.host_width_mm(@wall, @run)
+                  @x = ScreenHolders.station_mm(@wall, @ip.position, @width, @half, @run)
                 end
               end
               finish!
@@ -647,17 +675,17 @@ module ISOframe
             private
 
             def transform_at(x_mm)
-              ScreenHolders.world_transform(@wall, @points, @kind, x_mm, @src)
+              ScreenHolders.world_transform(@wall, @points, @kind, x_mm, @src, @run)
             end
 
             def finish!
               return if @committed || !@open
               model = @wall.model
-              width = Geometry.wall_local_width_mm(@wall)
+              width = ScreenHolders.host_width_mm(@wall, @run)
               @x = ScreenHolders.clamp_station(@x, width, @half)
               @inst.transformation = transform_at(@x)
               ScreenHolders.fit_posts_to_wall!(@inst, @src, @kind, @wall)
-              ScreenHolders.commit_holder!(model, @wall, @inst, @kind, @x)
+              ScreenHolders.commit_holder!(model, @wall, @inst, @kind, @x, @run)
               model.commit_operation
               @open = false
               @committed = true
@@ -689,13 +717,19 @@ module ISOframe
             def activate
               @ip = Sketchup::InputPoint.new
               model = @wall.model
-              @width = Geometry.wall_local_width_mm(@wall)
-              @mids = ScreenHolders.mid_post_centres_mm(@width)
-              if @mids.empty?
+              @run = 'front'
+              @width = ScreenHolders.host_width_mm(@wall, @run)
+              @mids = ScreenHolders.mid_post_centres_mm(@width, @wall, @run)
+              if @mids.empty? && !(defined?(LeftReturn) && LeftReturn.return_module?(@wall))
                 UI.messagebox('A post mount needs a mid post. It does not go on the far left or far right post.')
                 @committed = true
                 model.select_tool(nil)
                 return
+              end
+              if @mids.empty?
+                # A return can have a mid post on another run. Start on the front
+                # and snap when the pointer reaches a run that has one.
+                @mids = []
               end
               loaded = ScreenHolders.load_holder(model, 'postmount')
               unless loaded
@@ -719,12 +753,12 @@ module ISOframe
                 model.select_tool(nil)
                 return
               end
-              @x = @mids.first
+              @x = @mids.first || (@width / 2.0)
               model.start_operation('Fabric Screen Holder', true)
               @open = true
-              @inst = ScreenHolders.add_holder_instance!(model, @wall, 'postmount', @x)
+              @inst = ScreenHolders.add_holder_instance!(model, @wall, 'postmount', @x, @run)
               @inst.name = INSTANCE_NAME
-              @foot = ScreenHolders.add_post_foot!(model, @wall, @x)
+              @foot = ScreenHolders.add_post_foot!(model, @wall, @x, @run)
               Sketchup.status_text =
                 'Move to a mid post. Click to place. Esc cancels.'
             rescue StandardError => e
@@ -756,12 +790,14 @@ module ISOframe
               return unless @inst && @inst.valid? && @ip
               @ip.pick(view, x, y)
               return unless @ip.valid?
-              local = @ip.position.transform(@wall.transformation.inverse)
-              snapped = ScreenHolders.nearest_mid_post_mm(local.x.to_f / 1.mm, @width)
+              @run = ScreenHolders.host_run_at(@wall, @ip.position)
+              @width = ScreenHolders.host_width_mm(@wall, @run)
+              local = @ip.position.transform(ScreenHolders.host_transform(@wall, @run).inverse)
+              snapped = ScreenHolders.nearest_mid_post_mm(local.x.to_f / 1.mm, @width, @wall, @run)
               return unless snapped
               @x = snapped
               @inst.transformation = transform_at(@x)
-              ScreenHolders.pose_post_foot!(@foot, @wall, @x) if @foot && @foot.valid?
+              ScreenHolders.pose_post_foot!(@foot, @wall, @x, @run) if @foot && @foot.valid?
               view.invalidate
             end
 
@@ -770,8 +806,10 @@ module ISOframe
               if @ip
                 @ip.pick(view, x, y)
                 if @ip.valid?
-                  local = @ip.position.transform(@wall.transformation.inverse)
-                  snapped = ScreenHolders.nearest_mid_post_mm(local.x.to_f / 1.mm, @width)
+                  @run = ScreenHolders.host_run_at(@wall, @ip.position)
+                  @width = ScreenHolders.host_width_mm(@wall, @run)
+                  local = @ip.position.transform(ScreenHolders.host_transform(@wall, @run).inverse)
+                  snapped = ScreenHolders.nearest_mid_post_mm(local.x.to_f / 1.mm, @width, @wall, @run)
                   @x = snapped if snapped
                 end
               end
@@ -790,14 +828,14 @@ module ISOframe
             private
 
             def transform_at(x_mm)
-              ScreenHolders.world_transform(@wall, @points, 'postmount', x_mm, @src)
+              ScreenHolders.world_transform(@wall, @points, 'postmount', x_mm, @src, @run)
             end
 
             def finish!
               return if @committed || !@open
               model = @wall.model
-              width = Geometry.wall_local_width_mm(@wall)
-              snapped = ScreenHolders.nearest_mid_post_mm(@x, width)
+              width = ScreenHolders.host_width_mm(@wall, @run)
+              snapped = ScreenHolders.nearest_mid_post_mm(@x, width, @wall, @run)
               unless snapped
                 abort_open!
                 UI.messagebox('A post mount needs a mid post. It does not go on the far left or far right post.')
@@ -805,8 +843,8 @@ module ISOframe
               end
               @x = snapped
               @inst.transformation = transform_at(@x)
-              ScreenHolders.pose_post_foot!(@foot, @wall, @x) if @foot && @foot.valid?
-              ScreenHolders.commit_holder!(model, @wall, @inst, 'postmount', @x)
+              ScreenHolders.pose_post_foot!(@foot, @wall, @x, @run) if @foot && @foot.valid?
+              ScreenHolders.commit_holder!(model, @wall, @inst, 'postmount', @x, @run)
               ScreenHolders.link_post_foot!(@foot, @inst)
               model.commit_operation
               @open = false

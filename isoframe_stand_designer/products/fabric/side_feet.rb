@@ -52,12 +52,33 @@ module ISOframe
               UI.messagebox('Unknown side foot.')
               return false
             end
-            walls = FrameSize.fabric_walls_in_selection
+            walls = FrameSize.accessory_hosts_in_selection
             if walls.empty?
               UI.messagebox('Select a Fabric wall, then place the side foot.')
               return false
             end
             place!(walls.first, spec, placement.to_s)
+          end
+
+          def host_run_for_side(wall, side)
+            return 'front' unless defined?(LeftReturn) && LeftReturn.return_module?(wall)
+            LeftReturn.run_for_free_side(wall, side)
+          end
+
+          def host_width_mm(wall, run)
+            if defined?(LeftReturn) && LeftReturn.return_module?(wall)
+              LeftReturn.host_width_mm(wall, run)
+            else
+              Geometry.wall_local_width_mm(wall)
+            end
+          end
+
+          def host_transform(wall, run)
+            if defined?(LeftReturn) && LeftReturn.return_module?(wall)
+              LeftReturn.host_transform(wall, run)
+            else
+              wall.transformation
+            end
           end
 
           def place!(wall, spec, place_key)
@@ -69,8 +90,13 @@ module ISOframe
               return false
             end
             defn, src_tr = loaded
-            if end_joined?(wall, spec[:end])
-              UI.messagebox(JOINED_MSG)
+            run = host_run_for_side(wall, spec[:end])
+            unless run
+              UI.messagebox(LeftReturn::JUNCTION_MSG)
+              return false
+            end
+            if end_joined?(wall, spec[:end], run)
+              UI.messagebox(defined?(LeftReturn) && LeftReturn.return_module?(wall) ? LeftReturn::JUNCTION_MSG : JOINED_MSG)
               return false
             end
             points = points_of(defn, src_tr)
@@ -78,10 +104,10 @@ module ISOframe
               UI.messagebox('That side foot has no geometry to place.')
               return false
             end
-            width = Geometry.wall_local_width_mm(wall)
+            width = host_width_mm(wall, run)
             local = local_transform(points, spec[:kind], spec[:end], width)
             local = nudged_local(local, place_key, width, spec[:end])
-            world = wall.transformation * local * src_tr
+            world = host_transform(wall, run) * local * src_tr
             model.start_operation('Fabric Side Foot', true)
             begin
               remove_existing!(model, wall, spec[:end])
@@ -96,7 +122,8 @@ module ISOframe
                 KEY_END => spec[:end].to_s,
                 KEY_KIND => spec[:kind].to_s,
                 KEY_PLACE => place_key.to_s,
-                KEY_WALL => pid_of(wall)
+                KEY_WALL => pid_of(wall),
+                'fabric_return_run' => run.to_s
               })
               model.selection.clear
               model.selection.add(inst)
@@ -296,9 +323,12 @@ module ISOframe
 
           # Internal 90 and external 90 leave a join component. Straight
           # leaves the two frame tips butted, with no post.
-          def end_joined?(wall, side)
+          def end_joined?(wall, side, run = nil)
             return false unless wall && wall.valid?
             side = side.to_sym == :left ? :left : :right
+            if defined?(LeftReturn) && LeftReturn.return_module?(wall)
+              return LeftReturn.junction_end?(wall, run || 'front', side)
+            end
             return true if join_component_on_end?(wall, side)
             straight_butt?(wall, side)
           rescue StandardError
@@ -412,13 +442,14 @@ module ISOframe
             return unless wall && wall.valid?
             @syncing = true
             model = wall.model
-            width = Geometry.wall_local_width_mm(wall)
             model.active_entities.grep(Sketchup::ComponentInstance).each do |ent|
               next unless ent.valid?
               next unless Attributes.get(ent, KEY_FLAG).to_s == '1'
               next unless Attributes.get(ent, KEY_WALL).to_s == pid_of(wall)
               kind = Attributes.get(ent, KEY_KIND).to_s == 'double' ? :double : :single
               side = Attributes.get(ent, KEY_END).to_s == 'left' ? :left : :right
+              run = defined?(LeftReturn) ? LeftReturn.stored_run(ent) : 'front'
+              width = host_width_mm(wall, run)
               loaded = source_for(model, Attributes.get(ent, KEY_PLACE))
               next unless loaded
               _defn, src = loaded
@@ -428,7 +459,7 @@ module ISOframe
               place_key = Attributes.get(ent, KEY_PLACE).to_s
               place_key = inferred_place_key(kind, side) if place_key.empty?
               local = nudged_local(local, place_key, width, side)
-              ent.transformation = wall.transformation * local * src
+              ent.transformation = host_transform(wall, run) * local * src
             end
           rescue StandardError => e
             puts "[ISOframe][Fabric] side foot follow failed: #{e.message}"
