@@ -159,6 +159,7 @@ module ISOframe
         bind.call('run_fabric_place') { Products::Fabric.run_place_midi! }
         bind.call('run_fabric_fixed_frame') { Products::Fabric.run_place_fixed_frame! }
         bind.call('run_fabric_universal_door') { Products::Fabric.run_place_universal_door! }
+        bind.call('run_fabric_door_window') { Products::Fabric.run_place_door_window! }
         bind.call('run_fabric_left_return') { Products::Fabric.run_place_left_return! }
         bind.call('run_fabric_right_return') { Products::Fabric.run_place_right_return! }
         bind.call('run_fabric_both_return') { Products::Fabric.run_place_both_return! }

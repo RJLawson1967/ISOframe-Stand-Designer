@@ -5,6 +5,7 @@
 # Optional porthole is a 250 mm hole in that graphic, not a solid window.
 # Above the door is a 1000 mm fixed frame whose height follows Midi, Maxi,
 # Super-Maxi, or Ultra-Maxi. Place asks hinge left or hinge right.
+# Place universal door module has no hole. Door window cuts the 250 mm hole.
 
 module ISOframe
   module StandDesigner
@@ -51,13 +52,14 @@ module ISOframe
             false
           end
 
-          def prompt_place!
+          def prompt_place!(porthole)
             labels = FrameSize::HEIGHT_CHOICES.map { |_, lab| lab }
+            title = porthole ? 'Door window — height' : 'Universal door module — height'
             height_in = UI.inputbox(
               ['Height'],
               [labels.first],
               [labels.join('|')],
-              'Universal door module — height'
+              title
             )
             return nil unless height_in
             height_key = FrameSize.height_key_from_label(height_in[0])
@@ -70,25 +72,16 @@ module ISOframe
               ['Hinge'],
               ['Hinge left'],
               ['Hinge left|Hinge right'],
-              'Universal door module — hinge'
+              porthole ? 'Door window — hinge' : 'Universal door module — hinge'
             )
             return nil unless hinge_in
             hinge = hinge_in[0].to_s.downcase.include?('right') ? 'right' : 'left'
-
-            hole_in = UI.inputbox(
-              ['Porthole'],
-              ['No'],
-              ['Yes|No'],
-              'Universal door module — porthole'
-            )
-            return nil unless hole_in
-            porthole = hole_in[0].to_s.strip.casecmp('yes').zero?
-            [height_key, hinge, porthole]
+            [height_key, hinge, porthole ? true : false]
           end
 
-          def start!
+          def start!(porthole = false)
             return false unless License.require_active!
-            choice = prompt_place!
+            choice = prompt_place!(porthole)
             return false unless choice
             Sketchup.active_model.select_tool(PlaceTool.new(choice[0], choice[1], choice[2]))
             true
@@ -426,8 +419,9 @@ module ISOframe
             def update_status
               h = Geometry.height_mm(@height_key).to_i
               side = @hinge.to_s == 'right' ? 'hinge right' : 'hinge left'
+              name = @porthole ? 'Door window' : 'Universal door module'
               Sketchup.status_text =
-                "Universal door module: click floorspace to place 1000 × #{h} mm, #{side}. Esc cancels."
+                "#{name}: click floorspace to place 1000 × #{h} mm, #{side}. Esc cancels."
             end
 
             def place_at(point)

@@ -51,7 +51,11 @@ module ISOframe
         end
 
         def run_place_universal_door!
-          UniversalDoor.start!
+          UniversalDoor.start!(false)
+        end
+
+        def run_place_door_window!
+          UniversalDoor.start!(true)
         end
 
         def run_place_left_return!

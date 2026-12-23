@@ -48,6 +48,11 @@ check("PORTHOLE_DIAMETER_MM = 250.0" in door and "add_upper_fixed_frame!" in doo
       "the porthole is a 250 mm hole and the upper panel is a fixed frame")
 check("universal_door_leaf.obj" not in door and door.count("place_hinge!") >= 2,
       "the door uses the counter handle and two counter hinges")
+check("Door window" in html and "run_fabric_door_window" in html and "run_fabric_door_window" in dialog,
+      "Door window sits with Place universal door module")
+check("UniversalDoor.start!(false)" in fabric and "UniversalDoor.start!(true)" in fabric,
+      "Place universal door module has no hole and Door window cuts the hole")
+check("['Porthole']" not in door, "the porthole is chosen by the button, not a yes or no prompt")
 check("DROP_MM = 65.9" in flood, "fabric floodlight placement stays locked")
 check("GRAPHIC_THICKNESS_MM = 2.0" in const, "fabric graphic thickness stays 2 mm")
 check("18.5 mm left" in geo, "the external-corner overlay stays")
