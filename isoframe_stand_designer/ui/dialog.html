@@ -416,6 +416,7 @@
       });
       if (note) note.textContent = '1000 mm tall, 500 mm deep. Shelf, then a lockable door if you want one.';
       if (vbox) { vbox.innerHTML = ''; vbox.style.display = 'none'; }
+      isoFitPanel();
     }
 
     function isoCounterPick(id) {
@@ -453,6 +454,27 @@
       for (var j = 0; j < tabs.length; j++) {
         tabs[j].classList.toggle('active', tabs[j].getAttribute('data-tab') === id);
       }
+      isoFitPanel();
+    }
+
+    // Size the plugin panel to the open tab. Fabric is taller than Wave.
+    // Measure the body itself. The dialog viewport stays tall until Wave
+    // shrinks it, so document scrollHeight would keep the Fabric height.
+    function isoFitPanel() {
+      var body = document.body;
+      var cs = window.getComputedStyle(body);
+      var h = Math.ceil(
+        body.offsetHeight
+        + (parseFloat(cs.marginTop) || 0)
+        + (parseFloat(cs.marginBottom) || 0)
+      ) + 8;
+      var screenH = (window.screen && screen.availHeight) ? screen.availHeight - 48 : 1600;
+      if (h > screenH) h = screenH;
+      try {
+        if (window.sketchup && typeof window.sketchup.resize_panel === 'function') {
+          window.sketchup.resize_panel(248, h);
+        }
+      } catch (e) {}
     }
 
     function isoOpenInstructions() {
@@ -464,12 +486,14 @@
       text.innerHTML = hint ? hint.innerHTML : '';
       view.classList.add('open');
       document.body.classList.add('showing-instructions');
+      isoFitPanel();
     }
 
     function isoCloseInstructions() {
       var view = document.getElementById('instructions-view');
       if (view) view.classList.remove('open');
       document.body.classList.remove('showing-instructions');
+      isoFitPanel();
     }
 
     document.addEventListener('DOMContentLoaded', function () {
@@ -477,6 +501,7 @@
       isoCounterRender();
       isoRequestFabricCounterState();
       setTimeout(isoRequestFabricCounterState, 400);
+      setTimeout(isoFitPanel, 450);
     });
   </script>
 </head>

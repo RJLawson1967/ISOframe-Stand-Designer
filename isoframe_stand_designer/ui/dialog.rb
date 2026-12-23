@@ -79,7 +79,7 @@ module ISOframe
       def build_dialog
         dlg = UI::HtmlDialog.new(
           dialog_title: 'ISOframe Stand Designer',
-          preferences_key: 'ISOframeStandDesignerDialog_v0201_v0215',
+          preferences_key: 'ISOframeStandDesignerDialog_v0201_v0216',
           scrollable: true,
           resizable: true,
           width: 248,
@@ -95,6 +95,20 @@ module ISOframe
       end
 
       # set_html, not set_file: the 2027 dialog cache can keep an older panel.
+      # HtmlDialog size is the content area. Keep the compact width.
+      # Height follows the open tab so Fabric can grow and Wave can shrink.
+      def fit_panel!(width, height)
+        return unless @dialog
+        w = width.to_i
+        h = height.to_i
+        w = 248 if w < 220 || w > 420
+        h = 280 if h < 280
+        h = 1600 if h > 1600
+        @dialog.set_size(w, h)
+      rescue StandardError => e
+        puts "[ISOframe] panel resize failed: #{e.message}"
+      end
+
       def load_panel!(dlg)
         html = File.join(File.dirname(__FILE__), 'dialog.html')
         text = File.read(html)
@@ -192,6 +206,11 @@ module ISOframe
         bind.call('run_fabric_counter_art_front') { Products::Fabric.run_counter_artwork_front! }
         bind.call('run_fabric_counter_art_right') { Products::Fabric.run_counter_artwork_right! }
         bind.call('run_fabric_counter_art_left') { Products::Fabric.run_counter_artwork_left! }
+        # The open tab asks for a panel height that shows every button.
+        bind.call('resize_panel') do |_ctx, width, height|
+          fit_panel!(width, height)
+        end
+
         bind.call('fabric_counter_state') do |*_|
           begin
             dlg.execute_script("isoFabricCounterState(#{Products::Fabric.counter_panel_state_json})")
