@@ -32,8 +32,8 @@ leaf = (BASE / "models/universal_door_leaf.obj").read_text()
 handle = (BASE / "models/universal_door_handle.obj").read_text()
 hinge = (BASE / "models/universal_door_hinge.obj").read_text()
 
-check("EXTENSION_VERSION = '0.1.219'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0219" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.220'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0220" in dialog, "dialog key keeps v0201")
 check("products/fabric/universal_door" in main, "the door module is loaded")
 check("run_place_universal_door!" in fabric and "run_fabric_universal_door" in dialog,
       "the panel and Fabric product place the universal door")
@@ -56,9 +56,10 @@ check(hinge.startswith("# extracted from 1000mm counter with shelf and door.skp"
       "the hinge is the counter door hinge")
 check(leaf.startswith("# extracted from 1000mm counter with shelf and door.skp"),
       "the old counter door leaf stays in the models folder")
-check("A universal door module stays standalone and is not joined." in fabric,
-      "the door stays standalone and is not joined")
-check("UniversalDoor.door?(ent)" in join, "the join tool does not pick a door")
+check("Fabric External is for standard fabric walls only." in fabric,
+      "Fabric External still refuses a door")
+check("JOIN_TYPE_FABRIC_EXTERNAL" in join and "UniversalDoor.door?(ent)" in join,
+      "the join tool can pick a door except for Fabric External")
 check("UniversalDoor.door?(wall)" in frame and "rebuild_instance!" in frame,
       "Frame Size changes height only and does not change the 1000 mm width")
 check("UniversalDoor.door?(wall)" in geo, "Fabric External still refuses a door")

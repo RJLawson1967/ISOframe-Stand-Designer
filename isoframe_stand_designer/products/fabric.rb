@@ -130,8 +130,9 @@ module ISOframe
           join_type, join_variant = config
 
           walls = FrameSize.fabric_walls_in_selection
-          if walls.any? { |w| defined?(UniversalDoor) && UniversalDoor.door?(w) }
-            UI.messagebox('A universal door module stays standalone and is not joined.')
+          if join_type == Constants::JOIN_TYPE_FABRIC_EXTERNAL &&
+             walls.any? { |w| defined?(UniversalDoor) && UniversalDoor.door?(w) }
+            UI.messagebox('Fabric External is for standard fabric walls only.')
             return false
           end
           if join_type == Constants::JOIN_TYPE_FABRIC_EXTERNAL && walls.size >= 2
