@@ -21,8 +21,8 @@ screen = (BASE / "products/fabric/screen_holders.rb").read_text()
 ceil = (BASE / "products/fabric/ceiling.rb").read_text()
 wave = (BASE / "geometry.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.215'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0215" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.216'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0216" in dialog, "dialog key keeps v0201")
 check("SCREEN_RGB = [77, 78, 77]" in screen, "screen colour is RGB 77, 78, 77")
 check("FRAME_RGB = [20, 19, 19]" in screen, "screen frame stays the drawn black")
 check("paint_post_screen!" in screen and "paint_post_screen!" in ceil,
