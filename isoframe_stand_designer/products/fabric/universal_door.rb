@@ -8,6 +8,8 @@
 # Above the door is a 1000 mm fixed frame whose height follows Midi, Maxi,
 # Super-Maxi, or Ultra-Maxi. Place asks hinge left or hinge right.
 # Universal Door has no hole. Universal Door with Window cuts the 250 mm hole.
+# The window is not asked before placement. After the door is on the floor,
+# Height / Width offers Window or No window so the hole can be added or left.
 
 module ISOframe
   module StandDesigner
@@ -97,7 +99,7 @@ module ISOframe
 
           def definition_name(height_key, hinge, porthole)
             hole = porthole ? 'porthole' : 'plain'
-            "ISOframe Universal Door v220 #{height_key} #{hinge} #{hole}"
+            "ISOframe Universal Door v222 #{height_key} #{hinge} #{hole}"
           end
 
           def definition_for!(model, height_key, hinge, porthole)
@@ -458,9 +460,15 @@ module ISOframe
             bb = defn.bounds
             cx = (bb.min.x + bb.max.x) / 2.0
             cz = (bb.min.z + bb.max.z) / 2.0
-            Geom::Transformation.translation(
-              Geom::Vector3d.new(x_mm.mm - cx, graphic_outer_y - bb.min.y, z_mm.mm - cz)
+            y = graphic_outer_y
+            move = Geom::Transformation.translation(
+              Geom::Vector3d.new(x_mm.mm - cx, y - bb.min.y, z_mm.mm - cz)
             )
+            # 180 degrees looking from above, about the placed handle centre.
+            # The hinge 180, edge shift, and 19 mm move stay as they were.
+            centre = Geom::Point3d.new(x_mm.mm, y + bb.height / 2.0, z_mm.mm)
+            spin = Geom::Transformation.rotation(centre, Geom::Vector3d.new(0, 0, 1), Math::PI)
+            spin * move
           end
 
           def load_obj_defn(model, name, filename, rgb)
@@ -587,6 +595,7 @@ module ISOframe
                 Sketchup.status_text =
                   "#{name} placed — 1000 mm wide. It stays this size."
                 model.commit_operation
+                FrameSize.prompt_door!(inst) if inst && inst.valid? && defined?(FrameSize)
               rescue StandardError => e
                 model.abort_operation
                 UI.messagebox("#{name} failed:\n#{e.message}")
