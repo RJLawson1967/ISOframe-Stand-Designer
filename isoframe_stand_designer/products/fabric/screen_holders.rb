@@ -746,6 +746,22 @@ module ISOframe
             []
           end
 
+          # Only a screen foot that sits on the fabric external corner
+          # post is refused. Feet elsewhere on that wall stay allowed.
+          def foot_on_fabric_external?(wall, screen, run = nil)
+            return false unless wall && wall.valid? && screen && screen.valid?
+            return false if defined?(LeftReturn) && LeftReturn.return_module?(wall)
+            width = host_width_mm(wall, run)
+            slide_post_stations_mm(screen, wall, run).any? do |x_mm|
+              %i[left right].any? do |side|
+                SideFeet.fabric_external_corner?(wall, side) &&
+                  MidFeet.at_junction?(x_mm, width, side)
+              end
+            end
+          rescue StandardError
+            false
+          end
+
           def sync_slide_feet!(model, wall, screen, run = nil)
             return unless model && wall && screen && screen.valid?
             stations = slide_post_stations_mm(screen, wall, run)
@@ -982,6 +998,12 @@ module ISOframe
               @x = ScreenHolders.clamp_station(@x, width, @half)
               @inst.transformation = transform_at(@x)
               ScreenHolders.fit_posts_to_wall!(@inst, @src, @kind, @wall)
+              if ScreenHolders.foot_on_fabric_external?(@wall, @inst, @run)
+                abort_open!
+                UI.messagebox(SideFeet::FABRIC_EXTERNAL_MSG)
+                model.select_tool(nil)
+                return
+              end
               ScreenHolders.sync_slide_feet!(model, @wall, @inst, @run)
               ScreenHolders.commit_holder!(model, @wall, @inst, @kind, @x, @run)
               model.commit_operation

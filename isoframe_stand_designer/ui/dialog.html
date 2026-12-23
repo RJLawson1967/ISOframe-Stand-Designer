@@ -237,29 +237,34 @@
       display: block;
       width: 22px;
       height: 22px;
+      transform: rotate(180deg);
     }
     .return-icon .rt-front,
     .return-icon .rt-leg {
       position: absolute;
-      background: #8eabc4;
-      border: 2px solid #2c3d4d;
+      background: transparent;
+      border: 1.5px solid #2c3d4d;
       box-sizing: border-box;
     }
     .return-icon .rt-front {
       left: 1px;
       top: 2px;
       width: 20px;
-      height: 8px;
+      height: 7px;
     }
     .return-icon .rt-leg {
       top: 8px;
-      width: 8px;
+      width: 7px;
       height: 12px;
     }
     .return-icon.lh .rt-leg { left: 1px; }
     .return-icon.rh .rt-leg { right: 1px; }
     .return-icon.both .rt-leg-l { left: 1px; }
     .return-icon.both .rt-leg-r { right: 1px; }
+    .icon-row .hover-tip {
+      left: 0;
+      top: 34px;
+    }
     .artwork-icon {
       position: relative;
       display: block;
@@ -572,38 +577,38 @@
     <button type="button" class="action" onclick="isoRun('run_fabric_fixed_frame')">Place fixed frame module</button>
     <div class="icon-row">
       <button type="button" class="icon-trial" id="fabric-lh-icon"
-              title="LH return" aria-label="LH return"
+              title="Left-hand return module" aria-label="Left-hand return module"
               onclick="isoRun('run_fabric_left_return')">
         <span class="return-icon lh" aria-hidden="true">
           <span class="rt-front"></span>
           <span class="rt-leg"></span>
         </span>
-        <span class="hover-tip">LH return</span>
+        <span class="hover-tip">Left-hand return module</span>
       </button>
       <button type="button" class="icon-trial" id="fabric-rh-icon"
-              title="RH return" aria-label="RH return"
+              title="Right-hand return module" aria-label="Right-hand return module"
               onclick="isoRun('run_fabric_right_return')">
         <span class="return-icon rh" aria-hidden="true">
           <span class="rt-front"></span>
           <span class="rt-leg"></span>
         </span>
-        <span class="hover-tip">RH return</span>
+        <span class="hover-tip">Right-hand return module</span>
       </button>
       <button type="button" class="icon-trial" id="fabric-both-icon"
-              title="L and R return" aria-label="L and R return"
+              title="Left and right return module" aria-label="Left and right return module"
               onclick="isoRun('run_fabric_both_return')">
         <span class="return-icon both" aria-hidden="true">
           <span class="rt-front"></span>
           <span class="rt-leg rt-leg-l"></span>
           <span class="rt-leg rt-leg-r"></span>
         </span>
-        <span class="hover-tip">L and R return</span>
+        <span class="hover-tip">Left and right return module</span>
       </button>
     </div>
     <div class="row compact">
-      <button type="button" class="action" onclick="isoRun('run_fabric_left_return')">LH return</button>
-      <button type="button" class="action" onclick="isoRun('run_fabric_right_return')">RH return</button>
-      <button type="button" class="action" onclick="isoRun('run_fabric_both_return')">L and R return</button>
+      <button type="button" class="action" title="Left-hand return module" onclick="isoRun('run_fabric_left_return')">LH return</button>
+      <button type="button" class="action" title="Right-hand return module" onclick="isoRun('run_fabric_right_return')">RH return</button>
+      <button type="button" class="action" title="Left and right return module" onclick="isoRun('run_fabric_both_return')">L and R return</button>
     </div>
     <div class="row compact">
       <button type="button" class="action" onclick="isoRun('run_fabric_ceiling')">Place ceiling module</button>
@@ -671,7 +676,7 @@
       (front and joins unchanged). Artwork: click Artwork, then click the fabric
       panel. The picture is one continuous graphic on the front faces. Rear
       graphic artwork paints the back sheet of the selected walls. Clear artwork
-      takes that picture off the selected walls and puts the plain sheet back. Double Left and Double Right place the freestanding side foot on that end of the bottom rail. Wall Left and Wall Right place the close-to-wall foot, forward only. Left and right are from the front. A joined end does not take a side foot. Mid Double and Mid Single slide along the bottom rail: select the wall, pick the foot, slide, then click. Floodlight uses the same Wave light, without the 50 mm post under the lamp, and sits 65.9 mm lower. Select the wall, slide the light along the top, then click. Single and Double slide along the wall the same way. The screen stays at the drawn height on every wall height. Post mount snaps to a mid post only, never the far left or far right post, and places a single-sided foot under that post. Counter: press Small (500 mm), Medium (800 mm), or Large (1000 mm). All are 1000 mm tall and 500 mm deep. Then say whether you want a shelf, and if you do, a lockable door. Click the floor.
+      takes that picture off the selected walls and puts the plain sheet back. Double Left and Double Right place the freestanding side foot on that end of the bottom rail. Wall Left and Wall Right place the close-to-wall foot, forward only. Left and right are from the front. A joined end does not take a side foot. A base support cannot be placed on a fabric external corner. The free end of that wall, and feet along the rest of the wall, can still be placed. Mid Double and Mid Single slide along the bottom rail: select the wall, pick the foot, slide, then click. Floodlight uses the same Wave light, without the 50 mm post under the lamp, and sits 65.9 mm lower. Select the wall, slide the light along the top, then click. Single and Double slide along the wall the same way. The screen stays at the drawn height on every wall height. Post mount snaps to a mid post only, never the far left or far right post, and places a single-sided foot under that post. Counter: press Small (500 mm), Medium (800 mm), or Large (1000 mm). All are 1000 mm tall and 500 mm deep. Then say whether you want a shelf, and if you do, a lockable door. Click the floor.
     </p>
   </div>
   <div id="panel-lumen" class="panel" role="tabpanel">

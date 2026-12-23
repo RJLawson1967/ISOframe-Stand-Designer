@@ -20,7 +20,7 @@ html = (BASE / "ui/dialog.html").read_text()
 ceil = (BASE / "products/fabric/ceiling.rb").read_text()
 lumen_ceil = (BASE / "products/fabric/lumen_ceiling.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.213'" in reg, "version")
+check("EXTENSION_VERSION = '0.1.214'" in reg, "version")
 check("turn_panel_180_about_y!" in ceil, "fabric ceiling panel turns 180 degrees")
 check("Vector3d.new(0, 1, 0)" in ceil, "the turn is around the green Y axis")
 check("Vector3d.new(1, 0, 0)" not in ceil, "the panel is not turned around red X")
