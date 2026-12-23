@@ -69,6 +69,8 @@ module ISOframe
           end
 
           # A mid foot whose centre sits on the end post is in the junction.
+          # Feet along the rest of the rail stay allowed, including on a
+          # fabric wall whose other end is an external corner.
           def at_junction?(x_mm, width_mm, side)
             post = SideFeet.post_center_mm(width_mm, side)
             (x_mm.to_f - post).abs <= Constants::POST_MM.to_f
@@ -357,8 +359,11 @@ module ISOframe
               @x = MidFeet.clamp_station(@x, width, @half)
               if MidFeet.joined_end_for(@wall, @x, width, @run)
                 abort_open!
+                side = MidFeet.joined_end_for(@wall, @x, width, @run)
                 msg = if defined?(LeftReturn) && LeftReturn.return_module?(@wall)
                         LeftReturn::JUNCTION_MSG
+                      elsif side && SideFeet.fabric_external_corner?(@wall, side)
+                        SideFeet::FABRIC_EXTERNAL_MSG
                       else
                         SideFeet::JOINED_MSG
                       end

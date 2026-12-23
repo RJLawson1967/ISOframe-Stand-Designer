@@ -21,7 +21,7 @@ dialog = (BASE / "ui/dialog.rb").read_text()
 ceil = (BASE / "products/fabric/ceiling.rb").read_text()
 lumen_ceil = (BASE / "products/fabric/lumen_ceiling.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.213'" in reg, "version")
+check("EXTENSION_VERSION = '0.1.214'" in reg, "version")
 check(".tabs {" in html and "width: 100%" in html, "tab row stays the full panel width")
 check("width: 168px" not in html, "button rows now match the tab-row width")
 check("width: 86%" not in html, "buttons are no longer almost full width")

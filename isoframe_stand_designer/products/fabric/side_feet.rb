@@ -7,7 +7,9 @@
 # post, then nudged: double right 15.5 mm left; double left turned 180°
 # from above then 15.5 mm right; close-to-wall left 15.5 mm right and 5 mm
 # back; close-to-wall right 15.5 mm left and 5 mm back.
-# A joined end (internal 90, external 90, or straight) does not take a foot.
+# A joined end (internal 90, external 90, straight, or fabric external)
+# does not take a foot. On a fabric external wall only the corner end is
+# joined. The free end of that wall still takes a side foot.
 # The two feet that can sit anywhere along the rail are not built here.
 
 module ISOframe
@@ -37,6 +39,7 @@ module ISOframe
           # Straight joins leave no post. Tips this close are already butted.
           STRAIGHT_BUTT_MM = 2.0
           JOINED_MSG = 'That end is already joined. A side foot only goes on a free end.'
+          FABRIC_EXTERNAL_MSG = 'A base support cannot be placed on a fabric external corner.'
 
           PLACEMENTS = {
             'double_left' => { skp: SKP_DOUBLE, end: :left, kind: :double }.freeze,
@@ -95,8 +98,16 @@ module ISOframe
               UI.messagebox(LeftReturn::JUNCTION_MSG)
               return false
             end
+            if defined?(LeftReturn) && LeftReturn.return_module?(wall) && end_joined?(wall, spec[:end], run)
+              UI.messagebox(LeftReturn::JUNCTION_MSG)
+              return false
+            end
+            if fabric_external_corner?(wall, spec[:end])
+              UI.messagebox(FABRIC_EXTERNAL_MSG)
+              return false
+            end
             if end_joined?(wall, spec[:end], run)
-              UI.messagebox(defined?(LeftReturn) && LeftReturn.return_module?(wall) ? LeftReturn::JUNCTION_MSG : JOINED_MSG)
+              UI.messagebox(JOINED_MSG)
               return false
             end
             points = points_of(defn, src_tr)
@@ -323,6 +334,16 @@ module ISOframe
 
           # Internal 90 and external 90 leave a join component. Straight
           # leaves the two frame tips butted, with no post.
+          # True only for the end that is the fabric external corner.
+          # The other end of the same wall stays a free end.
+          def fabric_external_corner?(wall, side)
+            return false unless wall && wall.valid?
+            return false if defined?(LeftReturn) && LeftReturn.return_module?(wall)
+            defined?(Geometry) && Geometry.fabric_external_end?(wall, side)
+          rescue StandardError
+            false
+          end
+
           def end_joined?(wall, side, run = nil)
             return false unless wall && wall.valid?
             side = side.to_sym == :left ? :left : :right
@@ -330,6 +351,7 @@ module ISOframe
               return LeftReturn.junction_end?(wall, run || 'front', side)
             end
             return true if join_component_on_end?(wall, side)
+            return true if defined?(Geometry) && Geometry.fabric_external_end?(wall, side)
             straight_butt?(wall, side)
           rescue StandardError
             false

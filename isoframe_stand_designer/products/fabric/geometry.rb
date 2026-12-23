@@ -914,6 +914,30 @@ module ISOframe
               )
               Constraints.snap_floor_sitting_to_floor!(wall_b)
             end
+
+            # The two 37 mm corner posts must occupy the same square.
+            # Looking at the secondary wall's front graphic: 18.5 mm left
+            # (local +X) and 18.5 mm backwards (local −Y).
+            half = C::HALF_POST_MM.mm
+            left_dir = wall_b.transformation.xaxis
+            back_dir = wall_b.transformation.yaxis
+            begin
+              left_dir.length = 1.0
+              back_dir.length = 1.0
+            rescue StandardError
+              left_dir = Geom::Vector3d.new(1, 0, 0)
+              back_dir = Geom::Vector3d.new(0, 1, 0)
+            end
+            wall_b.transform!(
+              Geom::Transformation.translation(
+                Geom::Vector3d.new(
+                  left_dir.x * half - back_dir.x * half,
+                  left_dir.y * half - back_dir.y * half,
+                  0
+                )
+              )
+            )
+            Constraints.snap_floor_sitting_to_floor!(wall_b)
             mate_face
           end
 
