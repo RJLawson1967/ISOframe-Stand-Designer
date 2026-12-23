@@ -2050,6 +2050,12 @@ module ISOframe
         def ripple_slice_material!(model, ent, index, count, source, image_path, height_mm, side = nil)
           name = side.to_s == 'rear' ? "#{ART_PREFIX} rear #{ent.entityID} #{index}" : "#{ART_PREFIX} #{ent.entityID} #{index}"
           mat = model.materials[name] || model.materials.add(name)
+          # White first. A grey material colour tints the picture and washes it out.
+          begin
+            mat.color = Sketchup::Color.new(255, 255, 255) if mat.respond_to?(:color=)
+          rescue StandardError
+            nil
+          end
           rep = source.is_a?(Hash) ? source[:rep] : nil
           loaded = false
           if rep && Artwork.respond_to?(:crop_rep_for_bay)
@@ -2070,8 +2076,31 @@ module ISOframe
           end
           raise "SketchUp could not load that image:\n#{image_path}" unless loaded
           Artwork.set_texture_size!(mat, WIDTH_MM, height_mm) if Artwork.respond_to?(:set_texture_size!)
-          mat.color = Sketchup::Color.new(*sheet_rgb) if mat.respond_to?(:color=)
+          keep_artwork_colour!(mat)
           mat
+        end
+
+        # Keep the JPEG in full colour. Do not tint it with the plain sheet colour.
+        def keep_artwork_colour!(mat)
+          return unless mat
+          begin
+            mat.color = Sketchup::Color.new(255, 255, 255) if mat.respond_to?(:color=)
+          rescue StandardError
+            nil
+          end
+          begin
+            if mat.respond_to?(:colorize_type=) && defined?(Sketchup::Material) &&
+               Sketchup::Material.const_defined?(:COLORIZE_SHIFT)
+              mat.colorize_type = Sketchup::Material::COLORIZE_SHIFT
+            end
+          rescue StandardError
+            nil
+          end
+          begin
+            mat.colorize_deltas = [0.0, 0.0, 0.0] if mat.respond_to?(:colorize_deltas=)
+          rescue StandardError
+            nil
+          end
         end
 
         # One strip of the picture on the outward face of this module or flex sheet.

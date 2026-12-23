@@ -1,5 +1,7 @@
 # frozen_string_literal: true
-# Universal door module. Standalone. Width stays 1000 mm.
+# Universal door module. Width stays 1000 mm.
+# It joins a fabric wall the same way another fabric framework does:
+# Internal 90, External 90, and Straight. Fabric External is refused.
 # Lower part is a 1000 × 2000 mm fabric frame with the normal fabric covering,
 # a counter-door handle, and two counter-door hinges.
 # Optional porthole is a 250 mm hole in that graphic, not a solid window.
@@ -26,6 +28,10 @@ module ISOframe
           HANDLE_CENTRE_Z_MM = 1000.0
           HINGE_EDGE_SHIFT_MM = 26.0
           HINGE_BACK_MM = 19.0
+          # 37 mm square profile at the rear of the door. The round fabric braces
+          # are not used on the door.
+          DOOR_BEAM_MM = 37.0
+          DOOR_BEAM_ABOVE_BASE_MM = 300.0
           INSTANCE_NAME = 'ISOframe Universal Door Module'
           HANDLE_OBJ = 'universal_door_handle.obj'
           HINGE_OBJ = 'universal_door_hinge.obj'
@@ -91,7 +97,7 @@ module ISOframe
 
           def definition_name(height_key, hinge, porthole)
             hole = porthole ? 'porthole' : 'plain'
-            "ISOframe Universal Door v218 #{height_key} #{hinge} #{hole}"
+            "ISOframe Universal Door v220 #{height_key} #{hinge} #{hole}"
           end
 
           def definition_for!(model, height_key, hinge, porthole)
@@ -116,7 +122,20 @@ module ISOframe
             want = definition_name(hkey, hinge, porthole)
             defn.name = want if defn.name.to_s != want
             ::ISOframe::StandDesigner::Geometry.soften_placed!(defn)
+            flatten_door_graphics!(defn)
             defn
+          end
+
+          def flatten_door_graphics!(defn, ents = nil)
+            return unless defn || ents
+            list = ents || defn.entities
+            list.grep(Sketchup::Group).each do |group|
+              next unless group && group.valid?
+              flatten_sheet!(group.entities) if group.name.to_s == C::GROUP_GRAPHIC
+              flatten_door_graphics!(nil, group.entities)
+            end
+          rescue StandardError
+            nil
           end
 
           def rebuild_instance!(wall, height_key)
@@ -140,17 +159,34 @@ module ISOframe
             Geometry.foot_centres_mm(WIDTH_MM).each_with_index do |x_mm, i|
               Geometry.add_foot!(defn.entities, x_mm, "#{C::GROUP_FOOT}_#{i}")
             end
-            Geometry.brace_z_list('midi').each_with_index do |z_mm, zi|
-              next if z_mm >= tip - C::POST_MM
-              Geometry.add_brace!(
-                defn.entities,
-                centres.first.mm,
-                centres.last.mm,
-                z_mm,
-                "#{C::GROUP_BRACE}_door_#{zi}"
-              )
-            end
+            add_door_beams!(defn.entities)
             add_lower_graphic!(defn.entities, porthole)
+          end
+
+          # Three 37 mm square beams at the rear of the door: just below the
+          # window, just above the window, and about 300 mm above the base beam.
+          def add_door_beams!(ents)
+            hole_r = PORTHOLE_DIAMETER_MM / 2.0
+            below_top = PORTHOLE_CENTRE_Z_MM - hole_r
+            above_bot = PORTHOLE_CENTRE_Z_MM + hole_r
+            base_top = C::GRAPHIC_Z_BOT_MM + C::POST_MM
+            low_bot = base_top + DOOR_BEAM_ABOVE_BASE_MM
+            add_door_beam!(ents, low_bot, low_bot + DOOR_BEAM_MM, 'UniversalDoorBeamLow')
+            add_door_beam!(ents, below_top - DOOR_BEAM_MM, below_top, 'UniversalDoorBeamBelow')
+            add_door_beam!(ents, above_bot, above_bot + DOOR_BEAM_MM, 'UniversalDoorBeamAbove')
+          end
+
+          def add_door_beam!(ents, z0_mm, z1_mm, name)
+            half = C::HALF_POST_MM
+            x0 = C::POST_MM
+            x1 = WIDTH_MM - C::POST_MM
+            Geometry.add_box!(
+              ents,
+              Geom::Point3d.new(x0.mm, -half.mm, z0_mm.mm),
+              Geom::Point3d.new(x1.mm, half.mm, z1_mm.mm),
+              Sketchup::Color.new(*C::POST_RGB),
+              name
+            )
           end
 
           # Upper fixed frame, 1000 mm wide. Its top follows the chosen fabric height.
@@ -265,6 +301,36 @@ module ISOframe
               )
             end
             hide_sheet_seams!(gents, y0, y1, cx, cz, r)
+            flatten_sheet!(gents)
+          end
+
+          # soften_placed! smooths every edge, including the hole rim. That
+          # averages the front normal with the hole wall and shades a starburst.
+          # Keep coplanar sheet edges soft, and leave the hole and the rim hard.
+          def flatten_sheet!(gents)
+            gents.grep(Sketchup::Edge).each do |edge|
+              next unless edge && edge.valid?
+              faces = edge.faces
+              next unless faces && faces.size == 2
+              n0 = faces[0].normal
+              n1 = faces[1].normal
+              same = n0 && n1 && n0.dot(n1).abs > 0.999
+              if same
+                edge.soft = true
+                edge.smooth = true
+                edge.hidden = true
+              else
+                edge.soft = false
+                edge.smooth = false
+              end
+            end
+            gents.grep(Sketchup::Face).each do |face|
+              next unless face && face.valid?
+              face.casts_shadows = false if face.respond_to?(:casts_shadows=)
+              face.receives_shadows = false if face.respond_to?(:receives_shadows=)
+            end
+          rescue StandardError
+            nil
           end
 
           def add_sheet_rect!(gents, xa, xb, y0, y1, za, zb)
@@ -441,7 +507,8 @@ module ISOframe
               ::ISOframe::StandDesigner::Constants::KEY_FLEX => 0.0,
               KEY_DOOR => '1',
               KEY_HINGE => hinge,
-              KEY_PORTHOLE => porthole ? '1' : '0'
+              KEY_PORTHOLE => porthole ? '1' : '0',
+              Place::KEY_SEQ => Place.next_seq(model)
             })
             Constraints.mark_floor_slide!(inst)
             Constraints.snap_floor_sitting_to_floor!(inst)
