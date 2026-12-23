@@ -136,6 +136,7 @@ module ISOframe
           when Keys::TYPE_LUMEN_MODULE then :lumen_module
           when Keys::TYPE_LUMEN_JOIN then :lumen_join
           when 'ripple_panel' then :ripple_panel
+          when 'ripple_double' then :ripple_double
           when 'ripple_link' then :ripple_link
           else
             return :ripple_spot if attr_s(ent, 'ripple_acc') == 'spot'
@@ -169,6 +170,7 @@ module ISOframe
           when :lumen_module then lumen_module(ent, world, c)
           when :lumen_join then lumen_join(ent, c)
           when :ripple_panel then ripple_piece(ent, c, 'RIPPLE-MODULE', 'Module', :module)
+          when :ripple_double then ripple_piece(ent, c, 'RIPPLE-DOUBLE', 'Double-sided module', :double)
           when :ripple_link then ripple_piece(ent, c, 'RIPPLE-LINK', 'Flex link', :drop)
           when :ripple_spot then ripple_piece(ent, c, 'RIPPLE-SPOTLIGHT', 'Spotlight', nil)
           when :ripple_screen then ripple_piece(ent, c, 'RIPPLE-SCREEN', 'Media screen', :none)
@@ -185,8 +187,8 @@ module ISOframe
           if graphic == :none
             qty = 0
             unit = 'drops'
-          elsif graphic == :module || graphic == :drop
-            qty = 1
+          elsif graphic == :module || graphic == :drop || graphic == :double
+            qty = graphic == :double ? 2 : 1
             qty += 1 if graphic == :module && named_parts(ent).any? { |p| part_name(p) == Keys::RIPPLE_REAR_GRAPHIC }
             unit = 'drops'
           end
