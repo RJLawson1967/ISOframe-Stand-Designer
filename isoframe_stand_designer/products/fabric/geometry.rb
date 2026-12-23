@@ -830,6 +830,7 @@ module ISOframe
           def standard_fabric_wall?(wall)
             return false unless wall && wall.valid? && wall.is_a?(Sketchup::ComponentInstance)
             return false if defined?(FixedFrame) && FixedFrame.fixed?(wall)
+            return false if defined?(UniversalDoor) && UniversalDoor.door?(wall)
             return false if defined?(LeftReturn) && LeftReturn.return_module?(wall)
             type = Attributes.get(
               wall, ::ISOframe::StandDesigner::Constants::KEY_TYPE

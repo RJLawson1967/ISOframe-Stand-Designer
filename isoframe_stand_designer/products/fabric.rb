@@ -50,6 +50,10 @@ module ISOframe
           FixedFrame.start!
         end
 
+        def run_place_universal_door!
+          UniversalDoor.start!
+        end
+
         def run_place_left_return!
           LeftReturn.start!(LeftReturn::KIND_LEFT)
         end
@@ -122,6 +126,10 @@ module ISOframe
           join_type, join_variant = config
 
           walls = FrameSize.fabric_walls_in_selection
+          if walls.any? { |w| defined?(UniversalDoor) && UniversalDoor.door?(w) }
+            UI.messagebox('A universal door module stays standalone and is not joined.')
+            return false
+          end
           if join_type == Constants::JOIN_TYPE_FABRIC_EXTERNAL && walls.size >= 2
             refusal = Geometry.fabric_external_refusal(walls[0], walls[1])
             if refusal
@@ -246,6 +254,10 @@ module ISOframe
             return false
           end
           walls = FrameSize.fabric_walls_in_selection(model)
+          if walls.any? { |w| defined?(UniversalDoor) && UniversalDoor.door?(w) }
+            UI.messagebox('A universal door module cannot take a rear graphic.')
+            return false
+          end
           if walls.empty?
             UI.messagebox(
               'Select a Fabric wall, then click Rear Graphic.'
