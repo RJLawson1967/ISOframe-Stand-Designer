@@ -41,6 +41,9 @@ module ISOframe
             end
             # Several walls, or any fixed frame: change height only.
             # Each piece keeps the width it already has.
+            if walls.size == 1 && defined?(UniversalDoor) && UniversalDoor.door?(walls.first)
+              return prompt_door!(walls.first)
+            end
             locked_width = walls.any? do |w|
               (defined?(FixedFrame) && FixedFrame.fixed?(w)) ||
                 (defined?(UniversalDoor) && UniversalDoor.door?(w))
@@ -49,6 +52,54 @@ module ISOframe
               return prompt_height_for!(walls)
             end
             prompt_wall!(walls.first, count: 1)
+          end
+
+          # One door. Height stays a dropdown. Window is added or left here,
+          # after the door is already placed. Cancel keeps the door as it is.
+          def prompt_door!(wall)
+            return false unless wall && wall.valid?
+            return false unless defined?(UniversalDoor) && UniversalDoor.door?(wall)
+            cur_label = label_for_height(Fabric::Geometry.wall_height_key(wall))
+            labels = HEIGHT_CHOICES.map { |_, lab| lab }
+            window_now = UniversalDoor.porthole?(wall) ? 'Window' : 'No window'
+            input = UI.inputbox(
+              ['Height', 'Window'],
+              [cur_label, window_now],
+              [labels.join('|'), 'No window|Window'],
+              'Universal door'
+            )
+            return false unless input
+            height_key = height_key_from_label(input[0])
+            unless height_key
+              UI.messagebox("Unknown height: #{input[0]}")
+              return false
+            end
+            window = input[1].to_s.strip.casecmp('Window').zero?
+            apply_door!(wall, height_key, window)
+          end
+
+          def apply_door!(wall, height_key, porthole)
+            return false unless wall && wall.valid?
+            return false unless defined?(UniversalDoor) && UniversalDoor.door?(wall)
+            height = height_key.to_s
+            height = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(height)
+            model = wall.model
+            model.start_operation('Universal door', true)
+            begin
+              Attributes.set(wall, UniversalDoor::KEY_PORTHOLE, porthole ? '1' : '0')
+              apply_height!(wall, height)
+              model.selection.clear
+              model.selection.add(wall) if wall.valid?
+              hole = porthole ? 'window' : 'no window'
+              Sketchup.status_text =
+                "Universal door → #{label_for_height(height)}, #{hole}."
+              model.commit_operation
+              true
+            rescue StandardError => e
+              model.abort_operation
+              UI.messagebox("Universal door failed:\n#{e.message}")
+              false
+            end
           end
 
           # Height only. Every highlighted fabric wall and fixed frame takes it.
@@ -81,7 +132,7 @@ module ISOframe
               return prompt_height_for!([wall])
             end
             if defined?(UniversalDoor) && UniversalDoor.door?(wall)
-              return prompt_height_for!([wall])
+              return prompt_door!(wall)
             end
             cur_h = Fabric::Geometry.wall_height_key(wall)
             cur_w = Fabric::Geometry.wall_local_width_mm(wall).to_i
