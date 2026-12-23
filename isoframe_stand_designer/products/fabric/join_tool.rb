@@ -137,6 +137,7 @@ module ISOframe
             case @join_type
             when Fabric::Constants::JOIN_TYPE_STRAIGHT_180 then 'Straight 180°'
             when Fabric::Constants::JOIN_TYPE_EXTERNAL_270 then 'External 90°'
+            when Fabric::Constants::JOIN_TYPE_FABRIC_EXTERNAL then 'Fabric External'
             else 'Internal 90°'
             end
           end
@@ -178,8 +179,16 @@ module ISOframe
               update_status
               return
             end
-            if @join_type == Fabric::Constants::JOIN_TYPE_STRAIGHT_180
+            if @join_type == Fabric::Constants::JOIN_TYPE_STRAIGHT_180 ||
+               @join_type == Fabric::Constants::JOIN_TYPE_FABRIC_EXTERNAL
               Fabric::Geometry.drop_selected_fabric_joins!(model)
+            end
+            if @join_type == Fabric::Constants::JOIN_TYPE_FABRIC_EXTERNAL
+              refusal = Fabric::Geometry.fabric_external_refusal(@wall_a, @wall_b)
+              if refusal
+                UI.messagebox(refusal)
+                return
+              end
             end
             earlier, later = Place.order_for_join(@wall_a, @wall_b)
             later_end = later.entityID == @wall_b.entityID ? @end_b : @end_a
@@ -234,6 +243,9 @@ module ISOframe
               if @join_type == Fabric::Constants::JOIN_TYPE_STRAIGHT_180
                 Sketchup.status_text =
                   'Fabric Join: Straight 180° — the frames meet and the post is removed.'
+              elsif @join_type == Fabric::Constants::JOIN_TYPE_FABRIC_EXTERNAL
+                Sketchup.status_text =
+                  'Fabric Join: Fabric External — the outside graphics meet at the corner.'
               else
                 vtxt = if @join_type == Fabric::Constants::JOIN_TYPE_EXTERNAL_270 &&
                           @join_variant == Fabric::Constants::JOIN_VARIANT_QUADRANT

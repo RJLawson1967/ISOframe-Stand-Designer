@@ -221,7 +221,7 @@ check(fx.any? && rx.any? && (fx.max - rx.max).abs < 0.2,
       'the two outside sheets meet at the same outer corner edge')
 
 zs = group_span_mm(front, :z)
-check(zs.any? && (zs.min - 10.0).abs < 0.05 && (zs.max - 2280.0).abs < 0.05,
+check(zs.any? && (zs.min - 10.0).abs < 0.05 && (zs.max - 2275.0).abs < 0.05,
       'Midi left return uses the fabric graphic height')
 
 check((fy.max - fy.min - 2.0).abs < 0.05, "front sheet is 2 mm thick (#{(fy.max - fy.min).round(2)})")

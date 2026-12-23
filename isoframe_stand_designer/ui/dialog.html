@@ -158,17 +158,25 @@
       position: relative;
     }
     .icon-trial:hover { background: #eee; }
+    .icon-trial.midi-icon { width: 46px; }
+    .icon-trial.fixed-icon { width: 28px; }
+    .icon-row {
+      display: flex;
+      gap: 6px;
+      margin: 0 0 6px;
+      align-items: center;
+    }
     .fabric-wall-icon {
       position: relative;
       display: block;
-      width: 22px;
+      width: 32px;
       height: 22px;
     }
     .fabric-wall-icon .fw-frame {
       position: absolute;
       left: 2px;
       top: 1px;
-      width: 18px;
+      width: 28px;
       height: 16px;
       border: 2px solid #2c3d4d;
       background: #e8eef4;
@@ -176,9 +184,9 @@
     }
     .fabric-wall-icon .fw-sheet {
       position: absolute;
-      left: 5px;
+      left: 6px;
       top: 4px;
-      width: 12px;
+      width: 20px;
       height: 10px;
       background: #8eabc4;
     }
@@ -189,8 +197,118 @@
       height: 3px;
       background: #4d6274;
     }
-    .fabric-wall-icon .fw-foot-l { left: 3px; }
-    .fabric-wall-icon .fw-foot-r { right: 3px; }
+    .fabric-wall-icon .fw-foot-l { left: 4px; }
+    .fabric-wall-icon .fw-foot-r { right: 4px; }
+    .fixed-frame-icon {
+      position: relative;
+      display: block;
+      width: 14px;
+      height: 22px;
+    }
+    .fixed-frame-icon .ff-frame {
+      position: absolute;
+      left: 1px;
+      top: 0;
+      width: 12px;
+      height: 18px;
+      border: 2px solid #2c3d4d;
+      background: #e8eef4;
+      box-sizing: border-box;
+    }
+    .fixed-frame-icon .ff-sheet {
+      position: absolute;
+      left: 4px;
+      top: 3px;
+      width: 6px;
+      height: 12px;
+      background: #8eabc4;
+    }
+    .fixed-frame-icon .ff-foot {
+      position: absolute;
+      bottom: 0;
+      width: 3px;
+      height: 3px;
+      background: #4d6274;
+    }
+    .fixed-frame-icon .ff-foot-l { left: 1px; }
+    .fixed-frame-icon .ff-foot-r { right: 1px; }
+    .return-icon {
+      position: relative;
+      display: block;
+      width: 22px;
+      height: 22px;
+    }
+    .return-icon .rt-front,
+    .return-icon .rt-leg {
+      position: absolute;
+      background: #8eabc4;
+      border: 2px solid #2c3d4d;
+      box-sizing: border-box;
+    }
+    .return-icon .rt-front {
+      left: 1px;
+      top: 2px;
+      width: 20px;
+      height: 8px;
+    }
+    .return-icon .rt-leg {
+      top: 8px;
+      width: 8px;
+      height: 12px;
+    }
+    .return-icon.lh .rt-leg { left: 1px; }
+    .return-icon.rh .rt-leg { right: 1px; }
+    .return-icon.both .rt-leg-l { left: 1px; }
+    .return-icon.both .rt-leg-r { right: 1px; }
+    .artwork-icon {
+      position: relative;
+      display: block;
+      width: 22px;
+      height: 22px;
+    }
+    .artwork-icon .pt-frame {
+      position: absolute;
+      left: 1px;
+      top: 1px;
+      width: 20px;
+      height: 20px;
+      border: 2px solid #6b4a2b;
+      background: #f3e6c8;
+      box-sizing: border-box;
+    }
+    .artwork-icon .pt-head {
+      position: absolute;
+      left: 7px;
+      top: 4px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #c48a62;
+    }
+    .artwork-icon .pt-body {
+      position: absolute;
+      left: 5px;
+      top: 12px;
+      width: 12px;
+      height: 7px;
+      border-radius: 6px 6px 2px 2px;
+      background: #3d6f8f;
+    }
+    .art-row {
+      display: flex;
+      gap: 4px;
+      margin: 0 0 6px;
+      width: 100%;
+      align-items: center;
+    }
+    .art-row .icon-trial { margin: 0; flex: 0 0 36px; }
+    .art-row button.action.small {
+      flex: 1 1 0;
+      width: auto;
+      margin: 0;
+      padding: 4px 4px;
+      font-size: 10px;
+    }
     .hover-tip {
       display: none;
       position: absolute;
@@ -426,7 +544,7 @@
   </div>
 
   <div id="panel-fabric" class="panel" role="tabpanel">
-    <button type="button" class="icon-trial" id="fabric-place-icon"
+    <button type="button" class="icon-trial midi-icon" id="fabric-place-icon"
             title="Place fabric Midi, 900 by 2270"
             aria-label="Place fabric Midi, 900 by 2270"
             onclick="isoRun('run_fabric_place')">
@@ -439,7 +557,49 @@
       <span class="hover-tip">Place fabric Midi, 900 by 2270</span>
     </button>
     <button type="button" class="action" onclick="isoRun('run_fabric_place')">Place Fabric Midi (900×2270)</button>
+    <button type="button" class="icon-trial fixed-icon" id="fabric-fixed-icon"
+            title="Place fixed frame module"
+            aria-label="Place fixed frame module"
+            onclick="isoRun('run_fabric_fixed_frame')">
+      <span class="fixed-frame-icon" aria-hidden="true">
+        <span class="ff-frame"></span>
+        <span class="ff-sheet"></span>
+        <span class="ff-foot ff-foot-l"></span>
+        <span class="ff-foot ff-foot-r"></span>
+      </span>
+      <span class="hover-tip">Place fixed frame module</span>
+    </button>
     <button type="button" class="action" onclick="isoRun('run_fabric_fixed_frame')">Place fixed frame module</button>
+    <div class="icon-row">
+      <button type="button" class="icon-trial" id="fabric-lh-icon"
+              title="LH return" aria-label="LH return"
+              onclick="isoRun('run_fabric_left_return')">
+        <span class="return-icon lh" aria-hidden="true">
+          <span class="rt-front"></span>
+          <span class="rt-leg"></span>
+        </span>
+        <span class="hover-tip">LH return</span>
+      </button>
+      <button type="button" class="icon-trial" id="fabric-rh-icon"
+              title="RH return" aria-label="RH return"
+              onclick="isoRun('run_fabric_right_return')">
+        <span class="return-icon rh" aria-hidden="true">
+          <span class="rt-front"></span>
+          <span class="rt-leg"></span>
+        </span>
+        <span class="hover-tip">RH return</span>
+      </button>
+      <button type="button" class="icon-trial" id="fabric-both-icon"
+              title="L and R return" aria-label="L and R return"
+              onclick="isoRun('run_fabric_both_return')">
+        <span class="return-icon both" aria-hidden="true">
+          <span class="rt-front"></span>
+          <span class="rt-leg rt-leg-l"></span>
+          <span class="rt-leg rt-leg-r"></span>
+        </span>
+        <span class="hover-tip">L and R return</span>
+      </button>
+    </div>
     <div class="row compact">
       <button type="button" class="action" onclick="isoRun('run_fabric_left_return')">LH return</button>
       <button type="button" class="action" onclick="isoRun('run_fabric_right_return')">RH return</button>
@@ -452,11 +612,20 @@
     <button type="button" class="action" onclick="isoRun('run_fabric_frame_size')">Height / Width…</button>
     <button type="button" class="action" onclick="isoRun('run_fabric_join')">Join…</button>
     <button type="button" class="action" onclick="isoRun('run_fabric_rear_graphic')">Rear Graphic</button>
-    <div class="row">
-      <button type="button" class="action" onclick="isoRun('run_fabric_art_front')">Artwork Front</button>
-      <button type="button" class="action" onclick="isoRun('run_fabric_art_rear')">Artwork Rear</button>
+    <div class="art-row">
+      <button type="button" class="icon-trial" id="fabric-artwork-icon"
+              title="Artwork" aria-label="Artwork"
+              onclick="isoRun('run_fabric_artwork')">
+        <span class="artwork-icon" aria-hidden="true">
+          <span class="pt-frame"></span>
+          <span class="pt-head"></span>
+          <span class="pt-body"></span>
+        </span>
+        <span class="hover-tip">Artwork</span>
+      </button>
+      <button type="button" class="action small" onclick="isoRun('run_fabric_art_rear')">Rear graphic artwork</button>
+      <button type="button" class="action small" onclick="isoRun('run_fabric_art_clear')">Clear artwork</button>
     </div>
-    <button type="button" class="action" onclick="isoRun('run_fabric_art_clear')">Clear Artwork</button>
     <div class="row">
       <button type="button" class="action" onclick="isoRun('run_fabric_side_double_left')">Double Left</button>
       <button type="button" class="action" onclick="isoRun('run_fabric_side_double_right')">Double Right</button>
@@ -492,16 +661,17 @@
       No flex. Place opens Height / Width as soon as the wall is on the floor.
       Cancel leaves 900×2270 Midi. Place Midi is always that size until you change it. Frame Size grows
       width to the RIGHT (front view); starter stays left. Join: choose
-      Internal 90°, Straight 180°, or External 90°. For External 90, choose
+      Internal 90°, Straight 180°, External 90°, or Fabric External. For External 90, choose
       connector: Square post (37mm) or Quadrant profile (37mm legs). Fabric
-      External listed as coming soon. Fabric covers posts, rails, and 12.5 mm
-      braces. Rear Graphic: select a Fabric wall to add a back-face sheet the
+      External joins two standard fabric walls at an outside corner. The graphics
+      stay on the outside and meet at the corner. It is not available for a
+      fixed frame, or when a wall has graphics on both sides. Fabric covers posts, rails, and 12.5 mm
+      braces. The fabric is the same size as the metal framework. Rear Graphic: select a Fabric wall to add a back-face sheet the
       same size as the front, or select a wall that already has one to remove it
-      (front and joins unchanged). Artwork paints the outer face of the walls you
-      selected, and no other wall. Artwork Rear does that on the back sheet only
-      when Rear Graphic is on; otherwise it paints the front face. It is one
-      picture, not a copy on each wall. Clear Artwork takes that picture off the selected walls and puts
-      the plain sheet back. Double Left and Double Right place the freestanding side foot on that end of the bottom rail. Wall Left and Wall Right place the close-to-wall foot, forward only. Left and right are from the front. A joined end does not take a side foot. Mid Double and Mid Single slide along the bottom rail: select the wall, pick the foot, slide, then click. Floodlight uses the same Wave light. Select the wall, slide the light along the top, then click. Single and Double slide along the wall the same way. The screen stays at the drawn height on every wall height. Post mount snaps to a mid post only, never the far left or far right post, and places a single-sided foot under that post. Counter: press Small (500 mm), Medium (800 mm), or Large (1000 mm). All are 1000 mm tall and 500 mm deep. Then say whether you want a shelf, and if you do, a lockable door. Click the floor.
+      (front and joins unchanged). Artwork: click Artwork, then click the fabric
+      panel. The picture is one continuous graphic on the front faces. Rear
+      graphic artwork paints the back sheet of the selected walls. Clear artwork
+      takes that picture off the selected walls and puts the plain sheet back. Double Left and Double Right place the freestanding side foot on that end of the bottom rail. Wall Left and Wall Right place the close-to-wall foot, forward only. Left and right are from the front. A joined end does not take a side foot. Mid Double and Mid Single slide along the bottom rail: select the wall, pick the foot, slide, then click. Floodlight uses the same Wave light, without the 50 mm post under the lamp, and sits 65.9 mm lower. Select the wall, slide the light along the top, then click. Single and Double slide along the wall the same way. The screen stays at the drawn height on every wall height. Post mount snaps to a mid post only, never the far left or far right post, and places a single-sided foot under that post. Counter: press Small (500 mm), Medium (800 mm), or Large (1000 mm). All are 1000 mm tall and 500 mm deep. Then say whether you want a shelf, and if you do, a lockable door. Click the floor.
     </p>
   </div>
   <div id="panel-lumen" class="panel" role="tabpanel">

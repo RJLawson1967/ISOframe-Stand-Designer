@@ -242,7 +242,7 @@ module ISOframe
             tip = Geometry.post_tip_mm(hkey) + sole
             g_h = Geometry.height_mm(hkey)
             z_bot = sole.mm
-            z_top = (g_h + sole).mm
+            z_top = tip.mm
             half = C::HALF_POST_MM
 
             front_centres = post_centres_mm(front, FRONT_START_MM)
