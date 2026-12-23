@@ -187,15 +187,17 @@ module ISOframe
         end
 
         def run_artwork_front!
-          SheetArtwork.start_fabric_front!
+          run_artwork!
         end
 
+        # Highlight the fabric panel, then Place artwork. The picture goes on
+        # the front of the highlighted panels. Rear graphic artwork is gone.
         def run_artwork!
-          run_artwork_front!
+          SheetArtwork.prompt!(:fabric, :front)
         end
 
         def run_artwork_rear!
-          SheetArtwork.prompt!(:fabric, :rear)
+          run_artwork!
         end
 
         def run_clear_artwork!

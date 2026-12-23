@@ -545,7 +545,7 @@ module ISOframe
 
         def empty_message(product)
           name = product.to_sym == :lumen ? 'Lumen modules' : 'Fabric walls'
-          "Select the #{name}, then choose Artwork."
+          "Select the #{name}, then choose Place artwork."
         end
 
         def plan_dot(point, vec)

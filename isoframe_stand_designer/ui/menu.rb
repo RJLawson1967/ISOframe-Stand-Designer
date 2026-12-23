@@ -82,8 +82,7 @@ module ISOframe
         fabric.add_item('Height / Width…') { Products::Fabric.run_frame_size! }
         fabric.add_item('Join…') { Products::Fabric.run_join! }
         fabric.add_item('Rear Graphic') { Products::Fabric.run_rear_graphic! }
-        fabric.add_item('Artwork') { Products::Fabric.run_artwork! }
-        fabric.add_item('Rear graphic artwork') { Products::Fabric.run_artwork_rear! }
+        fabric.add_item('Place artwork') { Products::Fabric.run_artwork! }
         fabric.add_item('Clear Artwork') { Products::Fabric.run_clear_artwork! }
         fabric.add_separator
         fabric.add_item('Double-sided Left') { Products::Fabric.run_side_double_left! }

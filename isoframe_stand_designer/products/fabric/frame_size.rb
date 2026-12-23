@@ -110,7 +110,9 @@ module ISOframe
             height = height_key.to_s
             height = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(height)
             if defined?(LumenCeiling) && LumenCeiling.respond_to?(:allow_wall_height?)
-              return false unless LumenCeiling.allow_wall_height?(wall, height)
+              expand_fabric_external_walls([wall]).each do |ent|
+                return false unless LumenCeiling.allow_wall_height?(ent, height)
+              end
             end
             width = Fabric::Geometry.snap_width_mm(width_mm)
             model = wall.model
@@ -151,6 +153,7 @@ module ISOframe
               Constraints.snap_floor_sitting_to_floor!(wall)
               # Live connector height: square/quadrant → min tip of the two walls.
               Fabric::Geometry.sync_joins_for_wall_height!(wall)
+              sync_fabric_external_height!(wall, height)
               # Wall posts rebuild with the new height. Single and double
               # screen-mount posts follow that height. The screen stays drawn.
               if defined?(ScreenHolders) && ScreenHolders.respond_to?(:sync_wall!)
@@ -187,6 +190,7 @@ module ISOframe
             height = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(height)
             walls = Array(walls).select { |w| w && w.valid? }
             return false if walls.empty?
+            walls = expand_fabric_external_walls(walls)
             if defined?(LumenCeiling) && LumenCeiling.respond_to?(:allow_wall_height?)
               walls.each do |wall|
                 return false unless LumenCeiling.allow_wall_height?(wall, height)
@@ -208,6 +212,38 @@ module ISOframe
               UI.messagebox("Height change failed:\n#{e.message}")
               false
             end
+          end
+
+          # A Fabric External chain takes the height of the wall that was changed.
+          # Other join types keep the heights they already have.
+          def expand_fabric_external_walls(walls)
+            seen = {}
+            out = []
+            Array(walls).each do |wall|
+              next unless wall && wall.valid?
+              group = Fabric::Geometry.fabric_external_connected_walls(wall)
+              group = [wall] if group.empty?
+              group.each do |ent|
+                next if seen[ent.entityID]
+                seen[ent.entityID] = true
+                out << ent
+              end
+            end
+            out
+          end
+
+          def sync_fabric_external_height!(wall, height)
+            return 0 unless wall && wall.valid?
+            height = height.to_s
+            n = 0
+            Fabric::Geometry.fabric_external_connected_walls(wall).each do |other|
+              next unless other && other.valid?
+              next if other.entityID == wall.entityID
+              next if Fabric::Geometry.wall_height_key(other) == height
+              apply_height!(other, height)
+              n += 1
+            end
+            n
           end
 
           def apply_height!(wall, height_key)

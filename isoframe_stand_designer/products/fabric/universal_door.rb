@@ -1,8 +1,10 @@
 # frozen_string_literal: true
-# Universal door module. Standalone, like a fixed frame. Width stays 1000 mm.
-# Height is Midi, Maxi, Super-Maxi, or Ultra-Maxi. Inside is a second frame,
-# 2 m high, holding the fabric-counter door with its handle and hinge.
-# Place asks hinge left or hinge right, and whether to add a porthole.
+# Universal door module. Standalone. Width stays 1000 mm.
+# Lower part is a 1000 × 2000 mm fabric frame with the normal fabric covering,
+# a counter-door handle, and two counter-door hinges.
+# Optional porthole is a 250 mm hole in that graphic, not a solid window.
+# Above the door is a 1000 mm fixed frame whose height follows Midi, Maxi,
+# Super-Maxi, or Ultra-Maxi. Place asks hinge left or hinge right.
 
 module ISOframe
   module StandDesigner
@@ -18,21 +20,16 @@ module ISOframe
           KEY_PORTHOLE = 'fabric_universal_door_porthole'
           WIDTH_MM = 1000.0
           DOOR_HEIGHT_MM = 2000.0
-          PORTHOLE_DIAMETER_MM = 125.0
+          PORTHOLE_DIAMETER_MM = 250.0
           PORTHOLE_CENTRE_Z_MM = 1600.0
           HANDLE_CENTRE_Z_MM = 1000.0
           INSTANCE_NAME = 'ISOframe Universal Door Module'
-          LEAF_OBJ = 'universal_door_leaf.obj'
           HANDLE_OBJ = 'universal_door_handle.obj'
           HINGE_OBJ = 'universal_door_hinge.obj'
-          LEAF_RGB = [245, 245, 245].freeze
           HARDWARE_RGB = [67, 69, 69].freeze
-          GLASS_RGB = [170, 205, 220].freeze
-          GROUP_INNER = 'UniversalDoorInnerFrame'
-          GROUP_LEAF = 'UniversalDoorLeaf'
           GROUP_HANDLE = 'UniversalDoorHandle'
           GROUP_HINGE = 'UniversalDoorHinge'
-          GROUP_PORTHOLE = 'UniversalDoorPorthole'
+          GROUP_UPPER = 'UniversalDoorUpperFrame'
 
           def door?(ent)
             return false unless ent && ent.valid? && ent.is_a?(Sketchup::ComponentInstance)
@@ -79,7 +76,7 @@ module ISOframe
             hinge = hinge_in[0].to_s.downcase.include?('right') ? 'right' : 'left'
 
             hole_in = UI.inputbox(
-              ['Porthole window'],
+              ['Porthole'],
               ['No'],
               ['Yes|No'],
               'Universal door module — porthole'
@@ -99,7 +96,7 @@ module ISOframe
 
           def definition_name(height_key, hinge, porthole)
             hole = porthole ? 'porthole' : 'plain'
-            "ISOframe Universal Door #{height_key} #{hinge} #{hole}"
+            "ISOframe Universal Door v217 #{height_key} #{hinge} #{hole}"
           end
 
           def definition_for!(model, height_key, hinge, porthole)
@@ -118,10 +115,9 @@ module ISOframe
             hkey = height_key.to_s
             hkey = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(hkey)
             hinge = hinge.to_s == 'right' ? 'right' : 'left'
-            Geometry.build_frame!(defn, WIDTH_MM, hkey, Geometry.fixed_post_centres_mm(WIDTH_MM))
-            Geometry.remove_named_groups!(defn.entities, C::GROUP_GRAPHIC)
-            add_door_opening_graphic!(defn, hkey)
-            add_inner_door!(defn, model, hinge, porthole)
+            add_lower_door_frame!(defn, hkey, porthole)
+            add_upper_fixed_frame!(defn, hkey)
+            add_hardware!(defn.entities, model, hinge)
             want = definition_name(hkey, hinge, porthole)
             defn.name = want if defn.name.to_s != want
             ::ISOframe::StandDesigner::Geometry.soften_placed!(defn)
@@ -137,175 +133,136 @@ module ISOframe
             true
           end
 
-          # Fabric on the outer frame, with the 2 m door opening left clear.
-          def add_door_opening_graphic!(defn, height_key)
+          # Lower door: normal fabric wall rules, 1000 mm wide and 2000 mm tall.
+          def add_lower_door_frame!(defn, _height_key, porthole)
+            centres = Geometry.fixed_post_centres_mm(WIDTH_MM)
+            tip = DOOR_HEIGHT_MM
+            centres.each_with_index do |x_mm, i|
+              Geometry.add_post!(defn.entities, x_mm.mm, tip, "#{C::GROUP_POST}_door_#{i}")
+            end
+            Geometry.add_top_rail!(defn.entities, centres.first.mm, centres.last.mm, tip, 'UniversalDoorLowerTop')
+            Geometry.add_bottom_rail!(defn.entities, centres.first.mm, centres.last.mm, C::GROUP_RAIL_BOT)
+            Geometry.foot_centres_mm(WIDTH_MM).each_with_index do |x_mm, i|
+              Geometry.add_foot!(defn.entities, x_mm, "#{C::GROUP_FOOT}_#{i}")
+            end
+            Geometry.brace_z_list('midi').each_with_index do |z_mm, zi|
+              next if z_mm >= tip - C::POST_MM
+              Geometry.add_brace!(
+                defn.entities,
+                centres.first.mm,
+                centres.last.mm,
+                z_mm,
+                "#{C::GROUP_BRACE}_door_#{zi}"
+              )
+            end
+            add_lower_graphic!(defn.entities, porthole)
+          end
+
+          # Upper fixed frame, 1000 mm wide. Its top follows the chosen fabric height.
+          def add_upper_fixed_frame!(defn, height_key)
             sole = C::GRAPHIC_Z_BOT_MM
             tip = Geometry.post_tip_mm(height_key) + sole
-            z_bot = sole.mm
+            return if tip <= DOOR_HEIGHT_MM + 1.0
+            centres = Geometry.fixed_post_centres_mm(WIDTH_MM)
+            group = defn.entities.add_group
+            group.name = GROUP_UPPER
+            ents = group.entities
+            centres.each_with_index do |x_mm, i|
+              add_post_between!(ents, x_mm, DOOR_HEIGHT_MM, tip, "#{C::GROUP_POST}_upper_#{i}")
+            end
+            add_rail_at!(ents, centres.first, centres.last, DOOR_HEIGHT_MM, DOOR_HEIGHT_MM + C::POST_MM, 'UniversalDoorUpperBot')
+            Geometry.add_top_rail!(ents, centres.first.mm, centres.last.mm, tip, C::GROUP_RAIL_TOP)
+            Geometry.brace_z_list(height_key).each_with_index do |z_mm, zi|
+              next if z_mm <= DOOR_HEIGHT_MM + C::POST_MM
+              next if z_mm >= tip - C::POST_MM
+              Geometry.add_brace!(ents, centres.first.mm, centres.last.mm, z_mm, "#{C::GROUP_BRACE}_upper_#{zi}")
+            end
+            z_bot = DOOR_HEIGHT_MM.mm
             z_top = tip.mm
-            open_x0 = C::POST_MM.mm
-            open_x1 = (WIDTH_MM - C::POST_MM).mm
-            open_top = (sole + DOOR_HEIGHT_MM).mm
-            open_top = z_top if open_top > z_top
-            Geometry.add_graphic_panel!(defn.entities, 0.0, open_x0, z_bot, z_top, C::GROUP_GRAPHIC)
-            Geometry.add_graphic_panel!(defn.entities, open_x1, WIDTH_MM.mm, z_bot, z_top, C::GROUP_GRAPHIC)
-            if z_top > open_top
-              Geometry.add_graphic_panel!(defn.entities, open_x0, open_x1, open_top, z_top, C::GROUP_GRAPHIC)
-            end
+            Geometry.add_graphic_panel!(ents, 0.0, WIDTH_MM.mm, z_bot, z_top, C::GROUP_GRAPHIC)
           end
 
-          def add_inner_door!(defn, model, hinge, porthole)
-            sole = C::GRAPHIC_Z_BOT_MM
-            member = C::POST_MM
-            x0 = member
-            x1 = WIDTH_MM - member
-            z0 = sole
-            z1 = sole + DOOR_HEIGHT_MM
-            add_inner_frame!(defn.entities, x0, x1, z0, z1, member)
-
-            leaf_x0 = x0 + member
-            leaf_x1 = x1 - member
-            leaf_z0 = z0 + member
-            leaf_z1 = z1 - member
-            add_leaf!(defn.entities, model, leaf_x0, leaf_x1, leaf_z0, leaf_z1, porthole)
-            add_hardware!(defn.entities, model, hinge, leaf_x0, leaf_x1, leaf_z0, leaf_z1)
-            add_porthole!(defn.entities, leaf_x0, leaf_x1, leaf_z0, leaf_z1) if porthole
+          def add_post_between!(ents, x_mm, z0_mm, z1_mm, name)
+            half = C::HALF_POST_MM
+            Geometry.add_box!(
+              ents,
+              Geom::Point3d.new((x_mm - half).mm, -half.mm, z0_mm.mm),
+              Geom::Point3d.new((x_mm + half).mm, half.mm, z1_mm.mm),
+              Sketchup::Color.new(*C::POST_RGB),
+              name
+            )
           end
 
-          def add_inner_frame!(ents, x0, x1, z0, z1, member)
-            half_y = C::HALF_POST_MM
-            group = ents.add_group
-            group.name = GROUP_INNER
-            color = Sketchup::Color.new(*C::POST_RGB)
-            # Local mm boxes, Y centred on the frame plane.
-            boxes = [
-              [x0, x0 + member, z0, z1],
-              [x1 - member, x1, z0, z1],
-              [x0, x1, z1 - member, z1],
-              [x0, x1, z0, z0 + member]
-            ]
-            boxes.each do |xa, xb, za, zb|
-              Geometry.add_box!(
-                group.entities,
-                Geom::Point3d.new(xa.mm, -half_y.mm, za.mm),
-                Geom::Point3d.new(xb.mm, half_y.mm, zb.mm),
-                color,
-                GROUP_INNER
-              )
-            end
-            group
+          def add_rail_at!(ents, x_c0, x_c1, z0_mm, z1_mm, name)
+            half = C::HALF_POST_MM
+            Geometry.add_box!(
+              ents,
+              Geom::Point3d.new((x_c0 - half).mm, -half.mm, z0_mm.mm),
+              Geom::Point3d.new((x_c1 + half).mm, half.mm, z1_mm.mm),
+              Sketchup::Color.new(*C::POST_RGB),
+              name
+            )
           end
 
-          def add_leaf!(ents, model, x0, x1, z0, z1, porthole)
-            width = x1 - x0
-            height = z1 - z0
-            thick = 38.0
-            y0 = -thick / 2.0
-            if porthole
-              add_leaf_with_porthole!(ents, x0, x1, z0, z1, y0, thick)
+          # Normal fabric sheet on the lower frame. A porthole is a hole in that sheet.
+          def add_lower_graphic!(ents, porthole)
+            y0 = C::HALF_POST_MM.mm + C::GRAPHIC_FRONT_CLEARANCE_MM.mm
+            thick = C::GRAPHIC_THICKNESS_MM.mm
+            z0 = C::GRAPHIC_Z_BOT_MM.mm
+            z1 = DOOR_HEIGHT_MM.mm
+            unless porthole
+              Geometry.add_graphic_panel!(ents, 0.0, WIDTH_MM.mm, z0, z1, C::GROUP_GRAPHIC)
               return
             end
-            defn = load_obj_defn(model, 'ISOframe Universal Door Leaf', LEAF_OBJ, LEAF_RGB)
-            if defn
-              inst = ents.add_instance(defn, Geom::Transformation.new)
-              inst.name = GROUP_LEAF
-              bb = defn.bounds
-              sx = width.mm / [bb.width, 0.001].max
-              sy = thick.mm / [bb.height, 0.001].max
-              sz = height.mm / [bb.depth, 0.001].max
-              # OBJ is X width, Y thickness, Z height. Scale about the leaf's
-              # own corner, then move that corner into the inner frame.
-              scale = Geom::Transformation.scaling(bb.min, sx, sy, sz)
-              move = Geom::Transformation.translation(
-                Geom::Vector3d.new(x0.mm - bb.min.x, y0.mm - bb.min.y, z0.mm - bb.min.z)
-              )
-              inst.transformation = move * scale
-              paint_instance!(inst, LEAF_RGB)
-            else
-              Geometry.add_box!(
-                ents,
-                Geom::Point3d.new(x0.mm, y0.mm, z0.mm),
-                Geom::Point3d.new(x1.mm, (y0 + thick).mm, z1.mm),
-                Sketchup::Color.new(*LEAF_RGB),
-                GROUP_LEAF
-              )
+            group = ents.add_group
+            group.name = C::GROUP_GRAPHIC
+            gents = group.entities
+            face = gents.add_face(
+              Geom::Point3d.new(0, y0, z0),
+              Geom::Point3d.new(WIDTH_MM.mm, y0, z0),
+              Geom::Point3d.new(WIDTH_MM.mm, y0, z1),
+              Geom::Point3d.new(0, y0, z1)
+            )
+            cut_porthole!(gents, y0)
+            sheet = gents.grep(Sketchup::Face).max_by { |f| f.area.to_f }
+            sheet ||= face
+            sheet.pushpull(thick) if sheet && sheet.respond_to?(:pushpull)
+            color = Sketchup::Color.new(*C::GRAPHIC_RGB)
+            gents.grep(Sketchup::Face).each do |f|
+              f.material = color
+              f.back_material = color
             end
+            group
           rescue StandardError => e
-            puts "[ISOframe][Fabric] door leaf failed: #{e.message}"
-            Geometry.add_box!(
-              ents,
-              Geom::Point3d.new(x0.mm, (-19).mm, z0.mm),
-              Geom::Point3d.new(x1.mm, 19.mm, z1.mm),
-              Sketchup::Color.new(*LEAF_RGB),
-              GROUP_LEAF
+            puts "[ISOframe][Fabric] door graphic failed: #{e.message}"
+            Geometry.add_graphic_panel!(
+              ents, 0.0, WIDTH_MM.mm, C::GRAPHIC_Z_BOT_MM.mm, DOOR_HEIGHT_MM.mm, C::GROUP_GRAPHIC
             )
           end
 
-          # Leaf as a slab with a 125 mm round opening. Used when the porthole is on.
-          def add_leaf_with_porthole!(ents, x0, x1, z0, z1, y0, thick)
-            cx = (x0 + x1) / 2.0
-            cz = PORTHOLE_CENTRE_Z_MM
-            r = PORTHOLE_DIAMETER_MM / 2.0
-            color = Sketchup::Color.new(*LEAF_RGB)
-            # Four slabs around the opening, plus the round hole left clear.
-            Geometry.add_box!(
-              ents,
-              Geom::Point3d.new(x0.mm, y0.mm, z0.mm),
-              Geom::Point3d.new(x1.mm, (y0 + thick).mm, (cz - r).mm),
-              color,
-              GROUP_LEAF
-            )
-            Geometry.add_box!(
-              ents,
-              Geom::Point3d.new(x0.mm, y0.mm, (cz + r).mm),
-              Geom::Point3d.new(x1.mm, (y0 + thick).mm, z1.mm),
-              color,
-              GROUP_LEAF
-            )
-            Geometry.add_box!(
-              ents,
-              Geom::Point3d.new(x0.mm, y0.mm, (cz - r).mm),
-              Geom::Point3d.new((cx - r).mm, (y0 + thick).mm, (cz + r).mm),
-              color,
-              GROUP_LEAF
-            )
-            Geometry.add_box!(
-              ents,
-              Geom::Point3d.new((cx + r).mm, y0.mm, (cz - r).mm),
-              Geom::Point3d.new(x1.mm, (y0 + thick).mm, (cz + r).mm),
-              color,
-              GROUP_LEAF
-            )
-            # Fill the square corners outside the 125 mm circle.
-            corner = r * (1.0 - Math.sqrt(2.0) / 2.0)
-            [
-              [cx - r, cx - r + corner, cz - r, cz - r + corner],
-              [cx + r - corner, cx + r, cz - r, cz - r + corner],
-              [cx - r, cx - r + corner, cz + r - corner, cz + r],
-              [cx + r - corner, cx + r, cz + r - corner, cz + r]
-            ].each do |xa, xb, za, zb|
-              Geometry.add_box!(
-                ents,
-                Geom::Point3d.new(xa.mm, y0.mm, za.mm),
-                Geom::Point3d.new(xb.mm, (y0 + thick).mm, zb.mm),
-                color,
-                GROUP_LEAF
-              )
-            end
+          def cut_porthole!(gents, y0)
+            cx = (WIDTH_MM / 2.0).mm
+            cz = PORTHOLE_CENTRE_Z_MM.mm
+            r = (PORTHOLE_DIAMETER_MM / 2.0).mm
+            gents.add_circle(Geom::Point3d.new(cx, y0, cz), Geom::Vector3d.new(0, 1, 0), r, 32)
+            hole = gents.grep(Sketchup::Face).min_by { |f| f.area.to_f }
+            hole.erase! if hole && hole.valid?
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] porthole hole failed: #{e.message}"
           end
 
-          def add_hardware!(ents, model, hinge, leaf_x0, leaf_x1, leaf_z0, leaf_z1)
+          def add_hardware!(ents, model, hinge)
             hinge_left = hinge.to_s != 'right'
-            # Viewer left is local +X, the width side. Viewer right is local 0.
-            hinge_x = hinge_left ? leaf_x1 : leaf_x0
-            handle_x = hinge_left ? leaf_x0 + 40.0 : leaf_x1 - 40.0
-            low_z = leaf_z0 + 80.0
-            high_z = leaf_z1 - 150.0
-            place_hinge!(ents, model, hinge_x, low_z, hinge_left)
-            place_hinge!(ents, model, hinge_x, high_z, hinge_left)
-            handle_z = HANDLE_CENTRE_Z_MM
-            handle_z = (leaf_z0 + leaf_z1) / 2.0 if handle_z < leaf_z0 + 80.0 || handle_z > leaf_z1 - 80.0
-            place_handle!(ents, model, handle_x, handle_z, hinge_left)
+            # Viewer left is local +X. Viewer right is local 0.
+            hinge_x = hinge_left ? WIDTH_MM - 20.0 : 20.0
+            handle_x = hinge_left ? 80.0 : WIDTH_MM - 80.0
+            place_hinge!(ents, model, hinge_x, 280.0, hinge_left)
+            place_hinge!(ents, model, hinge_x, 1720.0, hinge_left)
+            place_handle!(ents, model, handle_x, HANDLE_CENTRE_Z_MM, hinge_left)
+          end
+
+          def graphic_outer_y
+            (C::HALF_POST_MM + C::GRAPHIC_FRONT_CLEARANCE_MM + C::GRAPHIC_THICKNESS_MM).mm
           end
 
           def place_hinge!(ents, model, x_mm, z_mm, hinge_left)
@@ -316,10 +273,11 @@ module ISOframe
               paint_instance!(inst, HARDWARE_RGB)
             else
               half = 4.0
+              y = graphic_outer_y
               Geometry.add_box!(
                 ents,
-                Geom::Point3d.new((x_mm - half).mm, 19.mm, (z_mm - 35.0).mm),
-                Geom::Point3d.new((x_mm + half).mm, 35.mm, (z_mm + 35.0).mm),
+                Geom::Point3d.new((x_mm - half).mm, y, (z_mm - 35.0).mm),
+                Geom::Point3d.new((x_mm + half).mm, y + 16.mm, (z_mm + 35.0).mm),
                 Sketchup::Color.new(*HARDWARE_RGB),
                 GROUP_HINGE
               )
@@ -333,10 +291,11 @@ module ISOframe
               inst.name = GROUP_HANDLE
               paint_instance!(inst, HARDWARE_RGB)
             else
+              y = graphic_outer_y
               Geometry.add_box!(
                 ents,
-                Geom::Point3d.new((x_mm - 8.0).mm, 19.mm, (z_mm - 75.0).mm),
-                Geom::Point3d.new((x_mm + 8.0).mm, 38.mm, (z_mm + 75.0).mm),
+                Geom::Point3d.new((x_mm - 8.0).mm, y, (z_mm - 75.0).mm),
+                Geom::Point3d.new((x_mm + 8.0).mm, y + 19.mm, (z_mm + 75.0).mm),
                 Sketchup::Color.new(*HARDWARE_RGB),
                 GROUP_HANDLE
               )
@@ -345,10 +304,8 @@ module ISOframe
 
           def hinge_transform(defn, x_mm, z_mm, hinge_left)
             bb = defn.bounds
-            cx = (bb.min.x + bb.max.x) / 2.0
             cz = (bb.min.z + bb.max.z) / 2.0
-            # Sit the hinge on the outer face of the leaf, on the hinge edge.
-            y = 19.mm
+            y = graphic_outer_y
             target_x = hinge_left ? (x_mm.mm - bb.width) : x_mm.mm
             Geom::Transformation.translation(
               Geom::Vector3d.new(target_x - bb.min.x, y - bb.min.y, z_mm.mm - cz)
@@ -360,43 +317,8 @@ module ISOframe
             cx = (bb.min.x + bb.max.x) / 2.0
             cz = (bb.min.z + bb.max.z) / 2.0
             Geom::Transformation.translation(
-              Geom::Vector3d.new(x_mm.mm - cx, 19.mm - bb.min.y, z_mm.mm - cz)
+              Geom::Vector3d.new(x_mm.mm - cx, graphic_outer_y - bb.min.y, z_mm.mm - cz)
             )
-          end
-
-          def add_porthole!(ents, leaf_x0, leaf_x1, _leaf_z0, _leaf_z1)
-            cx = ((leaf_x0 + leaf_x1) / 2.0).mm
-            cz = PORTHOLE_CENTRE_Z_MM.mm
-            r = (PORTHOLE_DIAMETER_MM / 2.0).mm
-            n = 24
-            y0 = -20.mm
-            y1 = 20.mm
-            group = ents.add_group
-            group.name = GROUP_PORTHOLE
-            glass = Sketchup::Color.new(*GLASS_RGB)
-            ring0 = []
-            ring1 = []
-            n.times do |i|
-              ang = (2.0 * Math::PI * i) / n
-              dx = r * Math.cos(ang)
-              dz = r * Math.sin(ang)
-              ring0 << Geom::Point3d.new(cx + dx, y0, cz + dz)
-              ring1 << Geom::Point3d.new(cx + dx, y1, cz + dz)
-            end
-            group.entities.add_face(ring0)
-            group.entities.add_face(ring1.reverse)
-            n.times do |i|
-              j = (i + 1) % n
-              group.entities.add_face(ring0[i], ring0[j], ring1[j], ring1[i])
-            end
-            group.entities.grep(Sketchup::Face).each do |f|
-              f.material = glass
-              f.back_material = glass
-            end
-            group
-          rescue StandardError => e
-            puts "[ISOframe][Fabric] porthole failed: #{e.message}"
-            nil
           end
 
           def load_obj_defn(model, name, filename, rgb)
