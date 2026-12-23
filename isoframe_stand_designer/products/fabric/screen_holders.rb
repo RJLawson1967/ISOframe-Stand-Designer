@@ -414,11 +414,14 @@ module ISOframe
             return unless wall && wall.valid?
             @syncing = true
             model = wall.model
+            watch_model!(model)
+            sweep_orphan_feet!(model)
             want = SideFeet.pid_of(wall)
             model.active_entities.grep(Sketchup::ComponentInstance).each do |ent|
               next unless ent.valid?
               next unless Attributes.get(ent, KEY_FLAG).to_s == '1'
               next unless Attributes.get(ent, KEY_WALL).to_s == want
+              watch_screen!(ent)
               kind = Attributes.get(ent, KEY_KIND).to_s
               run = defined?(LeftReturn) ? LeftReturn.stored_run(ent) : 'front'
               width = host_width_mm(wall, run)
@@ -502,6 +505,8 @@ module ISOframe
             model.selection.clear
             model.selection.add(inst)
             watch_wall!(wall)
+            watch_screen!(inst)
+            watch_model!(model)
           end
 
           def foot_on_wall?(ent, wall)
@@ -536,6 +541,99 @@ module ISOframe
             end
           rescue StandardError
             nil
+          end
+
+          # Deleting the screen also deletes the mid single supports that
+          # belong to it. The screen pid is stored before the erase, because
+          # the screen itself may already be gone when this runs.
+          def erase_feet_for_pid!(model, pid)
+            return if model.nil? || pid.to_s.empty?
+            model.active_entities.grep(Sketchup::ComponentInstance).each do |ent|
+              next unless ent && ent.valid?
+              next unless Attributes.get(ent, KEY_FOOT).to_s == '1'
+              next unless Attributes.get(ent, KEY_FOOT_SCREEN).to_s == pid.to_s
+              ent.erase! if ent.valid?
+            end
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] screen foot delete failed: #{e.message}"
+          end
+
+          def watch_screen!(screen)
+            return unless screen && screen.valid?
+            obs_class = screen_observer_class
+            return unless obs_class
+            @watched_screens ||= {}
+            pid = SideFeet.pid_of(screen)
+            return if pid.empty? || @watched_screens[pid]
+            screen.add_observer(obs_class.new(pid))
+            @watched_screens[pid] = true
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] screen watch failed: #{e.message}"
+          end
+
+          def watch_model!(model)
+            return unless model && defined?(Sketchup::EntitiesObserver)
+            @watched_models ||= {}
+            key = model.object_id
+            return if @watched_models[key]
+            model.active_entities.add_observer(model_observer_class.new)
+            @watched_models[key] = true
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] screen model watch failed: #{e.message}"
+          end
+
+          def model_observer_class
+            @model_observer_class ||= Class.new(Sketchup::EntitiesObserver) do
+              def onElementRemoved(entities, _entity_id)
+                model = entities.respond_to?(:model) ? entities.model : nil
+                ScreenHolders.sweep_orphan_feet!(model) if model
+              rescue StandardError
+                nil
+              end
+            end
+          end
+
+          # A screen that has been deleted leaves its supports behind unless
+          # those supports are removed with it.
+          def sweep_orphan_feet!(model)
+            return unless model
+            return if @sweeping
+            @sweeping = true
+            live = {}
+            feet = []
+            model.active_entities.grep(Sketchup::ComponentInstance).each do |ent|
+              next unless ent && ent.valid?
+              if Attributes.get(ent, KEY_FLAG).to_s == '1'
+                live[SideFeet.pid_of(ent)] = true
+              elsif Attributes.get(ent, KEY_FOOT).to_s == '1'
+                feet << ent
+              end
+            end
+            feet.each do |foot|
+              pid = Attributes.get(foot, KEY_FOOT_SCREEN).to_s
+              next if pid.empty? || live[pid]
+              foot.erase! if foot.valid?
+            end
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] orphan screen foot failed: #{e.message}"
+          ensure
+            @sweeping = false
+          end
+
+          def screen_observer_class
+            return nil unless defined?(Sketchup::EntityObserver)
+            @screen_observer_class ||= Class.new(Sketchup::EntityObserver) do
+              def initialize(pid)
+                @pid = pid.to_s
+              end
+
+              def onEraseEntity(entity)
+                model = entity.respond_to?(:model) ? entity.model : nil
+                ScreenHolders.erase_feet_for_pid!(model, @pid) if model
+              rescue StandardError
+                nil
+              end
+            end
           end
 
           def pose_post_foot!(foot, wall, x_mm, run = nil)

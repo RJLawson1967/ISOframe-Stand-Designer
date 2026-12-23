@@ -120,6 +120,7 @@ module ISOframe
           return :fabric_side_foot if flag?(ent, 'fabric_side_foot')
           return :fabric_mid_foot if flag?(ent, 'fabric_mid_foot')
           return :fabric_screen_holder if flag?(ent, 'fabric_screen_holder')
+          return :fabric_floodlight if flag?(ent, 'fabric_floodlight')
           return :fabric_ceiling if flag?(ent, 'fabric_ceiling')
           return :lumen_ceiling if flag?(ent, 'lumen_ceiling')
           return :oval_shelf if flag?(ent, Keys::KEY_OVAL_SHELVING)
@@ -162,6 +163,7 @@ module ISOframe
           when :fabric_side_foot then fabric_base(ent, c, :side)
           when :fabric_mid_foot then fabric_base(ent, c, :mid)
           when :fabric_screen_holder then fabric_screen_holder(ent, c)
+          when :fabric_floodlight then fabric_floodlight(ent, c)
           when :fabric_ceiling then fabric_ceiling(ent, c)
           when :lumen_ceiling then lumen_ceiling(ent, c)
           when :lumen_module then lumen_module(ent, world, c)
@@ -401,6 +403,11 @@ module ISOframe
           c.use('FABRIC-CEILING-MODULE-LUMEN', 'Fabric', 'each', source: 'Lumen ceiling module',
                 graphic_qty: 1, graphic_unit: 'drops')
           c.item('Fabric', 'Lumen ceiling module')
+        end
+
+        def fabric_floodlight(_ent, c)
+          c.use('WAVE-LIGHT-FLOOD', 'Fabric', 'each', source: 'Fabric floodlight')
+          c.item('Fabric', 'LED flood light')
         end
 
         def fabric_screen_holder(ent, c)
