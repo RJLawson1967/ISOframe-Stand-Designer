@@ -29,8 +29,8 @@ mid = (BASE / "products/fabric/mid_feet.rb").read_text()
 screen = (BASE / "products/fabric/screen_holders.rb").read_text()
 ret_src = ret
 
-check("EXTENSION_VERSION = '0.1.217'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0217" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.218'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0218" in dialog, "dialog key keeps v0201")
 
 check("18.5 mm left" in geo and "18.5 mm backwards" in geo,
       "Fabric External moves the secondary wall 18.5 mm left and back")

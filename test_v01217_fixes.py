@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.217 artwork, fabric external height, and panel height. Source checks."""
+"""v0.1.218 artwork, fabric external height, and panel height. Source checks."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -26,16 +26,18 @@ door = (BASE / "products/fabric/universal_door.rb").read_text()
 flood = (BASE / "products/fabric/floodlight.rb").read_text()
 const = (BASE / "products/fabric/constants.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.217'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0217" in dialog, "dialog key keeps v0201")
-check("Rear graphic artwork" not in html and "run_fabric_art_rear" not in html,
-      "the rear graphic artwork button is gone")
+check("EXTENSION_VERSION = '0.1.218'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0218" in dialog, "dialog key keeps v0201")
+check("Rear graphic artwork" in html and "run_fabric_art_rear" in html,
+      "Rear graphic artwork is back on the panel")
 check("Clear artwork" in html, "Clear artwork stays")
 check("Place artwork" in html and "highlight the fabric panel" in html,
       "Place artwork uses the highlighted panel")
-check("Rear graphic artwork" not in menu, "the Fabric menu has no rear graphic artwork item")
+check("Rear graphic artwork" in menu, "the Fabric menu has Rear graphic artwork")
 check("SheetArtwork.prompt!(:fabric, :front)" in fabric,
       "Place artwork paints the highlighted fabric panels")
+check("SheetArtwork.prompt!(:fabric, :rear)" in fabric,
+      "Rear graphic artwork paints the back sheet of the selected walls")
 check("fabric_external_connected_walls" in geo and "sync_fabric_external_height!" in frame,
       "a Fabric External chain takes one height")
 check("Square post, quadrant profile, straight joins, and internal 90" in html,
@@ -48,10 +50,10 @@ check("PORTHOLE_DIAMETER_MM = 250.0" in door and "add_upper_fixed_frame!" in doo
       "the porthole is a 250 mm hole and the upper panel is a fixed frame")
 check("universal_door_leaf.obj" not in door and door.count("place_hinge!") >= 2,
       "the door uses the counter handle and two counter hinges")
-check("Door window" in html and "run_fabric_door_window" in html and "run_fabric_door_window" in dialog,
-      "Door window sits with Place universal door module")
+check("Universal Door with Window" in html and "run_fabric_door_window" in html and "run_fabric_door_window" in dialog,
+      "Universal Door with Window sits with Universal Door")
 check("UniversalDoor.start!(false)" in fabric and "UniversalDoor.start!(true)" in fabric,
-      "Place universal door module has no hole and Door window cuts the hole")
+      "Universal Door has no hole and Universal Door with Window cuts the hole")
 check("['Porthole']" not in door, "the porthole is chosen by the button, not a yes or no prompt")
 check("DROP_MM = 65.9" in flood, "fabric floodlight placement stays locked")
 check("GRAPHIC_THICKNESS_MM = 2.0" in const, "fabric graphic thickness stays 2 mm")

@@ -30,7 +30,7 @@ module ISOframe
           model = Sketchup.active_model
           walls = selected(model, product)
           if walls.empty?
-            UI.messagebox(empty_message(product))
+            UI.messagebox(empty_message(product, side))
             return false
           end
           path = UI.openpanel(panel_title(side), '', IMAGE_FILTER)
@@ -543,9 +543,11 @@ module ISOframe
           side.to_sym == :rear ? 'Rear graphic artwork' : 'Artwork'
         end
 
-        def empty_message(product)
+        def empty_message(product, side = nil)
           name = product.to_sym == :lumen ? 'Lumen modules' : 'Fabric walls'
-          "Select the #{name}, then choose Place artwork."
+          # Rear graphic artwork keeps the pre-v0.1.217 prompt.
+          action = side.to_s == 'rear' ? 'Artwork' : 'Place artwork'
+          "Select the #{name}, then choose #{action}."
         end
 
         def plan_dot(point, vec)
