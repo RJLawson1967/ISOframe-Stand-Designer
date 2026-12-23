@@ -3069,8 +3069,8 @@ gz = named_zs(wall, FC::GROUP_GRAPHIC)
 pz = named_zs(wall, FC::GROUP_POST)
 rz = named_zs(wall, FC::GROUP_RAIL_BOT)
 fz = named_zs(wall, FC::GROUP_FOOT)
-check(gz.any? && near(gz.min, 10.0, 0.05) && near(gz.max, 2280.0, 0.05),
-      "Fabric graphic is the full sheet lifted 10 mm (#{gz.min.round(2)}..#{gz.max.round(2)})")
+check(gz.any? && near(gz.min, 10.0, 0.05) && near(gz.max, FG.post_tip_mm('midi') + 10.0, 0.05),
+      "Fabric graphic matches the metal frame (#{gz.min.round(2)}..#{gz.max.round(2)})")
 check(pz.any? && near(pz.min, 10.0, 0.05), "Fabric posts sit on the feet (sole #{pz.min.round(2)})")
 check(rz.any? && near(rz.min, 10.0, 0.05), "bottom profile underside is at 10 mm (#{rz.min.round(2)})")
 check(fz.any? && near(fz.min, 0.0, 0.05) && near(fz.max, 10.0, 0.05),
@@ -4692,7 +4692,7 @@ check(FG.snap_width_mm(400) == 900.0, 'an expandable fabric wall still snaps a 4
 
 fixed = FG.definition_for_fixed!($model, 400, 'midi')
 fw = named_zs(fixed, FC::GROUP_GRAPHIC)
-check(fw.any? && near(fw.min, 10.0, 0.05) && near(fw.max, 2280.0, 0.05),
+check(fw.any? && near(fw.min, 10.0, 0.05) && near(fw.max, FG.post_tip_mm('midi') + 10.0, 0.05),
       'a Midi fixed frame uses the fabric graphic height')
 posts = fixed.entities.grep(Sketchup::Group).select { |g| g.name.to_s.start_with?(FC::GROUP_POST) }
 check(posts.size == 2, "a 400 mm fixed frame has the two fabric end posts (#{posts.size})")
@@ -4902,8 +4902,8 @@ check(html_panel.include?('fabric-wall-icon') && html_panel.include?('fw-frame')
 check(html_panel.include?('Instructions') && html_panel.include?('isoOpenInstructions') &&
       html_panel.include?('.hint { display: none; }'),
       'help text opens from Instructions and does not stay on the panel')
-check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.212'"),
-      'version is 0.1.212')
+check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.213'"),
+      'version is 0.1.213')
 check(CL::WALL_CLEAR_MM == 18.5 && LCEL::WALL_CLEAR_MM == 18.5,
       'both ceiling modules sit 18.5 mm away from the fabric wall')
 check(LCEL::FRAME_MM == 37.0, 'the Lumen ceiling frame is 37 mm square')
@@ -4944,8 +4944,8 @@ CL.height_keys.each do |hk|
     all_z = panel + posts + rails + braces + upright_panel
     check(panel.any? && near(panel.max, top - FC::POST_MM, 0.05) && near(panel.min, top - FC::POST_MM - FC::GRAPHIC_THICKNESS_MM, 0.05),
           "#{hk} #{depth.to_i} ceiling panel sits on the underside of the ceiling frame")
-    check(upright_panel.any? && near(upright_panel.max, top, 0.05),
-          "#{hk} #{depth.to_i} front upright panel top matches the stand top")
+    check(upright_panel.any? && near(upright_panel.max, top - FC::GRAPHIC_TOP_ABOVE_POST_MM, 0.05),
+          "#{hk} #{depth.to_i} front upright panel matches the metal frame")
     check(all_z.any? && all_z.max <= top + 0.05,
           "#{hk} #{depth.to_i} nothing on the ceiling module rises above the stand height")
     check(posts.any? && near(posts.max, top, 0.05),

@@ -133,6 +133,7 @@ module ISOframe
               )
               # Extensions add to the RIGHT (front view); starter stays left-anchored.
               Fabric::Geometry.shift_for_widen_right!(wall, old_width, width)
+              Fabric::Geometry.reapply_fabric_external_graphics!(wall)
               # Rebuild clears entities — restore optional rear sheet if flagged.
               if Fabric::Geometry.rear_graphic_enabled?(wall)
                 Fabric::Geometry.ensure_rear_graphic_on_definition!(
@@ -225,6 +226,7 @@ module ISOframe
               ::ISOframe::StandDesigner::Constants::KEY_FABRIC_WIDTH_MM,
               width.to_f
             )
+            Fabric::Geometry.reapply_fabric_external_graphics!(wall) unless fixed
             if Fabric::Geometry.rear_graphic_enabled?(wall)
               Fabric::Geometry.ensure_rear_graphic_on_definition!(
                 wall.definition, width, height

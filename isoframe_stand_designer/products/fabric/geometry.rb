@@ -186,7 +186,7 @@ module ISOframe
           def join_quadrant_definition!(model, tip_mm)
             tip = tip_mm.to_f
             tip = 100.0 if tip < 100.0
-            name = "#{C::JOIN_DEFN_PREFIX} SoftQuadrant h#{tip.round}"
+            name = "#{C::JOIN_DEFN_PREFIX} SoftQuadrantFloor h#{tip.round}"
             defn = model.definitions[name]
             if defn.nil? || defn.image?
               defn = model.definitions.add(name)
@@ -195,17 +195,19 @@ module ISOframe
             post = C::POST_MM.mm
             sole = C::GRAPHIC_Z_BOT_MM.mm
             segs = 20
-            pts = [Geom::Point3d.new(0, 0, sole), Geom::Point3d.new(post, 0, sole)]
+            # Same extra 10 mm as the square joining post: the quadrant starts
+            # on the floor. The top stays at the post tip, below the stand top.
+            pts = [Geom::Point3d.new(0, 0, 0), Geom::Point3d.new(post, 0, 0)]
             (1...segs).each do |i|
               ang = (Math::PI / 2.0) * (i.to_f / segs.to_f)
               x = post * Math.cos(ang)
               y = post * Math.sin(ang)
-              pts << Geom::Point3d.new(x, y, sole)
+              pts << Geom::Point3d.new(x, y, 0)
             end
-            pts << Geom::Point3d.new(0, post, sole)
+            pts << Geom::Point3d.new(0, post, 0)
             face = defn.entities.add_face(pts)
             face.reverse! if face && face.normal.z < 0
-            face.pushpull(tip.mm) if face
+            face.pushpull(tip.mm + sole) if face
             color = Sketchup::Color.new(*C::POST_RGB)
             defn.entities.grep(Sketchup::Face).each do |f|
               f.material = color
@@ -683,7 +685,8 @@ module ISOframe
               # Always resize so definition tip matches even if KEY_HEIGHT was stale.
               want_tip = post_tip_mm(min_key).round
               def_name = join.definition.name.to_s
-              already = (cur == min_key.to_s && def_name =~ /h#{want_tip}\b/)
+              floor_ok = kind != C::JOIN_VARIANT_QUADRANT || def_name.include?('SoftQuadrantFloor')
+              already = (cur == min_key.to_s && def_name =~ /h#{want_tip}\b/ && floor_ok)
               next if already
               n += 1 if resize_fabric_join_height!(join, min_key)
             end
@@ -824,6 +827,137 @@ module ISOframe
             ensure_graphic_faces_direction!(wall_b, into_a)
           end
 
+          def standard_fabric_wall?(wall)
+            return false unless wall && wall.valid? && wall.is_a?(Sketchup::ComponentInstance)
+            return false if defined?(FixedFrame) && FixedFrame.fixed?(wall)
+            return false if defined?(LeftReturn) && LeftReturn.return_module?(wall)
+            type = Attributes.get(
+              wall, ::ISOframe::StandDesigner::Constants::KEY_TYPE
+            ).to_s
+            type == ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_WALL
+          rescue StandardError
+            false
+          end
+
+          def fabric_external_refusal(wall_a, wall_b)
+            unless standard_fabric_wall?(wall_a) && standard_fabric_wall?(wall_b)
+              return 'Fabric External is for standard fabric walls only.'
+            end
+            if rear_graphic_enabled?(wall_a) || rear_graphic_enabled?(wall_b)
+              return 'Fabric External needs graphics on one side only.'
+            end
+            nil
+          end
+
+          # External corner of two standard fabric walls. Frames meet. No post.
+          # Graphics stay on the outside faces and run on so they meet.
+          def pose_fabric_external_dynamic!(wall_a, wall_b, end_a: :right, end_b: :right)
+            return nil unless wall_a && wall_a.valid? && wall_b && wall_b.valid?
+            return nil if wall_a.entityID == wall_b.entityID
+            return nil if fabric_external_refusal(wall_a, wall_b)
+
+            end_a = end_a.to_sym == :left ? :left : :right
+            end_b = end_b.to_sym == :left ? :left : :right
+            frame = join_frame_at_end(wall_a, end_a)
+            along, graphic_target = join_type_dirs(frame, C::JOIN_TYPE_EXTERNAL_270)
+            begin
+              along.length = 1.0
+            rescue StandardError
+              along = Geom::Vector3d.new(-frame[:ya].x, -frame[:ya].y, 0)
+            end
+
+            wb = wall_local_width_mm(wall_b)
+            xb, yb, zb = rh_wall_axes_for_graphic(along, graphic_target)
+            return nil unless right_handed_axes?(xb, yb, zb)
+
+            mate_face = Geom::Point3d.new(frame[:tip].x, frame[:tip].y, frame[:z])
+            origin_b = if end_b == :right
+                         mate_face
+                       else
+                         Geom::Point3d.new(
+                           mate_face.x - xb.x * wb.mm,
+                           mate_face.y - xb.y * wb.mm,
+                           frame[:z]
+                         )
+                       end
+            mid = Geom::Point3d.new(
+              origin_b.x + xb.x * (wb.mm * 0.5),
+              origin_b.y + xb.y * (wb.mm * 0.5),
+              frame[:z]
+            )
+            side = (mid.x - mate_face.x) * along.x + (mid.y - mate_face.y) * along.y
+            if side < 0.0
+              origin_b = if end_b == :right
+                           Geom::Point3d.new(
+                             mate_face.x - xb.x * wb.mm,
+                             mate_face.y - xb.y * wb.mm,
+                             frame[:z]
+                           )
+                         else
+                           mate_face
+                         end
+            end
+
+            wall_b.transformation = Geom::Transformation.new(xb, yb, zb, origin_b)
+            Constraints.snap_floor_sitting_to_floor!(wall_b)
+
+            left = viewer_left_tip_world(wall_b)
+            right = viewer_right_tip_world(wall_b)
+            d_left = Math.hypot(left.x - mate_face.x, left.y - mate_face.y)
+            d_right = Math.hypot(right.x - mate_face.x, right.y - mate_face.y)
+            mate_tip = d_left <= d_right ? left : right
+            dx = mate_face.x - mate_tip.x
+            dy = mate_face.y - mate_tip.y
+            if Math.hypot(dx, dy) > 0.5.mm
+              wall_b.transform!(
+                Geom::Transformation.translation(Geom::Vector3d.new(dx, dy, 0))
+              )
+              Constraints.snap_floor_sitting_to_floor!(wall_b)
+            end
+            mate_face
+          end
+
+          def mark_fabric_external_end!(wall, end_sym)
+            return unless wall && wall.valid?
+            key = end_sym.to_sym == :left ? C::KEY_FABRIC_EXT_LEFT : C::KEY_FABRIC_EXT_RIGHT
+            Attributes.set(wall, key, '1')
+          end
+
+          def fabric_external_end?(wall, end_sym)
+            return false unless wall && wall.valid?
+            key = end_sym.to_sym == :left ? C::KEY_FABRIC_EXT_LEFT : C::KEY_FABRIC_EXT_RIGHT
+            Attributes.get(wall, key, '').to_s == '1'
+          end
+
+          # After a rebuild the sheet is frame-sized again. Stretch the joined
+          # ends so the outside graphics still meet.
+          def reapply_fabric_external_graphics!(wall)
+            return false unless wall && wall.valid?
+            left = fabric_external_end?(wall, :left)
+            right = fabric_external_end?(wall, :right)
+            return false unless left || right
+            wall.make_unique if wall.respond_to?(:make_unique)
+            defn = wall.definition
+            return false unless defn && defn.valid?
+            width = wall_local_width_mm(wall)
+            sheet = C::GRAPHIC_FRONT_CLEARANCE_MM + C::GRAPHIC_THICKNESS_MM
+            x0 = right ? -sheet : 0.0
+            x1 = left ? width + sheet : width
+            front = find_front_graphic_group(defn)
+            z_bot = C::GRAPHIC_Z_BOT_MM.mm
+            z_top = (post_tip_mm(wall_height_key(wall)) + C::GRAPHIC_Z_BOT_MM).mm
+            if front && front.bounds && !front.bounds.empty?
+              z_bot = front.bounds.min.z
+              z_top = front.bounds.max.z
+            end
+            remove_named_groups!(defn.entities, C::GROUP_GRAPHIC)
+            add_graphic_panel!(defn.entities, x0.mm, x1.mm, z_bot, z_top, C::GROUP_GRAPHIC)
+            true
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] fabric external graphic failed: #{e.message}"
+            false
+          end
+
           # Pose Dynamic wall for a join type (no post). Returns join_centre or nil.
           # Static = wall_a (fixed). Dynamic = wall_b (moves).
           # Straight 180 → pose_straight_180_dynamic! (opposite-face rule).
@@ -833,7 +967,11 @@ module ISOframe
             return nil unless wall_a && wall_a.valid? && wall_b && wall_b.valid?
             return nil if wall_a.entityID == wall_b.entityID
             type = normalize_join_type(join_type)
-            return nil if type == C::JOIN_TYPE_FABRIC_EXTERNAL
+            if type == C::JOIN_TYPE_FABRIC_EXTERNAL
+              return pose_fabric_external_dynamic!(
+                wall_a, wall_b, end_a: end_a, end_b: end_b
+              )
+            end
 
             end_a = end_a.to_sym == :left ? :left : :right
             end_b = end_b.to_sym == :left ? :left : :right
@@ -916,12 +1054,18 @@ module ISOframe
                                   join_variant: C::JOIN_VARIANT_SQUARE_POST)
             type = normalize_join_type(join_type)
             variant = normalize_join_variant(join_variant)
-            return false if type == C::JOIN_TYPE_FABRIC_EXTERNAL
             return false unless entity_alive?(wall_a) && entity_alive?(wall_b)
             return false if wall_a.entityID == wall_b.entityID
             end_a = end_a.to_sym == :left ? :left : :right
             end_b = end_b.to_sym == :left ? :left : :right
             model = wall_a.model
+            if type == C::JOIN_TYPE_FABRIC_EXTERNAL
+              refusal = fabric_external_refusal(wall_a, wall_b)
+              if refusal
+                UI.messagebox(refusal)
+                return false
+              end
+            end
 
             begin
               # Snapshot Static tip/axes as pure Point3d/Vector3d BEFORE pose/erase.
@@ -959,7 +1103,16 @@ module ISOframe
               place ||= frame
 
               # Erase AFTER pose, using Point3d snapshots only (no live tip refs).
-              if type == C::JOIN_TYPE_STRAIGHT_180
+              if type == C::JOIN_TYPE_FABRIC_EXTERNAL
+                erase_straight_join_strays!(
+                  model, wall_a, wall_b, join_centre, opposite, tip
+                )
+                mark_fabric_external_end!(wall_a, end_a)
+                mark_fabric_external_end!(wall_b, end_b)
+                reapply_fabric_external_graphics!(wall_a)
+                reapply_fabric_external_graphics!(wall_b)
+                return wall_b
+              elsif type == C::JOIN_TYPE_STRAIGHT_180
                 erase_straight_join_strays!(
                   model, wall_a, wall_b, join_centre, opposite, tip
                 )
@@ -1190,7 +1343,8 @@ module ISOframe
             tip = post_tip_mm(hkey) + sole
             g_h = height_mm(hkey)
             z_bot = sole.mm
-            z_top = (g_h + sole).mm
+            # Same height as the metal frame: sole up to the post tip.
+            z_top = tip.mm
 
             # Posts and the bottom rail sit on the round feet (sole = foot height).
             centres.each_with_index do |x_mm, i|
@@ -1221,8 +1375,8 @@ module ISOframe
               end
             end
 
-            # Fabric covers full outer-to-outer frame (0 … width). The sheet is
-            # translated up by GRAPHIC_Z_BOT (same height as before, not shorter).
+            # Fabric covers the metal frame: outer-to-outer (0 … width) and
+            # sole up to the post tip. Thickness stays 2 mm, 1 mm off the frame.
             add_graphic_panel!(
               defn.entities,
               0.0,
@@ -1454,7 +1608,7 @@ module ISOframe
             hkey = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(hkey)
             sole = C::GRAPHIC_Z_BOT_MM
             z_bot = sole.mm
-            z_top = (height_mm(hkey) + sole).mm
+            z_top = (post_tip_mm(hkey) + sole).mm
             remove_named_groups!(defn.entities, C::GROUP_GRAPHIC_REAR)
             front = find_front_graphic_group(defn)
             ok = if front

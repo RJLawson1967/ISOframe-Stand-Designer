@@ -15,6 +15,16 @@ module ISOframe
         KEY_U1 = 'sheet_u1'
         KEY_PLAIN = 'sheet_plain'
 
+        # Fabric Artwork: choose the picture, then click each fabric panel.
+        # The picture stays one continuous graphic across the panels clicked.
+        def start_fabric_front!
+          return false unless License.require_active!
+          path = UI.openpanel('Artwork', '', IMAGE_FILTER)
+          return false if path.nil? || path.to_s.strip.empty?
+          Sketchup.active_model.select_tool(FabricClickTool.new(path))
+          true
+        end
+
         def prompt!(product, side)
           return false unless License.require_active!
           model = Sketchup.active_model
@@ -530,12 +540,12 @@ module ISOframe
         end
 
         def panel_title(side)
-          side.to_sym == :rear ? 'Artwork Rear' : 'Artwork Front'
+          side.to_sym == :rear ? 'Rear graphic artwork' : 'Artwork'
         end
 
         def empty_message(product)
           name = product.to_sym == :lumen ? 'Lumen modules' : 'Fabric walls'
-          "Select the #{name}, then choose Artwork Front or Artwork Rear."
+          "Select the #{name}, then choose Artwork."
         end
 
         def plan_dot(point, vec)
@@ -589,6 +599,84 @@ module ISOframe
             end
           else
             yield
+          end
+        end
+
+        class FabricClickTool
+          def initialize(path)
+            @path = path
+            @walls = []
+          end
+
+          def activate
+            @ip = Sketchup::InputPoint.new
+            Sketchup.status_text =
+              'Artwork: click a fabric panel. Click more panels to keep one picture. Esc finishes.'
+          end
+
+          def deactivate(view)
+            view.invalidate if view
+          end
+
+          def resume(view)
+            Sketchup.status_text =
+              'Artwork: click a fabric panel. Click more panels to keep one picture. Esc finishes.'
+            view.invalidate if view
+          end
+
+          def onCancel(_reason, view)
+            Sketchup.active_model.select_tool(nil)
+            view.invalidate if view
+          end
+
+          def onMouseMove(_flags, x, y, view)
+            @ip.pick(view, x, y) if @ip
+            view.invalidate
+          end
+
+          def onLButtonDown(_flags, x, y, view)
+            @ip.pick(view, x, y) if @ip
+            wall = pick_fabric(view, x, y)
+            unless wall && wall.valid?
+              UI.messagebox('Artwork: click a fabric panel.')
+              return
+            end
+            @walls << wall unless @walls.any? { |w| w.entityID == wall.entityID }
+            model = wall.model
+            SheetArtwork.with_operation(model, 'Artwork') do
+              SheetArtwork.apply!(model, @walls, :front, @path)
+            end
+            view.invalidate if view
+          end
+
+          def draw(view)
+            return unless @ip && @ip.valid?
+            view.draw_points([@ip.position], 8, 2, 'red')
+          end
+
+          def getExtents
+            bb = Geom::BoundingBox.new
+            bb.add(@ip.position) if @ip && @ip.valid?
+            bb
+          rescue StandardError
+            Geom::BoundingBox.new
+          end
+
+          private
+
+          def pick_fabric(view, x, y)
+            ph = view.pick_helper
+            ph.do_pick(x, y)
+            ph.count.times do |i|
+              path = ph.path_at(i)
+              next unless path
+              path.reverse_each do |ent|
+                return ent if SheetArtwork.fabric?(ent)
+              end
+            end
+            nil
+          rescue StandardError
+            nil
           end
         end
       end

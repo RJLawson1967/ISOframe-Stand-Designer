@@ -11,7 +11,7 @@ module ISOframe
         module Constants
           POST_MM = 37.0
           HALF_POST_MM = POST_MM / 2.0
-          # Dialog join types (Fabric External = placeholder only).
+          # Dialog join types, including Fabric External.
           JOIN_TYPE_INTERNAL_90 = :internal_90
           JOIN_TYPE_STRAIGHT_180 = :straight_180
           JOIN_TYPE_EXTERNAL_270 = :external_270
@@ -21,8 +21,13 @@ module ISOframe
           JOIN_TYPES_LIVE = [
             JOIN_TYPE_INTERNAL_90,
             JOIN_TYPE_STRAIGHT_180,
-            JOIN_TYPE_EXTERNAL_270
+            JOIN_TYPE_EXTERNAL_270,
+            JOIN_TYPE_FABRIC_EXTERNAL
           ].freeze
+          # Fabric External: each sheet runs past the joined end so the two
+          # outside graphics meet, the same extra as a return module.
+          KEY_FABRIC_EXT_LEFT = 'fabric_external_left'
+          KEY_FABRIC_EXT_RIGHT = 'fabric_external_right'
           # Kept for tests / angle helpers.
           JOIN_ANGLES_DEG = [90, 180, 270].freeze
           # Graphic fabric sheet thickness (mm) on the Al posts (front).

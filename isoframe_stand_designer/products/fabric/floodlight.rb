@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 # Fabric floodlight. The light is the same LED_Flood_Light.skp as Wave,
 # with the Wave plan yaw already baked into that definition.
-# It sits on the top of the fabric wall. Select the wall, slide the light
-# along the top, then click to place. It is not limited to a post.
+# Fabric removes the 50 mm post under the lamp and sits 65.9 mm lower.
+# Select the wall, slide the light along the top, then click to place.
 
 module ISOframe
   module StandDesigner
@@ -18,6 +18,10 @@ module ISOframe
           KEY_FROM_LEFT = 'fabric_floodlight_from_left_mm'
           KEY_WALL = 'fabric_floodlight_wall_pid'
           INSTANCE_NAME = 'ISOframe Fabric Floodlight'
+          DEFN_FABRIC = 'ISOframe Fabric LED Flood Light v213'
+          # The Wave light has a 50 mm post under the lamp. Fabric removes it.
+          STEM_MM = 50.0
+          DROP_MM = 65.9
 
           def start!
             return false unless License.require_active!
@@ -76,14 +80,77 @@ module ISOframe
             40.0
           end
 
-          # Same baked Wave light. Local +Y is the graphic side of the wall.
+          # Fabric copy of the baked Wave light, without the 50 mm bottom post.
+          # Wave yaw stays in the Wave definition. Local +Y is the graphic side.
           def light_definition!(model)
+            fabric_flood_definition!(model)
+          end
+
+          def fabric_flood_definition!(model)
+            existing = model.definitions[DEFN_FABRIC]
+            if existing && (!existing.respond_to?(:image?) || !existing.image?) &&
+               existing.entities.size > 0
+              return existing
+            end
+
+            base = Lights.flood_definition!(model)
+            return base unless base
+
+            defn = model.definitions[DEFN_FABRIC] || model.definitions.add(DEFN_FABRIC)
+            defn.entities.clear! if defn.entities.size > 0
+            inst = defn.entities.add_instance(base, Geom::Transformation.new)
+            inst.explode if inst.respond_to?(:explode)
+            explode_nested!(defn)
+            remove_bottom_stem!(defn)
+            if defined?(::ISOframe::StandDesigner::Geometry) &&
+               ::ISOframe::StandDesigner::Geometry.respond_to?(:soften_definition_edges!)
+              ::ISOframe::StandDesigner::Geometry.soften_definition_edges!(defn)
+            end
+            defn
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] fabric flood definition failed: #{e.message}"
             Lights.flood_definition!(model)
+          end
+
+          def explode_nested!(defn)
+            8.times do
+              nested = defn.entities.grep(Sketchup::ComponentInstance) +
+                       defn.entities.grep(Sketchup::Group)
+              break if nested.empty?
+              nested.each do |ent|
+                ent.explode if ent.respond_to?(:explode) && ent.valid?
+              end
+            end
+          rescue StandardError
+            nil
+          end
+
+          def remove_bottom_stem!(defn)
+            faces = defn.entities.grep(Sketchup::Face)
+            return if faces.empty?
+            zs = []
+            faces.each do |face|
+              next unless face.respond_to?(:bounds) && face.bounds
+              zs << face.bounds.min.z
+              zs << face.bounds.max.z
+            end
+            return if zs.empty?
+            cut = zs.min + STEM_MM.mm + 0.4.mm
+            faces.each do |face|
+              next unless face.valid? && face.bounds
+              face.erase! if face.bounds.max.z <= cut
+            end
+            defn.entities.grep(Sketchup::Edge).each do |edge|
+              next unless edge.valid?
+              edge.erase! if edge.faces.empty?
+            end
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] flood stem removal failed: #{e.message}"
           end
 
           def local_transform(x_mm, top_z_mm)
             Geom::Transformation.translation(
-              Geom::Vector3d.new(x_mm.to_f.mm, 0, top_z_mm.to_f.mm)
+              Geom::Vector3d.new(x_mm.to_f.mm, 0, (top_z_mm.to_f - DROP_MM).mm)
             )
           end
 
@@ -104,6 +171,7 @@ module ISOframe
               run = defined?(LeftReturn) ? LeftReturn.stored_run(ent) : 'front'
               width = host_width_mm(wall, run)
               defn = light_definition!(model)
+              ent.definition = defn if defn && ent.definition != defn
               half = half_span_mm(defn)
               from_left = Attributes.get(ent, KEY_FROM_LEFT).to_f
               x = x_after_resize(width, from_left, half)

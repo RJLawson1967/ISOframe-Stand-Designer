@@ -17,7 +17,7 @@ module ISOframe
           ['internal_90', 'Internal 90°'],
           ['straight_180', 'Straight 180°'],
           ['external_270', 'External 90°'],
-          ['fabric_external', 'Fabric External (coming soon)']
+          ['fabric_external', 'Fabric External']
         ].freeze
         EXTERNAL_VARIANT_LABELS = [
           ['square_post', 'Square post (37mm)'],
@@ -83,7 +83,7 @@ module ISOframe
         # Dialog → join config.
         # Default: Internal 90° + square post.
         # External 90 additionally asks connector variant (square/quadrant).
-        # Fabric External is placeholder only.
+        # Fabric External is an outside corner of two standard fabric walls.
         def prompt_join_config!
           labels = JOIN_TYPE_LABELS.map { |_, lab| lab }
           default = labels.first
@@ -121,15 +121,14 @@ module ISOframe
           return false unless config
           join_type, join_variant = config
 
-          if join_type == Constants::JOIN_TYPE_FABRIC_EXTERNAL
-            UI.messagebox(
-              "Fabric External join — coming soon.\n\n" \
-              'Choose Internal 90°, Straight 180°, or External 270° for now.'
-            )
-            return false
-          end
-
           walls = FrameSize.fabric_walls_in_selection
+          if join_type == Constants::JOIN_TYPE_FABRIC_EXTERNAL && walls.size >= 2
+            refusal = Geometry.fabric_external_refusal(walls[0], walls[1])
+            if refusal
+              UI.messagebox(refusal)
+              return false
+            end
+          end
           if walls.size >= 2
             Sketchup.active_model.select_tool(
               JoinTool.new(
@@ -180,7 +179,11 @@ module ISOframe
         end
 
         def run_artwork_front!
-          SheetArtwork.prompt!(:fabric, :front)
+          SheetArtwork.start_fabric_front!
+        end
+
+        def run_artwork!
+          run_artwork_front!
         end
 
         def run_artwork_rear!
