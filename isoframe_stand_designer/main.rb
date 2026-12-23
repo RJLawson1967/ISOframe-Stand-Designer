@@ -40,6 +40,7 @@ module ISOframe
         products/fabric/frame_size
         products/fabric/fixed_frame
         products/fabric/universal_door
+        products/fabric/storage_room
         products/fabric/left_return
         products/fabric/ceiling
         products/fabric/side_feet
