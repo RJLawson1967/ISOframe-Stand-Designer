@@ -283,6 +283,7 @@ module ISOframe
 
           def fabric_wall?(ent)
             return false unless ent && ent.valid? && ent.is_a?(Sketchup::ComponentInstance)
+            return false if defined?(UniversalDoor) && UniversalDoor.door?(ent)
             Attributes.get(ent, ::ISOframe::StandDesigner::Constants::KEY_TYPE).to_s ==
               ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_WALL
           end
