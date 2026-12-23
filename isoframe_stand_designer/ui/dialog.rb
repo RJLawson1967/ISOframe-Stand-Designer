@@ -79,7 +79,7 @@ module ISOframe
       def build_dialog
         dlg = UI::HtmlDialog.new(
           dialog_title: 'ISOframe Stand Designer',
-          preferences_key: 'ISOframeStandDesignerDialog_v0201_v0216',
+          preferences_key: 'ISOframeStandDesignerDialog_v0201_v0217',
           scrollable: true,
           resizable: true,
           width: 248,
@@ -159,6 +159,7 @@ module ISOframe
         bind.call('run_fabric_place') { Products::Fabric.run_place_midi! }
         bind.call('run_fabric_fixed_frame') { Products::Fabric.run_place_fixed_frame! }
         bind.call('run_fabric_universal_door') { Products::Fabric.run_place_universal_door! }
+        bind.call('run_fabric_door_window') { Products::Fabric.run_place_door_window! }
         bind.call('run_fabric_left_return') { Products::Fabric.run_place_left_return! }
         bind.call('run_fabric_right_return') { Products::Fabric.run_place_right_return! }
         bind.call('run_fabric_both_return') { Products::Fabric.run_place_both_return! }
@@ -173,7 +174,6 @@ module ISOframe
         bind.call('run_fabric_rear_graphic') { Products::Fabric.run_rear_graphic! }
         bind.call('run_fabric_art_front') { Products::Fabric.run_artwork_front! }
         bind.call('run_fabric_artwork') { Products::Fabric.run_artwork! }
-        bind.call('run_fabric_art_rear') { Products::Fabric.run_artwork_rear! }
         bind.call('run_fabric_art_clear') { Products::Fabric.run_clear_artwork! }
         bind.call('run_fabric_side_double_left') { Products::Fabric.run_side_double_left! }
         bind.call('run_fabric_side_double_right') { Products::Fabric.run_side_double_right! }

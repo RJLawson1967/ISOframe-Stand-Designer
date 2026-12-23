@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.216 panel resizes to the open tab. Source checks."""
+"""v0.1.217 panel resizes to the open tab. Source checks."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -23,8 +23,8 @@ geo = (BASE / "products/fabric/geometry.rb").read_text()
 flood = (BASE / "products/fabric/floodlight.rb").read_text()
 const = (BASE / "products/fabric/constants.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.216'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0216" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.217'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0217" in dialog, "dialog key keeps v0201")
 check("resize_panel" in dialog and "fit_panel!" in dialog and "set_size" in dialog,
       "the panel can resize itself")
 check("isoFitPanel" in html and "isoShowTab" in html,
@@ -35,7 +35,7 @@ check("body.offsetHeight" in html and "document.documentElement.scrollHeight" no
       "panel height follows the open tab, so Wave can shrink after Fabric")
 check("Place universal door module" in html, "the universal door button stays")
 check("WIDTH_MM = 1000.0" in door and "DOOR_HEIGHT_MM = 2000.0" in door,
-      "the universal door stays 1000 mm wide with a 2 m door")
+      "the universal door stays 1000 mm wide with a 2 m lower frame")
 check("DROP_MM = 65.9" in flood, "fabric floodlight placement stays locked")
 check("GRAPHIC_THICKNESS_MM = 2.0" in const, "fabric graphic thickness stays 2 mm")
 check("18.5 mm left" in geo, "the external-corner overlay stays")

@@ -954,6 +954,61 @@ module ISOframe
             Attributes.get(wall, key, '').to_s == '1'
           end
 
+          # Fabric External corners form one height. Square post, quadrant,
+          # straight, and internal 90 junctions are not included.
+          def fabric_external_connected_walls(wall)
+            return [] unless wall && wall.valid?
+            out = []
+            seen = {}
+            queue = [wall]
+            until queue.empty?
+              cur = queue.shift
+              next unless cur && cur.valid?
+              next if seen[cur.entityID]
+              seen[cur.entityID] = true
+              out << cur
+              fabric_external_partners(cur).each { |partner| queue << partner }
+            end
+            out
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] fabric external chain failed: #{e.message}"
+            wall && wall.valid? ? [wall] : []
+          end
+
+          def fabric_external_partners(wall)
+            return [] unless wall && wall.valid?
+            model = wall.model
+            return [] unless model
+            out = []
+            [:left, :right].each do |end_sym|
+              next unless fabric_external_end?(wall, end_sym)
+              tip = tip_world_for_end(wall, end_sym)
+              next unless tip
+              partner = nearest_fabric_external_wall(model, wall, tip)
+              out << partner if partner
+            end
+            out.uniq { |ent| ent.entityID }
+          end
+
+          def nearest_fabric_external_wall(model, wall, tip)
+            best = nil
+            best_d = 50.mm
+            model.active_entities.grep(Sketchup::ComponentInstance).each do |ent|
+              next unless standard_fabric_wall?(ent)
+              next if ent.entityID == wall.entityID
+              [:left, :right].each do |end_sym|
+                next unless fabric_external_end?(ent, end_sym)
+                other = tip_world_for_end(ent, end_sym)
+                next unless other
+                d = plan_distance(tip, other)
+                next if d > best_d
+                best = ent
+                best_d = d
+              end
+            end
+            best
+          end
+
           # After a rebuild the sheet is frame-sized again. Stretch the joined
           # ends so the outside graphics still meet.
           def reapply_fabric_external_graphics!(wall)
@@ -1136,6 +1191,9 @@ module ISOframe
                 mark_fabric_external_end!(wall_b, end_b)
                 reapply_fabric_external_graphics!(wall_a)
                 reapply_fabric_external_graphics!(wall_b)
+                if defined?(FrameSize)
+                  FrameSize.sync_fabric_external_height!(wall_a, wall_height_key(wall_a))
+                end
                 return wall_b
               elsif type == C::JOIN_TYPE_STRAIGHT_180
                 erase_straight_join_strays!(
