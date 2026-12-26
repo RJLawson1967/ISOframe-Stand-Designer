@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.224 Ripple artwork colour, door joins, door beams, and door face. Source checks."""
+"""v0.1.225 Ripple artwork colour, door joins, door beams, and door face. Source checks."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -27,8 +27,8 @@ const = (BASE / "products/fabric/constants.rb").read_text()
 geo = (BASE / "products/fabric/geometry.rb").read_text()
 pack = (ROOT / "pack_release_zip.py").read_text()
 
-check("EXTENSION_VERSION = '0.1.224'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0224" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.225'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0225" in dialog, "dialog key keeps v0201")
 check("keep_artwork_colour!" in ripple and "colorize_deltas" in ripple,
       "Ripple artwork stays full colour")
 check("mat.color = Sketchup::Color.new(*sheet_rgb)" not in ripple.split("def ripple_slice_material!")[1].split("def keep_artwork_colour!")[0],
@@ -57,7 +57,7 @@ check("DOUBLE_SKP = 'RIPPLE-DOUBLE-SIDED-MODULE.skp'" in ripple,
 check("DROP_MM = 65.9" in flood, "fabric floodlight placement stays locked")
 check("GRAPHIC_THICKNESS_MM = 2.0" in const, "fabric graphic thickness stays 2 mm")
 check("18.5 mm left" in geo, "the external-corner overlay stays")
-check('version = "0.1.224"' in pack, "the zip is version 0.1.224")
+check('version = "0.1.225"' in pack, "the zip is version 0.1.225")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")

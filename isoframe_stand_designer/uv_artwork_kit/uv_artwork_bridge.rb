@@ -257,8 +257,58 @@ module ISOframe::StandDesigner
     # Recover rails in upright, baked space. Retain native points for the pins.
     def uv_has_apron?(node,depth=0)
       return false if depth>16
-      return true if "#{node.name} #{node.definition.name}" =~ /extrude.thin|graphic|apron/i
+      return true if "#{node.name} #{node.definition.name}" =~ /extrude.thin|graphic|apron|keyboard\s*lip/i
       node.definition.entities.any? { |e| container?(e) && uv_has_apron?(e,depth+1) }
+    end
+
+    def uv_apron_skip?(node)
+      "#{node.name} #{node.definition.name}" =~ /bracket|beam|support|shelf panel|table ?top|keyboard\s*top|keyboard\s*base|table\s*post|adjustable\s*foot|37\s*mm|square\s*profile|\bsree\b|flexibeam|graphic\s*hint/i
+    end
+
+    # Walk the nested keyboard lip already inside the clicked gray table.
+    # Do not load or instance a separate wrap SKP.
+    def uv_apron_mesh(node,tr,rows,depth=0)
+      fail_with('Unexpected nesting.') if depth > 16
+      return if depth > 0 && uv_apron_skip?(node)
+      uv_unique(node)
+      ents = node.is_a?(Sketchup::Group) ? node.entities : node.definition.entities
+      ents.each do |e|
+        if container?(e)
+          uv_apron_mesh(e,tr*e.transformation,rows,depth+1)
+        elsif e.is_a?(Sketchup::Face)
+          pts = e.outer_loop.vertices.map(&:position)
+          world = pts.map { |p| p.transform(tr) }
+          z,h = world.map { |p| p.z.to_f }.minmax
+          next unless h-z > 20.mm
+          next unless world.all? { |p| [h-p.z,p.z-z].min < EPS }
+          rows << [e,pts,world,tr,z,h]
+        end
+      end
+    end
+
+    def uv_purge_instanced_wrap!(defn)
+      return unless defn && defn.valid?
+      defn.entities.to_a.each do |e|
+        next unless e.valid? && container?(e)
+        marked = false
+        begin
+          marked = !!e.get_attribute('ISOframe','graphic_wrap_instanced')
+        rescue StandardError
+          marked = false
+        end
+        next unless marked || e.name.to_s == 'ISOframe Graphic Keyboard Wrap'
+        e.erase! if e.valid?
+      end
+    end
+
+    def uv_keyboard_apron(node)
+      defn = node.definition
+      Tables.purge_synthetic_table_graphic_panels!(defn)
+      uv_purge_instanced_wrap!(defn)
+      hit = Tables.find_keyboard_lip_with_transform(defn.entities,0,Geom::Transformation.new)
+      hit = Tables.find_best_geometric_apron_target(defn) if hit.nil? || hit[0].nil?
+      fail_with('Keyboard apron missing.') unless hit && hit[0] && hit[0].valid? && hit[1]
+      hit
     end
 
     def uv_mesh(node,tr,table,rows,depth=0)
@@ -313,11 +363,21 @@ module ISOframe::StandDesigner
     end
 
     # Cached placement definitions may have just one instance. Force a copy
-    # before traversing their children so later placements remain clean.
+    # on the clicked instance, never at the model origin, then erase the copy.
     def uv_detach_template(node)
       d = node.definition
       return unless d.name.to_s =~ /\AISOframe (Table|Counter) .+ v\d+( shelf)?\z/
-      temp = node.model.active_entities.add_instance(d,Geom::Transformation.new) if d.instances.size == 1
+      temp = nil
+      if d.instances.size == 1
+        parent = node.parent
+        ents = (parent && parent.respond_to?(:entities)) ? parent.entities : node.model.entities
+        temp = ents.add_instance(d, node.transformation)
+        begin
+          temp.hidden = true
+        rescue StandardError
+          nil
+        end
+      end
       uv_unique(node)
     ensure
       temp.erase! if temp && temp.valid?
@@ -329,14 +389,15 @@ module ISOframe::StandDesigner
       uv_unique(node)
       target = node
       transform = Geom::Transformation.new
-      if table && A.get(node,C::KEY_TABLE_KIND).to_s == 'keyboard'
-        defn = node.definition
-        Tables.purge_synthetic_table_graphic_panels!(defn)
-        Tables.mark_table_graphic_targets!(defn)
-        target, transform = Tables.ensure_graphic_wrap_target!(defn,node.model)
-        fail_with('Keyboard graphic wrap missing.') unless target && target.valid? && transform
+      keyboard = table && A.get(node,C::KEY_TABLE_KIND).to_s == 'keyboard'
+      if keyboard
+        target, transform = uv_keyboard_apron(node)
       end
-      uv_mesh(target,transform,table,rows)
+      if keyboard
+        uv_apron_mesh(target,transform,rows)
+      else
+        uv_mesh(target,transform,table,rows)
+      end
       rails = rows.group_by { |r| [r[4],r[5]].map { |x| (x*254).round } }.values.flat_map { |band| uv_rails(band) }
       rail = rails.max_by { |r| uv_length(r) }
       fail_with('No continuous upright wrap found.') unless rail && uv_length(rail) > 400.mm
