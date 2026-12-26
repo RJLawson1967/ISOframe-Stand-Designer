@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.225 door handle turn and window choice after placement. Source checks."""
+"""v0.1.226 door handle turn and window choice after placement. Source checks."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -32,8 +32,8 @@ hinge = door.split("def hinge_transform")[1].split("def handle_transform")[0]
 place_prompt = door.split("def prompt_place!")[1].split("def start!")[0]
 room_prompt = room.split("def prompt!")[1].split("def place!")[0]
 
-check("EXTENSION_VERSION = '0.1.225'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0225" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.226'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0226" in dialog, "dialog key keeps v0201")
 check("Math::PI" in handle and "Geom::Vector3d.new(0, 0, 1)" in handle,
       "the door handle rotates 180 degrees when looking from above")
 check("HINGE_EDGE_SHIFT_MM = 26.0" in door and "HINGE_BACK_MM = 19.0" in door,
@@ -57,7 +57,7 @@ check("GRAPHIC_THICKNESS_MM = 2.0" in const, "fabric graphic thickness stays 2 m
 check("18.5 mm left" in geo, "the external-corner overlay stays")
 check("keep_artwork_colour!" in ripple, "Ripple artwork colour stays")
 check("isoFitPanel" in html, "panel resize stays")
-check('version = "0.1.225"' in pack, "the zip is version 0.1.225")
+check('version = "0.1.226"' in pack, "the zip is version 0.1.226")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")
