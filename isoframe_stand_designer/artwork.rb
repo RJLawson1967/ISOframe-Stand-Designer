@@ -417,9 +417,16 @@ module ISOframe
       end
 
       def selected_table_instance(model)
-        model.selection.grep(Sketchup::ComponentInstance).find do |inst|
+        hit = model.selection.grep(Sketchup::ComponentInstance).find do |inst|
           Tables.table_instance?(inst)
         end
+        return hit if hit
+        path = model.active_path
+        return nil unless path
+        path.reverse_each do |ent|
+          return ent if Tables.table_instance?(ent)
+        end
+        nil
       end
 
       def map_table_instance!(table_inst, image_path)
@@ -441,7 +448,10 @@ module ISOframe
         Tables.mark_table_graphic_targets!(defn)
         kind = Attributes.get(table_inst, Constants::KEY_TABLE_KIND, 'keyboard').to_s
         if kind == 'keyboard'
-          faces = Tables.select_keyboard_apron_faces(defn)
+          hit = Tables.find_keyboard_graphic_wrap_with_transform(defn.entities, 0, Tables.identity_transform)
+          wrap = hit && hit[0]
+          prep = wrap && wrap.valid? ? Tables.prepare_graphic_wrap_for_paint!(wrap) : nil
+          faces = prep && prep[:faces] ? prep[:faces] : []
         else
           wrap, _wrap_tr = Tables.ensure_graphic_wrap_target!(defn, table_inst.model)
           prep = wrap && wrap.valid? ? Tables.prepare_graphic_wrap_for_paint!(wrap) : nil

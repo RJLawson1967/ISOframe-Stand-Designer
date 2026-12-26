@@ -32,8 +32,8 @@ leaf = (BASE / "models/universal_door_leaf.obj").read_text()
 handle = (BASE / "models/universal_door_handle.obj").read_text()
 hinge = (BASE / "models/universal_door_hinge.obj").read_text()
 
-check("EXTENSION_VERSION = '0.1.225'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0225" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.226'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0226" in dialog, "dialog key keeps v0201")
 check("products/fabric/universal_door" in main, "the door module is loaded")
 check("run_place_universal_door!" in fabric and "run_fabric_universal_door" in dialog,
       "the panel and Fabric product place the universal door")

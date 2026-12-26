@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.225 storage room without end connecting posts. Source checks."""
+"""v0.1.226 storage room without end connecting posts. Source checks."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -29,8 +29,8 @@ pack = (ROOT / "pack_release_zip.py").read_text()
 
 handle = door.split("def handle_transform")[1].split("def load_obj_defn")[0]
 
-check("EXTENSION_VERSION = '0.1.225'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0225" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.226'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0226" in dialog, "dialog key keeps v0201")
 check("place_connecting_post!" not in room and "Storage Connecting Post" not in room,
       "the storage room does not place connecting posts at either end")
 check("FRAME_MM = 400.0" in room and "RETURN_MM = 900.0" in room,
@@ -49,7 +49,7 @@ check("GRAPHIC_THICKNESS_MM = 2.0" in const, "fabric graphic thickness stays 2 m
 check("18.5 mm left" in geo, "the external-corner overlay stays")
 check("keep_artwork_colour!" in ripple, "Ripple artwork colour stays")
 check("isoFitPanel" in html, "panel resize stays")
-check('version = "0.1.225"' in pack, "the zip is version 0.1.225")
+check('version = "0.1.226"' in pack, "the zip is version 0.1.226")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")

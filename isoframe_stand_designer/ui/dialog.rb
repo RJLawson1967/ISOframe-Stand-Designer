@@ -79,7 +79,7 @@ module ISOframe
       def build_dialog
         dlg = UI::HtmlDialog.new(
           dialog_title: 'ISOframe Stand Designer',
-          preferences_key: 'ISOframeStandDesignerDialog_v0201_v0225',
+          preferences_key: 'ISOframeStandDesignerDialog_v0201_v0226',
           scrollable: true,
           resizable: true,
           width: 248,
