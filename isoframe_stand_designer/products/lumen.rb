@@ -45,7 +45,68 @@ module ISOframe
           input = UI.inputbox(['Join type'], [labels.first], [labels.join('|')], 'Lumen Join')
           return nil unless input && input[0]
           pair = JOIN_TYPE_LABELS.find { |_, lab| lab == input[0].to_s }
-          Geometry.normalize_join_type(pair ? pair[0] : 'straight')
+          return nil unless pair
+          key = pair[0].to_s
+          return Constants::JOIN_TYPE_INTERNAL_90 if key == 'internal_90'
+          return Constants::JOIN_TYPE_STRAIGHT if key == 'straight'
+          nil
+        end
+
+        # Join every selected group onto the others. Existing joins stay.
+        # Straight or Internal 90 only. The largest group stays put.
+        def join_selected_groups!(walls, join_type)
+          type = join_type == Constants::JOIN_TYPE_INTERNAL_90 ? Constants::JOIN_TYPE_INTERNAL_90 : Constants::JOIN_TYPE_STRAIGHT
+          model = Sketchup.active_model
+          selected = walls.select { |w| Geometry.entity_alive?(w) && Geometry.lumen_module?(w) }
+          return Chains.fail_with('Select Lumen modules first.') if selected.size < 2
+          graph = Chains.build_graph(model)
+          units = Chains.ordered_units(graph, selected)
+          return Chains.fail_with('The selected modules are already one connected group.') if units.size < 2
+          anchor = units.each_index.max_by { |i| [units[i].size, -i] }
+          merged = units[anchor].dup
+          order = ((anchor - 1).downto(0).to_a) + ((anchor + 1)...units.size).to_a
+          joined = 0
+          order.each do |i|
+            graph = Chains.build_graph(model)
+            pair = Chains.best_pair(graph, merged, units[i])
+            unless pair
+              return Chains.fail_with('Could not line these modules up: no free ends that match. ' \
+                                     'A group may be closed into a loop.')
+            end
+            wa, ea, wb, = pair
+            res = Chains.join!(wa, wb, join_type: type, end_a: ea, allow_swap: false)
+            return false unless res
+            merged.concat(units[i])
+            joined += 1
+          end
+          joined
+        end
+
+        def run_multi_join!(walls, join_type)
+          model = Sketchup.active_model
+          label = join_type == Constants::JOIN_TYPE_INTERNAL_90 ? 'Internal 90' : 'Straight'
+          model.start_operation("Lumen Join #{label} (#{walls.size} modules)", true)
+          begin
+            n = join_type == Constants::JOIN_TYPE_STRAIGHT ? Chains.join_selected_straight!(model, walls) : join_selected_groups!(walls, join_type)
+            unless n
+              model.abort_operation
+              UI.messagebox(Chains.failure_message)
+              return false
+            end
+            Feet.refresh_all!(model)
+            Sketchup.status_text =
+              "Lumen Join: #{n + 1} groups joined (#{label}). Earlier joins stay. Undo is one step."
+            model.commit_operation
+            true
+          rescue StandardError => e
+            begin
+              model.abort_operation
+            rescue StandardError
+              nil
+            end
+            UI.messagebox("Lumen Join failed:\n#{e.message}")
+            false
+          end
         end
 
         def run_feet!
@@ -66,10 +127,11 @@ module ISOframe
             return false
           end
           walls = FrameSize.lumen_walls_in_selection
-          # 3 or more modules selected: Straight only, snapped end to end in one line.
-          return Chains.run_multi_join!(walls) if walls.size >= 3
           join_type = prompt_join_type!
           return false unless join_type
+          # Any number of modules. Ask Straight or Internal 90 first, then join
+          # the groups. A join already made stays when the next module is added.
+          return run_multi_join!(walls, join_type) if walls.size >= 3
           if walls.size >= 2
             Sketchup.active_model.select_tool(
               JoinTool.new(join_type: join_type, preset_walls: walls.take(2))

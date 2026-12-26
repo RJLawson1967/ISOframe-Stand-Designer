@@ -29,6 +29,7 @@ module ISOframe
           return false unless License.require_active!
           model = Sketchup.active_model
           walls = selected(model, product)
+          walls = expand_lumen_run(model, walls) if product.to_sym == :lumen
           if walls.empty?
             UI.messagebox(empty_message(product, side))
             return false
@@ -152,6 +153,9 @@ module ISOframe
             UI.messagebox('Select the Lumen modules or Fabric walls, then choose Clear Artwork.')
             return false
           end
+          lumens = walls.select { |w| lumen?(w) }
+          fabrics = walls.reject { |w| lumen?(w) }
+          walls = expand_lumen_run(model, lumens) + fabrics
           with_operation(model, 'Clear Artwork') do
             n = clear!(walls)
             if n.zero?
@@ -187,8 +191,62 @@ module ISOframe
 
         def order_walls(walls)
           return walls if walls.size < 2
+          chained = order_lumen_chain(walls)
+          return chained if chained
           right = ::ISOframe::StandDesigner::Geometry.graphic_front_right_vector(walls.first)
           walls.sort_by { |w| plan_dot(w.transformation.origin, right) }
+        end
+
+        # A joined Lumen run is one wall. Selecting any module of that run
+        # paints the whole run once.
+        def expand_lumen_run(model, walls)
+          return walls if walls.nil? || walls.empty?
+          return walls unless defined?(Products::Lumen::Chains)
+          graph = Products::Lumen::Chains.build_graph(model)
+          out = []
+          seen = {}
+          walls.each do |wall|
+            next unless lumen?(wall)
+            Products::Lumen::Chains.component(graph, wall).each do |mod|
+              next if seen[mod.entityID]
+              seen[mod.entityID] = true
+              out << mod
+            end
+          end
+          out.empty? ? walls : out
+        rescue StandardError
+          walls
+        end
+
+        # Walk the joined run from one free end so the picture continues
+        # across a straight join or an Internal 90. Unjoined modules keep
+        # the viewer-left to viewer-right order.
+        def order_lumen_chain(walls)
+          return nil unless walls.all? { |w| lumen?(w) }
+          return nil unless defined?(Products::Lumen::Chains)
+          model = walls.first.model
+          graph = Products::Lumen::Chains.build_graph(model)
+          group = Products::Lumen::Chains.component(graph, walls.first)
+          ids = walls.map(&:entityID)
+          return nil unless walls.all? { |w| group.any? { |g| g.entityID == w.entityID } }
+          return nil unless group.size == walls.size && walls.size > 1
+          start = walls.find { |w| Products::Lumen::Chains.free_ends(graph, [w]).any? } || walls.first
+          ordered = [start]
+          seen = { start.entityID => true }
+          cur = start
+          loop do
+            edge = graph[:adj][cur.entityID].find do |e|
+              other = Products::Lumen::Chains.other_wall(e, cur)
+              ids.include?(other.entityID) && !seen[other.entityID]
+            end
+            break unless edge
+            cur = Products::Lumen::Chains.other_wall(edge, cur)
+            seen[cur.entityID] = true
+            ordered << cur
+          end
+          ordered.size == walls.size ? ordered : nil
+        rescue StandardError
+          nil
         end
 
         def viewer_right_is_positive_x?(inst)

@@ -89,6 +89,7 @@ module ISOframe
 
     unless file_loaded?(__FILE__)
       load_files!
+      require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')
       AppMenu.install!
       Constraints.install!
       file_loaded(__FILE__)
