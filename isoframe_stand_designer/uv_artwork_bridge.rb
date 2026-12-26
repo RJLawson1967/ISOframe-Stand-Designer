@@ -487,7 +487,9 @@ module ISOframe::StandDesigner
       fail_with('Select a Lumen wall.') if ordered.empty?
       ordered.each { |inst| lumen_unique!(inst, side) }
       ordered = sheet.order_walls(ordered)
-      mat = uv_colour_material(ordered.first.model, path)
+      # Same material load as Wave. Do not set the colour after the texture,
+      # or SketchUp colourises the picture and washes it pale.
+      mat = uv_material(ordered.first.model, path)
       lengths = ordered.map { |inst| lumen_graphic_length(inst, side) }
       total = lengths.sum
       total = 1.0 if total <= 1e-9
@@ -534,7 +536,9 @@ module ISOframe::StandDesigner
         Products::Ripple.unique_nested!(inst.definition)
       end
       ordered = ripple_chain_order(ordered)
-      mat = uv_colour_material(ordered.first.model, path)
+      # Same material load as Wave. Do not set the colour after the texture,
+      # or SketchUp colourises the picture and washes it pale.
+      mat = uv_material(ordered.first.model, path)
       lengths = ordered.map { |inst| ripple_surface_length(inst) }
       total = lengths.sum
       total = 1.0 if total <= 1e-9
@@ -565,16 +569,6 @@ module ISOframe::StandDesigner
       true
     rescue StandardError
       nil
-    end
-
-    def uv_colour_material(model, path)
-      mat = uv_material(model, path)
-      begin
-        mat.color = Sketchup::Color.new(255, 255, 255) if mat.respond_to?(:color=)
-      rescue StandardError
-        nil
-      end
-      mat
     end
 
     def uv_face_points(face)
