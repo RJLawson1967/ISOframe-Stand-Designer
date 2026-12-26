@@ -693,16 +693,8 @@ module ISOframe
             ph = view.pick_helper
             return unless ph
             ph.do_pick(x, y)
-            inst = nil
-            ph.count.times do |i|
-              path = ph.path_at(i)
-              next unless path
-              found = path.reverse.find { |ent| Counter.counter_instance?(ent) }
-              if found
-                inst = found
-                break
-              end
-            end
+            hit = graphic_hit(ph)
+            inst = hit && hit[:counter]
             unless inst
               UI.messagebox('Click a face on a Fabric counter.')
               return
@@ -712,46 +704,83 @@ module ISOframe
             begin
               unique_counter!(inst)
               ph.do_pick(x, y)
-              face = ph.picked_face
-              unless face && face.valid?
-                raise 'Click a face on the counter.'
-              end
-              graphic = nil
-              side = nil
-              graphic_tr = nil
-              ph.count.times do |i|
-                path = ph.path_at(i)
-                next unless path
-                path.reverse_each do |ent|
-                  found = Counter.graphic_side_of(ent)
-                  next unless found
-                  graphic = ent
-                  side = found
-                  graphic_tr = ph.transformation_at(i)
-                  break
-                end
-                break if graphic
-              end
-              unless graphic && side
+              hit = graphic_hit(ph)
+              unless hit && hit[:face] && hit[:graphic] && hit[:side]
                 raise 'Click the Front Graphic, the Left Graphic, or the Right Graphic.'
               end
-              unless face_belongs_to?(face, graphic)
-                raise 'Click the Front Graphic, the Left Graphic, or the Right Graphic.'
-              end
-              paint_face!(model, face, @path, graphic, graphic_tr)
+              paint_face!(model, hit[:face], @path, hit[:graphic], hit[:transform])
               model.commit_operation
-              Sketchup.status_text = "Painted the #{Counter.graphic_name_for(side)}."
+              Sketchup.status_text = "Painted the #{Counter.graphic_name_for(hit[:side])}."
             rescue StandardError => e
               model.abort_operation
               UI.messagebox("Counter artwork failed:\n#{e.message}")
             end
           end
 
+          # PickHelper path_at is [counter, body, graphic, face]. The face's
+          # parent is the graphic definition, not that definition's entities.
+          def pick_path(ph, index)
+            raw = ph.path_at(index)
+            return [] unless raw
+            raw.respond_to?(:to_a) ? raw.to_a : Array(raw)
+          rescue StandardError
+            []
+          end
+
+          def graphic_hit(ph)
+            return nil unless ph
+            body = nil
+            ph.count.times do |i|
+              path = pick_path(ph, i)
+              next if path.empty?
+              counter = path.reverse.find { |ent| Counter.counter_instance?(ent) }
+              body ||= counter
+              face = path.reverse.find { |ent| ent.is_a?(Sketchup::Face) }
+              face ||= ph.leaf_at(i) if ph.respond_to?(:leaf_at)
+              next unless face && face.is_a?(Sketchup::Face) && face.valid?
+              graphic = path.reverse.find { |ent| Counter.graphic_side_of(ent) }
+              graphic ||= graphic_from_face(face, counter)
+              next unless graphic
+              side = Counter.graphic_side_of(graphic)
+              next unless side && face_belongs_to?(face, graphic)
+              return {
+                counter: counter,
+                face: face,
+                graphic: graphic,
+                side: side,
+                transform: ph.transformation_at(i)
+              }
+            end
+            body ? { counter: body } : nil
+          end
+
+          def graphic_from_face(face, counter)
+            return nil unless face && counter
+            owner = face.parent
+            return nil unless owner && owner.respond_to?(:instances)
+            owner.instances.find do |inst|
+              inst && inst.valid? && Counter.graphic_side_of(inst) &&
+                instance_inside?(inst, counter)
+            end
+          rescue StandardError
+            nil
+          end
+
+          def instance_inside?(inst, counter)
+            return true if inst == counter
+            defn = inst.parent
+            return false unless defn && defn.respond_to?(:instances)
+            defn.instances.any? { |parent| parent && parent.valid? && instance_inside?(parent, counter) }
+          rescue StandardError
+            false
+          end
+
           def face_belongs_to?(face, graphic)
             return false unless face && graphic && face.respond_to?(:parent)
             owner = face.parent
+            return true if graphic.respond_to?(:definition) && owner == graphic.definition
             return true if graphic.respond_to?(:definition) && graphic.definition && owner == graphic.definition.entities
-            owner == graphic.entities if graphic.respond_to?(:entities)
+            graphic.respond_to?(:entities) && owner == graphic
           rescue StandardError
             false
           end
@@ -829,9 +858,30 @@ module ISOframe
             bl = samples.min_by { |s| s[:u] + s[:v] }
             br = samples.max_by { |s| s[:u] - s[:v] }
             tl = samples.max_by { |s| s[:v] - s[:u] }
-            pins = [bl, br, tl].flat_map { |s| [s[:point], Geom::Point3d.new(s[:u], s[:v], 0)] }
-            face.position_material(mat, pins, true)
-            face.position_material(mat, pins, false)
+            pins = [bl, br, tl].flat_map { |s| [s[:point], Geom::Point3d.new(s[:u], s[:v], 1)] }
+            states = []
+            if face.respond_to?(:edges)
+              face.edges.each do |edge|
+                next unless edge && edge.valid?
+                states << [edge, edge.soft?, edge.smooth?, edge.hidden?]
+                edge.soft = false
+                edge.smooth = false
+                edge.hidden = false
+              end
+            end
+            begin
+              face.position_material(mat, pins, true)
+              face.position_material(mat, pins, false)
+            ensure
+              states.each do |edge, soft, smooth, hidden|
+                next unless edge && edge.valid?
+                edge.soft = soft
+                edge.smooth = smooth
+                edge.hidden = hidden
+              rescue StandardError
+                nil
+              end
+            end
           end
         end
       end

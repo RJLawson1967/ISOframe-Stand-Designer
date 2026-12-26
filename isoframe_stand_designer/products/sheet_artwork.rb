@@ -69,9 +69,11 @@ module ISOframe
 
         def paint!(walls, side, material)
           rows = plan(walls, side)
+          # Unique every module before any face is painted. Painting a shared
+          # definition first leaves the first placed module on the full image.
+          rows.each { |row| unique!(row[:wall]) }
           rows.each do |row|
             wall = row[:wall]
-            unique!(wall)
             use = effective_side(wall, side)
             next unless ensure_sheet!(wall, use)
             Attributes.set(wall, KEY_U0, format('%.6f', row[:u0]))
@@ -189,9 +191,17 @@ module ISOframe
 
         def selected(model, product)
           return [] unless model && model.respond_to?(:selection)
-          model.selection.grep(Sketchup::ComponentInstance).select do |ent|
+          found = model.selection.grep(Sketchup::ComponentInstance).select do |ent|
             product.to_sym == :lumen ? lumen?(ent) : fabric?(ent)
           end
+          path = model.respond_to?(:active_path) ? model.active_path : nil
+          if path
+            path.each do |ent|
+              next unless ent.is_a?(Sketchup::ComponentInstance)
+              found << ent if product.to_sym == :lumen ? lumen?(ent) : fabric?(ent)
+            end
+          end
+          found.uniq
         end
 
         def order_walls(walls)
@@ -206,13 +216,13 @@ module ISOframe
         # paints the whole run once.
         def expand_lumen_run(model, walls)
           return walls if walls.nil? || walls.empty?
-          return walls unless defined?(Products::Lumen::Chains)
-          graph = Products::Lumen::Chains.build_graph(model)
+          pool = lumen_modules_in_model(model)
           out = []
           seen = {}
           walls.each do |wall|
             next unless lumen?(wall)
-            Products::Lumen::Chains.component(graph, wall).each do |mod|
+            component = lumen_component(model, wall, pool)
+            component.each do |mod|
               next if seen[mod.entityID]
               seen[mod.entityID] = true
               out << mod
@@ -221,6 +231,88 @@ module ISOframe
           out.empty? ? walls : out
         rescue StandardError
           walls
+        end
+
+        def lumen_modules_in_model(model)
+          found = []
+          lists = []
+          lists << model.entities if model.respond_to?(:entities)
+          lists << model.active_entities if model.respond_to?(:active_entities)
+          lists.compact.uniq.each do |ents|
+            ents.grep(Sketchup::ComponentInstance).each do |ent|
+              found << ent if lumen?(ent)
+            end
+          end
+          if defined?(Products::Lumen::Geometry)
+            Products::Lumen::Geometry.lumen_instances(model).each do |ent|
+              found << ent if lumen?(ent)
+            end
+          end
+          found.uniq
+        rescue StandardError
+          []
+        end
+
+        # The join graph can miss the first placed module on the first paint.
+        # Grow the run across touching tips and recorded Internal 90 posts too.
+        def lumen_component(model, start, pool)
+          graph = defined?(Products::Lumen::Chains) ? Products::Lumen::Chains.build_graph(model) : nil
+          seen = { start.entityID => start }
+          queue = [start]
+          until queue.empty?
+            cur = queue.shift
+            neighbors = []
+            if graph
+              Array(graph[:adj][cur.entityID]).each do |edge|
+                neighbors << Products::Lumen::Chains.other_wall(edge, cur)
+              end
+            end
+            pool.each do |other|
+              next if seen[other.entityID]
+              neighbors << other if lumen_linked?(model, cur, other)
+            end
+            neighbors.each do |other|
+              next unless other && other.valid? && !seen[other.entityID]
+              seen[other.entityID] = other
+              queue << other
+            end
+          end
+          seen.values
+        end
+
+        def lumen_linked?(model, a, b)
+          return false unless a && b && a.entityID != b.entityID
+          return true if lumen_tips_touch?(a, b)
+          lumen_join_record?(model, a, b)
+        rescue StandardError
+          false
+        end
+
+        def lumen_tips_touch?(a, b)
+          geo = Products::Lumen::Geometry
+          tol = Products::Lumen::Constants::SNAP_OCCUPIED_TOL_MM.mm
+          %i[left right].each do |ea|
+            ta = geo.tip_world_for_end(a, ea)
+            %i[left right].each do |eb|
+              return true if geo.plan_distance(ta, geo.tip_world_for_end(b, eb)) <= tol
+            end
+          end
+          false
+        end
+
+        def lumen_join_record?(model, a, b)
+          geo = Products::Lumen::Geometry
+          pa = geo.persistent_id_str(a)
+          pb = geo.persistent_id_str(b)
+          return false if pa.empty? || pb.empty?
+          geo.lumen_instances(model).any? do |ent|
+            next false unless geo.lumen_join?(ent)
+            ids = [
+              Attributes.get(ent, Products::Lumen::Constants::KEY_JOIN_WALL_A_PID, '').to_s,
+              Attributes.get(ent, Products::Lumen::Constants::KEY_JOIN_WALL_B_PID, '').to_s
+            ]
+            ids.include?(pa) && ids.include?(pb)
+          end
         end
 
         # Walk the joined run from one free end so the picture continues
@@ -531,9 +623,32 @@ module ISOframe
           pins = [bl, br, tl].flat_map do |sample|
             [sample[:point], Geom::Point3d.new(sample[:u], sample[:v], 0)]
           end
-          face.position_material(material, pins, front_of_face)
+          pin_lumen_face!(face, material, pins, front_of_face)
         rescue StandardError
           nil
+        end
+
+        def pin_lumen_face!(face, material, pins, front_of_face)
+          states = []
+          if face.respond_to?(:edges)
+            face.edges.each do |edge|
+              next unless edge && edge.valid?
+              states << [edge, edge.soft?, edge.smooth?]
+              edge.soft = false
+              edge.smooth = false
+            end
+          end
+          ok = face.position_material(material, pins, front_of_face)
+          ok = face.position_material(material, pins, front_of_face) if ok == false
+          ok
+        ensure
+          Array(states).each do |edge, soft, smooth|
+            next unless edge && edge.valid?
+            edge.soft = soft
+            edge.smooth = smooth
+          rescue StandardError
+            nil
+          end
         end
 
         # One outward face. The reverse stays plain, so the graphic does not show through.
