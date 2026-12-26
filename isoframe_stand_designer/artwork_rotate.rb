@@ -2,6 +2,8 @@
 # Rotate artwork 90 degrees clockwise on a highlighted graphic.
 # Loaded after the UV kit so a later rebuild can put the turn back.
 # The kit paint path itself is not changed.
+# A highlighted face, table, counter, or wall is enough. Joined Wave and
+# Lumen faces turn as one continuous wall.
 
 module ISOframe
   module StandDesigner
@@ -21,8 +23,11 @@ module ISOframe
         model.start_operation('Rotate artwork', true)
         begin
           turned = 0
+          seen = {}
           targets.each do |inst|
-            turned += 1 if rotate_instance!(inst)
+            hosts = expand_joined(inst).select { |host| host && host.valid? && !seen[host.entityID] }
+            hosts.each { |host| seen[host.entityID] = true }
+            turned += rotate_run!(hosts)
           end
           model.commit_operation
           if turned <= 0
@@ -43,16 +48,15 @@ module ISOframe
         found = []
         if model.respond_to?(:selection)
           model.selection.each do |ent|
-            inst = graphic_instance(ent)
-            found << inst if inst
+            found.concat(hosts_for(ent, model))
           end
         end
         path = model.respond_to?(:active_path) ? model.active_path : nil
         if path
           path.reverse_each do |ent|
-            inst = graphic_instance(ent)
-            if inst
-              found << inst
+            hosts = hosts_for(ent, model)
+            unless hosts.empty?
+              found.concat(hosts)
               break
             end
           end
@@ -62,9 +66,29 @@ module ISOframe
         []
       end
 
-      def graphic_instance(ent)
-        return nil unless ent && ent.valid?
-        return ent if ent.is_a?(Sketchup::ComponentInstance) && artwork_host?(ent)
+      def hosts_for(ent, model)
+        return [] unless ent && ent.valid?
+        return [ent] if ent.is_a?(Sketchup::ComponentInstance) && artwork_host?(ent)
+        parent = parent_host(ent, model)
+        parent ? [parent] : []
+      end
+
+      def parent_host(ent, model)
+        path = model.respond_to?(:active_path) ? model.active_path : nil
+        if path
+          path.reverse_each do |item|
+            return item if item.is_a?(Sketchup::ComponentInstance) && artwork_host?(item)
+          end
+        end
+        return nil unless ent.respond_to?(:parent)
+        owner = ent.parent
+        if owner.respond_to?(:instances)
+          owner.instances.each do |inst|
+            return inst if inst && inst.valid? && artwork_host?(inst)
+          end
+        end
+        nil
+      rescue StandardError
         nil
       end
 
@@ -82,24 +106,93 @@ module ISOframe
         false
       end
 
+      def expand_joined(inst)
+        return [] unless inst && inst.valid?
+        if Artwork.wave_module?(inst) && defined?(WallGraph)
+          wall = Attributes.get(inst, Constants::KEY_WALL).to_s
+          mods = wall.empty? ? [] : WallGraph.modules_on_wall(inst.model, wall)
+          return mods unless mods.empty?
+        end
+        if defined?(Products::SheetArtwork) && Products::SheetArtwork.lumen?(inst)
+          return Products::SheetArtwork.expand_lumen_run(inst.model, [inst])
+        end
+        [inst]
+      rescue StandardError
+        [inst]
+      end
+
+      # One click turns the whole joined run. Each face is not turned on its own.
+      def rotate_run!(hosts)
+        hosts = Array(hosts).select { |host| host && host.valid? }
+        return 0 if hosts.empty?
+        hosts.each { |host| Artwork.unique_artwork_tree!(host) }
+        faces = hosts.flat_map { |host| artwork_faces_with_transform(host) }
+        return 0 if faces.empty?
+        bounds = run_uv_bounds(faces)
+        return 0 unless bounds
+        turned = 0
+        faces.each do |face, tr|
+          turned += 1 if rotate_face_clockwise!(face, tr, bounds)
+        end
+        return 0 if turned <= 0
+        hosts.each do |host|
+          turns = Attributes.get(host, KEY_TURNS, '0').to_i
+          Attributes.set(host, KEY_TURNS, ((turns + 1) % 4).to_s)
+        end
+        hosts.size
+      end
+
+      def artwork_faces_with_transform(inst, tr = nil, depth = 0)
+        return [] if inst.nil? || depth > 16
+        tr ||= Geom::Transformation.new
+        ents = if inst.is_a?(Sketchup::Group)
+                 inst.entities
+               elsif inst.respond_to?(:definition) && inst.definition
+                 inst.definition.entities
+               end
+        return [] unless ents
+        found = []
+        ents.each do |ent|
+          next unless ent && ent.valid?
+          if ent.is_a?(Sketchup::Face)
+            found << [ent, tr] if artwork_face?(ent)
+          elsif ent.is_a?(Sketchup::Group) || ent.is_a?(Sketchup::ComponentInstance)
+            found.concat(artwork_faces_with_transform(ent, tr * ent.transformation, depth + 1))
+          end
+        end
+        found
+      rescue StandardError
+        []
+      end
+
       def rotate_instance!(inst)
         return false unless inst && inst.valid?
         Artwork.unique_artwork_tree!(inst)
         faces = artwork_faces(inst)
         return false if faces.empty?
-        faces.each { |face| rotate_face_clockwise!(face) }
+        turned = 0
+        faces.each { |face| turned += 1 if rotate_face_clockwise!(face) }
+        return false if turned <= 0
         turns = Attributes.get(inst, KEY_TURNS, '0').to_i
         Attributes.set(inst, KEY_TURNS, ((turns + 1) % 4).to_s)
         true
       end
 
+      # After a rebuild, turn this graphic again. A joined wall uses the
+      # whole run's UV bounds, and only this module's faces are turned, so
+      # each module in the run puts its own share back once.
       def reapply_turns!(inst)
         return unless inst && inst.valid?
         turns = Attributes.get(inst, KEY_TURNS, '0').to_i % 4
         return if turns <= 0
-        Artwork.unique_artwork_tree!(inst)
-        artwork_faces(inst).each do |face|
-          turns.times { rotate_face_clockwise!(face) }
+        hosts = expand_joined(inst).select { |host| host && host.valid? }
+        hosts = [inst] if hosts.empty?
+        hosts.each { |host| Artwork.unique_artwork_tree!(host) }
+        run_faces = hosts.flat_map { |host| artwork_faces_with_transform(host) }
+        bounds = run_uv_bounds(run_faces)
+        return unless bounds
+        artwork_faces_with_transform(inst).each do |face, tr|
+          turns.times { rotate_face_clockwise!(face, tr, bounds) }
         end
       rescue StandardError
         nil
@@ -107,17 +200,50 @@ module ISOframe
 
       def artwork_faces(inst)
         Artwork.collect_faces_deep(inst.definition, 0).select do |face|
-          face && face.valid? && Artwork.plugin_artwork_face?(face)
+          face && face.valid? && artwork_face?(face)
         end
       rescue StandardError
         []
       end
 
+      def artwork_face?(face)
+        return true if Artwork.plugin_artwork_face?(face)
+        textured?(face.material) || textured?(face.back_material)
+      rescue StandardError
+        false
+      end
+
       # Clockwise as seen on the face: the picture's top edge moves to the right.
-      def rotate_face_clockwise!(face)
+      def run_uv_bounds(faces)
+        us = []
+        vs = []
+        faces.each do |face, _tr|
+          [true, false].each do |front|
+            mat = front ? face.material : face.back_material
+            next unless textured?(mat)
+            next unless face.respond_to?(:get_UVHelper)
+            helper = face.get_UVHelper(front, !front)
+            face_points(face).each do |point|
+              uvq = front ? helper.get_front_UVQ(point) : helper.get_back_UVQ(point)
+              q = uvq.q.to_f
+              q = 1.0 if q.abs < 1.0e-12
+              us << uvq.u.to_f / q
+              vs << uvq.v.to_f / q
+            end
+          end
+        end
+        return nil if us.empty?
+        bounds = [us.min, us.max, vs.min, vs.max]
+        return nil if (bounds[1] - bounds[0]).abs < 1.0e-9 || (bounds[3] - bounds[2]).abs < 1.0e-9
+        bounds
+      rescue StandardError
+        nil
+      end
+
+      def rotate_face_clockwise!(face, tr = nil, bounds = nil)
         rotated = false
-        rotated = rotate_side!(face, true) || rotated if textured?(face.material)
-        rotated = rotate_side!(face, false) || rotated if textured?(face.back_material)
+        rotated = rotate_side!(face, true, tr, bounds) || rotated if textured?(face.material)
+        rotated = rotate_side!(face, false, tr, bounds) || rotated if textured?(face.back_material)
         rotated
       end
 
@@ -127,7 +253,7 @@ module ISOframe
         false
       end
 
-      def rotate_side!(face, front)
+      def rotate_side!(face, front, tr = nil, bounds = nil)
         return false unless face.respond_to?(:get_UVHelper) && face.respond_to?(:position_material)
         mat = front ? face.material : face.back_material
         return false unless textured?(mat)
@@ -138,18 +264,19 @@ module ISOframe
           uvq = front ? helper.get_front_UVQ(point) : helper.get_back_UVQ(point)
           q = uvq.q.to_f
           q = 1.0 if q.abs < 1.0e-12
-          { point: point, u: uvq.u.to_f / q, v: uvq.v.to_f / q }
+          world = tr ? point.transform(tr) : point
+          { point: point, world: world, u: uvq.u.to_f / q, v: uvq.v.to_f / q }
         end
         us = samples.map { |sample| sample[:u] }
         vs = samples.map { |sample| sample[:v] }
-        umin, umax = us.min, us.max
-        vmin, vmax = vs.min, vs.max
+        umin, umax, vmin, vmax = bounds || [us.min, us.max, vs.min, vs.max]
         return false if (umax - umin).abs < 1.0e-9 || (vmax - vmin).abs < 1.0e-9
         samples.each do |sample|
           u = sample[:u]
           v = sample[:v]
-          sample[:u] = umin + ((v - vmin) / (vmax - vmin)) * (umax - umin)
-          sample[:v] = vmax - ((u - umin) / (umax - umin)) * (vmax - vmin)
+          # Clockwise: the top of the picture moves to the right.
+          sample[:u] = umin + ((vmax - v) / (vmax - vmin)) * (umax - umin)
+          sample[:v] = vmin + ((u - umin) / (umax - umin)) * (vmax - vmin)
         end
         bl = samples.min_by { |sample| sample[:point].x.to_f + sample[:point].y.to_f + sample[:point].z.to_f }
         br = samples.max_by { |sample| sample[:point].x.to_f - sample[:point].z.to_f }

@@ -23,7 +23,7 @@ module ISOframe
           KEY_SIZE = 'fabric_counter_size'
           KEY_VARIANT = 'fabric_counter_variant'
 
-          DEFN_VERSION = 'v163'
+          DEFN_VERSION = 'v228'
           DEFAULT_SIZE = 'medium'
           DEFAULT_VARIANT = 'plain'
 
@@ -49,7 +49,7 @@ module ISOframe
             'plain' => {
               label: 'No shelf',
               skp: {
-                'small' => '500mm counter without self.skp',
+                'small' => '500mm counter without shelf.skp',
                 'medium' => '800mm counter without shelf.skp',
                 'large' => '1000mm counter without shelf.skp'
               }
@@ -358,34 +358,41 @@ module ISOframe
             run_artwork_side!('front')
           end
 
-          # side: front, right, or left. Left and right are from the front.
-          # The counter cannot be painted by clicking one face.
+          GRAPHIC_NAMES = {
+            'front' => 'Front Graphic',
+            'left' => 'Left Graphic',
+            'right' => 'Right Graphic'
+          }.freeze
+
+          # Choose the picture, then click the Front Graphic, Left Graphic,
+          # or Right Graphic face. Only that face is painted.
           def run_artwork_side!(side)
             return false unless License.require_active!
-            model = Sketchup.active_model
-            counter = selected_counter(model)
-            unless counter
-              UI.messagebox('Select a Fabric counter, then apply artwork to the front, the right-hand side, or the left-hand side.')
-              return false
-            end
             path = UI.openpanel('Choose counter artwork image', '', IMAGE_FILTER)
             return false if path.nil? || path.to_s.strip.empty?
-            model.start_operation('Counter Artwork', true)
-            begin
-              n = paint_side!(counter, side, path)
-              if n.to_i < 1
-                model.abort_operation
-                UI.messagebox('That side of the counter has no face to paint.')
-                return false
-              end
-              model.commit_operation
-              Sketchup.status_text = "Painted the #{side_label(side)} of the counter."
-              true
-            rescue StandardError => e
-              model.abort_operation
-              UI.messagebox("Counter artwork failed:\n#{e.message}")
-              false
+            Sketchup.active_model.select_tool(FacePaintTool.new(path, side))
+            true
+          end
+
+          def graphic_name_for(side)
+            GRAPHIC_NAMES[side.to_s]
+          end
+
+          def graphic_label(ent)
+            return '' unless ent
+            label = ent.respond_to?(:name) ? ent.name.to_s : ''
+            if ent.respond_to?(:definition) && ent.definition
+              label = "#{label} #{ent.definition.name}"
             end
+            label
+          end
+
+          def graphic_side_of(ent)
+            label = graphic_label(ent)
+            return 'front' if label =~ /front\s*graphic/i
+            return 'left' if label =~ /left\s*graphic/i
+            return 'right' if label =~ /right\s*graphic/i
+            nil
           end
 
           def side_label(side)
@@ -398,7 +405,12 @@ module ISOframe
 
           def selected_counter(model)
             return nil unless model && model.respond_to?(:selection)
-            model.selection.grep(Sketchup::ComponentInstance).find { |e| counter_instance?(e) }
+            hit = model.selection.grep(Sketchup::ComponentInstance).find { |e| counter_instance?(e) }
+            return hit if hit
+            path = model.respond_to?(:active_path) ? model.active_path : nil
+            return nil unless path
+            path.reverse_each { |ent| return ent if counter_instance?(ent) }
+            nil
           rescue StandardError
             nil
           end
@@ -659,12 +671,14 @@ module ISOframe
 
         # Click one face on a placed Fabric counter. That face takes the picture.
         class FacePaintTool
-          def initialize(path)
+          def initialize(path, side = nil)
             @path = path.to_s
+            @side = side.to_s
           end
 
           def activate
-            Sketchup.status_text = 'Fabric counter: click the one face to paint. Esc cancels.'
+            Sketchup.status_text =
+              'Fabric counter: click the Front Graphic, Left Graphic, or Right Graphic. Esc cancels.'
           end
 
           def deactivate(view)
@@ -702,13 +716,44 @@ module ISOframe
               unless face && face.valid?
                 raise 'Click a face on the counter.'
               end
-              paint_face!(model, face, @path)
+              graphic = nil
+              side = nil
+              graphic_tr = nil
+              ph.count.times do |i|
+                path = ph.path_at(i)
+                next unless path
+                path.reverse_each do |ent|
+                  found = Counter.graphic_side_of(ent)
+                  next unless found
+                  graphic = ent
+                  side = found
+                  graphic_tr = ph.transformation_at(i)
+                  break
+                end
+                break if graphic
+              end
+              unless graphic && side
+                raise 'Click the Front Graphic, the Left Graphic, or the Right Graphic.'
+              end
+              unless face_belongs_to?(face, graphic)
+                raise 'Click the Front Graphic, the Left Graphic, or the Right Graphic.'
+              end
+              paint_face!(model, face, @path, graphic, graphic_tr)
               model.commit_operation
-              Sketchup.status_text = 'Painted that one face.'
+              Sketchup.status_text = "Painted the #{Counter.graphic_name_for(side)}."
             rescue StandardError => e
               model.abort_operation
               UI.messagebox("Counter artwork failed:\n#{e.message}")
             end
+          end
+
+          def face_belongs_to?(face, graphic)
+            return false unless face && graphic && face.respond_to?(:parent)
+            owner = face.parent
+            return true if graphic.respond_to?(:definition) && graphic.definition && owner == graphic.definition.entities
+            owner == graphic.entities if graphic.respond_to?(:entities)
+          rescue StandardError
+            false
           end
 
           def unique_counter!(inst)
@@ -730,12 +775,63 @@ module ISOframe
             walk.call(inst.definition)
           end
 
-          def paint_face!(model, face, path)
-            name = "ISOframe Fabric Counter Face #{face.entityID}"
+          def paint_face!(model, face, path, graphic, graphic_tr = nil)
+            name = "ISOframe Fabric Counter #{graphic.definition.name} #{face.entityID}"
             mat = model.materials[name] || model.materials.add(name)
-            mat.texture = path
+            load_path = path
+            if defined?(SheetArtwork)
+              load_path = SheetArtwork.safe_image_path(SheetArtwork.normalize_image_path(path)) || path
+              unless SheetArtwork.attach_texture!(mat, load_path)
+                raise 'SketchUp could not load that image.'
+              end
+            else
+              mat.texture = load_path
+            end
+            raise 'SketchUp could not load that image.' unless mat.texture
             face.material = mat
             face.back_material = mat
+            map_graphic_face!(face, mat, graphic_tr)
+          end
+
+          # Stretch the picture across the clicked graphic face. U runs across
+          # the face and V runs up it. The picture is not turned.
+          def map_graphic_face!(face, mat, graphic_tr = nil)
+            return unless face.respond_to?(:position_material)
+            pts = Counter.face_points_local(face)
+            return if pts.size < 3
+            tr = graphic_tr || Geom::Transformation.new
+            world = pts.map { |p| p.transform(tr) }
+            normal = face.normal
+            world_n = Geom::Vector3d.new(
+              tr.xaxis.x * normal.x + tr.yaxis.x * normal.y + tr.zaxis.x * normal.z,
+              tr.xaxis.y * normal.x + tr.yaxis.y * normal.y + tr.zaxis.y * normal.z,
+              tr.xaxis.z * normal.x + tr.yaxis.z * normal.y + tr.zaxis.z * normal.z
+            )
+            up = Geom::Vector3d.new(0, 0, 1)
+            across = world_n.cross(up)
+            if across.length < 1.0e-6
+              across = Geom::Vector3d.new(1, 0, 0)
+            else
+              across.length = 1.0
+            end
+            dots = world.map { |p| p.x * across.x + p.y * across.y }
+            ups = world.map(&:z)
+            a0, a1 = dots.min, dots.max
+            z0, z1 = ups.min, ups.max
+            return if (a1 - a0).abs < 1.0e-6 || (z1 - z0).abs < 1.0e-6
+            samples = pts.each_index.map do |i|
+              {
+                point: pts[i],
+                u: (dots[i] - a0) / (a1 - a0),
+                v: (ups[i] - z0) / (z1 - z0)
+              }
+            end
+            bl = samples.min_by { |s| s[:u] + s[:v] }
+            br = samples.max_by { |s| s[:u] - s[:v] }
+            tl = samples.max_by { |s| s[:v] - s[:u] }
+            pins = [bl, br, tl].flat_map { |s| [s[:point], Geom::Point3d.new(s[:u], s[:v], 0)] }
+            face.position_material(mat, pins, true)
+            face.position_material(mat, pins, false)
           end
         end
       end

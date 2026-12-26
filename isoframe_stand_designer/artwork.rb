@@ -1482,21 +1482,24 @@ module ISOframe
         [front, rear]
       end
 
-      # Wave panel Clear Artwork. A highlighted table or counter clears the
-      # table attachments and counters. Wave walls still clear through the
-      # UV kit, which owns clear_selected!.
+      # Wave panel Clear Artwork. Only the highlighted table, counter, or
+      # Wave module is cleared. Other instances that share the artwork stay.
       def clear_from_wave_panel!
         return false unless License.require_active!
         model = Sketchup.active_model
         mods = model.selection.grep(Sketchup::ComponentInstance).select { |inst| wave_module?(inst) }
         tables = highlighted_table_attachments(model)
         counters = highlighted_counters(model)
-        clear_tables = !tables.empty? || !counters.empty? || mods.empty?
+        if mods.empty? && tables.empty? && counters.empty?
+          UI.messagebox('Highlight the table, counter, or wall to clear, then Clear Artwork.')
+          return false
+        end
         cleared = 0
-        if clear_tables
+        if !tables.empty? || !counters.empty?
           model.start_operation('Clear Artwork', true)
           begin
-            cleared = clear_every_table_and_counter!(model)
+            tables.each { |table| cleared += 1 if clear_table_artwork!(table) }
+            counters.each { |counter| cleared += 1 if clear_counter_artwork!(counter) }
             model.commit_operation
           rescue StandardError => e
             model.abort_operation
@@ -1507,7 +1510,7 @@ module ISOframe
         wave_ok = true
         wave_ok = clear_selected! unless mods.empty?
         if mods.empty? && cleared.to_i <= 0
-          UI.messagebox('Those tables and counters have no artwork to clear.')
+          UI.messagebox('That table or counter has no artwork to clear.')
           return false
         end
         return false unless wave_ok
