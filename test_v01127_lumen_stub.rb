@@ -4282,8 +4282,10 @@ check(SA.fabric_picture_uv(0.0, 1.0) == [0.0, 1.0] && SA.fabric_picture_uv(1.0, 
       'A7 the top of the Fabric picture is at the top of the wall')
 check(SA.fabric_picture_uv(0.0, 0.0) != [0.0, 1.0],
       'A7 a portrait picture is not turned 90 degrees')
-check(sheet_src.include?('def map_fabric_upright!') && sheet_src.include?('Geom::Point3d.new(ua, za, 1)'),
-      'A7 Lumen keeps the two-point map')
+check(sheet_src.include?('def map_lumen_upright!') && sheet_src.include?('Geom::Point3d.new(sample[:u], sample[:v], 0)'),
+      'A7 Lumen maps the joined face with 0..1 pins')
+check(sheet_src.include?('def map_fabric_upright!') && sheet_src.include?('sample[:u] * tw'),
+      'A7 Fabric keeps its own picture map')
 geom_src = File.read(File.join(base, 'products/fabric/geometry.rb'))
 check(geom_src.include?('clear_junction_supports!(wall_a') && geom_src.include?('def clear_junction_supports!'),
       'J1 a join removes the foot already in the junction')
@@ -4513,8 +4515,8 @@ shelf_body = counter_src[/def place_uploaded_shelf!.*?(?=\n      def upright_rot
 check(counter_src.include?('return place_uploaded_shelf!(model, entry) if shelf') &&
       shelf_body.include?('ent.transformation') &&
       !shelf_body.include?('upright_sit_transform') &&
-      !shelf_body.include?('soften_definition_edges!'),
-      'a with-shelf counter keeps the drawing transform and is not turned or softened again')
+      shelf_body.include?('soften_large_circular!'),
+      'a with-shelf counter keeps the drawing transform and is not turned; only the large circular copy is softened')
 check(counter_src.include?('upright_sit_transform(src, kind'),
       'Shelf: No still stands the without-shelf drawing up')
 check(counter_src.include?('shelf v195') && counter_src.include?('load_definition!'),
@@ -4528,8 +4530,9 @@ check(File.read(File.join(base, 'ui/dialog.html')).include?('Cache-Control'),
 check(File.read(File.join(base, 'mesh_import.rb')).include?('def fresh_copy_path'),
       'a replaced drawing is loaded from a versioned copy')
 con_floor = File.read(File.join(base, 'constraints.rb'))
-check(con_floor.include?("shelf != '1'") && con_floor.include?('soften_placed!'),
-      'sitting a with-shelf counter on the floor does not soften its shelf')
+check(con_floor.include?("shelf != '1'") && con_floor.include?('soften_placed!') &&
+      con_floor.include?("kind == 'large_circular'"),
+      'sitting a with-shelf counter on the floor does not soften its shelf, except the large circular counter')
 floor_src = File.read(File.join(base, 'floorspace.rb'))
 check(floor_src.include?('holgate') && floor_src.include?('colin'),
       'placing a floor removes the SketchUp 2027 scale figure')
@@ -4916,8 +4919,8 @@ check(html_panel.include?('fabric-wall-icon') && html_panel.include?('fw-frame')
 check(html_panel.include?('Instructions') && html_panel.include?('isoOpenInstructions') &&
       html_panel.include?('.hint { display: none; }'),
       'help text opens from Instructions and does not stay on the panel')
-check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.226'"),
-      'version is 0.1.226')
+check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.227'"),
+      'version is 0.1.227')
 check(CL::WALL_CLEAR_MM == 18.5 && LCEL::WALL_CLEAR_MM == 18.5,
       'both ceiling modules sit 18.5 mm away from the fabric wall')
 check(LCEL::FRAME_MM == 37.0, 'the Lumen ceiling frame is 37 mm square')

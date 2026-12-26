@@ -72,7 +72,10 @@ module ISOframe
         end
 
         def run_clear_artwork!
-          Artwork.clear_selected!
+          # The UV kit owns Artwork.clear_selected! and only clears Wave walls.
+          # The Wave panel also clears a highlighted table and every table
+          # attachment and counter.
+          Artwork.clear_from_wave_panel!
         end
 
         def run_light_left!

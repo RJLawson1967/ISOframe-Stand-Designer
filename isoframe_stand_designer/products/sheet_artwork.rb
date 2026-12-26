@@ -128,6 +128,7 @@ module ISOframe
             UI.messagebox("Image file not found:\n#{path}")
             return false
           end
+          walls = expand_lumen_run(model, walls) if Array(walls).any? { |w| lumen?(w) }
           mat = model.materials.add(material_name(walls, side))
           unless attach_texture!(mat, load_path)
             UI.messagebox("SketchUp could not load that image:\n#{path}")
@@ -479,23 +480,40 @@ module ISOframe
             map_fabric_upright!(face, material, row, front_of_face)
             return
           end
+          # Lumen uses the same 0..1 pins as the Wave wall. Texture-size UVs
+          # are rejected, and SketchUp then fits the whole picture on each face.
+          map_lumen_upright!(face, material, row, front_of_face)
+        rescue StandardError
+          nil
+        end
+
+        def map_lumen_upright!(face, material, row, front_of_face)
           tex = material.respond_to?(:texture) ? material.texture : nil
           return unless tex
           pts = face_points(face)
-          return if pts.size < 2
+          return if pts.size < 3
           xs = pts.map { |p| p.x.to_f }
           zs = pts.map { |p| p.z.to_f }
           x0, x1 = xs.min, xs.max
           z0, z1 = zs.min, zs.max
-          a = pts.min_by { |p| [p.x.to_f, p.z.to_f] }
-          b = pts.max_by { |p| [p.x.to_f, p.z.to_f] }
-          return if a.distance(b) < 1e-6
-          tw, th = texture_wh(tex)
-          ua = u_at(a.x, x0, x1, row[:u0], row[:u1], row[:viewer_right_is_positive_x]) * tw
-          ub = u_at(b.x, x0, x1, row[:u0], row[:u1], row[:viewer_right_is_positive_x]) * tw
-          za = z_frac(a.z, z0, z1) * th
-          zb = z_frac(b.z, z0, z1) * th
-          face.position_material(material, [a, Geom::Point3d.new(ua, za, 1), b, Geom::Point3d.new(ub, zb, 1)], front_of_face)
+          return if (x1 - x0).abs < 1e-6 || (z1 - z0).abs < 1e-6
+          positive = row[:viewer_right_is_positive_x]
+          samples = pts.map do |point|
+            {
+              point: point,
+              u: u_at(point.x, x0, x1, row[:u0], row[:u1], positive),
+              v: z_frac(point.z, z0, z1)
+            }
+          end
+          bl = samples.min_by { |sample| sample[:point].x.to_f + sample[:point].z.to_f }
+          br = samples.max_by { |sample| sample[:point].x.to_f - sample[:point].z.to_f }
+          tl = samples.max_by { |sample| sample[:point].z.to_f - sample[:point].x.to_f }
+          picked = [bl, br, tl].uniq { |sample| sample[:point] }
+          return if picked.size < 3
+          pins = [bl, br, tl].flat_map do |sample|
+            [sample[:point], Geom::Point3d.new(sample[:u], sample[:v], 0)]
+          end
+          face.position_material(material, pins, front_of_face)
         rescue StandardError
           nil
         end
