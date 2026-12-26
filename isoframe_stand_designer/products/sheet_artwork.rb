@@ -14,6 +14,8 @@ module ISOframe
         KEY_U0 = 'sheet_u0'
         KEY_U1 = 'sheet_u1'
         KEY_PLAIN = 'sheet_plain'
+        KEY_SIDE = 'sheet_side'
+        KEY_MAT = 'sheet_mat_name'
 
         # Fabric Artwork: choose the picture, then click each fabric panel.
         # The picture stays one continuous graphic across the panels clicked.
@@ -67,15 +69,21 @@ module ISOframe
           end
         end
 
-        def paint!(walls, side, material)
+        def paint!(walls, side, material, path = nil)
+          walls = expand_lumen_run(walls.first.model, walls) if walls.respond_to?(:first) && walls.first && Array(walls).any? { |w| lumen?(w) }
           rows = plan(walls, side)
           # Unique every module before any face is painted. Painting a shared
           # definition first leaves the first placed module on the full image.
-          rows.each { |row| unique!(row[:wall]) }
+          rows.each { |row| unique_sheet!(row[:wall], side) }
+          # Unique can rebuild the graphic groups. Plan the slices again on
+          # the unique modules so the first placement is one picture, the same
+          # continuous span a clear and reapply already produced.
+          rows = plan(rows.map { |row| row[:wall] }, side)
           rows.each do |row|
             wall = row[:wall]
             use = effective_side(wall, side)
             next unless ensure_sheet!(wall, use)
+            remember_lumen_artwork!(wall, use, material, path, row) if lumen?(wall)
             Attributes.set(wall, KEY_U0, format('%.6f', row[:u0]))
             Attributes.set(wall, KEY_U1, format('%.6f', row[:u1]))
             faces = outer_faces(wall, use)
@@ -88,6 +96,82 @@ module ISOframe
             end
           end
           !rows.empty?
+        end
+
+        def unique_sheet!(wall, side)
+          unique!(wall)
+          return unless lumen?(wall)
+          group = graphic_group(wall, effective_side(wall, side))
+          group.make_unique if group && group.respond_to?(:make_unique)
+        rescue StandardError
+          nil
+        end
+
+        def remember_lumen_artwork!(wall, side, material, path, row)
+          Attributes.set(wall, KEY_SIDE, side.to_s)
+          Attributes.set(wall, KEY_MAT, material.respond_to?(:name) ? material.name.to_s : '')
+          Attributes.set(wall, Constants::KEY_ARTWORK_PATH, path.to_s) unless path.to_s.empty?
+          Attributes.set(wall, KEY_U0, format('%.6f', row[:u0]))
+          Attributes.set(wall, KEY_U1, format('%.6f', row[:u1]))
+        rescue StandardError
+          nil
+        end
+
+        # The kit keeps the picture on the module by storing the slice and
+        # drawing it again after a rebuild. A move keeps the faces, so the
+        # picture stays. A width change swaps the definition, so the stored
+        # slice is drawn onto the new graphic.
+        def reapply_lumen!(inst)
+          return false unless lumen?(inst)
+          path = Attributes.get(inst, Constants::KEY_ARTWORK_PATH).to_s
+          u0 = Attributes.get(inst, KEY_U0).to_s
+          u1 = Attributes.get(inst, KEY_U1).to_s
+          return false if path.empty? || u0.empty? || u1.empty?
+          side = Attributes.get(inst, KEY_SIDE, 'front').to_s
+          side = 'front' if side.empty?
+          model = inst.model
+          name = Attributes.get(inst, KEY_MAT).to_s
+          mat = model.materials[name] if !name.empty? && model.materials[name]
+          unless mat && mat.texture
+            load_path = safe_image_path(normalize_image_path(path))
+            return false unless load_path && File.file?(load_path)
+            mat = model.materials.add(name.empty? ? material_name([inst], side) : name)
+            return false unless attach_texture!(mat, load_path)
+          end
+          unique_sheet!(inst, side)
+          row = {
+            wall: inst,
+            u0: u0.to_f,
+            u1: u1.to_f,
+            viewer_right_is_positive_x: viewer_right_is_positive_x?(inst)
+          }
+          use = effective_side(inst, side)
+          return false unless ensure_sheet!(inst, use)
+          faces = outer_faces(inst, use)
+          span = lumen_face_span(faces)
+          faces.each do |face|
+            remember_plain!(face, inst)
+            paint_outward!(face, mat, use, span ? row.merge(span) : row)
+          end
+          !faces.empty?
+        rescue StandardError
+          false
+        end
+
+        def reapply_lumen_run!(inst)
+          return unless lumen?(inst)
+          run = expand_lumen_run(inst.model, [inst])
+          run.each { |mod| reapply_lumen!(mod) if lumen_artwork_stored?(mod) }
+        rescue StandardError
+          nil
+        end
+
+        def lumen_artwork_stored?(inst)
+          return false unless lumen?(inst)
+          !Attributes.get(inst, Constants::KEY_ARTWORK_PATH).to_s.empty? &&
+            !Attributes.get(inst, KEY_U0).to_s.empty?
+        rescue StandardError
+          false
         end
 
         # Fabric rear artwork needs the rear sheet switched on. Otherwise the
@@ -141,7 +225,7 @@ module ISOframe
             return false
           end
           size_texture!(mat, walls, side)
-          ok = paint!(walls, side, mat)
+          ok = paint!(walls, side, mat, load_path)
           label = side.to_sym == :rear ? 'rear' : 'front'
           if side.to_sym == :rear && walls.all? { |w| fabric?(w) && !rear_sheet_on?(w) }
             label = 'front'
@@ -185,6 +269,9 @@ module ISOframe
             end
             Attributes.set(wall, KEY_U0, '')
             Attributes.set(wall, KEY_U1, '')
+            Attributes.set(wall, KEY_SIDE, '')
+            Attributes.set(wall, KEY_MAT, '')
+            Attributes.set(wall, Constants::KEY_ARTWORK_PATH, '') if lumen?(wall)
           end
           n
         end
@@ -633,19 +720,25 @@ module ISOframe
           if face.respond_to?(:edges)
             face.edges.each do |edge|
               next unless edge && edge.valid?
-              states << [edge, edge.soft?, edge.smooth?]
+              states << [edge, edge.soft?, edge.smooth?, edge.hidden?]
               edge.soft = false
               edge.smooth = false
+              edge.hidden = false
             end
           end
+          if face.respond_to?(:clear_texture_projection) && face.respond_to?(:texture_projected?)
+            face.clear_texture_projection(front_of_face) if face.texture_projected?(front_of_face)
+          end
+          # Same pin form as the artwork kit: definition points, 0..1 UVs.
           ok = face.position_material(material, pins, front_of_face)
           ok = face.position_material(material, pins, front_of_face) if ok == false
           ok
         ensure
-          Array(states).each do |edge, soft, smooth|
+          Array(states).each do |edge, soft, smooth, hidden|
             next unless edge && edge.valid?
             edge.soft = soft
             edge.smooth = smooth
+            edge.hidden = hidden
           rescue StandardError
             nil
           end

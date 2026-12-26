@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.229 clear only the highlight, rotate, joined walls, rear join, fabric counter faces."""
+"""v0.1.230 clear only the highlight, rotate, joined walls, rear join, fabric counter faces."""
 from pathlib import Path
 import hashlib
 
@@ -36,9 +36,9 @@ pack = (ROOT / "pack_release_zip.py").read_text()
 tables = (BASE / "tables.rb").read_text()
 main = (BASE / "main.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.229'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0229" in dialog, "dialog key keeps v0201")
-check('version = "0.1.229"' in pack, "the zip is version 0.1.229")
+check("EXTENSION_VERSION = '0.1.230'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0230" in dialog, "dialog key keeps v0201")
+check('version = "0.1.230"' in pack, "the zip is version 0.1.230")
 
 panel = artwork.split("def clear_from_wave_panel!")[1].split("def clear_selected!")[0]
 check("clear_every_table_and_counter!" not in panel, "Clear Artwork does not clear every table and counter")
@@ -73,7 +73,7 @@ check("Front Graphic" in counter and "Left Graphic" in counter and "Right Graphi
       "artwork looks for the three named graphic faces")
 check("FacePaintTool" in counter and "click the" in counter, "artwork is applied by clicking one graphic face")
 check("face_belongs_to?" in counter, "artwork paints only the clicked graphic face")
-check("click the Front Graphic, Left Graphic, or Right Graphic" in html, "the panel says to click the graphic face")
+check("click the front of the counter, the left-hand side, or the right-hand side" in html, "the panel says to click the front or a side of the counter")
 check(md5(BASE / "models/Keyboard_Extension_Module_Grey.skp") == "a13ba80cf90a4af8ee4e48c3fd46806b",
       "the keyboard drawing stays Richard's v2 file")
 check("PLACE_CLOSER_MM = 19.5" in tables and "PLACE_LEFT_MM = 19.6" in tables, "keyboard position offsets stay locked")
