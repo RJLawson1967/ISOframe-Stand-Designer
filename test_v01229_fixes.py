@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.229 rotate, first Lumen placement, width follow, fabric counter click."""
+"""v0.1.230 rotate, first Lumen placement, width follow, fabric counter click."""
 from pathlib import Path
 import hashlib
 
@@ -33,16 +33,16 @@ kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 tables = (BASE / "tables.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.229'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0229" in dialog, "dialog key keeps v0201")
-check('version = "0.1.229"' in pack, "the zip is version 0.1.229")
+check("EXTENSION_VERSION = '0.1.230'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0230" in dialog, "dialog key keeps v0201")
+check('version = "0.1.230"' in pack, "the zip is version 0.1.230")
 
 check("geometric_uv_samples" in rotate, "Rotate artwork can turn a face when the placed UVs cannot be read")
 check("side_material" in rotate and "inherited_material" in rotate, "Rotate artwork sees artwork that Place artwork applied")
 check("instance_holding" in rotate, "Rotate artwork uses the highlighted instance")
 check("no artwork to rotate" in rotate, "Rotate artwork still reports a graphic with no artwork")
 
-check("rows.each { |row| unique!(row[:wall]) }" in sheet, "Lumen artwork uniques every module before painting")
+check("unique_sheet!" in sheet, "Lumen artwork uniques every module before painting")
 check("lumen_tips_touch?" in sheet and "lumen_join_record?" in sheet, "the first Lumen placement grows the joined run")
 check("lumen_modules_in_model" in sheet, "the joined run includes modules already in the model")
 check("pin_lumen_face!" in sheet, "Lumen artwork pins the slice onto the face")

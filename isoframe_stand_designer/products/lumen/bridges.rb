@@ -1278,6 +1278,9 @@ module ISOframe
                 ok = apply_size_without_fabric!(inst, width_mm, height_key, front: front, rear: rear)
                 Bridges.follow_lumen_width!(inst) if ok
                 Bridges.shift_right_run!(inst, right_tip, right_run) if ok
+                # Width change swaps the definition. Put the stored picture back.
+                # The right-run push above is unchanged.
+                Products::SheetArtwork.reapply_lumen_run!(inst) if ok && defined?(Products::SheetArtwork)
                 ok
               end
             end

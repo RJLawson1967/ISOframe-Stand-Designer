@@ -678,7 +678,7 @@ module ISOframe
 
           def activate
             Sketchup.status_text =
-              'Fabric counter: click the Front Graphic, Left Graphic, or Right Graphic. Esc cancels.'
+              'Fabric counter: click the front, the left-hand side, or the right-hand side. Esc cancels.'
           end
 
           def deactivate(view)
@@ -706,11 +706,11 @@ module ISOframe
               ph.do_pick(x, y)
               hit = graphic_hit(ph)
               unless hit && hit[:face] && hit[:graphic] && hit[:side]
-                raise 'Click the Front Graphic, the Left Graphic, or the Right Graphic.'
+                raise 'Click the front, the left-hand side, or the right-hand side of the counter.'
               end
               paint_face!(model, hit[:face], @path, hit[:graphic], hit[:transform])
               model.commit_operation
-              Sketchup.status_text = "Painted the #{Counter.graphic_name_for(hit[:side])}."
+              Sketchup.status_text = "Painted the #{Counter.side_label(hit[:side])}."
             rescue StandardError => e
               model.abort_operation
               UI.messagebox("Counter artwork failed:\n#{e.message}")
@@ -730,28 +730,100 @@ module ISOframe
           def graphic_hit(ph)
             return nil unless ph
             body = nil
+            side_hit = nil
             ph.count.times do |i|
               path = pick_path(ph, i)
               next if path.empty?
               counter = path.reverse.find { |ent| Counter.counter_instance?(ent) }
               body ||= counter
+              next unless counter
               face = path.reverse.find { |ent| ent.is_a?(Sketchup::Face) }
               face ||= ph.leaf_at(i) if ph.respond_to?(:leaf_at)
               next unless face && face.is_a?(Sketchup::Face) && face.valid?
               graphic = path.reverse.find { |ent| Counter.graphic_side_of(ent) }
               graphic ||= graphic_from_face(face, counter)
-              next unless graphic
-              side = Counter.graphic_side_of(graphic)
-              next unless side && face_belongs_to?(face, graphic)
-              return {
-                counter: counter,
-                face: face,
-                graphic: graphic,
-                side: side,
-                transform: ph.transformation_at(i)
-              }
+              side = graphic ? Counter.graphic_side_of(graphic) : nil
+              side ||= side_from_face(counter, face, ph.transformation_at(i))
+              side ||= @side unless @side.to_s.empty?
+              next unless side
+              target = graphic_target(counter, side)
+              next unless target
+              side_hit ||= target.merge(counter: counter)
             end
+            return side_hit if side_hit
             body ? { counter: body } : nil
+          end
+
+          # A side click does not have to land on the thin graphic face.
+          # The left-hand side, the right-hand side, or the front of the
+          # counter is enough. Left and right are from the front.
+          def side_from_face(counter, face, tr)
+            return nil unless counter && face && face.respond_to?(:normal)
+            world = world_face_normal(face, tr || counter.transformation)
+            return nil unless world
+            best = nil
+            best_dot = 0.55
+            %w[front left right].each do |side|
+              want = Counter.side_normal(counter, side)
+              dot = world.x * want.x + world.y * want.y + world.z * want.z
+              if dot > best_dot
+                best_dot = dot
+                best = side
+              end
+            end
+            best
+          rescue StandardError
+            nil
+          end
+
+          def world_face_normal(face, tr)
+            n = face.normal
+            v = Geom::Vector3d.new(
+              tr.xaxis.x * n.x + tr.yaxis.x * n.y + tr.zaxis.x * n.z,
+              tr.xaxis.y * n.x + tr.yaxis.y * n.y + tr.zaxis.y * n.z,
+              tr.xaxis.z * n.x + tr.yaxis.z * n.y + tr.zaxis.z * n.z
+            )
+            len = v.length
+            return nil if len < 1.0e-9
+            v.length = 1.0
+            v
+          rescue StandardError
+            nil
+          end
+
+          def graphic_target(counter, side)
+            want = Counter.graphic_name_for(side)
+            return nil unless counter && want
+            found = nil
+            walk = lambda do |defn, tr|
+              return if found || !defn || !defn.respond_to?(:entities)
+              defn.entities.each do |ent|
+                next unless ent && ent.valid?
+                next unless ent.is_a?(Sketchup::Group) || ent.is_a?(Sketchup::ComponentInstance)
+                child = tr * ent.transformation
+                if Counter.graphic_side_of(ent) == side.to_s
+                  face = graphic_face(ent)
+                  if face
+                    found = { face: face, graphic: ent, side: side.to_s, transform: child }
+                    return
+                  end
+                end
+                inner = ent.respond_to?(:definition) && ent.definition ? ent.definition : nil
+                walk.call(inner, child) if inner
+              end
+            end
+            walk.call(counter.definition, counter.transformation)
+            found
+          rescue StandardError
+            nil
+          end
+
+          def graphic_face(graphic)
+            return nil unless graphic && graphic.definition
+            faces = graphic.definition.entities.grep(Sketchup::Face).select { |face| face && face.valid? }
+            faces.max_by { |face| face.area.to_f }
+          rescue StandardError
+            nil
           end
 
           def graphic_from_face(face, counter)
