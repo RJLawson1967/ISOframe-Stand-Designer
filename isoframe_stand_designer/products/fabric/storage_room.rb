@@ -236,6 +236,7 @@ module ISOframe
                 model.selection.add(inst) if inst && inst.valid?
                 Sketchup.status_text = 'Right-hand storage room placed. The door is on the right.'
                 model.commit_operation
+                FrameSize.prompt_door!(inst) if inst && inst.valid? && defined?(FrameSize)
               rescue StandardError => e
                 model.abort_operation
                 UI.messagebox("Right-hand storage room failed:\n#{e.message}")
