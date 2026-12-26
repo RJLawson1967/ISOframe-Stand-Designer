@@ -73,6 +73,7 @@ module ISOframe
         fabric.add_item('Place Fabric Midi (900×2270)') { Products::Fabric.run_place_midi! }
         fabric.add_item('Place fixed frame module') { Products::Fabric.run_place_fixed_frame! }
         fabric.add_item('Place universal door module') { Products::Fabric.run_place_universal_door! }
+        fabric.add_item('Door window') { Products::Fabric.run_place_door_window! }
         fabric.add_item('LH return') { Products::Fabric.run_place_left_return! }
         fabric.add_item('RH return') { Products::Fabric.run_place_right_return! }
         fabric.add_item('L and R return') { Products::Fabric.run_place_both_return! }
@@ -82,8 +83,7 @@ module ISOframe
         fabric.add_item('Height / Width…') { Products::Fabric.run_frame_size! }
         fabric.add_item('Join…') { Products::Fabric.run_join! }
         fabric.add_item('Rear Graphic') { Products::Fabric.run_rear_graphic! }
-        fabric.add_item('Artwork') { Products::Fabric.run_artwork! }
-        fabric.add_item('Rear graphic artwork') { Products::Fabric.run_artwork_rear! }
+        fabric.add_item('Place artwork') { Products::Fabric.run_artwork! }
         fabric.add_item('Clear Artwork') { Products::Fabric.run_clear_artwork! }
         fabric.add_separator
         fabric.add_item('Double-sided Left') { Products::Fabric.run_side_double_left! }

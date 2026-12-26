@@ -32,8 +32,8 @@ leaf = (BASE / "models/universal_door_leaf.obj").read_text()
 handle = (BASE / "models/universal_door_handle.obj").read_text()
 hinge = (BASE / "models/universal_door_hinge.obj").read_text()
 
-check("EXTENSION_VERSION = '0.1.216'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0216" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.217'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0217" in dialog, "dialog key keeps v0201")
 check("products/fabric/universal_door" in main, "the door module is loaded")
 check("run_place_universal_door!" in fabric and "run_fabric_universal_door" in dialog,
       "the panel and Fabric product place the universal door")
@@ -43,17 +43,19 @@ check("Place universal door module" in html and "Place universal door module" in
 check("WIDTH_MM = 1000.0" in door and "DOOR_HEIGHT_MM = 2000.0" in door,
       "the module is 1000 mm wide with a 2 m door")
 check("Hinge left|Hinge right" in door, "place asks hinge left or hinge right")
-check("PORTHOLE_DIAMETER_MM = 125.0" in door and "PORTHOLE_CENTRE_Z_MM = 1600.0" in door,
-      "the optional porthole is about 125 mm across at about 1.6 m")
-check("universal_door_leaf.obj" in door and "universal_door_handle.obj" in door
+check("PORTHOLE_DIAMETER_MM = 250.0" in door and "cut_porthole!" in door,
+      "the optional porthole is a 250 mm hole in the graphic")
+check("universal_door_leaf.obj" not in door and "universal_door_handle.obj" in door
       and "universal_door_hinge.obj" in door,
-      "the door, handle, and hinge come from the fabric counter door")
-check(leaf.startswith("# extracted from 1000mm counter with shelf and door.skp"),
-      "the door leaf is the counter door")
+      "the handle and hinges come from the fabric counter door")
+check("add_lower_door_frame!" in door and "add_upper_fixed_frame!" in door,
+      "the door is a 2 m fabric frame with a fixed frame above it")
 check(handle.startswith("# extracted from 1000mm counter with shelf and door.skp"),
       "the handle is the counter door handle")
 check(hinge.startswith("# extracted from 1000mm counter with shelf and door.skp"),
       "the hinge is the counter door hinge")
+check(leaf.startswith("# extracted from 1000mm counter with shelf and door.skp"),
+      "the old counter door leaf stays in the models folder")
 check("A universal door module stays standalone and is not joined." in fabric,
       "the door stays standalone and is not joined")
 check("UniversalDoor.door?(ent)" in join, "the join tool does not pick a door")

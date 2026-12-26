@@ -28,8 +28,8 @@ art = (BASE / "products/sheet_artwork.rb").read_text()
 wave = (BASE / "geometry.rb").read_text()
 side = (BASE / "products/fabric/side_feet.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.216'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0216" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.217'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0217" in dialog, "dialog key keeps v0201")
 
 check("STEM_MM = 50.0" in flood and "remove_bottom_stem!" in flood,
       "fabric floodlight removes the 50 mm bottom post")
@@ -73,11 +73,11 @@ check("run_fabric_artwork" in html and "id=\"fabric-artwork-icon\"" in html,
       "Artwork is one icon button")
 check("Artwork Front" not in html.split('id="panel-fabric"')[1].split('id="panel-lumen"')[0],
       "the Fabric tab no longer has a separate Artwork Front button")
-check("Rear graphic artwork" in html and "Clear artwork" in html and "art-row" in html,
-      "Artwork, rear graphic artwork, and clear artwork sit on one line")
-check("start_fabric_front!" in art and "click a fabric panel" in art,
-      "Artwork asks for a click on the fabric panel")
-check("class FabricClickTool" in art, "Artwork uses a click tool")
+check("Clear artwork" in html and "art-row" in html,
+      "Place artwork and clear artwork sit on one line")
+check("Rear graphic artwork" not in html, "the rear graphic artwork button is gone")
+check("prompt!(:fabric, :front)" in (BASE / "products/fabric.rb").read_text(),
+      "Place artwork uses the highlighted fabric panel")
 check("GRAPHIC_THICKNESS_MM = 3.0" in wave, "Wave graphic thickness stays 3 mm")
 check("STRAIGHT_BUTT_MM = 2.0" in side, "fabric side feet rules stay")
 
