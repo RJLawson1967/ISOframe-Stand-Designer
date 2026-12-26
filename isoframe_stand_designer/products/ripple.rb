@@ -17,6 +17,9 @@
 # Rear graphic is a second rigid sheet on the back, and only when frames
 # join straight to each other. A graphic link blocks it.
 # Spotlight and the small media screen go on a module, never on a FlexiLink.
+# Double-sided modules use RIPPLE-DOUBLE-SIDED-MODULE.skp as exported.
+# They click together in a straight line only, and they cannot take a FlexiLink.
+# Apply Artwork paints the front of that wall. Rear artwork paints the back.
 
 module ISOframe
   module StandDesigner
@@ -27,6 +30,7 @@ module ISOframe
         PRODUCT_ID = 'ripple'
         SKP_NAME = 'Ripple Module 2200.skp'
         SKP_MINI = 'Ripple Module 2000.skp'
+        DOUBLE_SKP = 'RIPPLE-DOUBLE-SIDED-MODULE.skp'
         AUTHORED_MM = 2200.0
         WIDTH_MM = 800.0
         GRAPHIC_MM = 2.2
@@ -43,10 +47,14 @@ module ISOframe
         KEY_FREE = 'ripple_free_pid'
         PANEL = 'panel'
         LINK = 'link'
+        DOUBLE = 'double'
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
+        INSTANCE_DOUBLE = 'ISOframe Ripple Double'
         PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v166'
         MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v166'
+        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v219'
+        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v219'
         GRAPHIC_GROUP = 'RippleGraphic'
         WRAP_GROUP = 'Graphic wrap'
         ART_PREFIX = 'ISOframe Ripple Art'
@@ -75,6 +83,10 @@ module ISOframe
         LINK_TAKEN_MSG = 'A FlexiLink graphic is already between those modules.'
         LINK_END_MSG = 'Select two Ripple modules that meet. A FlexiLink needs a module on each side and cannot sit at a free end.'
         REAR_STRAIGHT_MSG = 'Rear graphic is only for a straight run where the frames join each other.'
+        FLEX_DOUBLE_MSG = 'Double-sided modules cannot be used with the flex ceiling graphic.'
+        DOUBLE_REAR_MSG = 'Double-sided modules already have a back graphic. Use Rear artwork to place the picture.'
+        DOUBLE_HEIGHT_MSG = 'Double-sided modules stay at the exported 2200 mm height.'
+        DOUBLE_JOIN_MSG = 'Select two double-sided Ripple modules, then Straight Join. They connect in a straight line only.'
         # Baked frame is 470 mm deep. The placed link shares the panel origin,
         # and in that definition local Y = 0 is the front face (the foot),
         # local Y = 470 is the back, and the centre line is 235 mm back.
@@ -448,6 +460,15 @@ module ISOframe
           false
         end
 
+        def run_double!
+          return false unless License.require_active!
+          Sketchup.active_model.select_tool(DoublePlaceTool.new)
+          true
+        rescue StandardError => e
+          UI.messagebox("Ripple double-sided place failed:\n#{e.message}")
+          false
+        end
+
         def run_height!
           return false unless License.require_active!
           picked = prompt_height(chosen_height || AUTHORED_MM)
@@ -456,6 +477,11 @@ module ISOframe
           model = Sketchup.active_model
           panels = model.selection.grep(Sketchup::ComponentInstance).select { |ent| panel_instance?(ent) }
           links = model.selection.grep(Sketchup::ComponentInstance).select { |ent| link_instance?(ent) }
+          doubles = model.selection.grep(Sketchup::ComponentInstance).select { |ent| double_instance?(ent) }
+          if doubles.any? && panels.empty? && links.empty?
+            UI.messagebox(DOUBLE_HEIGHT_MSG)
+            return false
+          end
           return true if panels.empty? && links.empty?
           model.start_operation('Ripple Height', true)
           begin
@@ -486,8 +512,25 @@ module ISOframe
           false
         end
 
+        def double_instance?(ent)
+          ent && ent.valid? &&
+            Attributes.get(ent, Constants::KEY_RANGE).to_s == PRODUCT_ID &&
+            Attributes.get(ent, KEY_KIND).to_s == DOUBLE
+        rescue StandardError
+          false
+        end
+
         def run_straight!
           return false unless License.require_active!
+          doubles = selected(DOUBLE)
+          if doubles.size == 2 && selected(PANEL).empty?
+            join_straight!(doubles[0], doubles[1])
+            return
+          end
+          if doubles.any?
+            UI.messagebox(DOUBLE_JOIN_MSG)
+            return false
+          end
           panels = selected(PANEL)
           unless panels.size == 2
             UI.messagebox('Select two Ripple panels, then Straight Join.')
@@ -498,6 +541,10 @@ module ISOframe
 
         def run_link!
           return false unless License.require_active!
+          if selected(DOUBLE).any?
+            UI.messagebox(FLEX_DOUBLE_MSG)
+            return false
+          end
           panels = selected(PANEL)
           unless panels.size == 2
             UI.messagebox(LINK_END_MSG)
@@ -517,6 +564,10 @@ module ISOframe
 
         def run_rear!
           return false unless License.require_active!
+          if selected(DOUBLE).any?
+            UI.messagebox(DOUBLE_REAR_MSG)
+            return false
+          end
           if selected(LINK).any?
             UI.messagebox(REAR_LINK_MSG)
             return false
@@ -554,6 +605,10 @@ module ISOframe
         end
 
         def run_flex!
+          if selected(DOUBLE).any?
+            UI.messagebox(FLEX_DOUBLE_MSG)
+            return false
+          end
           link = selected(LINK).first
           unless link
             UI.messagebox('Select the Ripple graphic link, then Flex.')
@@ -1157,6 +1212,83 @@ module ISOframe
           defn
         end
 
+        # Richard's double-sided file, copied as exported. The owned definition
+        # has a new name so SketchUp cannot reuse the single-sided module and
+        # drop the back graphic.
+        def double_definition(model)
+          existing = model.definitions[DOUBLE_DEF_NAME]
+          return existing if live?(existing) && existing.entities.size > 0
+          build_double_definition(model)
+        end
+
+        def build_double_definition(model)
+          held = {}
+          [PANEL_DEF_NAME, MINI_DEF_NAME].each do |name|
+            held[name] = hold_definition_name!(model, name)
+          end
+          begin
+            path = MeshImport.model_path!(DOUBLE_SKP)
+            root = model.definitions.load(MeshImport.fresh_copy_path(path))
+            raise "Could not load #{DOUBLE_SKP}" unless root && root.valid?
+            found = find_panel(root.entities, Geom::Transformation.new)
+            raise "No Ripple panel in #{DOUBLE_SKP}" unless found && found[0] && found[0].valid?
+            src_defn, src_tr = found
+            defn = model.definitions[DOUBLE_DEF_NAME]
+            defn = model.definitions.add(DOUBLE_DEF_NAME) unless live?(defn)
+            defn.entities.clear! if defn.entities.size > 0
+            copy = defn.entities.add_instance(src_defn, src_tr)
+            copy.explode if copy
+            raise 'Could not copy the double-sided Ripple module.' if defn.entities.size == 0
+            unique_nested!(defn)
+            whiten_double_graphic!(defn)
+            Geometry.soften_placed!(defn) if Geometry.respond_to?(:soften_placed!)
+            rename_loaded_double_source!(src_defn)
+            defn
+          ensure
+            [PANEL_DEF_NAME, MINI_DEF_NAME].each do |name|
+              leftover = model.definitions[name]
+              held_defn = held[name]
+              next unless leftover && live?(leftover)
+              next if held_defn && leftover == held_defn
+              rename_loaded_double_source!(leftover)
+            end
+            held.each do |name, held_defn|
+              next unless held_defn && live?(held_defn)
+              held_defn.name = name
+            end
+          end
+        end
+
+        def hold_definition_name!(model, name)
+          defn = model.definitions[name]
+          return nil unless defn && defn.valid?
+          hold = "#{name} hold v219"
+          n = 1
+          while model.definitions[hold]
+            n += 1
+            hold = "#{name} hold v219 #{n}"
+          end
+          defn.name = hold
+          defn
+        rescue StandardError
+          nil
+        end
+
+        def rename_loaded_double_source!(defn)
+          return unless defn && live?(defn)
+          return if defn.name.to_s == DOUBLE_DEF_NAME
+          return unless [PANEL_DEF_NAME, MINI_DEF_NAME, DOUBLE_SOURCE_NAME].include?(defn.name.to_s) || defn.name.to_s =~ /Ripple Module/
+          name = DOUBLE_SOURCE_NAME
+          n = 1
+          while defn.model.definitions[name] && defn.model.definitions[name] != defn
+            n += 1
+            name = "#{DOUBLE_SOURCE_NAME} #{n}"
+          end
+          defn.name = name
+        rescue StandardError
+          nil
+        end
+
         # Keep the sole on the floor when the definition changes. The new
         # file is not scaled. A flex sheet on this module takes the same height.
         def apply_height!(panel, height_mm)
@@ -1193,6 +1325,84 @@ module ISOframe
           end
         rescue StandardError
           []
+        end
+
+        def double_panels(model)
+          return [] unless model
+          model.active_entities.grep(Sketchup::ComponentInstance).select do |ent|
+            ent.valid? &&
+              Attributes.get(ent, Constants::KEY_RANGE).to_s == PRODUCT_ID &&
+              Attributes.get(ent, KEY_KIND).to_s == DOUBLE
+          end
+        rescue StandardError
+          []
+        end
+
+        def open_right_double(model)
+          panels = double_panels(model)
+          return nil if panels.empty?
+          seed = selected(DOUBLE).first
+          seed ||= panels.max_by { |panel| pid_of(panel).to_i }
+          panel = seed
+          seen = {}
+          while panel && !seen[panel.object_id]
+            seen[panel.object_id] = true
+            nxt = double_on_right(panel)
+            break unless nxt
+            panel = nxt
+          end
+          return nil unless panel && double_on_right(panel).nil?
+          panel
+        end
+
+        def double_on_right(panel)
+          return nil unless panel && panel.valid?
+          tip = end_point(panel)
+          double_panels(panel.model).find do |other|
+            other != panel && other.transformation.origin.distance(tip) < JOIN_MM.mm
+          end
+        rescue StandardError
+          nil
+        end
+
+        def follow_on_double(anchor)
+          straight_on_end(anchor.transformation, width_mm_of(anchor))
+        end
+
+        def double_run(seed)
+          return [] unless seed && seed.valid? && double_instance?(seed)
+          members = double_panels(seed.model)
+          seen = { seed.object_id => true }
+          out = []
+          queue = [seed]
+          until queue.empty?
+            ent = queue.shift
+            out << ent
+            ends = [ent.transformation.origin, end_point(ent)]
+            members.each do |other|
+              next if seen[other.object_id]
+              other_ends = [other.transformation.origin, end_point(other)]
+              next unless ends.any? { |p| other_ends.any? { |q| p.distance(q) < JOIN_MM.mm } }
+              seen[other.object_id] = true
+              queue << other
+            end
+          end
+          axis = seed.transformation.xaxis
+          out.sort_by { |ent| run_axis_key(ent.transformation.origin, axis) }
+        rescue StandardError
+          [seed]
+        end
+
+        def double_wallpaper_members(selected)
+          pool = {}
+          Array(selected).each do |ent|
+            next unless double_instance?(ent)
+            double_run(ent).each { |member| pool[member.object_id] = member }
+          end
+          list = pool.values
+          return list if list.size < 2
+          axis = list.first.transformation.xaxis
+          list.sort_by { |ent| run_axis_key(ent.transformation.origin, axis) }
         end
 
         # The free right end of the run being built. A FlexiLink is not an
@@ -1745,6 +1955,12 @@ module ISOframe
             return false if path.nil? || path.to_s.strip.empty?
             return apply_wrap!(piece, path)
           end
+          doubles = double_wallpaper_members(selected)
+          if doubles.any?
+            path = UI.openpanel('Choose Ripple artwork image', '', IMAGE_FILTER)
+            return false if path.nil? || path.to_s.strip.empty?
+            return apply_double_continuous!(doubles, path, :front)
+          end
           members = wallpaper_members(selected)
           if members.empty?
             UI.messagebox('Select a Ripple panel, FlexiLink, Case to Counter, or Tube to Counter, then Apply Artwork.')
@@ -1755,6 +1971,23 @@ module ISOframe
           apply_continuous!(members, path)
         rescue StandardError => e
           UI.messagebox("Ripple artwork failed:\n#{e.message}")
+          false
+        end
+
+        def run_artwork_rear!
+          return false unless License.require_active!
+          model = Sketchup.active_model
+          selected = model.selection.grep(Sketchup::ComponentInstance)
+          members = double_wallpaper_members(selected)
+          if members.empty?
+            UI.messagebox('Select a double-sided Ripple module, then Rear artwork.')
+            return false
+          end
+          path = UI.openpanel('Choose Ripple rear artwork image', '', IMAGE_FILTER)
+          return false if path.nil? || path.to_s.strip.empty?
+          apply_double_continuous!(members, path, :rear)
+        rescue StandardError => e
+          UI.messagebox("Ripple rear artwork failed:\n#{e.message}")
           false
         end
 
@@ -1814,8 +2047,8 @@ module ISOframe
           end
         end
 
-        def ripple_slice_material!(model, ent, index, count, source, image_path, height_mm)
-          name = "#{ART_PREFIX} #{ent.entityID} #{index}"
+        def ripple_slice_material!(model, ent, index, count, source, image_path, height_mm, side = nil)
+          name = side.to_s == 'rear' ? "#{ART_PREFIX} rear #{ent.entityID} #{index}" : "#{ART_PREFIX} #{ent.entityID} #{index}"
           mat = model.materials[name] || model.materials.add(name)
           rep = source.is_a?(Hash) ? source[:rep] : nil
           loaded = false
@@ -1863,6 +2096,50 @@ module ISOframe
           paint_records!(picked, mat, height_mm, u_of, Geom::Vector3d.new(0, -1, 0))
         end
 
+        def paint_module_rear_wallpaper!(inst, mat, height_mm)
+          picked = module_rear_records(inst.definition)
+          return 0 if picked.empty?
+          xs = picked.flat_map { |rec| world_points(rec[:face], rec[:tr]).map(&:x) }
+          x0 = xs.min
+          x1 = xs.max
+          span = x1 - x0
+          span = WIDTH_MM.mm if span < 1.mm
+          u_of = lambda { |point| (point.x - x0) / span }
+          paint_records!(picked, mat, height_mm, u_of, Geom::Vector3d.new(0, 1, 0))
+        end
+
+        def apply_double_continuous!(members, image_path, side)
+          model = members.first.model
+          source = Artwork.load_source_rep!(image_path)
+          rear = side.to_s == 'rear'
+          model.start_operation(rear ? 'Ripple Rear Artwork' : 'Ripple Artwork', true)
+          begin
+            tall = AUTHORED_MM
+            members.each_with_index do |ent, i|
+              unique_instance!(ent)
+              unique_nested!(ent.definition)
+              mat = ripple_slice_material!(model, ent, i, members.size, source, image_path, tall, rear ? 'rear' : nil)
+              painted = if rear
+                          paint_module_rear_wallpaper!(ent, mat, tall)
+                        else
+                          paint_module_wallpaper!(ent, mat, tall)
+                        end
+              raise 'No outward Ripple graphic faces found to paint.' if painted.to_i <= 0
+              Attributes.set(ent, KEY_ART, image_path.to_s)
+              Attributes.set(ent, KEY_ART_INDEX, i.to_s)
+              Attributes.set(ent, KEY_ART_COUNT, members.size.to_s)
+            end
+            model.commit_operation
+            side_label = rear ? 'back' : 'front'
+            Sketchup.status_text = "Ripple artwork: one picture across the #{side_label} of #{members.size} #{members.size == 1 ? 'module' : 'modules'}"
+            true
+          rescue StandardError => e
+            model.abort_operation
+            UI.messagebox("Ripple artwork failed:\n#{e.message}")
+            false
+          end
+        end
+
         def paint_flex_wallpaper!(inst, mat, height_mm)
           angle = Attributes.get(inst, Constants::KEY_FLEX, 0).to_f
           path = link_sheet_plan(angle)
@@ -1900,6 +2177,17 @@ module ISOframe
           end
           near = records if near.empty?
           outward_layer(near)
+        end
+
+        # Back graphic of the double-sided module. Those faces sit further
+        # back than the front sheet, on the nested group in the exported file.
+        def module_rear_records(defn)
+          records = module_vertical_records(defn)
+          return [] if records.empty?
+          back_y = records.map { |rec| rec[:center].y }.max
+          near = records.select { |rec| (rec[:center].y - back_y).abs <= 25.mm }
+          outward = near.select { |rec| rec[:normal].y > 0.2 }
+          outward.empty? ? near : outward
         end
 
         def module_vertical_records(defn)
@@ -2240,6 +2528,19 @@ module ISOframe
           nil
         end
 
+        def whiten_double_graphic!(defn)
+          whiten_graphic!(defn)
+          return unless defn
+          mat = support_material(defn.model, 'ISOframe Ripple Module Graphic', sheet_rgb)
+          return unless mat
+          module_rear_records(defn).each do |rec|
+            rec[:face].material = mat
+            rec[:face].back_material = mat
+          end
+        rescue StandardError
+          nil
+        end
+
         def graphic_faces(defn)
           return [] unless defn
           named = []
@@ -2334,7 +2635,7 @@ module ISOframe
         def run_clear_artwork!
           return false unless License.require_active!
           model = Sketchup.active_model
-          members = model.selection.grep(Sketchup::ComponentInstance).select { |ent| sheet_or_panel?(ent) || transport?(ent) }
+          members = model.selection.grep(Sketchup::ComponentInstance).select { |ent| sheet_or_panel?(ent) || double_instance?(ent) || transport?(ent) }
           if members.empty?
             UI.messagebox('Select the Ripple panels, FlexiLink sheets, or counters, then Clear Artwork.')
             return false
@@ -2538,6 +2839,76 @@ module ISOframe
             rescue StandardError => e
               model.abort_operation
               UI.messagebox("Ripple Height failed:\n#{e.message}")
+            end
+          end
+        end
+
+        class DoublePlaceTool
+          def activate
+            @ip = Sketchup::InputPoint.new
+            Sketchup.status_text = place_status
+          end
+
+          def place_status
+            if Ripple.open_right_double(Sketchup.active_model)
+              'Ripple: click to add the next double-sided module on the right. Esc cancels.'
+            else
+              'Ripple: click the floor to place the first double-sided module. Esc cancels.'
+            end
+          end
+
+          def deactivate(view)
+            view.invalidate if view
+          end
+
+          def onMouseMove(_flags, x, y, view)
+            @ip.pick(view, x, y) if @ip
+            view.invalidate
+          end
+
+          def onLButtonDown(_flags, x, y, view)
+            @ip.pick(view, x, y) if @ip
+            return unless @ip && @ip.valid?
+            place_at(@ip.position)
+          end
+
+          def onCancel(_reason, view)
+            view.invalidate if view
+          end
+
+          def place_at(point)
+            return unless License.require_active!
+            return unless Floorspace.require_defined!
+            model = Sketchup.active_model
+            model.start_operation('Place Ripple Double', true)
+            begin
+              anchor = Ripple.open_right_double(model)
+              if anchor.nil?
+                panels = Ripple.double_panels(model)
+                anchor = panels.max_by { |panel| Ripple.pid_of(panel).to_i } unless panels.empty?
+              end
+              defn = Ripple.double_definition(model)
+              raise 'Could not prepare the double-sided Ripple module.' unless Ripple.live?(defn)
+              if anchor && anchor.valid?
+                tr = Ripple.follow_on_double(anchor)
+              else
+                shift, = Ripple.fit_shift(defn, Geom::Transformation.new)
+                origin = Geom::Point3d.new(point.x, point.y, Floorspace.module_base_z(model))
+                world = Geom::Transformation.translation(Geom::Vector3d.new(origin.x, origin.y, origin.z))
+                tr = world * shift
+              end
+              inst = model.active_entities.add_instance(defn, tr)
+              inst.name = Ripple::INSTANCE_DOUBLE
+              Ripple.tag!(inst, Ripple::DOUBLE, Ripple::AUTHORED_MM, Ripple::WIDTH_MM)
+              Constraints.mark_floor_slide!(inst)
+              Constraints.snap_floor_sitting_to_floor!(inst)
+              model.selection.clear
+              model.selection.add(inst)
+              model.commit_operation
+              Sketchup.status_text = place_status
+            rescue StandardError => e
+              model.abort_operation
+              UI.messagebox("Place Ripple double-sided failed:\n#{e.message}")
             end
           end
         end

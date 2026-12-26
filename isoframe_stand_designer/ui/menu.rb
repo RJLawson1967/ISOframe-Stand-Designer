@@ -128,6 +128,7 @@ module ISOframe
       def install_ripple_submenu!(menu)
         ripple = menu.add_submenu(Products.label_for('ripple'))
         ripple.add_item('Place') { Products::Ripple.run_place! }
+        ripple.add_item('Place double-sided module') { Products::Ripple.run_double! }
         ripple.add_item('Height') { Products::Ripple.run_height! }
         ripple.add_item('Straight Join') { Products::Ripple.run_straight! }
         ripple.add_item('Insert FlexiLink') { Products::Ripple.run_link! }
@@ -138,6 +139,7 @@ module ISOframe
         ripple.add_item('Case to Counter') { Products::Ripple.run_case! }
         ripple.add_item('Tube to Counter') { Products::Ripple.run_tube! }
         ripple.add_item('Apply Artwork') { Products::Ripple.run_artwork! }
+        ripple.add_item('Rear artwork') { Products::Ripple.run_artwork_rear! }
         ripple.add_item('Clear Artwork') { Products::Ripple.run_clear_artwork! }
       end
 

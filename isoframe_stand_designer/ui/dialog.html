@@ -756,7 +756,10 @@
     </p>
   </div>
   <div id="panel-ripple" class="panel" role="tabpanel">
-    <button type="button" class="action" onclick="isoRun('run_ripple_place')">Place</button>
+    <div class="row compact">
+      <button type="button" class="action" onclick="isoRun('run_ripple_place')">Place</button>
+      <button type="button" class="action" onclick="isoRun('run_ripple_double')">Place double-sided module</button>
+    </div>
     <button type="button" class="action" onclick="isoRun('run_ripple_height')">Height</button>
     <button type="button" class="action" onclick="isoRun('run_ripple_straight')">Straight Join</button>
     <button type="button" class="action" onclick="isoRun('run_ripple_link')">Insert FlexiLink</button>
@@ -767,12 +770,14 @@
     <button type="button" class="action" onclick="isoRun('run_ripple_case')">Case to Counter</button>
     <button type="button" class="action" onclick="isoRun('run_ripple_tube')">Tube to Counter</button>
     <button type="button" class="action" onclick="isoRun('run_ripple_artwork')">Apply Artwork</button>
+    <button type="button" class="action" onclick="isoRun('run_ripple_art_rear')">Rear artwork</button>
     <button type="button" class="action" onclick="isoRun('run_ripple_art_clear')">Clear Artwork</button>
     <p class="hint">
       Place asks 2.0 m or 2.2 m only for the first module. Every later Place uses that height and does not ask. Height changes it. The first panel goes where you click. Each later click adds the next panel on the free right end of the previous one. It does not drop at the pointer.
       Select those two and Insert FlexiLink. Flex Link bends that upright sheet: L or R fixes the hinge,
       drag or type the angle. Spotlight and Media Screen go on a module, on the graphic, never on a FlexiLink.
       Rear Graphic is only for a straight run of frames joined to each other.
+      Place double-sided module uses the exported double-sided file. Those modules click together in a straight line and cannot use the flex ceiling graphic. Apply Artwork paints one picture across the front of that wall. Rear artwork paints one picture across the back.
     </p>
   </div>
   <div id="panel-isobar" class="panel" role="tabpanel" hidden>
