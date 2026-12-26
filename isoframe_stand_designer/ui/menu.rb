@@ -74,6 +74,7 @@ module ISOframe
         fabric.add_item('Place fixed frame module') { Products::Fabric.run_place_fixed_frame! }
         fabric.add_item('Universal Door') { Products::Fabric.run_place_universal_door! }
         fabric.add_item('Universal Door with Window') { Products::Fabric.run_place_door_window! }
+        fabric.add_item('Right-hand storage room') { Products::Fabric.run_place_storage_room! }
         fabric.add_item('LH return') { Products::Fabric.run_place_left_return! }
         fabric.add_item('RH return') { Products::Fabric.run_place_right_return! }
         fabric.add_item('L and R return') { Products::Fabric.run_place_both_return! }

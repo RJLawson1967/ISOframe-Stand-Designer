@@ -852,10 +852,14 @@ module ISOframe
 
           # External corner of two standard fabric walls. Frames meet. No post.
           # Graphics stay on the outside faces and run on so they meet.
-          def pose_fabric_external_dynamic!(wall_a, wall_b, end_a: :right, end_b: :right)
+          def pose_fabric_external_dynamic!(wall_a, wall_b, end_a: :right, end_b: :right, storage_corner: false)
             return nil unless wall_a && wall_a.valid? && wall_b && wall_b.valid?
             return nil if wall_a.entityID == wall_b.entityID
-            return nil if fabric_external_refusal(wall_a, wall_b)
+            if storage_corner
+              return nil if rear_graphic_enabled?(wall_a) || rear_graphic_enabled?(wall_b)
+            else
+              return nil if fabric_external_refusal(wall_a, wall_b)
+            end
 
             end_a = end_a.to_sym == :left ? :left : :right
             end_b = end_b.to_sym == :left ? :left : :right

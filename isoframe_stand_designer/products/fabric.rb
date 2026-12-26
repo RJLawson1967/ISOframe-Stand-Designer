@@ -58,6 +58,10 @@ module ISOframe
           UniversalDoor.start!(true)
         end
 
+        def run_place_storage_room!
+          StorageRoom.start!
+        end
+
         def run_place_left_return!
           LeftReturn.start!(LeftReturn::KIND_LEFT)
         end
