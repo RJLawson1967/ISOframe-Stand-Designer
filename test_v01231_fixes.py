@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.231 Lumen and Ripple artwork use the Wave continuous UV method."""
+"""v0.1.232 Lumen and Ripple artwork use the Wave continuous UV method."""
 from pathlib import Path
 import hashlib
 
@@ -34,9 +34,9 @@ tables = (BASE / "tables.rb").read_text()
 uploaded = Path("/cursor/stores/self/uploads/uv_artwork_bridge.rb")
 uploaded_main = Path("/cursor/stores/self/uploads/main.rb")
 
-check("EXTENSION_VERSION = '0.1.231'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0231" in dialog, "dialog key keeps v0201")
-check('version = "0.1.231"' in pack, "the zip is version 0.1.231")
+check("EXTENSION_VERSION = '0.1.232'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0232" in dialog, "dialog key keeps v0201")
+check('version = "0.1.232"' in pack, "the zip is version 0.1.232")
 
 check(uploaded.is_file() and "def uv_pin" in uploaded.read_text() and "def uv_span" in uploaded.read_text(),
       "the uploaded kit is the continuous UV basis")
@@ -51,8 +51,9 @@ check("18.5 / 25.4" in bridge and "22.5 / 25.4" in bridge, "Wave print origin st
 
 check("Artwork.apply_lumen_artwork!" in lumen, "Lumen Place artwork uses the continuous UV method")
 check("SheetArtwork.prompt!(:lumen" not in lumen, "Lumen does not keep the separate sheet paint path")
-check("def apply_lumen_span!" in bridge and "uv_colour_material" in bridge,
+check("def apply_lumen_span!" in bridge and "mat = uv_material(ordered.first.model, path)" in bridge,
       "Lumen uses one full-colour UV material")
+check("uv_colour_material" not in bridge, "Lumen and Ripple do not colourise the textured material")
 check("crop_rep_for_bay" not in bridge, "the continuous UV path does not crop the picture")
 check("set_texture_size!" not in bridge, "the continuous UV path does not resize the texture")
 check("reapply_lumen_run!" in bridges and "def reapply_lumen_run!" in bridge,
