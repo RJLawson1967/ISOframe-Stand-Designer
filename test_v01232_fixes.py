@@ -45,6 +45,12 @@ check("uv_span(mods,uv_material(model,image_path),image_path" in bridge,
       "Wave artwork still uses the kit span")
 check("def apply_lumen_span!" in bridge and "def apply_ripple_span!" in bridge,
       "the continuous UV placement stays")
+check("def lumen_picture_order" in bridge and "last < first ? ordered.reverse : ordered" in bridge,
+      "joined Lumen artwork starts at the viewer-left end")
+check("path_distance(rec[:center], path) <= 0.8.mm" in bridge,
+      "Ripple FlexiLink artwork uses the viewer face of the sheet")
+check("def orient_sheet_faces!" in ripple and "v232" in ripple,
+      "a new FlexiLink sheet faces the viewer and is not a cached older sheet")
 check("Artwork.apply_lumen_artwork!" in lumen, "Lumen Place artwork stays on the continuous UV path")
 check("Artwork.apply_ripple_artwork!" in ripple, "Ripple Place artwork stays on the continuous UV path")
 

@@ -737,8 +737,28 @@ module ISOframe
             front_clearance_mm: 0
           )
           paint_sheet!(defn)
+          orient_sheet_faces!(defn, angle)
           Geometry.soften_definition_edges!(defn) if Geometry.respond_to?(:soften_definition_edges!)
           defn
+        end
+
+        # Turn the print faces so the front is the side the viewer sees.
+        # The sheet stays on the locked plane and keeps its 800 mm length.
+        def orient_sheet_faces!(defn, angle)
+          return unless defn
+          path = link_sheet_plan(angle)
+          defn.entities.grep(Sketchup::Group).each do |group|
+            next unless group.valid? && group.name.to_s == GRAPHIC_GROUP
+            group.entities.grep(Sketchup::Face).each do |face|
+              next unless face.valid?
+              rec = vertical_record(face, Geom::Transformation.new, nil, 0.45)
+              next unless rec
+              viewer = sheet_viewer(rec[:center], path)
+              face.reverse! if vec_dot(rec[:normal], viewer) < 0
+            end
+          end
+        rescue StandardError
+          nil
         end
 
         def paint_sheet!(defn)
@@ -1149,7 +1169,7 @@ module ISOframe
         end
 
         def link_definition_name(height_mm, angle)
-          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round}"
+          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v232"
         end
 
         def tag!(inst, kind, height_mm, width_mm)

@@ -486,7 +486,7 @@ module ISOframe::StandDesigner
       ordered = sheet.order_walls(run.select { |wall| wall && wall.valid? })
       fail_with('Select a Lumen wall.') if ordered.empty?
       ordered.each { |inst| lumen_unique!(inst, side) }
-      ordered = sheet.order_walls(ordered)
+      ordered = lumen_picture_order(sheet.order_walls(ordered))
       # Same material load as Wave. Do not set the colour after the texture,
       # or SketchUp colourises the picture and washes it pale.
       mat = uv_material(ordered.first.model, path)
@@ -658,6 +658,20 @@ module ISOframe::StandDesigner
       faces.size
     end
 
+    # The chain walk can start at the viewer-right end. The picture reads
+    # left to right, the same way a Wave wall does, so the run starts at
+    # the viewer-left end and each module's U increases toward viewer-right.
+    def lumen_picture_order(walls)
+      ordered = Array(walls)
+      return ordered if ordered.size < 2
+      right = Geometry.graphic_front_right_vector(ordered.first)
+      first = Geometry.plan_dot(ordered.first.transformation.origin, right)
+      last = Geometry.plan_dot(ordered.last.transformation.origin, right)
+      last < first ? ordered.reverse : ordered
+    rescue StandardError
+      Array(walls)
+    end
+
     def lumen_side_path(inst, side)
       key = side.to_s == 'rear' ? 'lumen_art_rear' : 'lumen_art_front'
       stored = A.get(inst, key).to_s
@@ -743,7 +757,9 @@ module ISOframe::StandDesigner
       end
       records = grouped.empty? ? every : grouped
       return [] if records.empty?
-      toward = records.select { |rec| ripple.outward_sheet_face?(rec[:normal], rec[:center], path) }
+      # The viewer face sits on the sheet path. The far face is one
+      # thickness behind it, so a 0.8 mm band keeps the print face only.
+      toward = records.select { |rec| ripple.path_distance(rec[:center], path) <= 0.8.mm }
       if toward.empty?
         nearest = records.map { |rec| ripple.path_distance(rec[:center], path) }.min
         toward = records.select { |rec| ripple.path_distance(rec[:center], path) <= nearest + 1.2.mm }
