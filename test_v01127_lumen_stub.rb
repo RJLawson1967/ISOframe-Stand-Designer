@@ -3637,7 +3637,7 @@ check(edge.soft == true && edge.smooth == true && edge.hidden == true,
 counter_src = File.read(File.join(base, 'products/fabric/counter.rb'))
 check(counter_src.include?('soften_placed!(existing)') && counter_src.include?('soften_placed!(defn)'),
       'C1 both the cached counter and a new bake are softened')
-check(counter_src.include?("DEFN_VERSION = 'v163'"), 'C1 the counter uses the v0.1.163 files')
+check(counter_src.include?("DEFN_VERSION = 'v228'"), 'C1 the counter cache rebuilds for the new 500 mm drawing')
 
 # J1: internal 90 already placed the post. Straight must meet and drop it.
 clear_all!
@@ -4205,9 +4205,9 @@ check(wins.none? { |a, b| a == 0.0 && b == 1.0 }, 'R8 neither panel gets the who
 check(FCNT.option_variant(false, false) == 'plain' && FCNT.option_variant(true, false) == 'shelf' && FCNT.option_variant(true, true) == 'shelf_door',
       'R8 a Fabric counter asks shelf, then a door only with the shelf')
 counter_src = File.read(File.join(base, 'products/fabric/counter.rb'))
-check(counter_src.include?('500mm counter without self.skp') && counter_src.include?('800mm counter with shelf and door.skp'),
+check(counter_src.include?('500mm counter without shelf.skp') && counter_src.include?('800mm counter with shelf and door.skp'),
       'R8 Fabric counters use the supplied files')
-check(!counter_src.include?("'enclosed'") && counter_src.include?("DEFN_VERSION = 'v163'"),
+check(!counter_src.include?("'enclosed'") && counter_src.include?("DEFN_VERSION = 'v228'"),
       'R8 the enclosed counter is gone')
 check(html.include?('Case to Counter') && html.include?('Tube to Counter') && html.include?('run_ripple_art_clear'),
       'R8 transport cases and Clear Artwork are on the Ripple tab')
@@ -4919,8 +4919,8 @@ check(html_panel.include?('fabric-wall-icon') && html_panel.include?('fw-frame')
 check(html_panel.include?('Instructions') && html_panel.include?('isoOpenInstructions') &&
       html_panel.include?('.hint { display: none; }'),
       'help text opens from Instructions and does not stay on the panel')
-check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.227'"),
-      'version is 0.1.227')
+check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.228'"),
+      'version is 0.1.228')
 check(CL::WALL_CLEAR_MM == 18.5 && LCEL::WALL_CLEAR_MM == 18.5,
       'both ceiling modules sit 18.5 mm away from the fabric wall')
 check(LCEL::FRAME_MM == 37.0, 'the Lumen ceiling frame is 37 mm square')

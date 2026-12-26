@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.227 clear, rotate, Lumen span, large circular soft edges, and rear counter join."""
+"""v0.1.228 clear, rotate, Lumen span, large circular soft edges, and rear counter join."""
 from pathlib import Path
 import hashlib
 
@@ -38,9 +38,9 @@ pack = (ROOT / "pack_release_zip.py").read_text()
 tables = (BASE / "tables.rb").read_text()
 lumen = (BASE / "products/lumen.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.227'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0227" in dialog, "dialog key keeps v0201")
-check('version = "0.1.227"' in pack, "the zip is version 0.1.227")
+check("EXTENSION_VERSION = '0.1.228'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0228" in dialog, "dialog key keeps v0201")
+check('version = "0.1.228"' in pack, "the zip is version 0.1.228")
 
 check("def clear_from_wave_panel!" in artwork, "Wave Clear Artwork has a table and counter path")
 check("clear_from_wave_panel!" in wave, "the Wave panel Clear Artwork uses that path")
@@ -100,8 +100,7 @@ join = (BASE / "counter_artwork_join.rb").read_text()
 check("counter_artwork_join.rb" in main, "the rear join helper loads with the plugin")
 check(startup.index("uv_artwork_bridge.rb") < startup.index("counter_artwork_join.rb"),
       "the rear join helper loads after the UV kit")
-check("def without_shelf?" in join and "counter_shelf" in join,
-      "the rear join is limited to counters without shelves")
+check("def wave_counter?" in join, "the rear join runs on Wave freestanding counters")
 check("rear_centre_point" in join and "start_at_rear_centre" in join,
       "the wrap starts at the centre of the rear")
 check("843.mm" in join, "the rear join uses the same counter wrap band")

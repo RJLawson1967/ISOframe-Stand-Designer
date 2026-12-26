@@ -76,9 +76,13 @@ module ISOframe
             next unless ensure_sheet!(wall, use)
             Attributes.set(wall, KEY_U0, format('%.6f', row[:u0]))
             Attributes.set(wall, KEY_U1, format('%.6f', row[:u1]))
-            outer_faces(wall, use).each do |face|
+            faces = outer_faces(wall, use)
+            # Several faces on one module still share that module's slice.
+            # Each face must not receive the whole slice on its own.
+            span = lumen?(wall) ? lumen_face_span(faces) : nil
+            faces.each do |face|
               remember_plain!(face, wall)
-              paint_outward!(face, material, use, row)
+              paint_outward!(face, material, use, span ? row.merge(span) : row)
             end
           end
           !rows.empty?
@@ -454,6 +458,16 @@ module ISOframe
           end
         end
 
+        def lumen_face_span(faces)
+          pts = Array(faces).flat_map { |face| face_points(face) }
+          return nil if pts.size < 3
+          xs = pts.map { |p| p.x.to_f }
+          zs = pts.map { |p| p.z.to_f }
+          { span_x0: xs.min, span_x1: xs.max, span_z0: zs.min, span_z1: zs.max }
+        rescue StandardError
+          nil
+        end
+
         def face_y(face)
           pts = face_points(face)
           return 0.0 if pts.empty?
@@ -498,6 +512,10 @@ module ISOframe
           z0, z1 = zs.min, zs.max
           return if (x1 - x0).abs < 1e-6 || (z1 - z0).abs < 1e-6
           positive = row[:viewer_right_is_positive_x]
+          x0 = row[:span_x0] if row[:span_x0]
+          x1 = row[:span_x1] if row[:span_x1]
+          z0 = row[:span_z0] if row[:span_z0]
+          z1 = row[:span_z1] if row[:span_z1]
           samples = pts.map do |point|
             {
               point: point,

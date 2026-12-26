@@ -51,7 +51,7 @@ LOCKED = [
 ]
 
 FABRIC_SKPS = [
-    "500mm counter without self.skp",
+    "500mm counter without shelf.skp",
     "500mm counter with self.skp",
     "500mm counter with door and shelf.skp",
     "800mm counter without shelf.skp",
@@ -111,7 +111,7 @@ def main():
     assert_("def linked_run" in ripple and "def move_with_run!" in ripple, "the run stays joined")
     assert_("def artwork_windows" in ripple and "Case to Counter" in ripple and "Tube to Counter" in ripple, "artwork and cases")
     assert_("def apply_to_wall!" in art and "def clear_selected!" in art, "Wave clear is beside the paint path")
-    assert_("500mm counter without self.skp" in counter and "1000mm counter with shelf and door.skp" in counter, "fabric files")
+    assert_("500mm counter without shelf.skp" in counter and "1000mm counter with shelf and door.skp" in counter, "fabric files")
     assert_("'enclosed'" not in counter and "centre_only_transform" in counter, "no enclosed counter and no remodel")
     assert_(">Place</button>" in html and "Place Mini" not in html and "Case to Counter" in html, "panel")
     assert_("run_wave_art_clear" in html and "run_lumen_art_clear" in html and "run_ripple_art_clear" in html, "clear buttons")
