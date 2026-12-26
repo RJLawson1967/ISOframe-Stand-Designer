@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.230 continuous Lumen artwork, artwork stays after a width change, easy counter sides."""
+"""v0.1.231 continuous Lumen artwork, artwork stays after a width change, easy counter sides."""
 from pathlib import Path
 import hashlib
 
@@ -33,17 +33,18 @@ kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 tables = (BASE / "tables.rb").read_text()
 uploaded = Path("/cursor/stores/self/uploads/uv_artwork_bridge.rb")
 
-check("EXTENSION_VERSION = '0.1.230'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0230" in dialog, "dialog key keeps v0201")
-check('version = "0.1.230"' in pack, "the zip is version 0.1.230")
+check("EXTENSION_VERSION = '0.1.231'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0231" in dialog, "dialog key keeps v0201")
+check('version = "0.1.231"' in pack, "the zip is version 0.1.231")
 
-check("rows = plan(rows.map { |row| row[:wall] }, side)" in sheet,
-      "the first Lumen placement plans one picture after every module is unique")
-check("reapply_lumen_run!" in sheet and "KEY_ARTWORK_PATH" in sheet,
+check("apply_lumen_span!" in bridge and "lumen_unique!" in bridge,
+      "the first Lumen placement uniques every module, then spans one picture")
+check("reapply_lumen_run!" in bridge and "PATH" in bridge,
       "Lumen artwork is stored and drawn again after a rebuild")
-check("reapply_lumen_run!" in bridges, "a Lumen width change puts the stored picture back")
+check("reapply_lumen_run!" in bridges and "def reapply_lumen_run!" in bridge,
+      "a Lumen width change puts the stored picture back")
 check("shift_right_run!" in bridges, "the right-run width push stays")
-check("pin_lumen_face!" in sheet and "0..1" in sheet, "Lumen artwork uses the kit pin form")
+check("uv_pin" in bridge and "Geom::Point3d.new(u,v,0)" in bridge, "Lumen artwork uses the kit pin form")
 check(uploaded.is_file() and "def uv_pin" in uploaded.read_text(),
       "the uploaded artwork kit is the pin basis")
 check(bridge == kit_bridge, "the plugin bridge matches the kit already in the plugin")

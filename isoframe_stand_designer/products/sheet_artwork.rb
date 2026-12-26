@@ -38,6 +38,10 @@ module ISOframe
           end
           path = UI.openpanel(panel_title(side), '', IMAGE_FILTER)
           return false if path.nil? || path.to_s.strip.empty?
+          # Lumen uses the Wave continuous UV method. Fabric keeps this sheet path.
+          if product.to_sym == :lumen
+            return Artwork.apply_lumen_artwork!(model, walls, side, path)
+          end
           name = side.to_sym == :rear ? 'Artwork Rear' : 'Artwork Front'
           with_operation(model, name) { apply!(model, walls, side, path) }
         end
@@ -160,6 +164,11 @@ module ISOframe
 
         def reapply_lumen_run!(inst)
           return unless lumen?(inst)
+          # Live redraw uses the Wave continuous UV method. The older slice
+          # redraw stays only when that kit is not loaded.
+          if defined?(Artwork) && Artwork.respond_to?(:reapply_lumen_run!)
+            return Artwork.reapply_lumen_run!(inst)
+          end
           run = expand_lumen_run(inst.model, [inst])
           run.each { |mod| reapply_lumen!(mod) if lumen_artwork_stored?(mod) }
         rescue StandardError
@@ -481,7 +490,8 @@ module ISOframe
         end
 
         def plugin_artwork?(mat)
-          material_label(mat).start_with?(MATERIAL_PREFIX)
+          label = material_label(mat)
+          label.start_with?(MATERIAL_PREFIX) || label.start_with?('ISOframe Artwork UV')
         end
 
         def material_label(mat)

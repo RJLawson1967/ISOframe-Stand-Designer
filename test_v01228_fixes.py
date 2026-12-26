@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.230 clear only the highlight, rotate, joined walls, rear join, fabric counter faces."""
+"""v0.1.231 clear only the highlight, rotate, joined walls, rear join, fabric counter faces."""
 from pathlib import Path
 import hashlib
 
@@ -36,9 +36,9 @@ pack = (ROOT / "pack_release_zip.py").read_text()
 tables = (BASE / "tables.rb").read_text()
 main = (BASE / "main.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.230'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0230" in dialog, "dialog key keeps v0201")
-check('version = "0.1.230"' in pack, "the zip is version 0.1.230")
+check("EXTENSION_VERSION = '0.1.231'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0231" in dialog, "dialog key keeps v0201")
+check('version = "0.1.231"' in pack, "the zip is version 0.1.231")
 
 panel = artwork.split("def clear_from_wave_panel!")[1].split("def clear_selected!")[0]
 check("clear_every_table_and_counter!" not in panel, "Clear Artwork does not clear every table and counter")

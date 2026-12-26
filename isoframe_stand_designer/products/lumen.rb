@@ -143,11 +143,27 @@ module ISOframe
         end
 
         def run_artwork_front!
-          SheetArtwork.prompt!(:lumen, :front)
+          prompt_lumen_artwork!(:front)
         end
 
         def run_artwork_rear!
-          SheetArtwork.prompt!(:lumen, :rear)
+          prompt_lumen_artwork!(:rear)
+        end
+
+        # One picture across the joined Lumen wall, using the same continuous
+        # UV method as a Wave wall. The picture is not painted module by module.
+        def prompt_lumen_artwork!(side)
+          return false unless License.require_active!
+          model = Sketchup.active_model
+          walls = SheetArtwork.selected(model, :lumen)
+          walls = SheetArtwork.expand_lumen_run(model, walls)
+          if walls.empty?
+            UI.messagebox(side.to_sym == :rear ? 'Select the Lumen modules, then choose Artwork.' : 'Select the Lumen modules, then choose Place artwork.')
+            return false
+          end
+          path = UI.openpanel(side.to_sym == :rear ? 'Artwork Rear' : 'Artwork', '', SheetArtwork::IMAGE_FILTER)
+          return false if path.nil? || path.to_s.strip.empty?
+          Artwork.apply_lumen_artwork!(model, walls, side, path)
         end
 
         def run_clear_artwork!
