@@ -23,8 +23,8 @@ geo = (BASE / "products/fabric/geometry.rb").read_text()
 flood = (BASE / "products/fabric/floodlight.rb").read_text()
 const = (BASE / "products/fabric/constants.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.222'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0222" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.223'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0223" in dialog, "dialog key keeps v0201")
 check("resize_panel" in dialog and "fit_panel!" in dialog and "set_size" in dialog,
       "the panel can resize itself")
 check("isoFitPanel" in html and "isoShowTab" in html,

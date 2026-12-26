@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 # Right-hand storage room. Looking at the door, the door is on the right.
 # To its left is a 400 mm fixed frame, then a Fabric External corner with a
-# 900 mm return. A 37 mm square connecting post sits beside that return, and
-# another sits on the other side of the door. The left-hand room is not built yet.
+# 900 mm return. The free ends stay open. A join post is added later when a
+# join is made. The left-hand room is not built yet.
 
 module ISOframe
   module StandDesigner
@@ -16,7 +16,6 @@ module ISOframe
           FRAME_MM = 400.0
           RETURN_MM = 900.0
           KEY_ROOM = 'fabric_storage_room'
-          INSTANCE_POST = 'ISOframe Storage Connecting Post'
 
           def start!
             return false unless License.require_active!
@@ -79,10 +78,6 @@ module ISOframe
             Geometry.clear_junction_supports!(ret, corner_end)
             Geometry.reapply_fabric_external_graphics!(frame)
             Geometry.reapply_fabric_external_graphics!(ret)
-
-            place_connecting_post!(model, door, :right, height)
-            free_end = corner_end == :left ? :right : :left
-            place_connecting_post!(model, ret, free_end, height)
             door
           end
 
@@ -139,34 +134,6 @@ module ISOframe
             end_sym = left.distance(tip) <= right.distance(tip) ? :left : :right
             Geometry.mark_fabric_external_end!(ret, end_sym)
             end_sym
-          end
-
-          def place_connecting_post!(model, wall, end_sym, height)
-            frame = Geometry.join_frame_at_end(wall, end_sym)
-            half = C::HALF_POST_MM.mm
-            centre = Geom::Point3d.new(
-              frame[:tip].x + frame[:outward].x * half,
-              frame[:tip].y + frame[:outward].y * half,
-              frame[:z]
-            )
-            defn = Geometry.join_post_definition!(model, Geometry.post_tip_mm(height))
-            zb = Geom::Vector3d.new(0, 0, 1)
-            tr = Geom::Transformation.new(frame[:xa], frame[:ya], zb, centre)
-            post = model.active_entities.add_instance(defn, tr)
-            post.name = INSTANCE_POST
-            Attributes.set_many(post, {
-              ::ISOframe::StandDesigner::Constants::KEY_RANGE =>
-                ::ISOframe::StandDesigner::Constants::RANGE_FABRIC,
-              ::ISOframe::StandDesigner::Constants::KEY_TYPE =>
-                ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_JOIN,
-              ::ISOframe::StandDesigner::Constants::KEY_HEIGHT => height,
-              ::ISOframe::StandDesigner::Constants::KEY_FLOOR_SLIDE => '1',
-              C::KEY_JOIN_KIND => C::JOIN_VARIANT_SQUARE_POST.to_s,
-              KEY_ROOM => 'right'
-            })
-            Constraints.mark_floor_slide!(post)
-            Constraints.snap_floor_sitting_to_floor!(post)
-            post
           end
 
           class PlaceTool
