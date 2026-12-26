@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.230 clear, rotate, Lumen span, large circular soft edges, and rear counter join."""
+"""v0.1.231 clear, rotate, Lumen span, large circular soft edges, and rear counter join."""
 from pathlib import Path
 import hashlib
 
@@ -38,9 +38,9 @@ pack = (ROOT / "pack_release_zip.py").read_text()
 tables = (BASE / "tables.rb").read_text()
 lumen = (BASE / "products/lumen.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.230'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0230" in dialog, "dialog key keeps v0201")
-check('version = "0.1.230"' in pack, "the zip is version 0.1.230")
+check("EXTENSION_VERSION = '0.1.231'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0231" in dialog, "dialog key keeps v0201")
+check('version = "0.1.231"' in pack, "the zip is version 0.1.231")
 
 check("def clear_from_wave_panel!" in artwork, "Wave Clear Artwork has a table and counter path")
 check("clear_from_wave_panel!" in wave, "the Wave panel Clear Artwork uses that path")
@@ -50,8 +50,10 @@ check("large_circular" in (BASE / "counters.rb").read_text(), "the circular coun
 check("semi_circular" in tables and "keyboard" in tables, "keyboard and semi-circular tables stay")
 check("Select the Wave modules to clear." in bridge, "the UV kit still clears Wave walls only")
 
-check("map_lumen_upright!" in sheet, "Lumen artwork pins the picture with 0..1 UVs")
-check("Geom::Point3d.new(sample[:u], sample[:v], 0)" in sheet, "Lumen pins stay in the 0..1 range")
+check("apply_lumen_artwork!" in (BASE / "products/lumen.rb").read_text(),
+      "Lumen artwork uses the Wave continuous UV method")
+check("def uv_pin" in bridge and "Geom::Point3d.new(u,v,0)" in bridge,
+      "Lumen pins stay in the 0..1 range")
 check("expand_lumen_run(model, walls) if Array(walls).any?" in sheet,
       "placing Lumen artwork expands the joined wall")
 check("['Internal 90°', 'Straight 180°']" in (BASE / "products/lumen/bridges.rb").read_text(),

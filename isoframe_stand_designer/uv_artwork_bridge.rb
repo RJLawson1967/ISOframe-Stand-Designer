@@ -467,6 +467,352 @@ module ISOframe::StandDesigner
       A.set(table_inst,WRAP,mat.name)
       uv_wrap(table_inst,mat,true)
     end
+
+    # Lumen and Ripple use the same continuous UV method as a Wave wall:
+    # one full-colour material, U windows by surface length, 0..1 pins.
+    # The picture is not cropped per module, and the texture is not resized.
+    def apply_lumen_artwork!(model, walls, side, path)
+      ok = uv_operation(model, side.to_s == 'rear' ? 'Artwork Rear' : 'Artwork Front') do
+        apply_lumen_span!(walls, side, path)
+      end
+      label = side.to_s == 'rear' ? 'rear' : 'front'
+      Sketchup.status_text = "Artwork #{label}: one picture across the joined Lumen wall." if ok
+      ok
+    end
+
+    def apply_lumen_span!(walls, side, path)
+      sheet = Products::SheetArtwork
+      run = sheet.expand_lumen_run(walls.first.model, Array(walls))
+      ordered = sheet.order_walls(run.select { |wall| wall && wall.valid? })
+      fail_with('Select a Lumen wall.') if ordered.empty?
+      ordered.each { |inst| lumen_unique!(inst, side) }
+      ordered = sheet.order_walls(ordered)
+      mat = uv_colour_material(ordered.first.model, path)
+      lengths = ordered.map { |inst| lumen_graphic_length(inst, side) }
+      total = lengths.sum
+      total = 1.0 if total <= 1e-9
+      at = 0.0
+      ordered.each_with_index do |inst, i|
+        lo = at / total
+        at += lengths[i]
+        hi = at / total
+        lumen_draw!(inst, side, mat, lo, hi, path)
+      end
+      true
+    end
+
+    def reapply_lumen_run!(inst)
+      return unless inst && inst.valid?
+      sheet = Products::SheetArtwork
+      return unless sheet.lumen?(inst)
+      run = sheet.expand_lumen_run(inst.model, [inst])
+      %w[front rear].each do |side|
+        painted = run.select { |mod| lumen_side_path(mod, side).to_s != '' }
+        next if painted.empty?
+        apply_lumen_span!(painted, side, lumen_side_path(painted.first, side))
+      end
+      true
+    rescue StandardError
+      nil
+    end
+
+    def apply_ripple_artwork!(members, path, side = :front)
+      model = members.first.model
+      title = side.to_s == 'rear' ? 'Ripple Rear Artwork' : 'Ripple Artwork'
+      ok = uv_operation(model, title) do
+        apply_ripple_span!(members, path, side)
+      end
+      Sketchup.status_text = "Ripple artwork: one picture across #{members.size} #{members.size == 1 ? 'panel' : 'panels'}." if ok
+      ok
+    end
+
+    def apply_ripple_span!(members, path, side = :front)
+      ordered = ripple_chain_order(members)
+      fail_with('Select a Ripple panel or FlexiLink.') if ordered.empty?
+      ordered.each do |inst|
+        Products::Ripple.unique_instance!(inst)
+        Products::Ripple.unique_nested!(inst.definition)
+      end
+      ordered = ripple_chain_order(ordered)
+      mat = uv_colour_material(ordered.first.model, path)
+      lengths = ordered.map { |inst| ripple_surface_length(inst) }
+      total = lengths.sum
+      total = 1.0 if total <= 1e-9
+      at = 0.0
+      ordered.each_with_index do |inst, i|
+        lo = at / total
+        at += lengths[i]
+        hi = at / total
+        painted = ripple_draw!(inst, mat, lo, hi, path, side)
+        fail_with('No outward Ripple graphic faces found to paint.') if painted.to_i <= 0
+      end
+      true
+    end
+
+    def reapply_ripple_run!(seed)
+      return unless seed && seed.valid?
+      path = A.get(seed, Products::Ripple::KEY_ART).to_s
+      return if path.empty? || !File.file?(path)
+      side = A.get(seed, 'ripple_art_side').to_s
+      side = 'front' if side.empty?
+      members = if Products::Ripple.double_instance?(seed)
+                  Products::Ripple.double_wallpaper_members([seed])
+                else
+                  Products::Ripple.artwork_assembly(seed)
+                end
+      members = [seed] if members.nil? || members.empty?
+      apply_ripple_span!(members, path, side)
+      true
+    rescue StandardError
+      nil
+    end
+
+    def uv_colour_material(model, path)
+      mat = uv_material(model, path)
+      begin
+        mat.color = Sketchup::Color.new(255, 255, 255) if mat.respond_to?(:color=)
+      rescue StandardError
+        nil
+      end
+      mat
+    end
+
+    def uv_face_points(face)
+      if face.respond_to?(:outer_loop) && face.outer_loop
+        pts = face.outer_loop.vertices.map(&:position)
+        return pts if pts.size >= 3
+      end
+      if face.respond_to?(:vertices)
+        pts = face.vertices.map(&:position)
+        return pts if pts.size >= 3
+      end
+      []
+    end
+
+    def uv_pin_samples(face, mat, front, samples)
+      fail_with('Could not pin that graphic face.') if samples.nil? || samples.size < 3
+      bl = samples.min_by { |sample| sample[:across] + sample[:up] }
+      br = samples.max_by { |sample| sample[:across] - sample[:up] }
+      tl = samples.max_by { |sample| sample[:up] - sample[:across] }
+      picked = [bl, br, tl].uniq { |sample| sample[:local] }
+      fail_with('Could not pin that graphic face.') if picked.size < 3
+      uv_pin(face, mat, front, picked.map { |sample| [sample[:local], sample[:u], sample[:v]] })
+    end
+
+    def lumen_unique!(inst, side)
+      fail_with('Unlock the module first.') if inst.respond_to?(:locked?) && inst.locked?
+      if defined?(Geometry) && Geometry.respond_to?(:force_unique_definition!)
+        Geometry.force_unique_definition!(inst)
+      elsif inst.definition.instances.size > 1
+        inst.make_unique
+      end
+      group = Products::SheetArtwork.graphic_group(inst, side)
+      fail_with('No Lumen graphic face.') unless group
+      group.make_unique if group.respond_to?(:make_unique)
+    end
+
+    def lumen_graphic_length(inst, side)
+      faces = Products::SheetArtwork.outer_faces(inst, side)
+      group = Products::SheetArtwork.graphic_group(inst, side)
+      tr = inst.model.edit_transform * inst.transformation
+      tr *= group.transformation if group && group.respond_to?(:transformation)
+      pts = faces.flat_map { |face| uv_face_points(face).map { |point| point.transform(tr) } }
+      return Products::SheetArtwork.width_mm(inst).to_f.mm if pts.size < 2
+      right = Geometry.graphic_front_right_vector(inst)
+      dots = pts.map { |point| Geometry.plan_dot(point, right) }
+      span = dots.max - dots.min
+      span > 1e-6 ? span : Products::SheetArtwork.width_mm(inst).to_f.mm
+    rescue StandardError
+      Products::SheetArtwork.width_mm(inst).to_f.mm
+    end
+
+    def lumen_draw!(inst, side, mat, lo, hi, path)
+      sheet = Products::SheetArtwork
+      faces = sheet.outer_faces(inst, side)
+      fail_with('No Lumen graphic face.') if faces.empty?
+      positive = sheet.viewer_right_is_positive_x?(inst)
+      pts = faces.flat_map { |face| uv_face_points(face) }
+      xs = pts.map { |point| point.x.to_f }
+      zs = pts.map { |point| point.z.to_f }
+      x0, x1 = xs.min, xs.max
+      z0, z1 = zs.min, zs.max
+      fail_with('The Lumen graphic face has no size.') if (x1 - x0).abs < 1e-9 || (z1 - z0).abs < 1e-9
+      outward = side.to_s == 'rear' ? Geom::Vector3d.new(0, -1, 0) : Geom::Vector3d.new(0, 1, 0)
+      faces.each do |face|
+        sheet.remember_plain!(face, inst)
+        samples = uv_face_points(face).map do |point|
+          across = sheet.u_at(point.x.to_f, x0, x1, 0.0, 1.0, positive)
+          up = sheet.z_frac(point.z.to_f, z0, z1)
+          { local: point, across: across, up: up, u: lo + across * (hi - lo), v: up }
+        end
+        front = face.normal.dot(outward) >= 0
+        uv_pin_samples(face, mat, front, samples)
+      end
+      key = side.to_s == 'rear' ? 'lumen_art_rear' : 'lumen_art_front'
+      A.set_many(inst, {
+        PATH => path,
+        MAT => mat.name,
+        key => path,
+        'lumen_art_side' => side.to_s,
+        'artwork_u0' => lo,
+        'artwork_u1' => hi,
+        sheet::KEY_U0 => format('%.6f', lo),
+        sheet::KEY_U1 => format('%.6f', hi),
+        sheet::KEY_SIDE => side.to_s,
+        sheet::KEY_MAT => mat.name
+      })
+      faces.size
+    end
+
+    def lumen_side_path(inst, side)
+      key = side.to_s == 'rear' ? 'lumen_art_rear' : 'lumen_art_front'
+      stored = A.get(inst, key).to_s
+      return stored unless stored.empty?
+      return '' unless A.get(inst, 'lumen_art_side').to_s == side.to_s || (side.to_s == 'front' && A.get(inst, 'lumen_art_side').to_s.empty?)
+      A.get(inst, PATH).to_s
+    end
+
+    def ripple_chain_order(members)
+      list = Array(members).select { |ent| ent && ent.valid? }
+      return list if list.size < 2
+      ripple = Products::Ripple
+      neighbors = lambda do |ent|
+        ends = ripple.joint_points(ent)
+        list.select do |other|
+          next false if other.equal?(ent)
+          ends.any? { |point| ripple.joint_points(other).any? { |other_point| point.distance(other_point) < ripple::JOIN_MM.mm } }
+        end
+      end
+      starts = list.select { |ent| neighbors.call(ent).size <= 1 }
+      starts = list if starts.empty?
+      axis = list.first.transformation.xaxis
+      start = starts.min_by { |ent| ripple.run_axis_key(ent.transformation.origin, axis) }
+      ordered = []
+      seen = {}
+      current = start
+      prev = nil
+      while current && !seen[current.object_id]
+        ordered << current
+        seen[current.object_id] = true
+        nxt = neighbors.call(current).find { |ent| !seen[ent.object_id] && (prev.nil? || !ent.equal?(prev)) }
+        prev = current
+        current = nxt
+      end
+      leftover = list.reject { |ent| seen[ent.object_id] }
+      ordered + ripple.order_wallpaper(leftover)
+    rescue StandardError
+      Products::Ripple.order_wallpaper(members)
+    end
+
+    def ripple_surface_length(inst)
+      ripple = Products::Ripple
+      if ripple.link_instance?(inst)
+        path = ripple.link_sheet_plan(A.get(inst, C::KEY_FLEX, 0).to_f)
+        length = 0.0
+        path.each_cons(2) { |a, b| length += Math.hypot(b.x - a.x, b.y - a.y) }
+        return length if length > 1e-6
+      end
+      records = ripple_records(inst, :front)
+      pts = records.flat_map { |rec| ripple.world_points(rec[:face], rec[:tr]) }
+      if pts.size >= 2
+        xs = pts.map(&:x)
+        span = xs.max - xs.min
+        return span if span > 1e-6
+      end
+      ripple::WIDTH_MM.mm
+    rescue StandardError
+      Products::Ripple::WIDTH_MM.mm
+    end
+
+    def ripple_records(inst, side)
+      ripple = Products::Ripple
+      if ripple.double_instance?(inst) && side.to_s == 'rear'
+        ripple.module_rear_records(inst.definition)
+      elsif ripple.link_instance?(inst)
+        ripple_flex_records(inst)
+      else
+        ripple.module_outward_records(inst.definition)
+      end
+    end
+
+    def ripple_flex_records(inst)
+      ripple = Products::Ripple
+      angle = A.get(inst, C::KEY_FLEX, 0).to_f
+      path = ripple.link_sheet_plan(angle)
+      grouped = []
+      every = []
+      ripple.walk_faces(inst.definition.entities, Geom::Transformation.new, 0) do |face, tr, group, inherited|
+        rec = ripple.vertical_record(face, tr, inherited, 0.45)
+        next unless rec
+        every << rec
+        grouped << rec if group == ripple::GRAPHIC_GROUP
+      end
+      records = grouped.empty? ? every : grouped
+      return [] if records.empty?
+      toward = records.select { |rec| ripple.outward_sheet_face?(rec[:normal], rec[:center], path) }
+      if toward.empty?
+        nearest = records.map { |rec| ripple.path_distance(rec[:center], path) }.min
+        toward = records.select { |rec| ripple.path_distance(rec[:center], path) <= nearest + 1.2.mm }
+      end
+      toward
+    end
+
+    def ripple_draw!(inst, mat, lo, hi, path, side)
+      ripple = Products::Ripple
+      records = ripple_records(inst, side)
+      return 0 if records.empty?
+      height = A.get(inst, C::KEY_HEIGHT, ripple::AUTHORED_MM).to_f
+      height = ripple::AUTHORED_MM if height < 10
+      z_span = height.mm
+      z_span = 1.0.mm if z_span < 1e-6
+      link = ripple.link_instance?(inst)
+      sheet_path = link ? ripple.link_sheet_plan(A.get(inst, C::KEY_FLEX, 0).to_f) : nil
+      if link
+        across_of = lambda { |point| ripple.path_parameter(point, sheet_path) }
+        viewer = lambda { |point| ripple.sheet_viewer(point, sheet_path) }
+      else
+        pts = records.flat_map { |rec| ripple.world_points(rec[:face], rec[:tr]) }
+        xs = pts.map(&:x)
+        x0 = xs.min
+        span = xs.max - xs.min
+        span = ripple::WIDTH_MM.mm if span < 1.mm
+        across_of = lambda { |point| (point.x - x0) / span }
+        viewer = side.to_s == 'rear' ? Geom::Vector3d.new(0, 1, 0) : Geom::Vector3d.new(0, -1, 0)
+      end
+      count = 0
+      records.each do |rec|
+        face = rec[:face]
+        dir = viewer.respond_to?(:call) ? viewer.call(rec[:center]) : viewer
+        front = ripple.vec_dot(rec[:normal], dir) >= 0
+        local_pts = uv_face_points(face)
+        next if local_pts.size < 3
+        samples = local_pts.map do |point|
+          world = point.transform(rec[:tr])
+          across = across_of.call(world).to_f
+          across = 0.0 if across < 0.0
+          across = 1.0 if across > 1.0
+          up = world.z / z_span
+          up = 0.0 if up < 0.0
+          up = 1.0 if up > 1.0
+          u_front, v = ripple.picture_uv(across, up, true)
+          { local: point, across: across, up: up, u: lo + u_front * (hi - lo), v: v, u_back: lo + ripple.picture_uv(across, up, false)[0] * (hi - lo) }
+        end
+        # Both sides carry the picture. A plain colour on the other side
+        # makes SketchUp drop the texture.
+        uv_pin_samples(face, mat, true, samples.map { |sample| sample.merge(u: front ? sample[:u] : sample[:u_back]) })
+        uv_pin_samples(face, mat, false, samples.map { |sample| sample.merge(u: front ? sample[:u_back] : sample[:u]) })
+        count += 1
+      end
+      A.set_many(inst, {
+        ripple::KEY_ART => path.to_s,
+        PATH => path.to_s,
+        MAT => mat.name,
+        'artwork_u0' => lo,
+        'artwork_u1' => hi,
+        'ripple_art_side' => side.to_s
+      })
+      count
+    end
   end
 
   Artwork.singleton_class.prepend(UVArtworkBridge) unless Artwork.singleton_class < UVArtworkBridge

@@ -1959,7 +1959,7 @@ module ISOframe
           if doubles.any?
             path = UI.openpanel('Choose Ripple artwork image', '', IMAGE_FILTER)
             return false if path.nil? || path.to_s.strip.empty?
-            return apply_double_continuous!(doubles, path, :front)
+            return Artwork.apply_ripple_artwork!(doubles, path, :front)
           end
           members = wallpaper_members(selected)
           if members.empty?
@@ -1968,7 +1968,7 @@ module ISOframe
           end
           path = UI.openpanel('Choose Ripple artwork image', '', IMAGE_FILTER)
           return false if path.nil? || path.to_s.strip.empty?
-          apply_continuous!(members, path)
+          Artwork.apply_ripple_artwork!(members, path, :front)
         rescue StandardError => e
           UI.messagebox("Ripple artwork failed:\n#{e.message}")
           false
@@ -1985,7 +1985,7 @@ module ISOframe
           end
           path = UI.openpanel('Choose Ripple rear artwork image', '', IMAGE_FILTER)
           return false if path.nil? || path.to_s.strip.empty?
-          apply_double_continuous!(members, path, :rear)
+          Artwork.apply_ripple_artwork!(members, path, :rear)
         rescue StandardError => e
           UI.messagebox("Ripple rear artwork failed:\n#{e.message}")
           false
@@ -2019,32 +2019,10 @@ module ISOframe
           list.sort_by { |ent| run_axis_key(ent.transformation.origin, axis) }
         end
 
+        # Live Ripple artwork uses the Wave continuous UV method: one full
+        # picture, 0..1 pins, no crop and no grey slice material.
         def apply_continuous!(members, image_path)
-          model = members.first.model
-          source = Artwork.load_source_rep!(image_path)
-          model.start_operation('Ripple Artwork', true)
-          begin
-            wins = artwork_windows(members.size)
-            tall = members.map { |ent| Attributes.get(ent, Constants::KEY_HEIGHT, AUTHORED_MM).to_f }.max
-            tall = AUTHORED_MM if tall.nil? || tall < 10
-            members.each_with_index do |ent, i|
-              unique_instance!(ent)
-              unique_nested!(ent.definition)
-              mat = ripple_slice_material!(model, ent, i, members.size, source, image_path, tall)
-              painted = paint_wallpaper!(ent, mat, tall)
-              raise 'No outward Ripple graphic faces found to paint.' if painted.to_i <= 0
-              Attributes.set(ent, KEY_ART, image_path.to_s)
-              Attributes.set(ent, KEY_ART_INDEX, i.to_s)
-              Attributes.set(ent, KEY_ART_COUNT, members.size.to_s)
-            end
-            model.commit_operation
-            Sketchup.status_text = "Ripple artwork: one picture across #{members.size} #{members.size == 1 ? 'panel' : 'panels'}"
-            true
-          rescue StandardError => e
-            model.abort_operation
-            UI.messagebox("Ripple artwork failed:\n#{e.message}")
-            false
-          end
+          Artwork.apply_ripple_artwork!(members, image_path, :front)
         end
 
         def ripple_slice_material!(model, ent, index, count, source, image_path, height_mm, side = nil)
@@ -2138,35 +2116,7 @@ module ISOframe
         end
 
         def apply_double_continuous!(members, image_path, side)
-          model = members.first.model
-          source = Artwork.load_source_rep!(image_path)
-          rear = side.to_s == 'rear'
-          model.start_operation(rear ? 'Ripple Rear Artwork' : 'Ripple Artwork', true)
-          begin
-            tall = AUTHORED_MM
-            members.each_with_index do |ent, i|
-              unique_instance!(ent)
-              unique_nested!(ent.definition)
-              mat = ripple_slice_material!(model, ent, i, members.size, source, image_path, tall, rear ? 'rear' : nil)
-              painted = if rear
-                          paint_module_rear_wallpaper!(ent, mat, tall)
-                        else
-                          paint_module_wallpaper!(ent, mat, tall)
-                        end
-              raise 'No outward Ripple graphic faces found to paint.' if painted.to_i <= 0
-              Attributes.set(ent, KEY_ART, image_path.to_s)
-              Attributes.set(ent, KEY_ART_INDEX, i.to_s)
-              Attributes.set(ent, KEY_ART_COUNT, members.size.to_s)
-            end
-            model.commit_operation
-            side_label = rear ? 'back' : 'front'
-            Sketchup.status_text = "Ripple artwork: one picture across the #{side_label} of #{members.size} #{members.size == 1 ? 'module' : 'modules'}"
-            true
-          rescue StandardError => e
-            model.abort_operation
-            UI.messagebox("Ripple artwork failed:\n#{e.message}")
-            false
-          end
+          Artwork.apply_ripple_artwork!(members, image_path, side)
         end
 
         def paint_flex_wallpaper!(inst, mat, height_mm)
@@ -2323,18 +2273,12 @@ module ISOframe
           [u, z]
         end
 
-        # After a bend the sheet is rebuilt blank. Put the same strip back.
+        # After a bend the sheet is rebuilt blank. Put the continuous picture back.
         def restore_link_art!(link)
           return unless link && link.valid?
           path = Attributes.get(link, KEY_ART).to_s
           return if path.empty? || !File.file?(path)
-          index, count = art_strip(link)
-          unique_instance!(link)
-          source = Artwork.load_source_rep!(path)
-          tall = Attributes.get(link, Constants::KEY_HEIGHT, AUTHORED_MM).to_f
-          tall = AUTHORED_MM if tall < 10
-          mat = ripple_slice_material!(link.model, link, index, count, source, path, tall)
-          paint_wallpaper!(link, mat, tall)
+          Artwork.reapply_ripple_run!(link) if defined?(Artwork) && Artwork.respond_to?(:reapply_ripple_run!)
         rescue StandardError
           nil
         end
@@ -2386,8 +2330,9 @@ module ISOframe
           picked = [bl, br, tl].uniq { |sample| sample[:local] }
           return if picked.size < 3
           return if tri_area(bl[:local], br[:local], tl[:local]) < 1e-8
+          # 0..1 pins, the same form the Wave kit uses. Texture-size UVs are rejected.
           uv_of = lambda do |sample|
-            Geom::Point3d.new(sample[:u] * tw, sample[:v] * th, 0)
+            Geom::Point3d.new(sample[:u], sample[:v], 0)
           end
           softened = harden_edges(face)
           begin
