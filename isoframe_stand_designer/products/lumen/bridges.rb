@@ -799,6 +799,95 @@ module ISOframe
             false
           end
 
+          def right_tip_point(wall)
+            return nil unless wall && wall.valid?
+            G.viewer_right_tip_world(wall)
+          rescue StandardError
+            nil
+          end
+
+          # Modules joined on the viewer-right of this module, captured before
+          # the width change moves the right tip away from them.
+          def right_run_snapshot(wall)
+            return [] unless wall && wall.valid?
+            graph = CH.build_graph(wall.model)
+            seed = right_neighbors(graph, wall)
+            seen = { wall.entityID => true }
+            queue = seed.dup
+            out = []
+            until queue.empty?
+              cur = queue.shift
+              next unless cur && cur.valid? && !seen[cur.entityID]
+              seen[cur.entityID] = true
+              out << cur
+              Array(graph[:adj][cur.entityID]).each do |edge|
+                other = CH.other_wall(edge, cur)
+                queue << other if other && !seen[other.entityID]
+              end
+            end
+            out.map { |mod| [mod, mod.transformation.origin] }
+          rescue StandardError
+            []
+          end
+
+          def right_neighbors(graph, wall)
+            found = []
+            Array(graph[:adj][wall.entityID]).each do |edge|
+              end_sym = CH.same?(edge[:a], wall) ? edge[:ea] : edge[:eb]
+              found << CH.other_wall(edge, wall) if end_sym == :right
+            end
+            return found unless found.empty?
+            tip = G.viewer_right_tip_world(wall)
+            tol = C::SNAP_OCCUPIED_TOL_MM.mm
+            graph[:walls].each do |other|
+              next if CH.same?(other, wall)
+              %i[left right].each do |en|
+                if G.plan_distance(tip, G.tip_world_for_end(other, en)) <= tol
+                  found << other
+                  break
+                end
+              end
+            end
+            found
+          end
+
+          # After a width change the left edge stays put and the right tip
+          # moves by the width difference. Everything joined on the right
+          # moves by that same amount.
+          def shift_right_run!(wall, old_tip, snapshot)
+            return false unless wall && wall.valid? && old_tip && snapshot && !snapshot.empty?
+            new_tip = G.viewer_right_tip_world(wall)
+            delta = new_tip - old_tip
+            return false if delta.length < 0.2.mm
+            snapshot.each do |mod, old_origin|
+              next unless mod && mod.valid? && old_origin
+              already = mod.transformation.origin - old_origin
+              remain = delta - already
+              next if remain.length < 0.2.mm
+              mod.transform!(Geom::Transformation.translation(remain))
+            end
+            shift_right_joins!(wall, snapshot.map(&:first), delta)
+            true
+          rescue StandardError => e
+            puts "[ISOframe][Lumen] right run width follow failed: #{e.message}"
+            false
+          end
+
+          def shift_right_joins!(wall, right_mods, delta)
+            ids = right_mods.map { |mod| G.persistent_id_str(mod) }
+            ids << G.persistent_id_str(wall)
+            G.lumen_instances(wall.model).each do |ent|
+              next unless G.lumen_join?(ent)
+              a = Attributes.get(ent, C::KEY_JOIN_WALL_A_PID, '').to_s
+              b = Attributes.get(ent, C::KEY_JOIN_WALL_B_PID, '').to_s
+              next unless ids.include?(a) && ids.include?(b)
+              next unless right_mods.any? { |mod| [a, b].include?(G.persistent_id_str(mod)) }
+              ent.transform!(Geom::Transformation.translation(delta))
+            end
+          rescue StandardError
+            nil
+          end
+
           # Pose only. Do not resolve ends, and do not run the join erase pass:
           # that pass removes a Fabric corner post beside the joined module.
           def reseat_lumen_on_fabric!(lumen, lumen_end, fabric, fabric_end, kind)
@@ -1184,8 +1273,11 @@ module ISOframe
             class << G
               alias_method :apply_size_without_fabric!, :apply_size!
               def apply_size!(inst, width_mm, height_key, front: nil, rear: nil)
+                right_tip = Bridges.right_tip_point(inst)
+                right_run = Bridges.right_run_snapshot(inst)
                 ok = apply_size_without_fabric!(inst, width_mm, height_key, front: front, rear: rear)
                 Bridges.follow_lumen_width!(inst) if ok
+                Bridges.shift_right_run!(inst, right_tip, right_run) if ok
                 ok
               end
             end

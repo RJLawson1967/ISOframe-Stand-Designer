@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.228 clear, rotate, Lumen span, large circular soft edges, and rear counter join."""
+"""v0.1.229 clear, rotate, Lumen span, large circular soft edges, and rear counter join."""
 from pathlib import Path
 import hashlib
 
@@ -38,9 +38,9 @@ pack = (ROOT / "pack_release_zip.py").read_text()
 tables = (BASE / "tables.rb").read_text()
 lumen = (BASE / "products/lumen.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.228'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0228" in dialog, "dialog key keeps v0201")
-check('version = "0.1.228"' in pack, "the zip is version 0.1.228")
+check("EXTENSION_VERSION = '0.1.229'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0229" in dialog, "dialog key keeps v0201")
+check('version = "0.1.229"' in pack, "the zip is version 0.1.229")
 
 check("def clear_from_wave_panel!" in artwork, "Wave Clear Artwork has a table and counter path")
 check("clear_from_wave_panel!" in wave, "the Wave panel Clear Artwork uses that path")
