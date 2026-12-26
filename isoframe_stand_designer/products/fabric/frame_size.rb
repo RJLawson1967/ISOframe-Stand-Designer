@@ -35,13 +35,17 @@ module ISOframe
             walls = walls.reject { |w| defined?(LeftReturn) && LeftReturn.left_return?(w) }
             if walls.empty?
               UI.messagebox(
-                'Select a Fabric wall or a fixed frame module, then Frame Size.'
+                'Select a Fabric wall, a fixed frame module, or a universal door module, then Frame Size.'
               )
               return false
             end
             # Several walls, or any fixed frame: change height only.
             # Each piece keeps the width it already has.
-            if walls.size > 1 || walls.any? { |w| defined?(FixedFrame) && FixedFrame.fixed?(w) }
+            locked_width = walls.any? do |w|
+              (defined?(FixedFrame) && FixedFrame.fixed?(w)) ||
+                (defined?(UniversalDoor) && UniversalDoor.door?(w))
+            end
+            if walls.size > 1 || locked_width
               return prompt_height_for!(walls)
             end
             prompt_wall!(walls.first, count: 1)
@@ -74,6 +78,9 @@ module ISOframe
             return false unless License.require_active!
             return false unless wall && wall.valid?
             if defined?(FixedFrame) && FixedFrame.fixed?(wall)
+              return prompt_height_for!([wall])
+            end
+            if defined?(UniversalDoor) && UniversalDoor.door?(wall)
               return prompt_height_for!([wall])
             end
             cur_h = Fabric::Geometry.wall_height_key(wall)
@@ -212,8 +219,11 @@ module ISOframe
             end
             width = Fabric::Geometry.wall_local_width_mm(wall)
             fixed = defined?(FixedFrame) && FixedFrame.fixed?(wall)
+            door = defined?(UniversalDoor) && UniversalDoor.door?(wall)
             wall.make_unique if wall.respond_to?(:make_unique)
-            if fixed
+            if door
+              UniversalDoor.rebuild_instance!(wall, height)
+            elsif fixed
               Fabric::Geometry.rebuild_fixed!(wall.definition, width, height)
             else
               width = Fabric::Geometry.snap_width_mm(width)
@@ -226,7 +236,7 @@ module ISOframe
               ::ISOframe::StandDesigner::Constants::KEY_FABRIC_WIDTH_MM,
               width.to_f
             )
-            Fabric::Geometry.reapply_fabric_external_graphics!(wall) unless fixed
+            Fabric::Geometry.reapply_fabric_external_graphics!(wall) unless fixed || door
             if Fabric::Geometry.rear_graphic_enabled?(wall)
               Fabric::Geometry.ensure_rear_graphic_on_definition!(
                 wall.definition, width, height

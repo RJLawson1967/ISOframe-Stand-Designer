@@ -119,6 +119,7 @@ module ISOframe
             return false unless ent && ent.valid? && ent.is_a?(Sketchup::ComponentInstance)
             return false if ceiling?(ent)
             return false if defined?(LumenCeiling) && LumenCeiling.ceiling?(ent)
+            return false if defined?(UniversalDoor) && UniversalDoor.door?(ent)
             return true if defined?(FixedFrame) && FixedFrame.fixed?(ent)
             return true if defined?(LeftReturn) && LeftReturn.return_module?(ent)
             type = Attributes.get(ent, ::ISOframe::StandDesigner::Constants::KEY_TYPE).to_s
