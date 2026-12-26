@@ -89,7 +89,14 @@ module ISOframe
 
       def selected_counter_instance(model)
         return nil unless defined?(Counters)
-        Counters.selected_counter(model)
+        hit = Counters.selected_counter(model)
+        return hit if hit
+        path = model && model.respond_to?(:active_path) ? model.active_path : nil
+        return nil unless path
+        path.reverse_each do |ent|
+          return ent if Counters.counter_instance?(ent)
+        end
+        nil
       end
 
       def prompt_and_apply_counter!(counter = nil)
@@ -1475,6 +1482,42 @@ module ISOframe
         [front, rear]
       end
 
+      # Wave panel Clear Artwork. A highlighted table or counter clears the
+      # table attachments and counters. Wave walls still clear through the
+      # UV kit, which owns clear_selected!.
+      def clear_from_wave_panel!
+        return false unless License.require_active!
+        model = Sketchup.active_model
+        mods = model.selection.grep(Sketchup::ComponentInstance).select { |inst| wave_module?(inst) }
+        tables = highlighted_table_attachments(model)
+        counters = highlighted_counters(model)
+        clear_tables = !tables.empty? || !counters.empty? || mods.empty?
+        cleared = 0
+        if clear_tables
+          model.start_operation('Clear Artwork', true)
+          begin
+            cleared = clear_every_table_and_counter!(model)
+            model.commit_operation
+          rescue StandardError => e
+            model.abort_operation
+            UI.messagebox("Clear Artwork failed:\n#{e.message}")
+            return false
+          end
+        end
+        wave_ok = true
+        wave_ok = clear_selected! unless mods.empty?
+        if mods.empty? && cleared.to_i <= 0
+          UI.messagebox('Those tables and counters have no artwork to clear.')
+          return false
+        end
+        return false unless wave_ok
+        parts = []
+        parts << "#{mods.size} Wave #{mods.size == 1 ? 'module' : 'modules'}" unless mods.empty?
+        parts << "#{cleared} #{cleared == 1 ? 'table or counter' : 'tables and counters'}" if cleared.to_i.positive?
+        Sketchup.status_text = "Clear Artwork: plain colour restored on #{parts.join(' and ')}"
+        true
+      end
+
       # Takes the JPEG off the selected Wave modules and puts the plain
       # sheet colour back. Apply Artwork's paint path is not used here.
       def clear_selected!
@@ -1496,6 +1539,187 @@ module ISOframe
           UI.messagebox("Clear Artwork failed:\n#{e.message}")
           false
         end
+      end
+
+      def highlighted_table_attachments(model)
+        return [] unless model && defined?(Tables)
+        found = []
+        if model.respond_to?(:selection)
+          model.selection.grep(Sketchup::ComponentInstance).each do |inst|
+            found << inst if Tables.table_instance?(inst)
+          end
+        end
+        path = model.respond_to?(:active_path) ? model.active_path : nil
+        if path
+          path.each { |ent| found << ent if Tables.table_instance?(ent) }
+        end
+        found.uniq
+      rescue StandardError
+        []
+      end
+
+      def highlighted_counters(model)
+        return [] unless model
+        found = []
+        if model.respond_to?(:selection)
+          model.selection.grep(Sketchup::ComponentInstance).each do |inst|
+            found << inst if counter_artwork_target?(inst)
+          end
+        end
+        path = model.respond_to?(:active_path) ? model.active_path : nil
+        if path
+          path.each { |ent| found << ent if counter_artwork_target?(ent) }
+        end
+        found.uniq
+      rescue StandardError
+        []
+      end
+
+      def counter_artwork_target?(ent)
+        return false unless ent && ent.valid? && ent.is_a?(Sketchup::ComponentInstance)
+        return true if defined?(Counters) && Counters.counter_instance?(ent)
+        Attributes.get(ent, Constants::KEY_TYPE).to_s == 'fabric_counter'
+      rescue StandardError
+        false
+      end
+
+      def each_model_instance(model, &block)
+        return unless model && model.respond_to?(:entities)
+        walk = lambda do |ents|
+          return unless ents
+          ents.grep(Sketchup::ComponentInstance).each do |inst|
+            next unless inst && inst.valid?
+            block.call(inst)
+            walk.call(inst.definition.entities) if inst.definition
+          end
+          ents.grep(Sketchup::Group).each do |group|
+            walk.call(group.entities) if group.respond_to?(:entities)
+          end
+        end
+        walk.call(model.entities)
+      end
+
+      def all_table_attachments(model)
+        found = []
+        each_model_instance(model) { |inst| found << inst if defined?(Tables) && Tables.table_instance?(inst) }
+        found
+      end
+
+      def all_counters(model)
+        found = []
+        each_model_instance(model) { |inst| found << inst if counter_artwork_target?(inst) }
+        found
+      end
+
+      # Keyboard, semi-circular, and square attachments, plus every counter,
+      # including the large circular counter.
+      def clear_every_table_and_counter!(model)
+        n = 0
+        all_table_attachments(model).each do |table|
+          n += 1 if clear_table_artwork!(table)
+        end
+        all_counters(model).each do |counter|
+          n += 1 if clear_counter_artwork!(counter)
+        end
+        n
+      end
+
+      def clear_table_artwork!(table)
+        return false unless table && table.valid?
+        unique_artwork_tree!(table)
+        faces = clear_plugin_artwork_faces!(table)
+        had = !Attributes.get(table, Constants::KEY_TABLE_ARTWORK_PATH, '').to_s.empty? ||
+              !Attributes.get(table, 'uv_wrap_material', '').to_s.empty? ||
+              faces.positive?
+        Attributes.set(table, Constants::KEY_TABLE_ARTWORK_PATH, '')
+        Attributes.set(table, 'uv_wrap_material', '')
+        Attributes.set(table, 'artwork_quarter_turns', '')
+        host = defined?(Tables) ? Tables.host_for_table(table) : nil
+        if host && host.valid?
+          Attributes.set(host, Constants::KEY_TABLE_ARTWORK_PATH, '')
+          Attributes.set(host, 'uv_wrap_material', '')
+        end
+        had
+      rescue StandardError
+        false
+      end
+
+      def clear_counter_artwork!(counter)
+        return false unless counter && counter.valid?
+        unique_artwork_tree!(counter)
+        faces = clear_plugin_artwork_faces!(counter)
+        had = !Attributes.get(counter, Constants::KEY_COUNTER_ARTWORK_PATH, '').to_s.empty? ||
+              !Attributes.get(counter, 'uv_wrap_material', '').to_s.empty? ||
+              faces.positive?
+        Attributes.set(counter, Constants::KEY_COUNTER_ARTWORK_PATH, '')
+        Attributes.set(counter, 'uv_wrap_material', '')
+        Attributes.set(counter, 'artwork_quarter_turns', '')
+        had
+      rescue StandardError
+        false
+      end
+
+      def unique_artwork_tree!(node, depth = 0)
+        return if node.nil? || depth > 16
+        node.make_unique if node.respond_to?(:make_unique)
+        ents = if node.is_a?(Sketchup::Group)
+                 node.entities
+               elsif node.respond_to?(:definition) && node.definition
+                 node.definition.entities
+               end
+        return unless ents
+        ents.each do |ent|
+          next unless ent && ent.valid?
+          next unless ent.is_a?(Sketchup::Group) || ent.is_a?(Sketchup::ComponentInstance)
+          unique_artwork_tree!(ent, depth + 1)
+        end
+      rescue StandardError
+        nil
+      end
+
+      def clear_plugin_artwork_faces!(node, depth = 0)
+        return 0 if node.nil? || depth > 16
+        ents = if node.is_a?(Sketchup::Group)
+                 node.entities
+               elsif node.respond_to?(:definition) && node.definition
+                 node.definition.entities
+               elsif node.respond_to?(:entities)
+                 node.entities
+               end
+        return 0 unless ents
+        n = 0
+        ents.grep(Sketchup::Face).each do |face|
+          next unless face && face.valid?
+          next unless plugin_artwork_face?(face)
+          face.material = nil
+          face.back_material = nil
+          if face.respond_to?(:clear_texture_projection)
+            face.clear_texture_projection(true)
+            face.clear_texture_projection(false)
+          end
+          n += 1
+        end
+        ents.each do |ent|
+          next unless ent && ent.valid?
+          next unless ent.is_a?(Sketchup::Group) || ent.is_a?(Sketchup::ComponentInstance)
+          n += clear_plugin_artwork_faces!(ent, depth + 1)
+        end
+        n
+      rescue StandardError
+        0
+      end
+
+      def plugin_artwork_face?(face)
+        [face.material, face.back_material].any? { |mat| plugin_artwork_material?(mat) }
+      end
+
+      def plugin_artwork_material?(mat)
+        return false if mat.nil?
+        name = mat.respond_to?(:name) ? mat.name.to_s : ''
+        name.start_with?('ISOframe Artwork') ||
+          name.start_with?('ISOframe Fabric Counter') ||
+          name.start_with?('ISOframe Sheet') ||
+          name.start_with?('ISOframe Ripple Art')
       end
 
       def wave_module?(inst)

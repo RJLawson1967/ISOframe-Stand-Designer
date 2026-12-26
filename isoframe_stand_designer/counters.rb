@@ -60,7 +60,7 @@ module ISOframe
           short_label: 'Lg Circ',
           skp_file: 'Large_Circular_Table_w_o_shelf.skp',
           shelf_skp: 'Large_Circular_Table_with_shelf.skp',
-          defn_name: 'ISOframe Counter Lg Circular v111',
+          defn_name: 'ISOframe Counter Lg Circular v227',
           instance_name: 'ISOframe Large Circular Table',
           upright_rot_x_deg: 90.0
         },
@@ -224,6 +224,9 @@ module ISOframe
         defn_name = "#{entry[:defn_name]} shelf v195"
         existing = model.definitions[defn_name]
         if existing && !existing.image? && existing.entities.size > 0
+          # The large circular drawing arrives with visible mesh edges.
+          # Soften that placed copy. Other with-shelf counters stay as drawn.
+          soften_large_circular!(existing, entry)
           return existing
         end
         root = MeshImport.load_definition!(model, entry[:shelf_skp])
@@ -232,6 +235,7 @@ module ISOframe
         defn.entities.clear! if defn.entities.size > 0
         copied = copy_uploaded_instances!(defn, root)
         raise "No counter geometry in #{File.basename(path)}" if copied.zero?
+        soften_large_circular!(defn, entry)
         puts "[ISOframe] Counter shelf as uploaded kind=#{entry[:kind]} " \
              "skp=#{entry[:shelf_skp]} copies=#{copied}"
         defn
@@ -267,6 +271,17 @@ module ISOframe
           inst.name = ent.name if inst.respond_to?(:name=)
         end
         kept.size
+      end
+
+      # Soft, smooth, and hidden edges on the large circular counter only.
+      # The drawing file is not rewritten. Other with-shelf counters stay hard
+      # so the thin shelf does not look wavy.
+      def soften_large_circular!(defn, entry)
+        return unless entry && entry[:kind].to_s == 'large_circular'
+        return unless defn && defined?(Geometry)
+        Geometry.soften_definition_edges!(defn)
+      rescue StandardError
+        nil
       end
 
       def upright_rot_x_deg_for(entry)

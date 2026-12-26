@@ -121,7 +121,12 @@ module ISOframe
         # A with-shelf counter is a thin plate inside a hard-edged drawing.
         # Softening every edge makes that shelf look wavy. Shelf: No still softens.
         shelf = Attributes.get(entity, 'counter_shelf', '').to_s
-        Geometry.soften_placed!(entity) if defined?(Geometry) && shelf != '1'
+        kind = Attributes.get(entity, Constants::KEY_COUNTER_KIND, '').to_s
+        # Every counter is placed with soft edges. A with-shelf counter stays
+        # hard so the thin shelf does not look wavy, except the large circular
+        # counter, which otherwise comes in with visible mesh edges.
+        soften = shelf != '1' || kind == 'large_circular'
+        Geometry.soften_placed!(entity) if defined?(Geometry) && soften
         Attributes.set(entity, Constants::KEY_FLOOR_SLIDE, '1')
         watch_entity!(entity)
         entity

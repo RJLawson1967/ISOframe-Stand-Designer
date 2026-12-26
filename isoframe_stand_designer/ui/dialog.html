@@ -533,6 +533,7 @@
     <button type="button" class="action" onclick="isoRun('run_height')">Height…</button>
     <button type="button" class="action" onclick="isoRun('run_artwork')">Add Artwork…</button>
     <button type="button" class="action" onclick="isoRun('run_wave_art_clear')">Clear Artwork</button>
+    <button type="button" class="action" onclick="isoRun('run_artwork_rotate')">Rotate artwork</button>
     <div class="row">
       <button type="button" class="action" onclick="isoRun('run_light_left')">Add Light Left</button>
       <button type="button" class="action" onclick="isoRun('run_light_right')">Add Light Right</button>
@@ -568,7 +569,11 @@
       is not a free end; the new module goes to an outer end. Lumen: 18.5 mm
       strip, graphics in one plane. Fabric: Straight, Internal 90, or External 90.
       Add Artwork paints the blue-frame selection (wall, table, or counter
-      wrap). Add Light Left/Right toggles the SKP LED flood on that post top.
+      wrap). Clear Artwork clears a highlighted table, and it clears artwork
+      from every table attachment and counter: keyboard, circular,
+      semi-circular, and square. Rotate artwork turns the highlighted
+      artwork 90 degrees clockwise. Click it again until the picture is upright.
+      Add Light Left/Right toggles the SKP LED flood on that post top.
       Row 1: table attachments on a straight bay. Row 2: freestanding counters —
       click the floor to place; they slide on the floor (Z locked). Media Screen
       Small/Large toggles Richard’s SKP on a straight bay (centre 1500 mm up,
@@ -663,6 +668,7 @@
       </button>
       <button type="button" class="action small" onclick="isoRun('run_fabric_art_rear')">Rear graphic artwork</button>
       <button type="button" class="action small" onclick="isoRun('run_fabric_art_clear')">Clear artwork</button>
+      <button type="button" class="action small" onclick="isoRun('run_artwork_rotate')">Rotate artwork</button>
     </div>
     <div class="row">
       <button type="button" class="action" onclick="isoRun('run_fabric_side_double_left')">Double Left</button>
@@ -692,6 +698,7 @@
       <button type="button" class="action" onclick="isoRun('run_fabric_counter_art_front')">Apply artwork to the front</button>
       <button type="button" class="action" onclick="isoRun('run_fabric_counter_art_right')">Apply artwork to the right-hand side</button>
       <button type="button" class="action" onclick="isoRun('run_fabric_counter_art_left')">Apply artwork to the left-hand side</button>
+      <button type="button" class="action" onclick="isoRun('run_artwork_rotate')">Rotate artwork</button>
     </div>
     <p class="hint">
       LH return, RH return, and L and R return place a fabric return module. Each starts as a 900 mm front and 400 mm returns going backwards. Height and widths are keyed in the same way as a fabric Midi. A typed width snaps to the nearest standard unless you keep a special size. Fabric sheets are 2 mm and sit 1 mm off the framework. A return module cannot take a rear graphic. Base supports, media screens, and ceiling modules can go on a return. No base support sits where the two graphics meet.
@@ -724,6 +731,7 @@
       <button type="button" class="action" onclick="isoRun('run_lumen_art_rear')">Artwork Rear</button>
     </div>
     <button type="button" class="action" onclick="isoRun('run_lumen_art_clear')">Clear Artwork</button>
+    <button type="button" class="action" onclick="isoRun('run_artwork_rotate')">Rotate artwork</button>
     <p class="hint">
       Floorspace first, then Place Midi 800 and click the floor. Height / Width
       opens immediately, including when the module snaps to a neighbour. Cancel
@@ -778,6 +786,7 @@
     <button type="button" class="action" onclick="isoRun('run_ripple_artwork')">Apply Artwork</button>
     <button type="button" class="action" onclick="isoRun('run_ripple_art_rear')">Rear artwork</button>
     <button type="button" class="action" onclick="isoRun('run_ripple_art_clear')">Clear Artwork</button>
+    <button type="button" class="action" onclick="isoRun('run_artwork_rotate')">Rotate artwork</button>
     <p class="hint">
       Place asks 2.0 m or 2.2 m only for the first module. Every later Place uses that height and does not ask. Height changes it. The first panel goes where you click. Each later click adds the next panel on the free right end of the previous one. It does not drop at the pointer.
       Select those two and Insert FlexiLink. Flex Link bends that upright sheet: L or R fixes the hinge,

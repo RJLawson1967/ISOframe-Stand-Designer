@@ -79,7 +79,7 @@ module ISOframe
       def build_dialog
         dlg = UI::HtmlDialog.new(
           dialog_title: 'ISOframe Stand Designer',
-          preferences_key: 'ISOframeStandDesignerDialog_v0201_v0226',
+          preferences_key: 'ISOframeStandDesignerDialog_v0201_v0227',
           scrollable: true,
           resizable: true,
           width: 248,
@@ -142,6 +142,7 @@ module ISOframe
         bind.call('run_height') { Products::Wave.run_height! }
         bind.call('run_artwork') { Products::Wave.run_artwork! }
         bind.call('run_wave_art_clear') { Products::Wave.run_clear_artwork! }
+        bind.call('run_artwork_rotate') { ArtworkRotate.rotate_selected! }
         bind.call('run_light_left') { Products::Wave.run_light_left! }
         bind.call('run_light_right') { Products::Wave.run_light_right! }
         bind.call('run_table_keyboard') { Products::Wave.run_table_keyboard! }
