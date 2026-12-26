@@ -114,7 +114,7 @@ module ISOframe
           straight_only: true,
           # v0.1.110+: *_Grey.skp only. v0.1.116: screen-style Place + grey tops.
           skp_file: 'Keyboard_Extension_Module_Grey.skp',
-          defn_name: 'ISOframe Table Keyboard SKP v124',
+          defn_name: 'ISOframe Table Keyboard SKP v226',
           instance_name: 'ISOframe Keyboard Table',
           graphic_group: 'TableGraphicHint'
         },
@@ -2923,6 +2923,26 @@ module ISOframe
 
       def beam_like_dims_mm?(dx, dy, dz)
         beam_like_dims?(dx, dy, dz)
+      end
+
+      # Richard's v2 keyboard drawing keeps the paint surface as a nested
+      # component named Graphic Wrap. Do not load a separate wrap SKP.
+      def find_keyboard_graphic_wrap_with_transform(entities, depth, tr)
+        return nil if entities.nil? || depth > 8
+        entities.each do |e|
+          next unless e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)
+          next unless e.valid?
+          iname = e.name.to_s
+          dname = def_name_of(e)
+          local = tr * e.transformation
+          if iname =~ /\Agraphic\s*wrap\z/i || dname =~ /\Agraphic\s*wrap\z/i
+            return [e, local]
+          end
+          child_ents = e.is_a?(Sketchup::Group) ? e.entities : e.definition.entities
+          nested = find_keyboard_graphic_wrap_with_transform(child_ents, depth + 1, local)
+          return nested if nested
+        end
+        nil
       end
 
       def find_keyboard_lip_with_transform(entities, depth, tr)

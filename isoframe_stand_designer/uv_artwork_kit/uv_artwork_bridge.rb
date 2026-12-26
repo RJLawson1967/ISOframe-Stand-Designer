@@ -265,7 +265,7 @@ module ISOframe::StandDesigner
       "#{node.name} #{node.definition.name}" =~ /bracket|beam|support|shelf panel|table ?top|keyboard\s*top|keyboard\s*base|table\s*post|adjustable\s*foot|37\s*mm|square\s*profile|\bsree\b|flexibeam|graphic\s*hint/i
     end
 
-    # Walk the nested keyboard lip already inside the clicked gray table.
+    # Walk the Graphic Wrap component already nested in the clicked keyboard table.
     # Do not load or instance a separate wrap SKP.
     def uv_apron_mesh(node,tr,rows,depth=0)
       fail_with('Unexpected nesting.') if depth > 16
@@ -305,9 +305,8 @@ module ISOframe::StandDesigner
       defn = node.definition
       Tables.purge_synthetic_table_graphic_panels!(defn)
       uv_purge_instanced_wrap!(defn)
-      hit = Tables.find_keyboard_lip_with_transform(defn.entities,0,Geom::Transformation.new)
-      hit = Tables.find_best_geometric_apron_target(defn) if hit.nil? || hit[0].nil?
-      fail_with('Keyboard apron missing.') unless hit && hit[0] && hit[0].valid? && hit[1]
+      hit = Tables.find_keyboard_graphic_wrap_with_transform(defn.entities,0,Geom::Transformation.new)
+      fail_with('Keyboard Graphic Wrap missing.') unless hit && hit[0] && hit[0].valid? && hit[1]
       hit
     end
 

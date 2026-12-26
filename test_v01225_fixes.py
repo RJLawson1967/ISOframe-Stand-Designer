@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.225 keyboard artwork paints the gray module apron. Source checks."""
+"""v0.1.226 keyboard artwork paints the gray module apron. Source checks."""
 from pathlib import Path
 import zipfile
 
@@ -27,9 +27,9 @@ kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 pack = (ROOT / "pack_release_zip.py").read_text()
 geo = (BASE / "geometry.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.225'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0225" in dialog, "dialog key keeps v0201")
-check('version = "0.1.225"' in pack, "the zip is version 0.1.225")
+check("EXTENSION_VERSION = '0.1.226'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0226" in dialog, "dialog key keeps v0201")
+check('version = "0.1.226"' in pack, "the zip is version 0.1.226")
 
 check(not (BASE / "models/Keyboard_table_graphic_wrap.skp").exists(),
       "Keyboard_table_graphic_wrap.skp is deleted from the build")
@@ -39,8 +39,9 @@ check("Keyboard_table_graphic_wrap.skp" in pack, "the zip bans the separate wrap
 
 check("ensure_graphic_wrap_target!" not in bridge, "keyboard artwork does not call the wrap placer")
 check("uv_keyboard_apron" in bridge and "uv_apron_mesh" in bridge,
-      "keyboard artwork paints the nested apron")
-check("find_keyboard_lip_with_transform" in bridge, "the apron finder uses the nested keyboard lip")
+      "keyboard artwork paints the nested Graphic Wrap")
+check("find_keyboard_graphic_wrap_with_transform" in bridge,
+      "the keyboard paint target is the nested Graphic Wrap")
 check("add_instance(d,Geom::Transformation.new)" not in bridge
       and "add_instance(d, Geom::Transformation.new)" not in bridge,
       "artwork does not place a temporary table at the model origin")
@@ -51,8 +52,8 @@ ensure = tables.split("def ensure_graphic_wrap_target!")[1].split("\n      def "
 check("definitions.load" not in ensure and "add_instance" not in ensure
       and "graphic_wrap_skp_path!" not in ensure,
       "ensure_graphic_wrap_target! does not load or place the wrap SKP")
-check("select_keyboard_apron_faces" in artwork.split("def map_table_instance!")[1].split("\n      def ")[0],
-      "the artwork fallback paints the keyboard apron")
+check("find_keyboard_graphic_wrap_with_transform" in artwork.split("def map_table_instance!")[1].split("\n      def ")[0],
+      "the artwork fallback paints the nested Graphic Wrap")
 check("ensure_graphic_wrap_target!" not in artwork.split("def map_table_instance!")[1].split("kind ==")[0],
       "keyboard apply does not instance a separate wrap")
 
@@ -80,7 +81,7 @@ check("Keyboard_Extension_Module_Grey.skp" in tables, "keyboard place still uses
 
 grey = BASE / "models/Keyboard_Extension_Module_Grey.skp"
 raw = zipfile.ZipFile(grey).read("model.dat").decode("latin-1", "ignore")
-check("exhibit and wave keyboard lip" in raw, "the gray keyboard SKP contains the under-table lip")
+check("Graphic Wrap" in raw, "the gray keyboard SKP contains the Graphic Wrap component")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")
