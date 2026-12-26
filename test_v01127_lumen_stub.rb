@@ -3540,6 +3540,20 @@ check(SA.u_at(0.0, 0.0, 10.0, 0.2, 0.6, false) > SA.u_at(10.0, 0.0, 10.0, 0.2, 0
 u_la = ISOframe::StandDesigner::Attributes.get(la, SA::KEY_U0).to_f
 u_lb = ISOframe::StandDesigner::Attributes.get(lb, SA::KEY_U0).to_f
 check(u_la < u_lb, 'A2 each module keeps its own slice of the picture')
+ja = new_module(0, 58000)
+jb = new_module(4000, 58000)
+G.join_walls_with_feet!(ja, jb, join_type: :straight, end_a: :left)
+jc = new_module(-3000, 60500, 77.0)
+G.join_walls_with_feet!(jb, jc, join_type: :straight, end_a: :left)
+check(CH.component(graph_now, ja).size == 3, 'A4 joining the third module keeps the first join')
+expanded = SA.expand_lumen_run($model, [jb])
+check(expanded.size == 3 && [ja, jb, jc].all? { |w| expanded.any? { |e| e.equal?(w) } },
+      'A4 selecting one joined module takes the whole Lumen wall')
+planj = SA.plan(expanded, :front)
+check(planj.size == 3 && planj[0][:u0] == 0.0 && (planj[2][:u1] - 1.0).abs < 1e-9,
+      'A4 one picture runs once across the joined wall')
+check(planj[0][:u1] < planj[1][:u1] && planj[1][:u1] <= planj[2][:u0] + 1e-9,
+      'A4 the joined modules share the picture and do not each get all of it')
 fw = new_fabric(0, 60000)
 check(SA.graphic_group(fw, :rear).nil?, 'A3 the Fabric has no rear sheet yet')
 mat_r = $model.materials.add('sheet-rear')
@@ -4902,8 +4916,8 @@ check(html_panel.include?('fabric-wall-icon') && html_panel.include?('fw-frame')
 check(html_panel.include?('Instructions') && html_panel.include?('isoOpenInstructions') &&
       html_panel.include?('.hint { display: none; }'),
       'help text opens from Instructions and does not stay on the panel')
-check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.223'"),
-      'version is 0.1.223')
+check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.224'"),
+      'version is 0.1.224')
 check(CL::WALL_CLEAR_MM == 18.5 && LCEL::WALL_CLEAR_MM == 18.5,
       'both ceiling modules sit 18.5 mm away from the fabric wall')
 check(LCEL::FRAME_MM == 37.0, 'the Lumen ceiling frame is 37 mm square')

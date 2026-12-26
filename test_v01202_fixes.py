@@ -16,7 +16,7 @@ def check(cond, msg):
 
 
 reg = (ROOT / "isoframe_stand_designer.rb").read_text()
-check("EXTENSION_VERSION = '0.1.223'" in reg, "version")
+check("EXTENSION_VERSION = '0.1.224'" in reg, "version")
 
 ceil = (BASE / "products/fabric/ceiling.rb").read_text()
 html = (BASE / "ui/dialog.html").read_text()
