@@ -94,6 +94,8 @@
     .row.compact button.action {
       font-size: 10px;
       padding: 6px 4px;
+      white-space: normal;
+      line-height: 1.2;
     }
     .counter {
       border: 1px solid #ccc; border-radius: 4px; background: #fafafa;
@@ -602,8 +604,8 @@
     </button>
     <button type="button" class="action" onclick="isoRun('run_fabric_fixed_frame')">Place fixed frame module</button>
     <div class="row compact">
-      <button type="button" class="action" title="Universal door module" onclick="isoRun('run_fabric_universal_door')">Place universal door module</button>
-      <button type="button" class="action" title="Door window" onclick="isoRun('run_fabric_door_window')">Door window</button>
+      <button type="button" class="action" title="Universal Door" onclick="isoRun('run_fabric_universal_door')">Universal Door</button>
+      <button type="button" class="action" title="Universal Door with Window" onclick="isoRun('run_fabric_door_window')">Universal Door with Window</button>
     </div>
     <div class="icon-row">
       <button type="button" class="icon-trial" id="fabric-lh-icon"
@@ -658,6 +660,7 @@
         </span>
         <span class="hover-tip">Place artwork</span>
       </button>
+      <button type="button" class="action small" onclick="isoRun('run_fabric_art_rear')">Rear graphic artwork</button>
       <button type="button" class="action small" onclick="isoRun('run_fabric_art_clear')">Clear artwork</button>
     </div>
     <div class="row">
@@ -699,11 +702,12 @@
       connector: Square post (37mm) or Quadrant profile (37mm legs). Fabric
       External joins two standard fabric walls at an outside corner. The graphics
       stay on the outside and meet at the corner. It is not available for a
-      fixed frame, or when a wall has graphics on both sides. Universal door module: 1000 mm wide and standalone. The lower frame is 1000 mm by 2000 mm with a normal fabric covering, a counter-door handle, and two counter-door hinges. Place universal door module places that door with no hole. Door window places the same door with a 250 mm hole in the graphic. Above the door is a 1000 mm fixed frame whose top follows Midi, Maxi, Super-Maxi, or Ultra-Maxi. Choose hinge left or hinge right. It stays this width. Fabric covers posts, rails, and 12.5 mm
+      fixed frame, or when a wall has graphics on both sides. Universal door module: 1000 mm wide and standalone. The lower frame is 1000 mm by 2000 mm with a normal fabric covering, a counter-door handle, and two counter-door hinges. Universal Door places that door with no hole. Universal Door with Window places the same door with a 250 mm hole in the graphic. Above the door is a 1000 mm fixed frame whose top follows Midi, Maxi, Super-Maxi, or Ultra-Maxi. Choose hinge left or hinge right. It stays this width. Fabric covers posts, rails, and 12.5 mm
       braces. The fabric is the same size as the metal framework. Rear Graphic: select a Fabric wall to add a back-face sheet the
       same size as the front, or select a wall that already has one to remove it
       (front and joins unchanged). Place artwork: highlight the fabric panel, then click Place artwork.
       The picture is one continuous graphic on the front faces of the highlighted panels.
+      Rear graphic artwork paints the back sheet of the selected walls.
       Clear artwork takes that picture off the selected walls and puts the plain sheet back.
       Fabric External joins stay one height: raising or lowering one sets every wall joined that way to the same height.
       Square post, quadrant profile, straight joins, and internal 90 junctions can still have different heights. Double Left and Double Right place the freestanding side foot on that end of the bottom rail. Wall Left and Wall Right place the close-to-wall foot, forward only. Left and right are from the front. A joined end does not take a side foot. A base support cannot be placed on a fabric external corner. The free end of that wall, and feet along the rest of the wall, can still be placed. Mid Double and Mid Single slide along the bottom rail: select the wall, pick the foot, slide, then click. Floodlight uses the same Wave light, without the 50 mm post under the lamp, and sits 65.9 mm lower. Select the wall, slide the light along the top, then click. Single and Double slide along the wall the same way. The screen stays at the drawn height on every wall height. Post mount snaps to a mid post only, never the far left or far right post, and places a single-sided foot under that post. Counter: press Small (500 mm), Medium (800 mm), or Large (1000 mm). All are 1000 mm tall and 500 mm deep. Then say whether you want a shelf, and if you do, a lockable door. Click the floor.

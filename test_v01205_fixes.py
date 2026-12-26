@@ -22,7 +22,7 @@ menu = (BASE / "ui/menu.rb").read_text()
 ceil = (BASE / "products/fabric/ceiling.rb").read_text()
 lumen_ceil = (BASE / "products/fabric/lumen_ceiling.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.217'" in reg, "version")
+check("EXTENSION_VERSION = '0.1.218'" in reg, "version")
 check("turn_panel_180_about_y!" in ceil, "fabric ceiling panel is turned 180 degrees about green Y")
 check("fabric faces down" in ceil, "fabric ceiling artwork faces down")
 check("WALL_CLEAR_MM = 18.5" in ceil, "fabric ceiling sits 18.5 mm off the wall")

@@ -5,7 +5,7 @@
 # Optional porthole is a 250 mm hole in that graphic, not a solid window.
 # Above the door is a 1000 mm fixed frame whose height follows Midi, Maxi,
 # Super-Maxi, or Ultra-Maxi. Place asks hinge left or hinge right.
-# Place universal door module has no hole. Door window cuts the 250 mm hole.
+# Universal Door has no hole. Universal Door with Window cuts the 250 mm hole.
 
 module ISOframe
   module StandDesigner
@@ -24,6 +24,8 @@ module ISOframe
           PORTHOLE_DIAMETER_MM = 250.0
           PORTHOLE_CENTRE_Z_MM = 1600.0
           HANDLE_CENTRE_Z_MM = 1000.0
+          HINGE_EDGE_SHIFT_MM = 26.0
+          HINGE_BACK_MM = 19.0
           INSTANCE_NAME = 'ISOframe Universal Door Module'
           HANDLE_OBJ = 'universal_door_handle.obj'
           HINGE_OBJ = 'universal_door_hinge.obj'
@@ -54,7 +56,7 @@ module ISOframe
 
           def prompt_place!(porthole)
             labels = FrameSize::HEIGHT_CHOICES.map { |_, lab| lab }
-            title = porthole ? 'Door window — height' : 'Universal door module — height'
+            title = porthole ? 'Universal Door with Window — height' : 'Universal Door — height'
             height_in = UI.inputbox(
               ['Height'],
               [labels.first],
@@ -72,7 +74,7 @@ module ISOframe
               ['Hinge'],
               ['Hinge left'],
               ['Hinge left|Hinge right'],
-              porthole ? 'Door window — hinge' : 'Universal door module — hinge'
+              porthole ? 'Universal Door with Window — hinge' : 'Universal Door — hinge'
             )
             return nil unless hinge_in
             hinge = hinge_in[0].to_s.downcase.include?('right') ? 'right' : 'left'
@@ -89,7 +91,7 @@ module ISOframe
 
           def definition_name(height_key, hinge, porthole)
             hole = porthole ? 'porthole' : 'plain'
-            "ISOframe Universal Door v217 #{height_key} #{hinge} #{hole}"
+            "ISOframe Universal Door v218 #{height_key} #{hinge} #{hole}"
           end
 
           def definition_for!(model, height_key, hinge, porthole)
@@ -198,6 +200,8 @@ module ISOframe
           end
 
           # Normal fabric sheet on the lower frame. A porthole is a hole in that sheet.
+          # The sheet is built from simple faces around the hole, so the door face
+          # stays even. One face with a hole shades as a starburst.
           def add_lower_graphic!(ents, porthole)
             y0 = C::HALF_POST_MM.mm + C::GRAPHIC_FRONT_CLEARANCE_MM.mm
             thick = C::GRAPHIC_THICKNESS_MM.mm
@@ -209,19 +213,9 @@ module ISOframe
             end
             group = ents.add_group
             group.name = C::GROUP_GRAPHIC
-            gents = group.entities
-            face = gents.add_face(
-              Geom::Point3d.new(0, y0, z0),
-              Geom::Point3d.new(WIDTH_MM.mm, y0, z0),
-              Geom::Point3d.new(WIDTH_MM.mm, y0, z1),
-              Geom::Point3d.new(0, y0, z1)
-            )
-            cut_porthole!(gents, y0)
-            sheet = gents.grep(Sketchup::Face).max_by { |f| f.area.to_f }
-            sheet ||= face
-            sheet.pushpull(thick) if sheet && sheet.respond_to?(:pushpull)
+            add_even_holed_sheet!(group.entities, y0, y0 + thick, z0, z1)
             color = Sketchup::Color.new(*C::GRAPHIC_RGB)
-            gents.grep(Sketchup::Face).each do |f|
+            group.entities.grep(Sketchup::Face).each do |f|
               f.material = color
               f.back_material = color
             end
@@ -233,21 +227,102 @@ module ISOframe
             )
           end
 
-          def cut_porthole!(gents, y0)
+          def add_even_holed_sheet!(gents, y0, y1, z0, z1)
+            x0 = 0.0
+            x1 = WIDTH_MM.mm
             cx = (WIDTH_MM / 2.0).mm
             cz = PORTHOLE_CENTRE_Z_MM.mm
             r = (PORTHOLE_DIAMETER_MM / 2.0).mm
-            gents.add_circle(Geom::Point3d.new(cx, y0, cz), Geom::Vector3d.new(0, 1, 0), r, 32)
-            hole = gents.grep(Sketchup::Face).min_by { |f| f.area.to_f }
-            hole.erase! if hole && hole.valid?
+            n = 32
+            # Simple rectangles around the hole. Each face shades evenly.
+            add_sheet_rect!(gents, x0, x1, y0, y1, z0, cz - r)
+            add_sheet_rect!(gents, x0, x1, y0, y1, cz + r, z1)
+            add_sheet_rect!(gents, x0, cx - r, y0, y1, cz - r, cz + r)
+            add_sheet_rect!(gents, cx + r, x1, y0, y1, cz - r, cz + r)
+            # Outer rim of the 2 mm sheet. Internal rectangle sides are left out.
+            add_sheet_quad!(gents, [x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0])
+            add_sheet_quad!(gents, [x0, y0, z1], [x0, y1, z1], [x1, y1, z1], [x1, y0, z1])
+            add_sheet_quad!(gents, [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0])
+            add_sheet_quad!(gents, [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1])
+            circle = []
+            n.times do |i|
+              ang = (2.0 * Math::PI * i) / n
+              circle << [cx + r * Math.cos(ang), cz + r * Math.sin(ang)]
+            end
+            add_corner_fan!(gents, circle, 0, 8, cx + r, cz + r, y0, y1)
+            add_corner_fan!(gents, circle, 8, 16, cx - r, cz + r, y0, y1)
+            add_corner_fan!(gents, circle, 16, 24, cx - r, cz - r, y0, y1)
+            add_corner_fan!(gents, circle, 24, 32, cx + r, cz - r, y0, y1)
+            n.times do |i|
+              a = circle[i]
+              b = circle[(i + 1) % n]
+              add_sheet_quad!(
+                gents,
+                [a[0], y0, a[1]],
+                [a[0], y1, a[1]],
+                [b[0], y1, b[1]],
+                [b[0], y0, b[1]]
+              )
+            end
+            hide_sheet_seams!(gents, y0, y1, cx, cz, r)
+          end
+
+          def add_sheet_rect!(gents, xa, xb, y0, y1, za, zb)
+            return if xb <= xa || zb <= za
+            add_sheet_quad!(gents, [xa, y0, za], [xb, y0, za], [xb, y0, zb], [xa, y0, zb])
+            add_sheet_quad!(gents, [xa, y1, za], [xa, y1, zb], [xb, y1, zb], [xb, y1, za])
+          end
+
+          def add_corner_fan!(gents, circle, i0, i1, corner_x, corner_z, y0, y1)
+            (i0...i1).each do |i|
+              a = circle[i % circle.size]
+              b = circle[(i + 1) % circle.size]
+              gents.add_face(
+                Geom::Point3d.new(corner_x, y0, corner_z),
+                Geom::Point3d.new(a[0], y0, a[1]),
+                Geom::Point3d.new(b[0], y0, b[1])
+              )
+              gents.add_face(
+                Geom::Point3d.new(corner_x, y1, corner_z),
+                Geom::Point3d.new(b[0], y1, b[1]),
+                Geom::Point3d.new(a[0], y1, a[1])
+              )
+            end
           rescue StandardError => e
-            puts "[ISOframe][Fabric] porthole hole failed: #{e.message}"
+            puts "[ISOframe][Fabric] door hole corner failed: #{e.message}"
+          end
+
+          def add_sheet_quad!(gents, a, b, c, d)
+            pts = [a, b, c, d].map { |p| Geom::Point3d.new(p[0], p[1], p[2]) }
+            gents.add_face(pts)
+          rescue StandardError
+            nil
+          end
+
+          def hide_sheet_seams!(gents, y0, y1, cx, cz, r)
+            gents.grep(Sketchup::Edge).each do |edge|
+              next unless edge && edge.valid?
+              pts = edge.vertices.map(&:position)
+              next if pts.size != 2
+              next unless pts.all? { |p| (p.y - y0).abs < 0.05.mm || (p.y - y1).abs < 0.05.mm }
+              next unless (pts[0].y - pts[1].y).abs < 0.05.mm
+              on_hole = pts.all? { |p| ((p.x - cx)**2 + (p.z - cz)**2 - r * r).abs < (2.mm * 2.mm) }
+              on_rim = pts.all? do |p|
+                p.x.abs < 0.05.mm || (p.x - WIDTH_MM.mm).abs < 0.05.mm ||
+                  (p.z - C::GRAPHIC_Z_BOT_MM.mm).abs < 0.05.mm ||
+                  (p.z - DOOR_HEIGHT_MM.mm).abs < 0.05.mm
+              end
+              next if on_hole || on_rim
+              edge.hidden = true
+              edge.soft = true
+              edge.smooth = true
+            end
           end
 
           def add_hardware!(ents, model, hinge)
             hinge_left = hinge.to_s != 'right'
             # Viewer left is local +X. Viewer right is local 0.
-            hinge_x = hinge_left ? WIDTH_MM - 20.0 : 20.0
+            hinge_x = hinge_left ? WIDTH_MM - 20.0 + HINGE_EDGE_SHIFT_MM : 20.0 - HINGE_EDGE_SHIFT_MM
             handle_x = hinge_left ? 80.0 : WIDTH_MM - 80.0
             place_hinge!(ents, model, hinge_x, 280.0, hinge_left)
             place_hinge!(ents, model, hinge_x, 1720.0, hinge_left)
@@ -266,7 +341,7 @@ module ISOframe
               paint_instance!(inst, HARDWARE_RGB)
             else
               half = 4.0
-              y = graphic_outer_y
+              y = graphic_outer_y - HINGE_BACK_MM.mm
               Geometry.add_box!(
                 ents,
                 Geom::Point3d.new((x_mm - half).mm, y, (z_mm - 35.0).mm),
@@ -298,11 +373,19 @@ module ISOframe
           def hinge_transform(defn, x_mm, z_mm, hinge_left)
             bb = defn.bounds
             cz = (bb.min.z + bb.max.z) / 2.0
-            y = graphic_outer_y
+            y = graphic_outer_y - HINGE_BACK_MM.mm
             target_x = hinge_left ? (x_mm.mm - bb.width) : x_mm.mm
-            Geom::Transformation.translation(
+            move = Geom::Transformation.translation(
               Geom::Vector3d.new(target_x - bb.min.x, y - bb.min.y, z_mm.mm - cz)
             )
+            # 180 degrees looking from above, about the placed hinge centre.
+            centre = Geom::Point3d.new(
+              target_x + bb.width / 2.0,
+              y + bb.height / 2.0,
+              z_mm.mm
+            )
+            spin = Geom::Transformation.rotation(centre, Geom::Vector3d.new(0, 0, 1), Math::PI)
+            spin * move
           end
 
           def handle_transform(defn, x_mm, z_mm, _hinge_left)
@@ -419,7 +502,7 @@ module ISOframe
             def update_status
               h = Geometry.height_mm(@height_key).to_i
               side = @hinge.to_s == 'right' ? 'hinge right' : 'hinge left'
-              name = @porthole ? 'Door window' : 'Universal door module'
+              name = @porthole ? 'Universal Door with Window' : 'Universal Door'
               Sketchup.status_text =
                 "#{name}: click floorspace to place 1000 × #{h} mm, #{side}. Esc cancels."
             end
@@ -428,17 +511,18 @@ module ISOframe
               return unless License.require_active!
               return unless Floorspace.require_defined!
               model = Sketchup.active_model
-              model.start_operation('Place universal door module', true)
+              name = @porthole ? 'Universal Door with Window' : 'Universal Door'
+              model.start_operation(name, true)
               begin
                 inst = UniversalDoor.place!(model, point, @height_key, @hinge, @porthole)
                 model.selection.clear
                 model.selection.add(inst)
                 Sketchup.status_text =
-                  'Universal door module placed — 1000 mm wide. It stays this size.'
+                  "#{name} placed — 1000 mm wide. It stays this size."
                 model.commit_operation
               rescue StandardError => e
                 model.abort_operation
-                UI.messagebox("Place universal door module failed:\n#{e.message}")
+                UI.messagebox("#{name} failed:\n#{e.message}")
               end
             end
           end
