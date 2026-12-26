@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.224 Lumen joins, continuous artwork, and the UV artwork kit. Source checks."""
+"""v0.1.225 Lumen joins, continuous artwork, and the UV artwork kit. Source checks."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -34,9 +34,9 @@ kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.224'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0224" in dialog, "dialog key keeps v0201")
-check('version = "0.1.224"' in pack, "the zip is version 0.1.224")
+check("EXTENSION_VERSION = '0.1.225'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0225" in dialog, "dialog key keeps v0201")
+check('version = "0.1.225"' in pack, "the zip is version 0.1.225")
 
 check((BASE / "uv_artwork_bridge.rb").is_file(), "uv_artwork_bridge.rb sits beside artwork.rb")
 check((BASE / "artwork.rb").is_file(), "artwork.rb stays")

@@ -435,42 +435,38 @@ module ISOframe
           nil
         end
 
-        # v0.1.67: Graphic Keyboard wrap ONLY — never fall back to apron dump.
+        # v0.1.225: paint the under-table apron already nested in the gray keyboard SKP.
+        # Do not load or place Keyboard_table_graphic_wrap.skp.
         Tables.purge_synthetic_table_graphic_panels!(defn)
         Tables.mark_table_graphic_targets!(defn)
-        wrap, _wrap_tr = Tables.ensure_graphic_wrap_target!(defn, table_inst.model)
-        unless wrap && wrap.valid?
+        kind = Attributes.get(table_inst, Constants::KEY_TABLE_KIND, 'keyboard').to_s
+        if kind == 'keyboard'
+          faces = Tables.select_keyboard_apron_faces(defn)
+        else
+          wrap, _wrap_tr = Tables.ensure_graphic_wrap_target!(defn, table_inst.model)
+          prep = wrap && wrap.valid? ? Tables.prepare_graphic_wrap_for_paint!(wrap) : nil
+          faces = prep && prep[:faces] ? prep[:faces] : []
+        end
+        if faces.nil? || faces.empty?
           dump = Tables.dump_baked_entity_names(defn.entities, 0)
-          raise 'Could not instance Keyboard_table_graphic_wrap.skp into the table bake. ' \
-                'Confirm the plugin models folder includes that SKP, then toggle ' \
-                'Keyboard Table off/on (v68 bake). ' \
+          raise 'Under-table apron faces were not found in the clicked table. ' \
                 "bake=#{dump}"
         end
-
-        prep = Tables.prepare_graphic_wrap_for_paint!(wrap)
-        unless prep && prep[:faces] && !prep[:faces].empty?
-          raise 'Graphic wrap has no outward front faces to paint. ' \
-                'Toggle Keyboard Table off/on (v68), then try again.'
-        end
-        faces = prep[:faces]
-        if faces.size > 500
-          raise "Graphic wrap face filter too broad (#{faces.size}). Expected wrap front only."
+        if faces.size > 8000
+          raise "Apron face filter too broad (#{faces.size}). Expected the under-table apron only."
         end
 
         mid = Attributes.get(table_inst, Constants::KEY_TABLE_HOST, 'table').to_s
         source = load_source_rep!(image_path)
-        # SAME as wall: load texture + set_texture_size so default fit shows photo.
-        mat = ensure_wrap_material_like_wall!(
-          table_inst.model, mid, source, image_path, prep[:width_mm], prep[:height_mm]
-        )
+        mat = ensure_table_apron_material!(table_inst.model, mid, image_path, source, faces)
         unless mat && mat.texture
-          raise 'Wrap material has no texture after load (wall-style ensure failed).'
+          raise 'Apron material has no texture after load.'
         end
 
-        painted = map_wrap_faces_like_wall!(faces, mat, prep[:path_local], prep[:height_mm])
+        painted = paint_apron_continuous!(faces, mat)
         textured = count_faces_with_texture(faces)
         if textured <= 0
-          raise 'Paint ran but face.material.texture is nil on wrap fronts. ' \
+          raise 'Paint ran but face.material.texture is nil on the apron. ' \
                 'Material may be on a shared nested definition — report to support.'
         end
 
