@@ -1956,63 +1956,19 @@ module ISOframe
         nil
       end
 
-      # Always ensure wrap is in bake: find existing, else load SKP and instance.
+      # v0.1.225: do not load or place Keyboard_table_graphic_wrap.skp.
+      # Artwork paints the apron already nested in Keyboard_Extension_Module_Grey.skp.
       def ensure_graphic_wrap_target!(table_defn, model)
         return [nil, nil] unless table_defn && table_defn.valid? && model
 
-        # 1) Already instanced / nested in this bake.
         hit = find_graphic_wrap_with_transform(table_defn.entities, 0, identity_transform)
         if hit && hit[0]
           mark_as_table_graphic!(hit[0])
-          puts "[ISOframe] graphic wrap already in bake name=#{hit[0].name} def=#{def_name_of(hit[0])}"
+          puts "[ISOframe] nested graphic already in bake name=#{hit[0].name} def=#{def_name_of(hit[0])}"
           return hit
         end
-
-        # 2) Load Keyboard_table_graphic_wrap.skp and instance into bake.
-        path = graphic_wrap_skp_path!
-        puts "[ISOframe] loading wrap SKP: #{path} (#{File.size(path)} bytes)"
-
-        root = ensure_skp_imported!(model, path)
-        dump_model_definition_names!(model, 'after wrap SKP load')
-
-        gdef = find_best_graphic_wrap_definition(model)
-        unless gdef
-          if root && root.valid?
-            nested = find_graphic_wrap_with_transform(root.entities, 0, identity_transform)
-            if nested && nested[0].is_a?(Sketchup::ComponentInstance)
-              gdef = nested[0].definition
-              puts "[ISOframe] wrap from nested instance def=#{gdef.name.inspect}"
-            elsif nested && nested[0].is_a?(Sketchup::Group)
-              # Groups cannot be add_instance'd — keep searching.
-              puts "[ISOframe] nested wrap hit is a Group name=#{nested[0].name.inspect}"
-            end
-          end
-        end
-        gdef = pick_wrap_def_from_root(root) if gdef.nil? || !gdef.valid?
-        # Place MUST succeed: instance the loaded SKP root if nothing else matched.
-        if gdef.nil? || !gdef.valid?
-          gdef = root
-          puts "[ISOframe] FALLBACK instancing wrap SKP root def=#{root.name.inspect}"
-        end
-        unless gdef && gdef.valid?
-          raise "Loaded #{File.basename(path)} but got no usable definition. path=#{path}"
-        end
-
-        local = wrap_placement_transform_for_bake(table_defn, gdef)
-        inst = table_defn.entities.add_instance(gdef, local)
-        unless inst && inst.valid?
-          raise "add_instance failed for wrap def=#{gdef.name} path=#{path}"
-        end
-        inst.name = INSTANCED_WRAP_NAME if inst.respond_to?(:name=)
-        mark_as_table_graphic!(inst)
-        begin
-          inst.set_attribute('ISOframe', 'graphic_wrap_instanced', true)
-        rescue StandardError
-          nil
-        end
-        puts "[ISOframe] INSTANCED wrap from #{path} def=#{gdef.name.inspect} " \
-             "origin=#{local.origin}"
-        [inst, local]
+        puts '[ISOframe] no separate keyboard wrap SKP is placed'
+        [nil, nil]
       rescue StandardError => e
         puts "[ISOframe] ensure_graphic_wrap_target! failed: #{e.message}"
         raise

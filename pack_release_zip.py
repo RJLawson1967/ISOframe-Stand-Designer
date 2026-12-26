@@ -23,6 +23,7 @@ NEVER_SHIP_MODELS = {
     "Keyboard_Extension_Module.skp",
     "Semi-circular_Table_Attachment.skp",
     "Square_Table_Attachment.skp",
+    "Keyboard_table_graphic_wrap.skp",
 }
 
 # Exactly one Grey table attachment per kind under these canonical names.
@@ -99,7 +100,7 @@ def md5_file(path: str) -> str:
 
 def main() -> int:
     lean = "--full" not in sys.argv
-    version = "0.1.224"
+    version = "0.1.225"
     suffix = "" if lean else "-full"
     zip_name = f"isoframe-sketchup-plugins-v{version}{suffix}.zip"
     out_path = os.path.join(STORE_DOCS, zip_name)
