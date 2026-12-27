@@ -154,11 +154,16 @@ module ISOframe
 
           def parent_of(ent)
             return ent if room?(ent)
-            return nil unless ent && ent.valid?
+            return nil unless ent && ent.valid? && ent.model
             pid = Attributes.get(ent, KEY_PARENT_PID).to_s
-            return nil if pid.empty?
-            ent.model.active_entities.grep(Sketchup::ComponentInstance).find do |host|
-              host.valid? && room?(host) && pid_of(host) == pid
+            hosts = ent.model.active_entities.grep(Sketchup::ComponentInstance)
+            unless pid.empty?
+              hit = hosts.find { |host| host.valid? && room?(host) && pid_of(host) == pid }
+              return hit if hit
+            end
+            hosts.find do |host|
+              next false unless host.valid? && room?(host)
+              nested_return(host) == ent || nested_door(host) == ent
             end
           rescue StandardError
             nil
@@ -422,6 +427,140 @@ module ISOframe
           def pid_of(ent)
             return '' unless ent
             ent.respond_to?(:persistent_id) ? ent.persistent_id.to_s : ent.entityID.to_s
+          end
+
+          RUN_DOOR = 'door'
+
+          # Floodlight hosts. The parent stays at identity, so the light uses
+          # the nested return or the door, the same runs a fabric wall uses.
+          def flood_run_at(room, world_point)
+            bake_parent!(room)
+            ret = nested_return(room)
+            door = nested_door(room)
+            return LeftReturn::RUN_FRONT unless ret && world_point
+            best = LeftReturn.nearest_run(ret, world_point)
+            best_d = run_distance_mm(ret, best, world_point)
+            if door && door.valid?
+              d = door_distance_mm(door, world_point)
+              best = RUN_DOOR if d < best_d
+            end
+            best
+          rescue StandardError
+            LeftReturn::RUN_FRONT
+          end
+
+          def flood_width_mm(room, run)
+            if run.to_s == RUN_DOOR
+              UniversalDoor::WIDTH_MM
+            else
+              ret = nested_return(room)
+              ret ? LeftReturn.host_width_mm(ret, run) : LeftReturn::FRONT_START_MM
+            end
+          end
+
+          def flood_transform(room, run)
+            bake_parent!(room)
+            if run.to_s == RUN_DOOR
+              door = nested_door(room)
+              return room.transformation * door.transformation if door && door.valid?
+            end
+            ret = nested_return(room)
+            return room.transformation unless ret && ret.valid?
+            LeftReturn.host_transform(ret, run || LeftReturn::RUN_FRONT)
+          end
+
+          def run_distance_mm(ret, run, world_point)
+            tr = LeftReturn.run_transform(ret, run)
+            local = world_point.transform(tr.inverse)
+            x = local.x.to_f * 25.4
+            y = local.y.to_f * 25.4
+            width = LeftReturn.run_width_mm(ret, run)
+            LeftReturn.dist_to_rail(x, y, 0.0, 0.0, width, 0.0)
+          rescue StandardError
+            1e9
+          end
+
+          def door_distance_mm(door, world_point)
+            local = world_point.transform(door.transformation.inverse)
+            x = local.x.to_f * 25.4
+            y = local.y.to_f * 25.4
+            LeftReturn.dist_to_rail(x, y, 0.0, 0.0, UniversalDoor::WIDTH_MM, 0.0)
+          rescue StandardError
+            1e9
+          end
+
+          # Remember each storage room joined to this wall before Frame Size
+          # moves the viewer-right tip.
+          def snapshot_wall_joins(wall)
+            return [] unless wall && wall.valid? && wall.model
+            snaps = []
+            wall.model.active_entities.grep(Sketchup::ComponentInstance).each do |room|
+              next unless room?(room)
+              bake_parent!(room)
+              %i[left right].each do |wall_end|
+                frame = Geometry.join_frame_at_end(wall, wall_end)
+                next unless frame && frame[:tip]
+                %i[left right].each do |room_end|
+                  tip = room_end == :left ? front_free_end(room)[0] : door_free_end(room)[0]
+                  next unless tip
+                  dist = Geometry.plan_distance(tip, frame[:tip])
+                  next unless dist <= (C::POST_MM * 1.6).mm
+                  type = dist <= C::HALF_POST_MM.mm ? C::JOIN_TYPE_STRAIGHT_180 : C::JOIN_TYPE_INTERNAL_90
+                  snaps << {
+                    room: room,
+                    wall_end: wall_end,
+                    room_end: room_end,
+                    type: type,
+                    join: join_near(wall, room, frame[:tip])
+                  }
+                end
+              end
+            end
+            snaps.uniq { |snap| [snap[:room].entityID, snap[:wall_end], snap[:room_end]] }
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] storage join snapshot failed: #{e.message}"
+            []
+          end
+
+          def follow_wall_resize!(wall, snaps)
+            Array(snaps).each do |snap|
+              room = snap[:room]
+              next unless room && room.valid? && wall && wall.valid?
+              frame = Geometry.join_frame_at_end(wall, snap[:wall_end])
+              next unless frame
+              centre = pose_for_join!(room, frame, snap[:type], snap[:room_end])
+              join = snap[:join]
+              next unless join && join.valid? && centre
+              origin = join.transformation.origin
+              join.transform!(
+                Geom::Transformation.translation(
+                  Geom::Vector3d.new(centre.x - origin.x, centre.y - origin.y, 0)
+                )
+              )
+              Constraints.snap_floor_sitting_to_floor!(join)
+            end
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] storage room follow failed: #{e.message}"
+            nil
+          end
+
+          def join_near(wall, room, tip)
+            return nil unless wall && room && tip
+            pid_w = pid_of(wall)
+            pid_r = pid_of(room)
+            limit = (C::POST_MM * 1.6).mm
+            wall.model.active_entities.grep(Sketchup::ComponentInstance).find do |ent|
+              next false unless ent && ent.valid?
+              type = Attributes.get(ent, ::ISOframe::StandDesigner::Constants::KEY_TYPE).to_s
+              next false unless type == ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_JOIN
+              a_pid = Attributes.get(ent, C::KEY_JOIN_WALL_A_PID, '').to_s
+              b_pid = Attributes.get(ent, C::KEY_JOIN_WALL_B_PID, '').to_s
+              linked = [a_pid, b_pid]
+              next false unless linked.include?(pid_w) || linked.include?(pid_r)
+              Geometry.plan_distance(ent.transformation.origin, tip) <= limit
+            end
+          rescue StandardError
+            nil
           end
 
           class PlaceTool

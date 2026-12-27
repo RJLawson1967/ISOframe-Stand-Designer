@@ -176,6 +176,11 @@ module ISOframe
             width = Fabric::Geometry.snap_width_mm(width_mm)
             model = wall.model
             old_width = Fabric::Geometry.wall_local_width_mm(wall)
+            storage_snaps = if defined?(StorageRoom)
+                              StorageRoom.snapshot_wall_joins(wall)
+                            else
+                              []
+                            end
 
             model.start_operation('Fabric Frame Size', true)
             begin
@@ -201,6 +206,9 @@ module ISOframe
               )
               # Extensions add to the RIGHT (front view); starter stays left-anchored.
               Fabric::Geometry.shift_for_widen_right!(wall, old_width, width)
+              if defined?(StorageRoom)
+                StorageRoom.follow_wall_resize!(wall, storage_snaps)
+              end
               Fabric::Geometry.reapply_fabric_external_graphics!(wall)
               # Rebuild clears entities — restore optional rear sheet if flagged.
               if Fabric::Geometry.rear_graphic_enabled?(wall)

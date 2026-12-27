@@ -2,7 +2,9 @@
 # Fabric floodlight. The light is the same LED_Flood_Light.skp as Wave,
 # with the Wave plan yaw already baked into that definition.
 # Fabric removes the 50 mm post under the lamp and sits 65.9 mm lower.
-# Select the wall, slide the light along the top, then click to place.
+# Select the wall, a storage room, or a ceiling module, slide the light
+# along the top, then click to place. A storage room turns the light 90
+# degrees when it slides across the bend from the front onto the return.
 
 module ISOframe
   module StandDesigner
@@ -25,9 +27,9 @@ module ISOframe
 
           def start!
             return false unless License.require_active!
-            walls = FrameSize.accessory_hosts_in_selection
+            walls = hosts_in_selection
             if walls.empty?
-              UI.messagebox('Select a Fabric wall, then slide the floodlight along the top.')
+              UI.messagebox('Select a Fabric wall, a storage room, or a ceiling module, then slide the floodlight along the top.')
               return false
             end
             Sketchup.active_model.select_tool(SlideTool.new(walls.first))
@@ -37,16 +39,87 @@ module ISOframe
             false
           end
 
+          def hosts_in_selection(model = Sketchup.active_model)
+            walls = FrameSize.accessory_hosts_in_selection(model)
+            return walls unless walls.empty?
+            rooms = defined?(StorageRoom) ? StorageRoom.rooms_in_selection(model) : []
+            return rooms unless rooms.empty?
+            found = []
+            return found unless model
+            model.selection.each do |ent|
+              host = ceiling_host(ent)
+              found << host if host && host.valid? && !found.include?(host)
+            end
+            found
+          end
+
+          def ceiling_host(ent)
+            return ent if ceiling_module?(ent)
+            return nil unless ent && ent.valid? && ent.model
+            ent.model.active_entities.grep(Sketchup::ComponentInstance).find do |host|
+              next false unless ceiling_module?(host)
+              ceiling_upright(host) == ent
+            end
+          rescue StandardError
+            nil
+          end
+
+          def storage_room?(wall)
+            defined?(StorageRoom) && StorageRoom.room?(wall)
+          rescue StandardError
+            false
+          end
+
+          def ceiling_module?(wall)
+            (defined?(Ceiling) && Ceiling.ceiling?(wall)) ||
+              (defined?(LumenCeiling) && LumenCeiling.ceiling?(wall))
+          rescue StandardError
+            false
+          end
+
+          def ceiling_upright(ceiling)
+            return nil unless ceiling && ceiling.definition
+            name = if defined?(LumenCeiling) && LumenCeiling.ceiling?(ceiling)
+                     LumenCeiling::UPRIGHT_NAME
+                   else
+                     Ceiling::UPRIGHT_NAME
+                   end
+            ceiling.definition.entities.grep(Sketchup::ComponentInstance).find do |ent|
+              ent.valid? && ent.name.to_s == name
+            end
+          rescue StandardError
+            nil
+          end
+
           def host_run_at(wall, world_point)
+            return StorageRoom.flood_run_at(wall, world_point) if storage_room?(wall)
+            return 'front' if ceiling_module?(wall)
             MidFeet.host_run_at(wall, world_point)
           end
 
           def host_width_mm(wall, run)
+            return StorageRoom.flood_width_mm(wall, run) if storage_room?(wall)
+            return Ceiling::WIDTH_MM if ceiling_module?(wall)
             MidFeet.host_width_mm(wall, run)
           end
 
           def host_transform(wall, run)
+            return StorageRoom.flood_transform(wall, run) if storage_room?(wall)
+            if ceiling_module?(wall)
+              upright = ceiling_upright(wall)
+              return wall.transformation * upright.transformation if upright && upright.valid?
+              return wall.transformation
+            end
             MidFeet.host_transform(wall, run)
+          end
+
+          def stored_host_run(accessory)
+            run = Attributes.get(accessory, 'fabric_return_run', 'front').to_s
+            return StorageRoom::RUN_DOOR if defined?(StorageRoom) && run == StorageRoom::RUN_DOOR
+            return LeftReturn.stored_run(accessory) if defined?(LeftReturn)
+            'front'
+          rescue StandardError
+            'front'
           end
 
           def clamp_station(x_mm, width_mm, half_mm)
@@ -67,6 +140,18 @@ module ISOframe
 
           # Top of the aluminium frame. The fabric sits 5 mm above that.
           def top_mm(wall)
+            if ceiling_module?(wall)
+              key = Geometry.wall_height_key(wall)
+              if defined?(LumenCeiling) && LumenCeiling.ceiling?(wall)
+                return LumenCeiling.stand_top_mm(key)
+              end
+              return Ceiling.stand_top_mm(key)
+            end
+            if storage_room?(wall)
+              ret = StorageRoom.nested_return(wall)
+              key = ret ? Geometry.wall_height_key(ret) : Geometry.wall_height_key(wall)
+              return C::GRAPHIC_Z_BOT_MM + Geometry.post_tip_mm(key)
+            end
             key = Geometry.wall_height_key(wall)
             C::GRAPHIC_Z_BOT_MM + Geometry.post_tip_mm(key)
           end
@@ -168,7 +253,7 @@ module ISOframe
               next unless ent.valid?
               next unless Attributes.get(ent, KEY_FLAG).to_s == '1'
               next unless Attributes.get(ent, KEY_WALL).to_s == want
-              run = defined?(LeftReturn) ? LeftReturn.stored_run(ent) : 'front'
+              run = stored_host_run(ent)
               width = host_width_mm(wall, run)
               defn = light_definition!(model)
               ent.definition = defn if defn && ent.definition != defn
@@ -241,7 +326,7 @@ module ISOframe
               @inst = model.active_entities.add_instance(@defn, transform_at(@x))
               @inst.name = INSTANCE_NAME
               Sketchup.status_text =
-                'Slide the floodlight along the top of the wall. Click to place. Esc cancels.'
+                'Slide the floodlight along the top. Click to place. Esc cancels.'
             rescue StandardError => e
               abort_open!
               @committed = true
@@ -256,7 +341,7 @@ module ISOframe
 
             def resume(view)
               Sketchup.status_text =
-                'Slide the floodlight along the top of the wall. Click to place. Esc cancels.'
+                'Slide the floodlight along the top. Click to place. Esc cancels.'
               view.invalidate if view
             end
 

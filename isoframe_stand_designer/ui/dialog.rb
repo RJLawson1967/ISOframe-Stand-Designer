@@ -79,7 +79,7 @@ module ISOframe
       def build_dialog
         dlg = UI::HtmlDialog.new(
           dialog_title: 'ISOframe Stand Designer',
-          preferences_key: 'ISOframeStandDesignerDialog_v0201_v0243',
+          preferences_key: 'ISOframeStandDesignerDialog_v0201_v0244',
           scrollable: true,
           resizable: true,
           width: 248,
@@ -215,6 +215,7 @@ module ISOframe
         bind.call('run_fabric_counter_art_front') { Products::Fabric.run_counter_artwork_front! }
         bind.call('run_fabric_counter_art_right') { Products::Fabric.run_counter_artwork_right! }
         bind.call('run_fabric_counter_art_left') { Products::Fabric.run_counter_artwork_left! }
+        bind.call('run_fabric_counter_art_clear') { Products::Fabric.run_counter_artwork_clear! }
         # The open tab asks for a panel height that shows every button.
         bind.call('resize_panel') do |_ctx, width, height|
           fit_panel!(width, height)

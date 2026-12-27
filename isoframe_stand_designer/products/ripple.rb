@@ -2,7 +2,7 @@
 # Ripple. The 2000 mm and 2200 mm module files are placed as exported.
 # The frame mesh is not rebuilt, scaled, or turned. The graphic is a
 # Wave-style continuous slab, painted plain white, so the tone stays even
-# from left to right. FlexiLink uses that same slab and the Wave bend path.
+# from left to right. FlexiLink uses that same slab and flexes with the run.
 #
 # Place grows a run to the right, the way a Wave extension does.
 # The first module is placed on its own. Each later module joins the free
@@ -263,7 +263,7 @@ module ISOframe
 
         # Same bend as the centreline, offset along the left normal so each
         # end stays on the module. The centreline length is chosen so this
-        # path is 800 mm. A fixed Y shift leaves the sheet when the end turns.
+        # path is 800 mm. The path has no 18.5 mm end strips.
         def link_sheet_plan(angle)
           plan_points(angle, sheet_shift_y_mm.mm)
         end
@@ -309,8 +309,9 @@ module ISOframe
 
         # Signed centreline arc (mm in inches) that leaves an 800 mm sheet
         # after the normal offset. Straight runs use the 800 mm bay.
+        # A FlexiLink has no posts, so the path has no 18.5 mm end flats.
         def centerline_mid_inch(angle)
-          bay = (WIDTH_MM - Constants::POST_MM).mm
+          bay = WIDTH_MM.mm
           ang = angle.to_f
           return bay if ang.abs < 0.5
           theta = ang * Math::PI / 180.0
@@ -320,7 +321,6 @@ module ISOframe
         def plan_points(angle, offset_inch)
           ang = angle.to_f
           hinge = Geometry.hinge_center_local
-          half = Constants::HALF_POST_MM.mm
           mid_len = centerline_mid_inch(ang)
           off = offset_inch.to_f
           t0 = Geom::Vector3d.new(1, 0, 0)
@@ -330,51 +330,61 @@ module ISOframe
           n0 = Geometry.left_normal(t0)
           n1 = Geometry.left_normal(t1)
           free = centerline_end(hinge, ang, mid_len)
-          a0 = Geometry.offset_point(hinge, n0, off)
-          a1 = Geometry.offset_point(a0, t0, half)
-          b1 = Geometry.offset_point(free, n1, off)
-          b0 = Geometry.offset_point(b1, t1, -half)
-          pts = []
-          flat_segs = 4
-          (0..flat_segs).each { |i| pts << Geometry.lerp_xy(a0, a1, i / flat_segs.to_f) }
-          if ang.abs < 0.5
-            (1..flat_segs).each { |i| pts << Geometry.lerp_xy(a1, b0, i / flat_segs.to_f) }
-          else
-            theta = ang * Math::PI / 180.0
-            r_center = mid_len / theta
-            r_path = r_center - off
-            s_center = Geometry.offset_point(hinge, t0, half)
-            c = Geometry.offset_point(s_center, n0, r_center)
-            v0 = Geom::Vector3d.new(s_center.x - c.x, s_center.y - c.y, 0)
-            mid_segs = [Geometry::ARC_SEGMENTS, 8].max
-            (1...mid_segs).each do |i|
-              vi = Geometry.rotate_xy(v0, ang * (i / mid_segs.to_f))
-              scale = r_path / r_center
-              pts << Geom::Point3d.new(c.x + vi.x * scale, c.y + vi.y * scale, 0)
-            end
-            pts << b0 unless Geometry.points_nearly_equal?(pts.last, b0)
-          end
-          (1..flat_segs).each { |i| pts << Geometry.lerp_xy(b0, b1, i / flat_segs.to_f) }
+          segs = [Geometry::ARC_SEGMENTS, 8].max
+          centre = sample_centerline(hinge, free, ang, mid_len, segs)
+          pts = offset_centerline(centre, off, n0, n1)
           dx = -hinge.x
           dy = -hinge.y
           pts.map { |p| Geom::Point3d.new(p.x + dx, p.y + dy, 0) }
         end
 
+        def sample_centerline(hinge, free, ang, mid_len, segs)
+          if ang.to_f.abs < 0.5
+            return (0..segs).map { |i| Geometry.lerp_xy(hinge, free, i / segs.to_f) }
+          end
+          theta = ang.to_f * Math::PI / 180.0
+          radius = mid_len / theta
+          (0..segs).map do |i|
+            th = theta * (i / segs.to_f)
+            Geom::Point3d.new(
+              hinge.x + radius * Math.sin(th),
+              hinge.y + radius * (1.0 - Math.cos(th)),
+              0
+            )
+          end
+        end
+
+        def offset_centerline(pts, off, n0, n1)
+          return pts if off.to_f.abs < 1e-12
+          last = pts.size - 1
+          pts.each_with_index.map do |pt, i|
+            normal = if i <= 0
+                       n0
+                     elsif i >= last
+                       n1
+                     else
+                       prev = pts[i - 1]
+                       nxt = pts[i + 1]
+                       tx = nxt.x - prev.x
+                       ty = nxt.y - prev.y
+                       len = Math.hypot(tx, ty)
+                       len = 1.0 if len < 1e-9
+                       Geom::Vector3d.new(-ty / len, tx / len, 0)
+                     end
+            Geometry.offset_point(pt, normal, off)
+          end
+        end
+
         def centerline_end(hinge, ang, mid_len)
           t0 = Geom::Vector3d.new(1, 0, 0)
-          half = Constants::HALF_POST_MM.mm
           return Geometry.offset_point(hinge, t0, WIDTH_MM.mm) if ang.to_f.abs < 0.5
           theta = ang.to_f * Math::PI / 180.0
           radius = mid_len / theta
-          s = Geometry.offset_point(hinge, t0, half)
-          e = Geom::Point3d.new(
-            s.x + radius * Math.sin(theta),
-            s.y + radius * (1.0 - Math.cos(theta)),
+          Geom::Point3d.new(
+            hinge.x + radius * Math.sin(theta),
+            hinge.y + radius * (1.0 - Math.cos(theta)),
             0
           )
-          t1 = Geometry.rotate_xy(t0, ang)
-          t1.length = 1
-          Geometry.offset_point(e, t1, half)
         end
 
         def flex_status(angle, hinge_side)
@@ -423,16 +433,13 @@ module ISOframe
         def sheet_end_local(angle)
           pts = link_plan(angle)
           last = pts[-1]
-          prev = pts[-2] || pts[0]
-          tx = last.x - prev.x
-          ty = last.y - prev.y
-          len = Math.hypot(tx, ty)
-          len = 1.0 if len < 1e-9
-          tx /= len
-          ty /= len
+          t1 = Geometry.rotate_xy(Geom::Vector3d.new(1, 0, 0), angle.to_f)
+          t1.length = 1
+          n1 = Geometry.left_normal(t1)
+          n1.length = 1
           Geom::Transformation.new(
-            Geom::Vector3d.new(tx, ty, 0),
-            Geom::Vector3d.new(-ty, tx, 0),
+            t1,
+            n1,
             Geom::Vector3d.new(0, 0, 1),
             last
           )
@@ -726,10 +733,9 @@ module ISOframe
 
         def rebuild_link!(defn, angle, height_mm)
           defn.entities.clear! if defn.entities.size > 0
-          # Wave bend rules: 18.5 mm flats at both ends, circular arc between
-          # them, and the sheet stays 800 mm. The Wave module bend is unchanged.
-          # A copied rigid sheet cannot take that bend, so the FlexiLink stays
-          # a sheet built on this path.
+          # The sheet stays 800 mm and flexes with the run. The Wave module
+          # bend is unchanged. A FlexiLink has no posts, so the sheet has no
+          # 18.5 mm end strips.
           z0 = sheet_up_mm.mm
           Geometry.add_continuous_slab_along!(
             defn.entities,
@@ -745,7 +751,7 @@ module ISOframe
           paint_sheet!(defn)
           orient_sheet_faces!(defn, angle)
           # Same white material and the same Wave slab finish as a rigid
-          # Ripple module graphic. The bend path is unchanged.
+          # Ripple module graphic. The sheet still flexes with the run.
           match_module_sheet!(defn)
           defn
         end
@@ -1343,7 +1349,7 @@ module ISOframe
         end
 
         def link_definition_name(height_mm, angle)
-          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v238"
+          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v244"
         end
 
         def tag!(inst, kind, height_mm, width_mm)

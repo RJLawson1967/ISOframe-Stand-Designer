@@ -29,8 +29,8 @@ pack = (ROOT / "pack_release_zip.py").read_text()
 
 handle = door.split("def handle_transform")[1].split("def load_obj_defn")[0]
 
-check("EXTENSION_VERSION = '0.1.243'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0243" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.244'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0244" in dialog, "dialog key keeps v0201")
 check("place_connecting_post!" not in room and "Storage Connecting Post" not in room,
       "the storage room does not place connecting posts at either end")
 check("LeftReturn.place!" in room and "attach_door!" in room,
@@ -45,7 +45,7 @@ check("GRAPHIC_THICKNESS_MM = 2.0" in const, "fabric graphic thickness stays 2 m
 check("18.5 mm left" in geo, "the external-corner overlay stays")
 check("keep_artwork_colour!" in ripple, "Ripple artwork colour stays")
 check("isoFitPanel" in html, "panel resize stays")
-check('version = "0.1.243"' in pack, "the zip is version 0.1.226")
+check('version = "0.1.244"' in pack, "the zip is version 0.1.226")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")

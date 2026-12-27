@@ -379,6 +379,48 @@ module ISOframe
             run_artwork_side!(nil)
           end
 
+          def clear_artwork!
+            return false unless License.require_active!
+            model = Sketchup.active_model
+            counter = selected_counter(model)
+            unless counter
+              UI.messagebox('Select a fabric counter, then Delete artwork.')
+              return false
+            end
+            model.start_operation('Delete artwork', true)
+            n = clear_artwork_faces!(counter)
+            model.commit_operation
+            Sketchup.status_text = n.positive? ? 'Counter artwork deleted.' : 'This counter has no artwork.'
+            true
+          rescue StandardError => e
+            model.abort_operation if model
+            UI.messagebox("Delete artwork failed:\n#{e.message}")
+            false
+          end
+
+          def clear_artwork_faces!(counter)
+            unique_counter!(counter)
+            n = 0
+            walk_faces(counter.definition, counter.transformation) do |face, _tr|
+              next unless face && face.valid?
+              front = face.material
+              back = face.back_material
+              painted = counter_artwork_material?(front) || counter_artwork_material?(back)
+              next unless painted
+              face.material = nil if counter_artwork_material?(front)
+              face.back_material = nil if counter_artwork_material?(back)
+              n += 1
+            end
+            n
+          end
+
+          def counter_artwork_material?(mat)
+            return false unless mat && mat.respond_to?(:name)
+            mat.name.to_s.start_with?('ISOframe Fabric Counter')
+          rescue StandardError
+            false
+          end
+
           def graphic_name_for(side)
             GRAPHIC_NAMES[side.to_s]
           end
