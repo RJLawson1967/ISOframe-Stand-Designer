@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.242 fabric shelves, separate counter artwork, flex artwork, rear wrap join."""
+"""v0.1.243 fabric shelves, separate counter artwork, flex artwork, rear wrap join."""
 from pathlib import Path
 import hashlib
 
@@ -37,9 +37,9 @@ geometry = (BASE / "products/lumen/geometry.rb").read_text()
 chains = (BASE / "products/lumen/chains.rb").read_text()
 counter = (BASE / "products/fabric/counter.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.242'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0242" in dialog, "dialog key keeps v0201")
-check('version = "0.1.242"' in pack, "the zip is version 0.1.242")
+check("EXTENSION_VERSION = '0.1.243'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0243" in dialog, "dialog key keeps v0201")
+check('version = "0.1.243"' in pack, "the zip is version 0.1.243")
 
 check(md5(BASE / "models/Fabric Shelf White 600 x 235 x 50mm.skp") == "bb73fd1beee6e977bd3cfa98fa35d871",
       "the 600 mm white shelf is Richard's drawing")

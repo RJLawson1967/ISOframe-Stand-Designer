@@ -50,6 +50,7 @@ module ISOframe
 
           def start!(kind)
             return false unless License.require_active!
+            watch_screens!(Sketchup.active_model)
             spec = KINDS[kind.to_s]
             unless spec
               UI.messagebox('Unknown screen holder.')
@@ -415,6 +416,7 @@ module ISOframe
             @syncing = true
             model = wall.model
             watch_model!(model)
+            watch_screens!(model)
             sweep_orphan_feet!(model)
             want = SideFeet.pid_of(wall)
             model.active_entities.grep(Sketchup::ComponentInstance).each do |ent|
@@ -633,7 +635,63 @@ module ISOframe
               rescue StandardError
                 nil
               end
+
+              # A moved single or double screen takes its base supports with it.
+              def onChangeEntity(entity)
+                ScreenHolders.follow_moved_screen!(entity)
+              rescue StandardError
+                nil
+              end
             end
+          end
+
+          def watch_screens!(model)
+            return unless model && model.respond_to?(:active_entities)
+            model.active_entities.grep(Sketchup::ComponentInstance).each do |ent|
+              next unless ent.valid? && Attributes.get(ent, KEY_FLAG).to_s == '1'
+              watch_screen!(ent)
+            end
+          rescue StandardError
+            nil
+          end
+
+          # The screen has moved. Put each base support back under its post.
+          def follow_moved_screen!(screen)
+            return if @syncing || @following
+            return unless screen && screen.valid?
+            return unless Attributes.get(screen, KEY_FLAG).to_s == '1'
+            kind = Attributes.get(screen, KEY_KIND).to_s
+            return unless kind == 'single' || kind == 'double' || kind == 'postmount'
+            wall = wall_of_screen(screen)
+            return unless wall && wall.valid?
+            @following = true
+            run = defined?(LeftReturn) ? LeftReturn.stored_run(screen) : 'front'
+            run = 'front' if run.to_s.empty?
+            stations = slide_post_stations_mm(screen, wall, run)
+            return if stations.empty?
+            if kind == 'postmount'
+              sync_post_foot!(screen.model, wall, screen, stations.first, run)
+            else
+              sync_slide_feet!(screen.model, wall, screen, run)
+            end
+            x = stations.sum / stations.size.to_f
+            width = host_width_mm(wall, run)
+            Attributes.set(screen, KEY_X, x)
+            Attributes.set(screen, KEY_FROM_LEFT, from_left_mm(width, x))
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] screen support follow failed: #{e.message}"
+          ensure
+            @following = false
+          end
+
+          def wall_of_screen(screen)
+            want = Attributes.get(screen, KEY_WALL).to_s
+            return nil if want.empty? || screen.nil? || screen.model.nil?
+            screen.model.active_entities.grep(Sketchup::ComponentInstance).find do |ent|
+              ent.valid? && SideFeet.pid_of(ent) == want
+            end
+          rescue StandardError
+            nil
           end
 
           def pose_post_foot!(foot, wall, x_mm, run = nil)

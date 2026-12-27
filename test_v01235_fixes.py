@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.242 rotate artwork on every click, as one picture across a joined run."""
+"""v0.1.243 rotate artwork on every click, as one picture across a joined run."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -28,9 +28,9 @@ chains = (BASE / "products/lumen/chains.rb").read_text()
 ripple = (BASE / "products/ripple.rb").read_text()
 shelf = (BASE / "products/fabric/shelf.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.242'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0242" in dialog, "dialog key keeps v0201")
-check('version = "0.1.242"' in pack, "the zip is version 0.1.242")
+check("EXTENSION_VERSION = '0.1.243'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0243" in dialog, "dialog key keeps v0201")
+check('version = "0.1.243"' in pack, "the zip is version 0.1.243")
 
 check("def current_paint" in rotate and "def assign_continuous_samples!" in rotate,
       "a joined run is rotated from one picture")
