@@ -698,7 +698,8 @@ module ISOframe
             link_tr = straight_on_end(panel_a.transformation, width)
             link = model.active_entities.add_instance(defn, link_tr)
             link.name = INSTANCE_LINK
-            Geometry.soften_placed!(link) if Geometry.respond_to?(:soften_placed!)
+            isolate_link_sheet!(link)
+            finish_run_graphic!(link)
             # The module on the right, and anything already joined beyond it,
             # moves to the free end of the new sheet. The left module stays.
             move_right_chain!(panel_b, link_tr * sheet_end_local(0), [panel_a, link])
@@ -769,7 +770,7 @@ module ISOframe
           return unless mat
           defn.entities.grep(Sketchup::Group).each do |group|
             next unless group.valid? && group.name.to_s == GRAPHIC_GROUP
-            group.material = mat if group.respond_to?(:material=)
+            group.material = nil if group.respond_to?(:material=)
             group.entities.grep(Sketchup::Face).each do |face|
               next unless face.valid?
               face.material = mat
@@ -801,10 +802,8 @@ module ISOframe
           fixed = Attributes.get(link, KEY_FIXED)
           free = Attributes.get(link, KEY_FREE)
           remember_link_art!(link)
-          defn = definition_named(link.model, link_definition_name(height, angle))
-          rebuild_link!(defn, angle, height)
-          link.definition = defn
           isolate_link_sheet!(link)
+          rebuild_link!(link.definition, angle, height)
           tag!(link, LINK, height, WIDTH_MM)
           Attributes.set(link, Constants::KEY_FLEX, angle)
           Attributes.set(link, KEY_FIXED, fixed) if fixed
@@ -829,12 +828,10 @@ module ISOframe
           remember_link_art!(link)
           angle = quantize_angle(angle)
           height = Attributes.get(link, Constants::KEY_HEIGHT, AUTHORED_MM).to_f
-          defn = definition_named(link.model, link_definition_name(height, angle))
-          link.definition = defn if link.definition != defn
-          rebuild_link!(defn, angle, height)
-          # The rebuilt sheet gets its own definition, so a later rebuild of
-          # the shared angle definition cannot wipe this picture.
+          # Rebuild on this link's own definition. A shared angle definition
+          # would put this slice onto the other FlexiLink.
           isolate_link_sheet!(link)
+          rebuild_link!(link.definition, angle, height)
           if hinge_side.to_s == Constants::HINGE_RIGHT && pin_point && !pin_yaw.nil?
             pin_sheet_end!(link, angle, pin_point, pin_yaw)
           end
@@ -845,6 +842,7 @@ module ISOframe
             park_ends!(link)
           end
           restore_link_art!(link)
+          finish_run_graphic!(link)
           link
         end
 
@@ -2008,10 +2006,65 @@ module ISOframe
           end
           path = UI.openpanel('Choose Ripple artwork image', '', IMAGE_FILTER)
           return false if path.nil? || path.to_s.strip.empty?
-          Artwork.apply_ripple_artwork!(members, path, :front)
+          ok = Artwork.apply_ripple_artwork!(members, path, :front)
+          finish_joined_run!(members) if ok
+          ok
         rescue StandardError => e
           UI.messagebox("Ripple artwork failed:\n#{e.message}")
           false
+        end
+
+        # One finish for every panel in a joined Ripple run: the module
+        # graphic material, the front face toward the viewer, and the same
+        # softened edges. Artwork already on a face is left in place.
+        def finish_joined_run!(members)
+          Array(members).each do |ent|
+            finish_run_graphic!(ent) if sheet_or_panel?(ent)
+          end
+        rescue StandardError
+          nil
+        end
+
+        def finish_run_graphic!(inst)
+          return unless inst && inst.valid? && inst.definition
+          if link_instance?(inst)
+            finish_link_graphic!(inst)
+          elsif panel_instance?(inst)
+            # The rigid module graphic stays as painted. The edges are
+            # softened again so the run matches after artwork.
+            Geometry.soften_placed!(inst.definition) if Geometry.respond_to?(:soften_placed!)
+          end
+        rescue StandardError
+          nil
+        end
+
+        def finish_link_graphic!(link)
+          defn = link.definition
+          return unless defn
+          art = Attributes.get(link, KEY_ART).to_s
+          painted = !art.empty? && File.file?(art)
+          if painted
+            # The picture is already pinned. Turning a face now would turn
+            # that picture. Leave the faces and put the edge finish back.
+            clear_link_group_material!(defn)
+          else
+            angle = Attributes.get(link, Constants::KEY_FLEX, 0).to_f
+            orient_sheet_faces!(defn, angle)
+            paint_sheet!(defn)
+          end
+          Geometry.soften_placed!(defn) if Geometry.respond_to?(:soften_placed!)
+        rescue StandardError
+          nil
+        end
+
+        def clear_link_group_material!(defn)
+          return unless defn
+          defn.entities.grep(Sketchup::Group).each do |group|
+            next unless group.valid? && group.name.to_s == GRAPHIC_GROUP
+            group.material = nil if group.respond_to?(:material=)
+          end
+        rescue StandardError
+          nil
         end
 
         def run_artwork_rear!
@@ -2062,7 +2115,9 @@ module ISOframe
         # Live Ripple artwork uses the Wave continuous UV method: one full
         # picture, 0..1 pins, no crop and no grey slice material.
         def apply_continuous!(members, image_path)
-          Artwork.apply_ripple_artwork!(members, image_path, :front)
+          ok = Artwork.apply_ripple_artwork!(members, image_path, :front)
+          finish_joined_run!(members) if ok
+          ok
         end
 
         def ripple_slice_material!(model, ent, index, count, source, image_path, height_mm, side = nil)
@@ -2319,25 +2374,19 @@ module ISOframe
         def remember_link_art!(link)
           return unless link && link.valid?
           path = Attributes.get(link, KEY_ART).to_s
-          donor = link
           if path.empty? || !File.file?(path)
             artwork_assembly(link).each do |member|
               next unless member && member.valid?
               candidate = Attributes.get(member, KEY_ART).to_s
               next if candidate.empty? || !File.file?(candidate)
               path = candidate
-              donor = member
               break
             end
           end
           return if path.empty?
           Attributes.set(link, KEY_ART, path)
           Attributes.set(link, Constants::KEY_ARTWORK_PATH, path)
-          %w[artwork_u0 artwork_u1 ripple_art_side artwork_image_path artwork_mat_name].each do |key|
-            next unless Attributes.get(link, key).to_s.empty?
-            value = Attributes.get(donor, key).to_s
-            Attributes.set(link, key, value) unless value.empty?
-          end
+          # Keep this link's own slice. Do not copy another panel's slice.
         rescue StandardError
           nil
         end
@@ -2347,7 +2396,10 @@ module ISOframe
           remember_link_art!(link)
           path = Attributes.get(link, KEY_ART).to_s
           path = Attributes.get(link, Constants::KEY_ARTWORK_PATH).to_s if path.empty?
-          return if path.empty? || !File.file?(path)
+          if path.empty? || !File.file?(path)
+            finish_run_graphic!(link)
+            return
+          end
           painted = 0
           if defined?(Artwork) && Artwork.respond_to?(:ripple_draw!) && Artwork.respond_to?(:uv_material)
             lo = Attributes.get(link, 'artwork_u0', nil)
@@ -2359,11 +2411,12 @@ module ISOframe
               painted = Artwork.ripple_draw!(link, mat, lo.to_f, hi.to_f, path, side).to_i
             end
           end
-          if painted <= 0 && defined?(Artwork) && Artwork.respond_to?(:reapply_ripple_run!)
-            Artwork.reapply_ripple_run!(link)
-          end
+          # Repaint only this sheet. Reapplying the whole run can move this
+          # slice onto the other FlexiLink.
+          finish_run_graphic!(link)
         rescue StandardError => e
           puts "[ISOframe][Ripple] artwork after flex failed: #{e.message}"
+          finish_run_graphic!(link)
           nil
         end
 
@@ -2750,14 +2803,27 @@ module ISOframe
         def isolate_link_sheet!(link)
           return unless link && link.valid? && link.definition
           src = link.definition
-          copy = link.model.definitions.add("#{src.name} #{link.entityID}")
+          shared = src.respond_to?(:count_instances) && src.count_instances.to_i > 1
+          already = link.get_attribute('ISOframe', 'ripple_link_own').to_s == '1'
+          return link.definition if already && !shared
+          copy = link.model.definitions.add("ISOframe Ripple Link own #{link.entityID} #{Time.now.to_f}")
           nested = copy.entities.add_instance(src, Geom::Transformation.new)
           nested.explode if nested
           link.definition = copy
-          match_module_sheet!(copy)
+          link.set_attribute('ISOframe', 'ripple_link_own', '1')
+          finish_run_graphic!(link)
           copy
         rescue StandardError
           unique_instance!(link)
+          nil
+        end
+
+        # Soften the FlexiLink edges the same way as a rigid module, without
+        # painting over artwork that is already on the sheet.
+        def soften_link_edges!(defn)
+          return unless defn
+          Geometry.soften_placed!(defn) if Geometry.respond_to?(:soften_placed!)
+        rescue StandardError
           nil
         end
 

@@ -108,6 +108,9 @@ module ISOframe
 
           # Nearest viewer end of wall to a world point (:left or :right).
           def nearest_end_at_point(wall, point)
+            if defined?(StorageRoom) && StorageRoom.room?(wall)
+              return StorageRoom.nearest_join_end(wall, point)
+            end
             return :right unless wall && wall.valid? && point
             pl = viewer_left_tip_world(wall)
             pr = viewer_right_tip_world(wall)
@@ -297,6 +300,10 @@ module ISOframe
 
           # Mating frame at A's tip: tip, outward, into_a, ya, xa (unit plan).
           def join_frame_at_end(wall_a, end_a)
+            if defined?(StorageRoom) && StorageRoom.room?(wall_a)
+              frame = StorageRoom.join_frame(wall_a, end_a)
+              return frame if frame
+            end
             end_a = end_a.to_sym == :left ? :left : :right
             tip = tip_world_for_end(wall_a, end_a)
             z = Floorspace.module_base_z(wall_a.model)
@@ -1059,6 +1066,10 @@ module ISOframe
 
             end_a = end_a.to_sym == :left ? :left : :right
             end_b = end_b.to_sym == :left ? :left : :right
+            if defined?(StorageRoom) && StorageRoom.room?(wall_b)
+              frame = join_frame_at_end(wall_a, end_a)
+              return StorageRoom.pose_for_join!(wall_b, frame, type, end_b)
+            end
 
             # Straight-only path — do not share Internal/External mate logic.
             if type == C::JOIN_TYPE_STRAIGHT_180
@@ -1143,6 +1154,12 @@ module ISOframe
             end_a = end_a.to_sym == :left ? :left : :right
             end_b = end_b.to_sym == :left ? :left : :right
             model = wall_a.model
+            if defined?(StorageRoom) && (StorageRoom.room?(wall_a) || StorageRoom.room?(wall_b))
+              unless type == C::JOIN_TYPE_STRAIGHT_180 || type == C::JOIN_TYPE_INTERNAL_90
+                UI.messagebox('A storage room joins with a straight connection or an internal 90 only.')
+                return false
+              end
+            end
             if type == C::JOIN_TYPE_FABRIC_EXTERNAL
               refusal = fabric_external_refusal(wall_a, wall_b)
               if refusal

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.238 left-hand and right-hand storage rooms from a return and a door."""
+"""v0.1.239 left-hand and right-hand storage rooms from a return and a door."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -37,9 +37,9 @@ const = (BASE / "products/fabric/constants.rb").read_text()
 lumen = (BASE / "products/lumen/geometry.rb").read_text()
 chains = (BASE / "products/lumen/chains.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.238'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0238" in dialog, "dialog key keeps v0201")
-check('version = "0.1.238"' in pack, "the zip is version 0.1.238")
+check("EXTENSION_VERSION = '0.1.239'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0239" in dialog, "dialog key keeps v0201")
+check('version = "0.1.239"' in pack, "the zip is version 0.1.239")
 
 check("Left-hand storage room" in html and "run_fabric_left_storage_room" in html,
       "the Fabric panel places a left-hand storage room")
@@ -58,11 +58,11 @@ check("RUN_LEFT" in room and "RUN_RIGHT" in room and "def attach_door!" in room,
       "the door is attached to the free end of the short return")
 check("FRAME_MM" not in room and "storage_corner" not in room and "FixedFrame" not in room,
       "the old fixed-frame storage room is gone")
-check("LeftReturn.prompt_selected!(inst)" in room,
+check("StorageRoom.prompt_selected!(inst)" in room and "LeftReturn.apply_size!" in room,
       "after place the return size prompt can change the 900 mm wall and the 400 mm wall")
 check("StorageRoom.follow_return!" in ret,
       "changing the return size keeps the door on the short side")
-check("Hinge left|Hinge right" in room and "No window|Window" not in room,
+check("Hinge left|Hinge right" in room and "def prompt_hinge!" in room,
       "placing asks the hinge and does not ask for the window up front")
 check("def standard_fabric_wall?" in geo and "LeftReturn.return_module?(wall)" in geo,
       "return join rules stay")

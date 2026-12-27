@@ -23,6 +23,14 @@ module ISOframe
           def prompt_selected!
             return false unless License.require_active!
             model = Sketchup.active_model
+            rooms = defined?(StorageRoom) ? StorageRoom.rooms_in_selection(model) : []
+            if rooms.size == 1
+              return StorageRoom.prompt_selected!(rooms.first)
+            end
+            if rooms.size > 1
+              UI.messagebox('Select one storage room, then Height / Width.')
+              return false
+            end
             returns = defined?(LeftReturn) ? LeftReturn.returns_in_selection(model) : []
             if returns.size == 1
               return LeftReturn.prompt_selected!(returns.first)
@@ -395,6 +403,11 @@ module ISOframe
           def collect_fabric!(ent, out, depth = 0)
             return if ent.nil? || depth > 12
             if ent.is_a?(Sketchup::ComponentInstance)
+              if defined?(StorageRoom) && StorageRoom.room?(ent)
+                out << ent
+                return
+              end
+              return if defined?(StorageRoom) && StorageRoom.parent_of(ent)
               return if defined?(LeftReturn) && LeftReturn.left_return?(ent)
               out << ent if fabric_wall?(ent)
               ent.definition.entities.each do |child|

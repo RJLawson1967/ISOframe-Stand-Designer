@@ -34,9 +34,9 @@ tables = (BASE / "tables.rb").read_text()
 uploaded = Path("/cursor/stores/self/uploads/uv_artwork_bridge.rb")
 uploaded_main = Path("/cursor/stores/self/uploads/main.rb")
 
-check("EXTENSION_VERSION = '0.1.238'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0238" in dialog, "dialog key keeps v0201")
-check('version = "0.1.238"' in pack, "the zip is version 0.1.232")
+check("EXTENSION_VERSION = '0.1.239'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0239" in dialog, "dialog key keeps v0201")
+check('version = "0.1.239"' in pack, "the zip is version 0.1.232")
 
 check(uploaded.is_file() and "def uv_pin" in uploaded.read_text() and "def uv_span" in uploaded.read_text(),
       "the uploaded kit is the continuous UV basis")
@@ -66,7 +66,8 @@ check("crop_rep_for_bay" not in ripple.split("def apply_continuous!")[1].split("
 check("def apply_ripple_span!" in bridge and "ripple_chain_order" in bridge,
       "Ripple spans one picture across the modules and flex sheets")
 check("def reapply_ripple_run!" in bridge, "a flexed Ripple sheet gets the continuous picture back")
-check("Artwork.reapply_ripple_run!" in ripple, "flexing a Ripple sheet restores the continuous picture")
+check("restore_link_art!(link)" in ripple and "Artwork.ripple_draw!" in ripple,
+      "flexing a Ripple sheet restores the continuous picture")
 
 check("Artwork.prompt_and_add!" in wave, "Wave artwork entry stays")
 check(md5(BASE / "models/Keyboard_Extension_Module_Grey.skp") == "a13ba80cf90a4af8ee4e48c3fd46806b",
