@@ -28,6 +28,7 @@ module ISOframe
         menu.add_item('New Job / Floorspace…') { Floorspace.prompt_and_draw! }
         menu.add_item('Parts List…') { Parts.show! }
         menu.add_item('Publish…') { Parts::Publish.run! }
+        menu.add_item('Dimensioned views') { DimensionedViews.run! }
         menu.add_separator
 
         install_wave_submenu!(menu)

@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 # Ripple. The 2000 mm and 2200 mm module files are placed as exported.
-# The mesh is not rebuilt, scaled, or turned. Graphic faces on the copy
-# are painted plain white so the module matches the flex sheet.
+# The frame mesh is not rebuilt, scaled, or turned. The graphic is a
+# Wave-style continuous slab, painted plain white, so the tone stays even
+# from left to right. FlexiLink uses that same slab and the Wave bend path.
 #
 # Place grows a run to the right, the way a Wave extension does.
 # The first module is placed on its own. Each later module joins the free
@@ -51,10 +52,11 @@ module ISOframe
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
         INSTANCE_DOUBLE = 'ISOframe Ripple Double'
-        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v166'
-        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v166'
-        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v219'
-        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v219'
+        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v242'
+        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v242'
+        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v242'
+        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v242'
+        REAR_SHEET_GROUP = 'Ripple Rear Sheet'
         GRAPHIC_GROUP = 'RippleGraphic'
         WRAP_GROUP = 'Graphic wrap'
         ART_PREFIX = 'ISOframe Ripple Art'
@@ -724,134 +726,28 @@ module ISOframe
 
         def rebuild_link!(defn, angle, height_mm)
           defn.entities.clear! if defn.entities.size > 0
-          # Same imported graphic sheet as the rigid module. A bend follows
-          # the locked path. The sheet is not rebuilt as a strip slab.
-          unless copy_module_sheet!(defn, angle, height_mm)
-            z0 = sheet_up_mm.mm
-            Geometry.add_continuous_slab_along!(
-              defn.entities,
-              link_sheet_plan(angle),
-              z_bot: z0,
-              z_top: height_mm.to_f.mm + z0,
-              thickness_mm: GRAPHIC_MM,
-              name: 'RippleGraphic',
-              color: Sketchup::Color.new(*sheet_rgb),
-              front_biased: true,
-              front_clearance_mm: 0
-            )
-            orient_sheet_faces!(defn, angle)
-          end
+          # Wave bend rules: 18.5 mm flats at both ends, circular arc between
+          # them, and the sheet stays 800 mm. The Wave module bend is unchanged.
+          # A copied rigid sheet cannot take that bend, so the FlexiLink stays
+          # a sheet built on this path.
+          z0 = sheet_up_mm.mm
+          Geometry.add_continuous_slab_along!(
+            defn.entities,
+            link_sheet_plan(angle),
+            z_bot: z0,
+            z_top: height_mm.to_f.mm + z0,
+            thickness_mm: GRAPHIC_MM,
+            name: 'RippleGraphic',
+            color: Sketchup::Color.new(*sheet_rgb),
+            front_biased: true,
+            front_clearance_mm: 0
+          )
           paint_sheet!(defn)
-          # Same white material and the same soft, smooth, hidden edges as a
-          # rigid Ripple module graphic. The earlier unsmoothed face read lighter.
+          orient_sheet_faces!(defn, angle)
+          # Same white material and the same Wave slab finish as a rigid
+          # Ripple module graphic. The bend path is unchanged.
           match_module_sheet!(defn)
           defn
-        end
-
-        # Copy the rigid module graphic faces, keeping their face direction.
-        # Straight, the sheet stays that imported surface. Flexed, each point
-        # follows the same path and keeps the module thickness.
-        def copy_module_sheet!(defn, angle, height_mm)
-          return false unless defn
-          model = defn.model
-          src = panel_definition(model, height_mm)
-          faces = module_sheet_faces(src)
-          bounds = bounds_of_sheet_faces(faces)
-          return false if faces.empty? || bounds.nil?
-          path = link_sheet_plan(angle)
-          return false if path.nil? || path.size < 2
-          span_x = bounds[1].x - bounds[0].x
-          span_x = WIDTH_MM.mm if span_x < 1.mm
-          span_z = bounds[1].z - bounds[0].z
-          span_z = height_mm.to_f.mm if span_z < 1.mm
-          z0 = sheet_up_mm.mm
-          group = defn.entities.add_group
-          group.name = GRAPHIC_GROUP
-          faces.each do |face, tr|
-            next unless face && face.valid?
-            pts = face.outer_loop.vertices.map do |vertex|
-              sheet_point_from_module(vertex.position.transform(tr), bounds, path, span_x, span_z, z0, height_mm)
-            end
-            next if pts.size < 3
-            made = group.entities.add_face(pts)
-            next unless made
-            made.reverse! if face_turned?(face, tr, made, bounds, path, span_x, span_z, z0, height_mm)
-          end
-          group.entities.grep(Sketchup::Face).any?
-        rescue StandardError
-          false
-        end
-
-        def module_sheet_faces(defn)
-          out = []
-          return out unless defn
-          walk_faces(defn.entities, Geom::Transformation.new, 0) do |face, tr, _group, _inherited|
-            next unless face && face.valid?
-            next unless face_role(face) == :graphic
-            out << [face, tr]
-          end
-          out
-        rescue StandardError
-          []
-        end
-
-        def bounds_of_sheet_faces(faces)
-          pts = []
-          Array(faces).each do |face, tr|
-            next unless face && face.valid?
-            face.vertices.each { |vertex| pts << vertex.position.transform(tr) }
-          end
-          return nil if pts.empty?
-          xs = pts.map(&:x)
-          ys = pts.map(&:y)
-          zs = pts.map(&:z)
-          [Geom::Point3d.new(xs.min, ys.min, zs.min), Geom::Point3d.new(xs.max, ys.max, zs.max)]
-        rescue StandardError
-          nil
-        end
-
-        def sheet_point_from_module(point, bounds, path, span_x, span_z, z0, height_mm)
-          t = (point.x - bounds[0].x) / span_x
-          t = 0.0 if t < 0.0
-          t = 1.0 if t > 1.0
-          base, tangent = point_along_sheet(path, t)
-          normal = Geometry.left_normal(tangent)
-          normal.length = 1.0
-          thick = point.y - bounds[0].y
-          z = z0 + ((point.z - bounds[0].z) / span_z) * height_mm.to_f.mm
-          Geom::Point3d.new(base.x + normal.x * thick, base.y + normal.y * thick, z)
-        end
-
-        def point_along_sheet(path, t)
-          total = 0.0
-          path.each_cons(2) { |a, b| total += Math.hypot(b.x - a.x, b.y - a.y) }
-          want = total * t.to_f
-          covered = 0.0
-          path.each_cons(2) do |a, b|
-            len = Math.hypot(b.x - a.x, b.y - a.y)
-            if covered + len >= want - 1e-9 || b.equal?(path.last)
-              u = len < 1e-9 ? 0.0 : (want - covered) / len
-              u = 0.0 if u < 0.0
-              u = 1.0 if u > 1.0
-              tangent = Geom::Vector3d.new(b.x - a.x, b.y - a.y, 0)
-              tangent = Geom::Vector3d.new(1, 0, 0) if tangent.length < 1e-9
-              return [Geom::Point3d.new(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, 0), tangent]
-            end
-            covered += len
-          end
-          [path.last, Geom::Vector3d.new(1, 0, 0)]
-        end
-
-        def face_turned?(src, tr, made, bounds, path, span_x, span_z, z0, height_mm)
-          return false unless src && made && src.outer_loop.vertices.size >= 3
-          a, b, c = src.outer_loop.vertices[0, 3].map { |vertex| vertex.position.transform(tr) }
-          pa = sheet_point_from_module(a, bounds, path, span_x, span_z, z0, height_mm)
-          pb = sheet_point_from_module(b, bounds, path, span_x, span_z, z0, height_mm)
-          pc = sheet_point_from_module(c, bounds, path, span_x, span_z, z0, height_mm)
-          mapped = (pb - pa).cross(pc - pa)
-          made.normal.dot(mapped) < 0
-        rescue StandardError
-          false
         end
 
         # Turn the print faces so the front is the side the viewer sees.
@@ -890,13 +786,164 @@ module ISOframe
           nil
         end
 
-        # Same material and the same edge soften as a rigid Ripple module.
-        # whiten_graphic! paints that module with this material, then
-        # Geometry.soften_placed! softens, smooths, and hides every edge.
+        # Same material and the same Wave slab finish as a rigid Ripple module.
+        # Longitudinal seams are smoothed so the sheet reads as one face.
+        # The short thickness edges stay unsmoothed, so the tone stays even.
         def match_module_sheet!(defn)
           paint_sheet!(defn)
           return unless defn
-          Geometry.soften_placed!(defn) if Geometry.respond_to?(:soften_placed!)
+          finish_wave_graphics!(defn)
+        rescue StandardError
+          nil
+        end
+
+        # Wave graphic finish. Soft and hidden edges, seams smoothed along
+        # the panel, thickness edges left unsmoothed. A smoothed thickness
+        # edge pulls the shade across the face, darker on the right.
+        def finish_wave_graphics!(defn)
+          return unless defn
+          defn.entities.grep(Sketchup::Group).each do |group|
+            next unless group.valid?
+            name = group.name.to_s
+            next unless name == GRAPHIC_GROUP || name == REAR_SHEET_GROUP || name == REAR_GROUP
+            finish_wave_graphic_group!(group)
+          end
+        rescue StandardError
+          nil
+        end
+
+        def finish_wave_graphic_group!(group)
+          return unless group && group.valid?
+          group.entities.grep(Sketchup::Edge).each do |edge|
+            next unless edge && edge.valid?
+            edge.soft = true
+            edge.hidden = true
+            edge.smooth = false
+          end
+          Geometry.soften_longitudinal_seams!(group.entities) if Geometry.respond_to?(:soften_longitudinal_seams!)
+        rescue StandardError
+          nil
+        end
+
+        # The imported module sheet shades left to right. Hide that sheet and
+        # put a Wave-style slab in the same place. The frame stays as exported.
+        def replace_module_graphics!(defn, rear: false)
+          return unless defn
+          front_bb = sheet_bounds(front_sheet_records(defn))
+          back_bb = rear ? sheet_bounds(module_rear_records(defn)) : nil
+          hide_sheet_in_bounds!(defn, front_bb)
+          hide_sheet_in_bounds!(defn, back_bb)
+          add_module_slab!(defn, front_bb, GRAPHIC_GROUP, :front) if front_bb
+          add_module_slab!(defn, back_bb, REAR_SHEET_GROUP, :rear) if rear && back_bb
+        rescue StandardError
+          nil
+        end
+
+        def front_sheet_records(defn)
+          records = module_vertical_records(defn)
+          return [] if records.empty?
+          plane = GRAPHIC_FRONT_FACE_MM.mm
+          near = records.select { |rec| (rec[:center].y - plane).abs <= 25.mm }
+          near = records.select { |rec| (rec[:center].y - plane).abs <= 60.mm } if near.empty?
+          near
+        rescue StandardError
+          []
+        end
+
+        def sheet_bounds(records)
+          return nil if records.nil? || records.empty?
+          bb = Geom::BoundingBox.new
+          records.each do |rec|
+            world_points(rec[:face], rec[:tr]).each { |point| bb.add(point) }
+          end
+          bb.empty? ? nil : bb
+        rescue StandardError
+          nil
+        end
+
+        # Hide the imported sheet, including its top, bottom, and ends, so
+        # the old left-to-right shade cannot show through the new slab.
+        def hide_sheet_in_bounds!(defn, bb)
+          return unless defn && bb
+          pad = 2.mm
+          walk_faces_all(defn.entities, Geom::Transformation.new, 0) do |face, tr, inherited|
+            next if frame_rgb?(face_rgb(face, inherited))
+            center = transformed_center(face, tr)
+            next unless center
+            next unless center.x >= bb.min.x - pad && center.x <= bb.max.x + pad
+            next unless center.y >= bb.min.y - pad && center.y <= bb.max.y + pad
+            next unless center.z >= bb.min.z - pad && center.z <= bb.max.z + pad
+            face.hidden = true if face.respond_to?(:hidden=)
+            face.edges.each do |edge|
+              next unless edge && edge.valid?
+              edge.hidden = true if edge.faces.all? { |other| other.hidden? }
+            end
+          end
+        rescue StandardError
+          nil
+        end
+
+        def walk_faces_all(entities, tr, depth, inherited = nil, &block)
+          return if entities.nil? || depth > 8
+          entities.each do |ent|
+            next unless ent && (ent.respond_to?(:valid?) ? ent.valid? : true)
+            if ent.is_a?(Sketchup::Face)
+              yield ent, tr, inherited
+            elsif ent.is_a?(Sketchup::Group)
+              walk_faces_all(ent.entities, child_transform(tr, ent), depth + 1, inherited_material(ent, inherited), &block)
+            elsif ent.is_a?(Sketchup::ComponentInstance) && ent.definition
+              walk_faces_all(ent.definition.entities, child_transform(tr, ent), depth + 1, inherited_material(ent, inherited), &block)
+            end
+          end
+        end
+
+        def add_module_slab!(defn, bb, name, viewer)
+          return unless defn && bb
+          thick_in = (bb.max.y - bb.min.y).to_f
+          thick_mm = thick_in * 25.4
+          thick_mm = GRAPHIC_MM if thick_mm < 0.4 || thick_mm > 8.0
+          path = straight_graphic_path(bb.min.x, bb.max.x, bb.min.y)
+          Geometry.add_continuous_slab_along!(
+            defn.entities,
+            path,
+            z_bot: bb.min.z,
+            z_top: bb.max.z,
+            thickness_mm: thick_mm,
+            name: name,
+            color: Sketchup::Color.new(*sheet_rgb),
+            front_biased: true,
+            front_clearance_mm: 0
+          )
+          orient_module_slab!(defn, name, viewer)
+          group = defn.entities.grep(Sketchup::Group).reverse.find { |item| item.valid? && item.name.to_s == name }
+          finish_wave_graphic_group!(group) if group
+        rescue StandardError
+          nil
+        end
+
+        def straight_graphic_path(x0, x1, y)
+          pts = []
+          segs = 8
+          (0..segs).each do |i|
+            pts << Geom::Point3d.new(x0 + (x1 - x0) * i / segs.to_f, y, 0)
+          end
+          pts
+        end
+
+        def orient_module_slab!(defn, name, viewer)
+          defn.entities.grep(Sketchup::Group).each do |group|
+            next unless group.valid? && group.name.to_s == name
+            group.entities.grep(Sketchup::Face).each do |face|
+              next unless face.valid?
+              normal = face.normal
+              next if normal.z.abs >= 0.45
+              if viewer == :rear
+                face.reverse! if normal.y < 0
+              else
+                face.reverse! if normal.y > 0
+              end
+            end
+          end
         rescue StandardError
           nil
         end
@@ -1341,7 +1388,10 @@ module ISOframe
         def panel_definition(model, height_mm = AUTHORED_MM)
           name = mini_height?(height_mm) ? MINI_DEF_NAME : PANEL_DEF_NAME
           existing = model.definitions[name]
-          return existing if live?(existing) && existing.entities.size > 0
+          if live?(existing) && existing.entities.size > 0
+            finish_wave_graphics!(existing)
+            return existing
+          end
           build_panel_definition(model, name, skp_for_height(height_mm))
         end
 
@@ -1354,8 +1404,10 @@ module ISOframe
           copy.explode if copy
           raise 'Could not copy the Ripple panel.' if defn.entities.size == 0
           unique_nested!(defn)
+          replace_module_graphics!(defn)
           whiten_graphic!(defn)
           Geometry.soften_placed!(defn) if Geometry.respond_to?(:soften_placed!)
+          finish_wave_graphics!(defn)
           defn
         end
 
@@ -1364,7 +1416,10 @@ module ISOframe
         # drop the back graphic.
         def double_definition(model)
           existing = model.definitions[DOUBLE_DEF_NAME]
-          return existing if live?(existing) && existing.entities.size > 0
+          if live?(existing) && existing.entities.size > 0
+            finish_wave_graphics!(existing)
+            return existing
+          end
           build_double_definition(model)
         end
 
@@ -1387,8 +1442,10 @@ module ISOframe
             copy.explode if copy
             raise 'Could not copy the double-sided Ripple module.' if defn.entities.size == 0
             unique_nested!(defn)
+            replace_module_graphics!(defn, rear: true)
             whiten_double_graphic!(defn)
             Geometry.soften_placed!(defn) if Geometry.respond_to?(:soften_placed!)
+            finish_wave_graphics!(defn)
             rename_loaded_double_source!(src_defn)
             defn
           ensure
@@ -2142,6 +2199,7 @@ module ISOframe
             # The rigid module graphic stays as painted. The edges are
             # softened again so the run matches after artwork.
             Geometry.soften_placed!(inst.definition) if Geometry.respond_to?(:soften_placed!)
+            finish_wave_graphics!(inst.definition)
           end
         rescue StandardError
           nil
@@ -2153,14 +2211,15 @@ module ISOframe
           art = Attributes.get(link, KEY_ART).to_s
           painted = !art.empty? && File.file?(art)
           if painted
-            # The picture is already pinned. Leave the faces and put the
-            # edge finish back.
+            # The picture is already pinned. Turning a face now would turn
+            # that picture. Leave the faces and put the edge finish back.
             clear_link_group_material!(defn)
           else
-            # The copied module sheet keeps the module face direction.
+            angle = Attributes.get(link, Constants::KEY_FLEX, 0).to_f
+            orient_sheet_faces!(defn, angle)
             paint_sheet!(defn)
           end
-          Geometry.soften_placed!(defn) if Geometry.respond_to?(:soften_placed!)
+          finish_wave_graphics!(defn)
         rescue StandardError
           nil
         end
@@ -2686,6 +2745,7 @@ module ISOframe
           entities.each do |ent|
             next unless ent && (ent.respond_to?(:valid?) ? ent.valid? : true)
             if ent.is_a?(Sketchup::Face)
+              next if ent.respond_to?(:hidden?) && ent.hidden?
               yield ent, tr, group_name, inherited
             elsif ent.is_a?(Sketchup::Group)
               inner = ent.name.to_s == GRAPHIC_GROUP ? GRAPHIC_GROUP : group_name
@@ -2773,6 +2833,7 @@ module ISOframe
           entities.each do |ent|
             next unless ent && ent.valid?
             if ent.is_a?(Sketchup::Face)
+              next if ent.respond_to?(:hidden?) && ent.hidden?
               if group_name == GRAPHIC_GROUP
                 named << ent
               elsif front_graphic_face?(ent)
@@ -2930,7 +2991,7 @@ module ISOframe
         # painting over artwork that is already on the sheet.
         def soften_link_edges!(defn)
           return unless defn
-          Geometry.soften_placed!(defn) if Geometry.respond_to?(:soften_placed!)
+          finish_wave_graphics!(defn)
         rescue StandardError
           nil
         end
