@@ -28,8 +28,8 @@ art = (BASE / "products/sheet_artwork.rb").read_text()
 wave = (BASE / "geometry.rb").read_text()
 side = (BASE / "products/fabric/side_feet.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.239'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0239" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.240'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0240" in dialog, "dialog key keeps v0201")
 
 check("STEM_MM = 50.0" in flood and "remove_bottom_stem!" in flood,
       "fabric floodlight removes the 50 mm bottom post")
@@ -62,15 +62,11 @@ check("SoftQuadrantFloor" in geo and "pts = [Geom::Point3d.new(0, 0, 0)" in geo,
       "quadrant profile starts on the floor")
 check("face.pushpull(tip.mm + sole)" in geo, "quadrant profile is 10 mm longer")
 
-check("width: 32px" in html and "height: 22px" in html and "midi-icon" in html,
-      "fabric Midi icon is wider and the same height")
-check("fixed-frame-icon" in html and "fabric-fixed-icon" in html,
-      "fixed frame module has a narrower portrait icon")
-check("fabric-lh-icon" in html and "fabric-rh-icon" in html and "fabric-both-icon" in html,
-      "left, right, and both return icons are on the panel")
+check("fabric-place-icon" not in html and "fabric-lh-icon" not in html,
+      "the Fabric tab uses text buttons")
 
-check("run_fabric_artwork" in html and "id=\"fabric-artwork-icon\"" in html,
-      "Artwork is one icon button")
+check("run_fabric_artwork" in html and ">Place artwork</button>" in html,
+      "Place artwork is a text button")
 check("Artwork Front" not in html.split('id="panel-fabric"')[1].split('id="panel-lumen"')[0],
       "the Fabric tab no longer has a separate Artwork Front button")
 check("Clear artwork" in html and "art-row" in html,

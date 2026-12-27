@@ -90,6 +90,9 @@ module ISOframe
               "Placed Starter — wall #{wall_id}. Slides on floor (Z locked). " \
               "#{WallMath.status_line_for_wall(model, wall_id)}"
             model.commit_operation
+            # The starter is down. The next clicks place extensions on the
+            # right free end, with the green dot and the dotted line.
+            model.select_tool(PlaceExtensionTool.new)
           rescue StandardError => e
             model.abort_operation
             UI.messagebox("Place Starter failed: #{e.message}")

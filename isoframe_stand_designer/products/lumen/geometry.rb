@@ -614,9 +614,9 @@ module ISOframe
             defn
           end
 
-          def place_module!(model, point)
-            width = C::DEFAULT_WIDTH_MM
-            hkey = C::DEFAULT_HEIGHT
+          def place_module!(model, point, width_mm = nil, height_key = nil)
+            width = snap_width_mm(width_mm.nil? ? C::DEFAULT_WIDTH_MM : width_mm)
+            hkey = normalize_height_key(height_key.nil? ? C::DEFAULT_HEIGHT : height_key)
             defn = definition_for!(model, width, hkey)
             origin = Geom::Point3d.new(point.x, point.y, Floorspace.module_base_z(model))
             inst = model.active_entities.add_instance(defn, placement_transform(origin))

@@ -309,10 +309,11 @@
       align-items: center;
     }
     .art-row .icon-trial { margin: 0; flex: 0 0 36px; }
-    .art-row button.action.small {
+    .art-row button.action {
       flex: 1 1 0;
       width: auto;
       margin: 0;
+      height: 42px;
       padding: 4px 4px;
       font-size: 10px;
     }
@@ -582,31 +583,7 @@
   </div>
 
   <div id="panel-fabric" class="panel" role="tabpanel">
-    <button type="button" class="icon-trial midi-icon" id="fabric-place-icon"
-            title="Place fabric Midi, 900 by 2270"
-            aria-label="Place fabric Midi, 900 by 2270"
-            onclick="isoRun('run_fabric_place')">
-      <span class="fabric-wall-icon" aria-hidden="true">
-        <span class="fw-frame"></span>
-        <span class="fw-sheet"></span>
-        <span class="fw-foot fw-foot-l"></span>
-        <span class="fw-foot fw-foot-r"></span>
-      </span>
-      <span class="hover-tip">Place fabric Midi, 900 by 2270</span>
-    </button>
     <button type="button" class="action" onclick="isoRun('run_fabric_place')">Place Fabric Midi (900×2270)</button>
-    <button type="button" class="icon-trial fixed-icon" id="fabric-fixed-icon"
-            title="Place fixed frame module"
-            aria-label="Place fixed frame module"
-            onclick="isoRun('run_fabric_fixed_frame')">
-      <span class="fixed-frame-icon" aria-hidden="true">
-        <span class="ff-frame"></span>
-        <span class="ff-sheet"></span>
-        <span class="ff-foot ff-foot-l"></span>
-        <span class="ff-foot ff-foot-r"></span>
-      </span>
-      <span class="hover-tip">Place fixed frame module</span>
-    </button>
     <button type="button" class="action" onclick="isoRun('run_fabric_fixed_frame')">Place fixed frame module</button>
     <div class="row compact">
       <button type="button" class="action" title="Universal Door" onclick="isoRun('run_fabric_universal_door')">Universal Door</button>
@@ -614,36 +591,6 @@
     </div>
     <button type="button" class="action" onclick="isoRun('run_fabric_left_storage_room')">Left-hand storage room</button>
     <button type="button" class="action" onclick="isoRun('run_fabric_right_storage_room')">Right-hand storage room</button>
-    <div class="icon-row">
-      <button type="button" class="icon-trial" id="fabric-lh-icon"
-              title="Left-hand return module" aria-label="Left-hand return module"
-              onclick="isoRun('run_fabric_left_return')">
-        <span class="return-icon lh" aria-hidden="true">
-          <span class="rt-front"></span>
-          <span class="rt-leg"></span>
-        </span>
-        <span class="hover-tip">Left-hand return module</span>
-      </button>
-      <button type="button" class="icon-trial" id="fabric-rh-icon"
-              title="Right-hand return module" aria-label="Right-hand return module"
-              onclick="isoRun('run_fabric_right_return')">
-        <span class="return-icon rh" aria-hidden="true">
-          <span class="rt-front"></span>
-          <span class="rt-leg"></span>
-        </span>
-        <span class="hover-tip">Right-hand return module</span>
-      </button>
-      <button type="button" class="icon-trial" id="fabric-both-icon"
-              title="Left and right return module" aria-label="Left and right return module"
-              onclick="isoRun('run_fabric_both_return')">
-        <span class="return-icon both" aria-hidden="true">
-          <span class="rt-front"></span>
-          <span class="rt-leg rt-leg-l"></span>
-          <span class="rt-leg rt-leg-r"></span>
-        </span>
-        <span class="hover-tip">Left and right return module</span>
-      </button>
-    </div>
     <div class="row compact">
       <button type="button" class="action" title="Left-hand return module" onclick="isoRun('run_fabric_left_return')">LH return</button>
       <button type="button" class="action" title="Right-hand return module" onclick="isoRun('run_fabric_right_return')">RH return</button>
@@ -657,19 +604,10 @@
     <button type="button" class="action" onclick="isoRun('run_fabric_join')">Join…</button>
     <button type="button" class="action" onclick="isoRun('run_fabric_rear_graphic')">Rear Graphic</button>
     <div class="art-row">
-      <button type="button" class="icon-trial" id="fabric-artwork-icon"
-              title="Place artwork" aria-label="Place artwork"
-              onclick="isoRun('run_fabric_artwork')">
-        <span class="artwork-icon" aria-hidden="true">
-          <span class="pt-frame"></span>
-          <span class="pt-head"></span>
-          <span class="pt-body"></span>
-        </span>
-        <span class="hover-tip">Place artwork</span>
-      </button>
-      <button type="button" class="action small" onclick="isoRun('run_fabric_art_rear')">Rear graphic artwork</button>
-      <button type="button" class="action small" onclick="isoRun('run_fabric_art_clear')">Clear artwork</button>
-      <button type="button" class="action small" onclick="isoRun('run_artwork_rotate')">Rotate artwork</button>
+      <button type="button" class="action" onclick="isoRun('run_fabric_artwork')">Place artwork</button>
+      <button type="button" class="action" onclick="isoRun('run_fabric_art_rear')">Rear graphic artwork</button>
+      <button type="button" class="action" onclick="isoRun('run_fabric_art_clear')">Clear artwork</button>
+      <button type="button" class="action" onclick="isoRun('run_artwork_rotate')">Rotate artwork</button>
     </div>
     <div class="row">
       <button type="button" class="action" onclick="isoRun('run_fabric_side_double_left')">Double Left</button>
@@ -692,16 +630,11 @@
       <button type="button" class="action" onclick="isoRun('run_fabric_ceiling_screen')">Ceiling</button>
     </div>
     <button type="button" class="action" onclick="isoRun('run_fabric_shelf')">Floating shelf</button>
-    <p class="sub">Select a fabric wall. Choose width, black or white, and height. The shelf jumps to the bay between the posts. Click to place, and keep clicking to place more.</p>
     <div class="counter" id="fabric-counter">
       <h2>Counter</h2>
       <div class="row compact" id="fc-sizes"></div>
       <div class="variants" id="fc-variants" style="display:none"></div>
-      <p class="sub" id="fc-note">1000 mm tall, 500 mm deep. Shelf, then a lockable door if you want one.</p>
-      <button type="button" class="action" onclick="isoRun('run_fabric_counter_art_front')">Apply artwork to the front</button>
-      <button type="button" class="action" onclick="isoRun('run_fabric_counter_art_right')">Apply artwork to the right-hand side</button>
-      <button type="button" class="action" onclick="isoRun('run_fabric_counter_art_left')">Apply artwork to the left-hand side</button>
-      <p class="sub">Choose the picture, then click the front of the counter, the left-hand side, or the right-hand side. Left and right are from the front. Only that side is painted.</p>
+      <button type="button" class="action" onclick="isoRun('run_fabric_counter_art')">Apply artwork</button>
       <button type="button" class="action" onclick="isoRun('run_artwork_rotate')">Rotate artwork</button>
     </div>
     <p class="hint">
@@ -726,7 +659,7 @@
     </p>
   </div>
   <div id="panel-lumen" class="panel" role="tabpanel">
-    <button type="button" class="action" onclick="isoRun('run_lumen_place')">Place Midi 800 (800×2270)</button>
+    <button type="button" class="action" onclick="isoRun('run_lumen_place')">Place Lumen module</button>
     <button type="button" class="action" onclick="isoRun('run_lumen_frame_size')">Height / Width…</button>
     <button type="button" class="action" onclick="isoRun('run_lumen_join')">Join…</button>
     <button type="button" class="action" onclick="isoRun('run_lumen_feet')">Feet…</button>

@@ -20,6 +20,21 @@ module ISOframe
 
           WIDTH_CHOICES = C::WIDTHS_MM.map { |w| "#{w.to_i} mm" }.freeze
 
+          # Asked before the first click. Cancel does not start the tool.
+          def prompt_place_size!
+            labels = HEIGHT_CHOICES.map { |_, lab| lab }
+            input = UI.inputbox(
+              ['Height', 'Width'],
+              [labels.first, WIDTH_CHOICES.first],
+              [labels.join('|'), WIDTH_CHOICES.join('|')],
+              'Place Lumen module'
+            )
+            return nil unless input
+            height_key = height_key_from_label(input[0])
+            return nil unless height_key
+            [height_key, Lumen::Geometry.snap_width_mm(input[1].to_f)]
+          end
+
           def prompt_selected!
             return false unless License.require_active!
             model = Sketchup.active_model

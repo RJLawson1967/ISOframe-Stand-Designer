@@ -180,7 +180,7 @@ module ISOframe
         end
 
         def run_counter_artwork!
-          Counter.run_artwork_side!('front')
+          Counter.run_artwork_face!
         end
 
         def run_counter_artwork_front!

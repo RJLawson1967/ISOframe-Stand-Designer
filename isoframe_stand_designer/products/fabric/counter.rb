@@ -374,6 +374,11 @@ module ISOframe
             true
           end
 
+          # One button. The face he clicks is the face that takes the picture.
+          def run_artwork_face!
+            run_artwork_side!(nil)
+          end
+
           def graphic_name_for(side)
             GRAPHIC_NAMES[side.to_s]
           end
@@ -678,7 +683,7 @@ module ISOframe
 
           def activate
             Sketchup.status_text =
-              'Fabric counter: click the front, the left-hand side, or the right-hand side. Esc cancels.'
+              'Fabric counter: click the face that should take the artwork. Esc cancels.'
           end
 
           def deactivate(view)
