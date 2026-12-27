@@ -49,6 +49,7 @@ module ISOframe
         products/fabric/floodlight
         products/fabric/join_tool
         products/fabric/counter
+        products/fabric/shelf
         products/fabric
         products/lumen/constants
         products/lumen/geometry

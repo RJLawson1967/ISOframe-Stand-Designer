@@ -4261,7 +4261,7 @@ check(RP.path_parameter(path.first, path).abs < 1e-6 && (RP.path_parameter(path.
 check((RP.sheet_shift_y_mm - (189.5 - 1.1 - 1.6)).abs < 1e-6, 'R10 the flex plane stays the locked 1.6 mm forward of 189.5')
 check(src.include?("WRAP_GROUP = 'Graphic wrap'") && src.include?('def wrap_faces') && !src.include?('select_wrap_faces'),
       'R10 Case and Tube artwork paint the Graphic wrap group only')
-check(src.include?('Case to Counter v165') && src.include?('Tube to Counter v165'),
+check(src.include?('Case to Counter v234') && src.include?('Tube to Counter v234'),
       'R10 the new counter files replace the cached definitions')
 check(RP.picture_uv(0.0, 0.0, true) == [0.0, 0.0] && RP.picture_uv(1.0, 0.0, true) == [1.0, 0.0],
       'R12 the picture keeps its own orientation from the front')
@@ -4925,8 +4925,8 @@ check(html_panel.include?('fabric-wall-icon') && html_panel.include?('fw-frame')
 check(html_panel.include?('Instructions') && html_panel.include?('isoOpenInstructions') &&
       html_panel.include?('.hint { display: none; }'),
       'help text opens from Instructions and does not stay on the panel')
-check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.233'"),
-      'version is 0.1.233')
+check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.234'"),
+      'version is 0.1.234')
 check(CL::WALL_CLEAR_MM == 18.5 && LCEL::WALL_CLEAR_MM == 18.5,
       'both ceiling modules sit 18.5 mm away from the fabric wall')
 check(LCEL::FRAME_MM == 37.0, 'the Lumen ceiling frame is 37 mm square')

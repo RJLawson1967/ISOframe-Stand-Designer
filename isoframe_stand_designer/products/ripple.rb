@@ -69,12 +69,12 @@ module ISOframe
           'case' => {
             label: 'Case to Counter',
             skp: 'Ripple Case to Counter.skp',
-            defn: 'ISOframe Ripple Case to Counter v165'
+            defn: 'ISOframe Ripple Case to Counter v234'
           },
           'tube' => {
             label: 'Tube to Counter',
             skp: 'Tube-to-counter.skp',
-            defn: 'ISOframe Ripple Tube to Counter v165'
+            defn: 'ISOframe Ripple Tube to Counter v234'
           }
         }.freeze
         MINI_MM = 2000.0
@@ -786,9 +786,11 @@ module ISOframe
           angle = Attributes.get(link, Constants::KEY_FLEX, 0).to_f
           fixed = Attributes.get(link, KEY_FIXED)
           free = Attributes.get(link, KEY_FREE)
+          remember_link_art!(link)
           defn = definition_named(link.model, link_definition_name(height, angle))
           rebuild_link!(defn, angle, height)
           link.definition = defn
+          isolate_link_sheet!(link)
           tag!(link, LINK, height, WIDTH_MM)
           Attributes.set(link, Constants::KEY_FLEX, angle)
           Attributes.set(link, KEY_FIXED, fixed) if fixed
@@ -816,6 +818,9 @@ module ISOframe
           defn = definition_named(link.model, link_definition_name(height, angle))
           link.definition = defn if link.definition != defn
           rebuild_link!(defn, angle, height)
+          # The rebuilt sheet gets its own definition, so a later rebuild of
+          # the shared angle definition cannot wipe this picture.
+          isolate_link_sheet!(link)
           if hinge_side.to_s == Constants::HINGE_RIGHT && pin_point && !pin_yaw.nil?
             pin_sheet_end!(link, angle, pin_point, pin_yaw)
           end
@@ -2313,6 +2318,7 @@ module ISOframe
           end
           return if path.empty?
           Attributes.set(link, KEY_ART, path)
+          Attributes.set(link, Constants::KEY_ARTWORK_PATH, path)
           %w[artwork_u0 artwork_u1 ripple_art_side artwork_image_path artwork_mat_name].each do |key|
             next unless Attributes.get(link, key).to_s.empty?
             value = Attributes.get(donor, key).to_s
@@ -2326,9 +2332,24 @@ module ISOframe
           return unless link && link.valid?
           remember_link_art!(link)
           path = Attributes.get(link, KEY_ART).to_s
+          path = Attributes.get(link, Constants::KEY_ARTWORK_PATH).to_s if path.empty?
           return if path.empty? || !File.file?(path)
-          Artwork.reapply_ripple_run!(link) if defined?(Artwork) && Artwork.respond_to?(:reapply_ripple_run!)
-        rescue StandardError
+          painted = 0
+          if defined?(Artwork) && Artwork.respond_to?(:ripple_draw!) && Artwork.respond_to?(:uv_material)
+            lo = Attributes.get(link, 'artwork_u0', nil)
+            hi = Attributes.get(link, 'artwork_u1', nil)
+            if !lo.nil? && !hi.nil? && hi.to_f > lo.to_f
+              side = Attributes.get(link, 'ripple_art_side', 'front').to_s
+              side = 'front' if side.empty?
+              mat = Artwork.uv_material(link.model, path)
+              painted = Artwork.ripple_draw!(link, mat, lo.to_f, hi.to_f, path, side).to_i
+            end
+          end
+          if painted <= 0 && defined?(Artwork) && Artwork.respond_to?(:reapply_ripple_run!)
+            Artwork.reapply_ripple_run!(link)
+          end
+        rescue StandardError => e
+          puts "[ISOframe][Ripple] artwork after flex failed: #{e.message}"
           nil
         end
 
@@ -2710,6 +2731,36 @@ module ISOframe
           out
         end
 
+        # Each placed case or tube keeps its own definition, so artwork on
+        # one counter is not copied onto the next one placed.
+        def isolate_link_sheet!(link)
+          return unless link && link.valid? && link.definition
+          src = link.definition
+          copy = link.model.definitions.add("#{src.name} #{link.entityID}")
+          nested = copy.entities.add_instance(src, Geom::Transformation.new)
+          nested.explode if nested
+          link.definition = copy
+          copy
+        rescue StandardError
+          unique_instance!(link)
+          nil
+        end
+
+        def isolate_counter!(inst)
+          return unless inst && inst.valid? && inst.definition
+          src = inst.definition
+          model = inst.model
+          copy = model.definitions.add("#{src.name} #{inst.entityID}")
+          nested = copy.entities.add_instance(src, Geom::Transformation.new)
+          nested.explode if nested
+          inst.definition = copy
+          unique_nested!(copy)
+          copy
+        rescue StandardError
+          unique_instance!(inst)
+          nil
+        end
+
         def unique_instance!(inst)
           return unless inst && inst.respond_to?(:make_unique)
           count = inst.definition.respond_to?(:count_instances) ? inst.definition.count_instances.to_i : 1
@@ -2971,11 +3022,13 @@ module ISOframe
               defn = Ripple.counter_definition(model, @key)
               origin = Geom::Point3d.new(point.x, point.y, Floorspace.module_base_z(model))
               inst = model.active_entities.add_instance(defn, Geom::Transformation.new(origin))
+              Ripple.isolate_counter!(inst)
               inst.name = @spec[:label]
               Attributes.set_many(inst, {
                 Constants::KEY_RANGE => Ripple::PRODUCT_ID,
                 Ripple::KEY_KIND => @key,
-                Constants::KEY_FLOOR_SLIDE => '1'
+                Constants::KEY_FLOOR_SLIDE => '1',
+                Ripple::KEY_ART => ''
               })
               Constraints.ensure_freestanding_on_floor!(inst)
               model.selection.clear
