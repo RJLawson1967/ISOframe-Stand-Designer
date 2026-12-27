@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.245 Ripple joins, storage room hand, door upper panel, and door identity."""
+"""v0.1.246 Ripple joins, storage room hand, door upper panel, and door identity."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -28,9 +28,9 @@ main = (BASE / "main.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.245'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0245" in dialog, "dialog key keeps v0201")
-check('version = "0.1.245"' in pack, "the zip is version 0.1.245")
+check("EXTENSION_VERSION = '0.1.246'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0246" in dialog, "dialog key keeps v0201")
+check('version = "0.1.246"' in pack, "the zip is version 0.1.246")
 
 check("hide_graphic_end_caps!" in ripple, "Ripple hides the thin graphic ends at a join")
 check("bay = WIDTH_MM.mm" in ripple and "flat_segs" not in ripple,
