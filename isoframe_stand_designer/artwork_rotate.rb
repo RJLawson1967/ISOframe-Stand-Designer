@@ -11,6 +11,8 @@ module ISOframe
       module_function
 
       KEY_TURNS = 'artwork_quarter_turns'
+      KEY_UV_FRONT = 'artwork_rotate_uv_front'
+      KEY_UV_BACK = 'artwork_rotate_uv_back'
 
       def rotate_selected!
         return false unless License.require_active!
@@ -118,7 +120,7 @@ module ISOframe
         return true if type == Constants::TYPE_FABRIC_WALL
         return true if defined?(Products::Lumen::Geometry) && Products::Lumen::Geometry.lumen_module?(ent)
         kind = Attributes.get(ent, 'ripple_kind').to_s
-        %w[panel link double].include?(kind)
+        %w[panel link double case tube].include?(kind)
       rescue StandardError
         false
       end
@@ -133,30 +135,240 @@ module ISOframe
         if defined?(Products::SheetArtwork) && Products::SheetArtwork.lumen?(inst)
           return Products::SheetArtwork.expand_lumen_run(inst.model, [inst])
         end
+        kind = Attributes.get(inst, 'ripple_kind').to_s
+        if %w[panel link double].include?(kind) && defined?(Products::Ripple) &&
+           Products::Ripple.respond_to?(:artwork_assembly)
+          members = Products::Ripple.artwork_assembly(inst)
+          return members unless members.nil? || members.empty?
+        end
         [inst]
       rescue StandardError
         [inst]
       end
 
       # One click turns the whole joined run. Each face is not turned on its own.
+      # The next click starts from the picture that is showing now.
       def rotate_run!(hosts)
         hosts = Array(hosts).select { |host| host && host.valid? }
         return 0 if hosts.empty?
         hosts.each { |host| Artwork.unique_artwork_tree!(host) }
-        faces = hosts.flat_map { |host| artwork_faces_with_transform(host) }
-        return 0 if faces.empty?
-        bounds = run_uv_bounds(faces)
+        rows = run_rows(hosts)
+        return 0 if rows.empty?
+        painted = current_paint(rows)
+        return 0 if painted.empty?
+        bounds = bounds_from_paint(painted)
         return 0 unless bounds
         turned = 0
-        faces.each do |face, tr|
-          turned += 1 if rotate_face_clockwise!(face, tr, bounds)
-        end
+        painted.each { |row| turned += 1 if rotate_painted!(row, bounds) }
         return 0 if turned <= 0
         hosts.each do |host|
           turns = Attributes.get(host, KEY_TURNS, '0').to_i
           Attributes.set(host, KEY_TURNS, ((turns + 1) % 4).to_s)
         end
+        save_host_paint!(hosts, painted)
         hosts.size
+      end
+
+      def run_rows(hosts)
+        rows = []
+        Array(hosts).each do |host|
+          artwork_faces_with_transform(host).each do |face, tr|
+            rows << { face: face, tr: tr, host: host }
+          end
+        end
+        rows
+      end
+
+      # Read the picture that is on the faces now. A joined run stays one
+      # picture: a failed UV read is rebuilt across the run, not as a full
+      # image on every face.
+      def current_paint(rows)
+        painted = rows.map do |row|
+          face = row[:face]
+          front = textured?(side_material(face, true))
+          back = textured?(side_material(face, false))
+          next unless front || back
+          row.merge(front: front, back: back)
+        end.compact
+        return [] if painted.empty?
+
+        # A later click must start from the turn already showing. The placed
+        # slice is the unturned picture, so it is not used again here.
+        turned = painted.any? { |row| Attributes.get(row[:host], KEY_TURNS, '0').to_i % 4 > 0 }
+        if turned && host_paint_ready?(painted)
+          attach_host_samples!(painted)
+          return painted
+        end
+
+        helper_ready = painted.all? do |row|
+          side_ready?(row, true) && side_ready?(row, false)
+        end
+        if helper_ready && !turned
+          painted.each { |row| attach_helper_samples!(row) }
+          return painted
+        end
+        if helper_ready && turned && !host_paint_ready?(painted)
+          painted.each { |row| attach_helper_samples!(row) }
+          return painted
+        end
+
+        stored_ready = painted.all? do |row|
+          stored_ready?(row, true) && stored_ready?(row, false)
+        end
+        if stored_ready
+          painted.each { |row| attach_stored_samples!(row) }
+          return painted
+        end
+
+        assign_continuous_samples!(painted)
+        painted
+      end
+
+      def side_ready?(row, front)
+        return true unless row[front ? :front : :back]
+        usable_samples?(helper_samples(row[:face], front))
+      end
+
+      def stored_ready?(row, front)
+        return true unless row[front ? :front : :back]
+        usable_samples?(load_samples(row[:face], front))
+      end
+
+      def attach_helper_samples!(row)
+        row[:front_samples] = helper_samples(row[:face], true) if row[:front]
+        row[:back_samples] = helper_samples(row[:face], false) if row[:back]
+      end
+
+      def attach_stored_samples!(row)
+        row[:front_samples] = load_samples(row[:face], true) if row[:front]
+        row[:back_samples] = load_samples(row[:face], false) if row[:back]
+      end
+
+      def assign_continuous_samples!(painted)
+        hosts = painted.map { |row| row[:host] }.uniq
+        sliced = hosts.all? { |host| slice_window(host) }
+        if sliced
+          hosts.each do |host|
+            assign_host_slice!(painted.select { |row| row[:host].equal?(host) }, host)
+          end
+        else
+          assign_run_span!(painted)
+        end
+      end
+
+      def slice_window(host)
+        u0 = Attributes.get(host, 'artwork_u0', nil)
+        u1 = Attributes.get(host, 'artwork_u1', nil)
+        return nil if u0.nil? || u1.nil?
+        u0 = u0.to_f
+        u1 = u1.to_f
+        return nil if (u1 - u0).abs < 1.0e-9
+        [u0, u1]
+      end
+
+      def assign_host_slice!(rows, host)
+        window = slice_window(host)
+        return unless window
+        u0, u1 = window
+        points = rows.flat_map { |row| face_points(row[:face]) }
+        samples_for = span_samples(points, u0, u1, 0.0, 1.0)
+        rows.each do |row|
+          mapped = face_points(row[:face]).map do |point|
+            found = samples_for[point_key(point)]
+            next unless found
+            { point: point, u: found[:u], v: found[:v] }
+          end.compact
+          row[:front_samples] = mapped if row[:front]
+          row[:back_samples] = mapped if row[:back]
+        end
+      end
+
+      def assign_run_span!(rows)
+        world = []
+        rows.each do |row|
+          face_points(row[:face]).each do |point|
+            world << world_point(row[:tr], point)
+          end
+        end
+        return if world.size < 3
+        xs = world.map { |p| p.x.to_f }
+        ys = world.map { |p| p.y.to_f }
+        zs = world.map { |p| p.z.to_f }
+        use_x = (xs.max - xs.min) >= (ys.max - ys.min)
+        a0, a1 = use_x ? [xs.min, xs.max] : [ys.min, ys.max]
+        z0, z1 = zs.min, zs.max
+        return if (a1 - a0).abs < 1.0e-9 || (z1 - z0).abs < 1.0e-9
+        rows.each do |row|
+          mapped = face_points(row[:face]).map do |point|
+            placed = world_point(row[:tr], point)
+            across = use_x ? placed.x.to_f : placed.y.to_f
+            { point: point, u: (across - a0) / (a1 - a0), v: (placed.z.to_f - z0) / (z1 - z0) }
+          end
+          row[:front_samples] = mapped if row[:front]
+          row[:back_samples] = mapped if row[:back]
+        end
+      end
+
+      def span_samples(points, u0, u1, v0, v1)
+        mapped = {}
+        return mapped if points.nil? || points.size < 3
+        xs = points.map { |p| p.x.to_f }
+        ys = points.map { |p| p.y.to_f }
+        zs = points.map { |p| p.z.to_f }
+        across = (xs.max - xs.min) >= (ys.max - ys.min) ? xs : ys
+        a0, a1 = across.min, across.max
+        z0, z1 = zs.min, zs.max
+        return mapped if (a1 - a0).abs < 1.0e-9 || (z1 - z0).abs < 1.0e-9
+        points.each_with_index do |point, i|
+          mapped[point_key(point)] = {
+            point: point,
+            u: u0 + ((across[i] - a0) / (a1 - a0)) * (u1 - u0),
+            v: v0 + ((zs[i] - z0) / (z1 - z0)) * (v1 - v0)
+          }
+        end
+        mapped
+      end
+
+      def world_point(tr, point)
+        return point unless tr
+        return tr * point if tr.respond_to?(:*) && !tr.is_a?(Geom::Transformation)
+        return tr.apply(point) if tr.respond_to?(:apply)
+        tr * point
+      rescue StandardError
+        point
+      end
+
+      def point_key(point)
+        [point.x.to_f.round(6), point.y.to_f.round(6), point.z.to_f.round(6)]
+      end
+
+      def bounds_from_paint(painted)
+        us = []
+        vs = []
+        painted.each do |row|
+          [row[:front_samples], row[:back_samples]].each do |samples|
+            next unless samples
+            samples.each do |sample|
+              us << sample[:u].to_f
+              vs << sample[:v].to_f
+            end
+          end
+        end
+        return nil if us.empty?
+        bounds = [us.min, us.max, vs.min, vs.max]
+        return nil if (bounds[1] - bounds[0]).abs < 1.0e-9 || (bounds[3] - bounds[2]).abs < 1.0e-9
+        bounds
+      end
+
+      def rotate_painted!(row, bounds)
+        rotated = false
+        if row[:front] && row[:front_samples]
+          rotated = rotate_samples!(row[:face], true, row[:front_samples], bounds) || rotated
+        end
+        if row[:back] && row[:back_samples]
+          rotated = rotate_samples!(row[:face], false, row[:back_samples], bounds) || rotated
+        end
+        rotated
       end
 
       def artwork_faces_with_transform(inst, tr = nil, depth = 0)
@@ -184,15 +396,7 @@ module ISOframe
 
       def rotate_instance!(inst)
         return false unless inst && inst.valid?
-        Artwork.unique_artwork_tree!(inst)
-        faces = artwork_faces(inst)
-        return false if faces.empty?
-        turned = 0
-        faces.each { |face| turned += 1 if rotate_face_clockwise!(face) }
-        return false if turned <= 0
-        turns = Attributes.get(inst, KEY_TURNS, '0').to_i
-        Attributes.set(inst, KEY_TURNS, ((turns + 1) % 4).to_s)
-        true
+        rotate_run!([inst]).positive?
       end
 
       # After a rebuild, turn this graphic again. A joined wall uses the
@@ -205,12 +409,20 @@ module ISOframe
         hosts = expand_joined(inst).select { |host| host && host.valid? }
         hosts = [inst] if hosts.empty?
         hosts.each { |host| Artwork.unique_artwork_tree!(host) }
-        run_faces = hosts.flat_map { |host| artwork_faces_with_transform(host) }
-        bounds = run_uv_bounds(run_faces)
-        return unless bounds
-        artwork_faces_with_transform(inst).each do |face, tr|
-          turns.times { rotate_face_clockwise!(face, tr, bounds) }
+        rows = run_rows(hosts)
+        painted = current_paint(rows)
+        return if painted.empty?
+        turns.times do
+          bounds = bounds_from_paint(painted)
+          break unless bounds
+          painted.each do |row|
+            next unless row[:host].equal?(inst) || row[:host] == inst
+            rotate_painted!(row, bounds)
+          end
+          painted = current_paint(run_rows(hosts))
+          break if painted.empty?
         end
+        save_host_paint!(hosts, painted) unless painted.empty?
       rescue StandardError
         nil
       end
@@ -287,13 +499,19 @@ module ISOframe
       end
 
       def rotate_side!(face, front, tr = nil, bounds = nil)
+        samples = uv_samples(face, front)
+        stored = load_samples(face, front)
+        samples = stored if !usable_samples?(helper_samples(face, front)) && usable_samples?(stored)
+        rotate_samples!(face, front, samples, bounds)
+      end
+
+      def rotate_samples!(face, front, samples, bounds = nil)
         return false unless face.respond_to?(:position_material)
         mat = side_material(face, front)
         return false unless textured?(mat)
+        return false if samples.nil? || samples.size < 3
         face.material = mat if front && face.material != mat
         face.back_material = mat if !front && face.back_material != mat
-        samples = uv_samples(face, front)
-        return false if samples.size < 3
         us = samples.map { |sample| sample[:u] }
         vs = samples.map { |sample| sample[:v] }
         umin, umax, vmin, vmax = bounds || [us.min, us.max, vs.min, vs.max]
@@ -307,8 +525,9 @@ module ISOframe
         end
         corners = pin_corners(samples)
         return false unless corners
+        # Same pin form the artwork kit uses, so the next click can read the turn.
         pins = corners.flat_map do |sample|
-          [sample[:point], Geom::Point3d.new(sample[:u], sample[:v], 1)]
+          [sample[:point], Geom::Point3d.new(sample[:u], sample[:v], 0)]
         end
         soften = harden_edges(face)
         begin
@@ -316,9 +535,115 @@ module ISOframe
         ensure
           restore_edges(soften)
         end
-        ok != false
+        return false if ok == false
+        save_samples(face, front, samples)
+        true
       rescue StandardError
         false
+      end
+
+      def helper_samples(face, front)
+        pts = face_points(face)
+        return [] if pts.size < 3
+        helper = nil
+        if face.respond_to?(:get_UVHelper)
+          begin
+            helper = face.get_UVHelper(front, !front)
+          rescue StandardError
+            helper = nil
+          end
+        end
+        return [] unless helper
+        pts.map do |point|
+          uv = read_uv(helper, point, front)
+          { point: point, u: uv[0], v: uv[1] }
+        end
+      rescue StandardError
+        []
+      end
+
+      def usable_samples?(samples)
+        return false if samples.nil? || samples.size < 3
+        us = samples.map { |sample| sample[:u] }
+        vs = samples.map { |sample| sample[:v] }
+        return false if us.any?(&:nil?) || vs.any?(&:nil?)
+        (us.max - us.min).abs >= 1.0e-9 && (vs.max - vs.min).abs >= 1.0e-9
+      rescue StandardError
+        false
+      end
+
+      def encode_samples(samples)
+        return '' if samples.nil? || samples.empty?
+        samples.map { |sample| "#{sample[:u]},#{sample[:v]}" }.join(';')
+      end
+
+      def decode_samples(face, text)
+        parts = text.to_s.split(';')
+        pts = face_points(face)
+        return [] if text.to_s.empty? || parts.size != pts.size
+        pts.each_with_index.map do |point, i|
+          u, v = parts[i].split(',')
+          { point: point, u: u.to_f, v: v.to_f }
+        end
+      end
+
+      def save_host_paint!(hosts, painted)
+        Array(hosts).each do |host|
+          rows = painted.select { |row| row[:host].equal?(host) || row[:host] == host }
+          front = rows.map { |row| encode_samples(row[:front_samples]) }.join('|')
+          back = rows.map { |row| encode_samples(row[:back_samples]) }.join('|')
+          Attributes.set(host, KEY_UV_FRONT, front)
+          Attributes.set(host, KEY_UV_BACK, back)
+        end
+      rescue StandardError
+        nil
+      end
+
+      def host_paint_ready?(painted)
+        painted.group_by { |row| row[:host] }.all? do |host, rows|
+          front = Attributes.get(host, KEY_UV_FRONT, '').to_s.split('|', -1)
+          back = Attributes.get(host, KEY_UV_BACK, '').to_s.split('|', -1)
+          rows.each_with_index.all? do |row, i|
+            front_ok = !row[:front] || usable_samples?(decode_samples(row[:face], front[i]))
+            back_ok = !row[:back] || usable_samples?(decode_samples(row[:face], back[i]))
+            front_ok && back_ok
+          end
+        end
+      rescue StandardError
+        false
+      end
+
+      def attach_host_samples!(painted)
+        painted.group_by { |row| row[:host] }.each do |host, rows|
+          front = Attributes.get(host, KEY_UV_FRONT, '').to_s.split('|', -1)
+          back = Attributes.get(host, KEY_UV_BACK, '').to_s.split('|', -1)
+          rows.each_with_index do |row, i|
+            row[:front_samples] = decode_samples(row[:face], front[i]) if row[:front]
+            row[:back_samples] = decode_samples(row[:face], back[i]) if row[:back]
+          end
+        end
+      end
+
+      def save_samples(face, front, samples)
+        return unless face && samples
+        text = samples.map { |sample| "#{sample[:u]},#{sample[:v]}" }.join(';')
+        Attributes.set(face, front ? KEY_UV_FRONT : KEY_UV_BACK, text)
+      rescue StandardError
+        nil
+      end
+
+      def load_samples(face, front)
+        text = Attributes.get(face, front ? KEY_UV_FRONT : KEY_UV_BACK, '').to_s
+        return [] if text.empty?
+        pts = face_points(face)
+        parts = text.split(';')
+        return [] unless parts.size == pts.size
+        pts.each_with_index.map do |point, i|
+          u, v = parts[i].split(',')
+          { point: point, u: u.to_f, v: v.to_f }
+        end
+      rescue StandardError
+        []
       end
 
       def uv_samples(face, front)
@@ -351,7 +676,8 @@ module ISOframe
         return [nil, nil] unless helper
         uvq = front ? helper.get_front_UVQ(point) : helper.get_back_UVQ(point)
         q = uvq.q.to_f
-        q = 1.0 if q.abs < 1.0e-12
+        # The kit pins with q = 0. Those u and v values are already the picture position.
+        return [uvq.u.to_f, uvq.v.to_f] if q.abs < 1.0e-12
         [uvq.u.to_f / q, uvq.v.to_f / q]
       rescue StandardError
         [nil, nil]

@@ -29,8 +29,8 @@ const = (BASE / "products/fabric/constants.rb").read_text()
 ripple = (BASE / "products/ripple.rb").read_text()
 pack = (ROOT / "pack_release_zip.py").read_text()
 
-check("EXTENSION_VERSION = '0.1.234'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0234" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.235'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0235" in dialog, "dialog key keeps v0201")
 check("Right-hand storage room" in html and "run_fabric_storage_room" in html,
       "the Fabric panel places a right-hand storage room")
 check("Left-hand storage room" not in html and "left-hand storage" not in html.lower(),
@@ -58,7 +58,7 @@ check("ISOframe Universal Door v222" in door, "the universal door definition sta
 check("DROP_MM = 65.9" in flood, "fabric floodlight placement stays locked")
 check("GRAPHIC_THICKNESS_MM = 2.0" in const, "fabric graphic thickness stays 2 mm")
 check("keep_artwork_colour!" in ripple, "Ripple artwork colour stays")
-check("storage_room.rb" in pack and 'version = "0.1.234"' in pack,
+check("storage_room.rb" in pack and 'version = "0.1.235"' in pack,
       "the zip is version 0.1.226 and includes the storage room")
 check("isoFitPanel" in html, "panel resize stays")
 
