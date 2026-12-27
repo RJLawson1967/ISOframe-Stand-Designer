@@ -370,7 +370,53 @@ module ISOframe
             room.transformation = wanted * current.inverse * room.transformation
             bake_parent!(room)
             follow_return!(nested_return(room))
-            target_tip
+            # The post centre is half a post out from the static tip. The room
+            # tip sits on the far face of that post, 18.5 mm further on.
+            if type == C::JOIN_TYPE_STRAIGHT_180
+              static_frame[:tip]
+            else
+              half = C::HALF_POST_MM.mm
+              Geom::Point3d.new(
+                static_frame[:tip].x + static_frame[:outward].x * half,
+                static_frame[:tip].y + static_frame[:outward].y * half,
+                static_frame[:z]
+              )
+            end
+          end
+
+          def end_joined?(room, end_sym)
+            return false unless room?(room)
+            end_sym = end_sym.to_sym == :left ? :left : :right
+            tip = end_sym == :left ? front_free_end(room)[0] : door_free_end(room)[0]
+            return false unless tip
+            pid = pid_of(room)
+            limit = (C::POST_MM * 1.5).mm
+            room.model.active_entities.grep(Sketchup::ComponentInstance).any? do |ent|
+              next false unless ent && ent.valid?
+              type = Attributes.get(ent, ::ISOframe::StandDesigner::Constants::KEY_TYPE).to_s
+              next false unless type == ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_JOIN
+              a_pid = Attributes.get(ent, C::KEY_JOIN_WALL_A_PID, '').to_s
+              b_pid = Attributes.get(ent, C::KEY_JOIN_WALL_B_PID, '').to_s
+              next false unless a_pid == pid || b_pid == pid
+              Geometry.plan_distance(ent.transformation.origin, tip) <= limit
+            end
+          rescue StandardError
+            false
+          end
+
+          # A later fabric wall joins the right-hand side of the storage room
+          # when that side is free.
+          def join_end_for_later_wall(room)
+            return :right unless end_joined?(room, :right)
+            :left
+          end
+
+          def free_join_end(room, point)
+            right_free = !end_joined?(room, :right)
+            left_free = !end_joined?(room, :left)
+            return :right if right_free && !left_free
+            return :left if left_free && !right_free
+            nearest_join_end(room, point)
           end
 
           def pid_of(ent)

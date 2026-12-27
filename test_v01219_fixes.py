@@ -25,11 +25,11 @@ pack = (ROOT / "pack_release_zip.py").read_text()
 skp = BASE / "models/RIPPLE-DOUBLE-SIDED-MODULE.skp"
 store = Path("/cursor/stores/bc-3ae81b15-724f-450e-96bc-6cb720e54955/internal/RIPPLE-DOUBLE-SIDED-MODULE.skp")
 
-check("EXTENSION_VERSION = '0.1.240'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0240" in dialog, "dialog key keeps v0201")
-check(">Place</button>" in html and ">Place double-sided module</button>" in html,
+check("EXTENSION_VERSION = '0.1.241'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0241" in dialog, "dialog key keeps v0201")
+check(">Place single sided module</button>" in html and ">Place double-sided module</button>" in html,
       "Place stays labelled Place, and Place double-sided module is beside it")
-check('class="row compact"' in html and html.find(">Place</button>") < html.find("Place double-sided module"),
+check('class="row compact"' in html and html.find(">Place single sided module</button>") < html.find("Place double-sided module"),
       "the halved Place button shares a row with Place double-sided module")
 check("run_ripple_double" in html and "run_ripple_double" in dialog, "the panel places a double-sided module")
 check("ripple.add_item('Place double-sided module')" in menu, "the Ripple menu places a double-sided module")
@@ -58,7 +58,7 @@ check("when 'ripple_double'" in scanner and "Double-sided module" in scanner,
       "the parts list counts double-sided modules")
 check(skp.is_file() and store.is_file() and skp.read_bytes() == store.read_bytes(),
       "the shipped SKP is Richard's file, unchanged")
-check("RIPPLE-DOUBLE-SIDED-MODULE.skp" in pack and 'version = "0.1.240"' in pack,
+check("RIPPLE-DOUBLE-SIDED-MODULE.skp" in pack and 'version = "0.1.241"' in pack,
       "the lean zip includes the double-sided SKP")
 check("Universal Door" in html and "Rear graphic artwork" in html, "door buttons and fabric rear artwork stay")
 check("DROP_MM = 65.9" in (BASE / "products/fabric/floodlight.rb").read_text(),

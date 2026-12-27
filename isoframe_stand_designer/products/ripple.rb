@@ -724,25 +724,134 @@ module ISOframe
 
         def rebuild_link!(defn, angle, height_mm)
           defn.entities.clear! if defn.entities.size > 0
-          # Upright sheet: the path is the plan, and Z runs from the floor to the top.
-          z0 = sheet_up_mm.mm
-          Geometry.add_continuous_slab_along!(
-            defn.entities,
-            link_sheet_plan(angle),
-            z_bot: z0,
-            z_top: height_mm.to_f.mm + z0,
-            thickness_mm: GRAPHIC_MM,
-            name: 'RippleGraphic',
-            color: Sketchup::Color.new(*sheet_rgb),
-            front_biased: true,
-            front_clearance_mm: 0
-          )
+          # Same imported graphic sheet as the rigid module. A bend follows
+          # the locked path. The sheet is not rebuilt as a strip slab.
+          unless copy_module_sheet!(defn, angle, height_mm)
+            z0 = sheet_up_mm.mm
+            Geometry.add_continuous_slab_along!(
+              defn.entities,
+              link_sheet_plan(angle),
+              z_bot: z0,
+              z_top: height_mm.to_f.mm + z0,
+              thickness_mm: GRAPHIC_MM,
+              name: 'RippleGraphic',
+              color: Sketchup::Color.new(*sheet_rgb),
+              front_biased: true,
+              front_clearance_mm: 0
+            )
+            orient_sheet_faces!(defn, angle)
+          end
           paint_sheet!(defn)
-          orient_sheet_faces!(defn, angle)
           # Same white material and the same soft, smooth, hidden edges as a
           # rigid Ripple module graphic. The earlier unsmoothed face read lighter.
           match_module_sheet!(defn)
           defn
+        end
+
+        # Copy the rigid module graphic faces, keeping their face direction.
+        # Straight, the sheet stays that imported surface. Flexed, each point
+        # follows the same path and keeps the module thickness.
+        def copy_module_sheet!(defn, angle, height_mm)
+          return false unless defn
+          model = defn.model
+          src = panel_definition(model, height_mm)
+          faces = module_sheet_faces(src)
+          bounds = bounds_of_sheet_faces(faces)
+          return false if faces.empty? || bounds.nil?
+          path = link_sheet_plan(angle)
+          return false if path.nil? || path.size < 2
+          span_x = bounds[1].x - bounds[0].x
+          span_x = WIDTH_MM.mm if span_x < 1.mm
+          span_z = bounds[1].z - bounds[0].z
+          span_z = height_mm.to_f.mm if span_z < 1.mm
+          z0 = sheet_up_mm.mm
+          group = defn.entities.add_group
+          group.name = GRAPHIC_GROUP
+          faces.each do |face, tr|
+            next unless face && face.valid?
+            pts = face.outer_loop.vertices.map do |vertex|
+              sheet_point_from_module(vertex.position.transform(tr), bounds, path, span_x, span_z, z0, height_mm)
+            end
+            next if pts.size < 3
+            made = group.entities.add_face(pts)
+            next unless made
+            made.reverse! if face_turned?(face, tr, made, bounds, path, span_x, span_z, z0, height_mm)
+          end
+          group.entities.grep(Sketchup::Face).any?
+        rescue StandardError
+          false
+        end
+
+        def module_sheet_faces(defn)
+          out = []
+          return out unless defn
+          walk_faces(defn.entities, Geom::Transformation.new, 0) do |face, tr, _group, _inherited|
+            next unless face && face.valid?
+            next unless face_role(face) == :graphic
+            out << [face, tr]
+          end
+          out
+        rescue StandardError
+          []
+        end
+
+        def bounds_of_sheet_faces(faces)
+          pts = []
+          Array(faces).each do |face, tr|
+            next unless face && face.valid?
+            face.vertices.each { |vertex| pts << vertex.position.transform(tr) }
+          end
+          return nil if pts.empty?
+          xs = pts.map(&:x)
+          ys = pts.map(&:y)
+          zs = pts.map(&:z)
+          [Geom::Point3d.new(xs.min, ys.min, zs.min), Geom::Point3d.new(xs.max, ys.max, zs.max)]
+        rescue StandardError
+          nil
+        end
+
+        def sheet_point_from_module(point, bounds, path, span_x, span_z, z0, height_mm)
+          t = (point.x - bounds[0].x) / span_x
+          t = 0.0 if t < 0.0
+          t = 1.0 if t > 1.0
+          base, tangent = point_along_sheet(path, t)
+          normal = Geometry.left_normal(tangent)
+          normal.length = 1.0
+          thick = point.y - bounds[0].y
+          z = z0 + ((point.z - bounds[0].z) / span_z) * height_mm.to_f.mm
+          Geom::Point3d.new(base.x + normal.x * thick, base.y + normal.y * thick, z)
+        end
+
+        def point_along_sheet(path, t)
+          total = 0.0
+          path.each_cons(2) { |a, b| total += Math.hypot(b.x - a.x, b.y - a.y) }
+          want = total * t.to_f
+          covered = 0.0
+          path.each_cons(2) do |a, b|
+            len = Math.hypot(b.x - a.x, b.y - a.y)
+            if covered + len >= want - 1e-9 || b.equal?(path.last)
+              u = len < 1e-9 ? 0.0 : (want - covered) / len
+              u = 0.0 if u < 0.0
+              u = 1.0 if u > 1.0
+              tangent = Geom::Vector3d.new(b.x - a.x, b.y - a.y, 0)
+              tangent = Geom::Vector3d.new(1, 0, 0) if tangent.length < 1e-9
+              return [Geom::Point3d.new(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, 0), tangent]
+            end
+            covered += len
+          end
+          [path.last, Geom::Vector3d.new(1, 0, 0)]
+        end
+
+        def face_turned?(src, tr, made, bounds, path, span_x, span_z, z0, height_mm)
+          return false unless src && made && src.outer_loop.vertices.size >= 3
+          a, b, c = src.outer_loop.vertices[0, 3].map { |vertex| vertex.position.transform(tr) }
+          pa = sheet_point_from_module(a, bounds, path, span_x, span_z, z0, height_mm)
+          pb = sheet_point_from_module(b, bounds, path, span_x, span_z, z0, height_mm)
+          pc = sheet_point_from_module(c, bounds, path, span_x, span_z, z0, height_mm)
+          mapped = (pb - pa).cross(pc - pa)
+          made.normal.dot(mapped) < 0
+        rescue StandardError
+          false
         end
 
         # Turn the print faces so the front is the side the viewer sees.
@@ -2044,12 +2153,11 @@ module ISOframe
           art = Attributes.get(link, KEY_ART).to_s
           painted = !art.empty? && File.file?(art)
           if painted
-            # The picture is already pinned. Turning a face now would turn
-            # that picture. Leave the faces and put the edge finish back.
+            # The picture is already pinned. Leave the faces and put the
+            # edge finish back.
             clear_link_group_material!(defn)
           else
-            angle = Attributes.get(link, Constants::KEY_FLEX, 0).to_f
-            orient_sheet_faces!(defn, angle)
+            # The copied module sheet keeps the module face direction.
             paint_sheet!(defn)
           end
           Geometry.soften_placed!(defn) if Geometry.respond_to?(:soften_placed!)
