@@ -64,11 +64,17 @@ module ISOframe
             Attributes.set(ret, KEY_ROOM, kind)
             Attributes.set(door, KEY_ROOM, kind)
             attach_door!(ret, door)
-            group!(model, ret, door, kind)
+            room = group!(model, ret, door, kind)
+            ensure_door_upper!(room)
+            room
           end
 
           def room?(ent)
             return false unless ent && ent.valid? && ent.is_a?(Sketchup::ComponentInstance)
+            # A standalone universal door is a door, even when the hinge is left.
+            # Only the grouped storage host is a storage room.
+            return false if defined?(UniversalDoor) && UniversalDoor.door?(ent) &&
+                            Attributes.get(ent, KEY_HOST).to_s != '1'
             Attributes.get(ent, KEY_HOST).to_s == '1'
           rescue StandardError
             false
@@ -216,8 +222,46 @@ module ISOframe
               Attributes.set(door, ::ISOframe::StandDesigner::Constants::KEY_HEIGHT, height.to_s)
             end
             attach_door!(ret, door)
+            ensure_door_upper!(parent_of(ret) || ret)
           rescue StandardError => e
             puts "[ISOframe][Fabric] storage room door follow failed: #{e.message}"
+            nil
+          end
+
+          # The door is 2000 mm. The panel above it follows Midi, Maxi,
+          # Super-Maxi, and Ultra-Maxi. Rebuild that panel if it is missing,
+          # including on a left-hand room.
+          def ensure_door_upper!(room_or_ret)
+            room = room?(room_or_ret) ? room_or_ret : parent_of(room_or_ret)
+            ret = room ? nested_return(room) : room_or_ret
+            door = room ? nested_door(room) : door_for(room_or_ret)
+            return unless door && door.valid? && UniversalDoor.door?(door)
+            height = ret && ret.valid? ? LeftReturn.height_key(ret) : Geometry.wall_height_key(door)
+            upper = door.definition.entities.grep(Sketchup::Group).find do |group|
+              group && group.valid? && group.name.to_s == UniversalDoor::GROUP_UPPER
+            end
+            if upper.nil?
+              UniversalDoor.rebuild_instance!(door, height)
+              upper = door.definition.entities.grep(Sketchup::Group).find do |group|
+                group && group.valid? && group.name.to_s == UniversalDoor::GROUP_UPPER
+              end
+            elsif Geometry.wall_height_key(door).to_s != height.to_s
+              UniversalDoor.rebuild_instance!(door, height)
+              upper = door.definition.entities.grep(Sketchup::Group).find do |group|
+                group && group.valid? && group.name.to_s == UniversalDoor::GROUP_UPPER
+              end
+            end
+            if upper && upper.valid?
+              upper.hidden = false if upper.respond_to?(:hidden=)
+              upper.entities.grep(Sketchup::Group).each do |group|
+                next unless group && group.valid?
+                group.hidden = false if group.respond_to?(:hidden=)
+              end
+            end
+            Attributes.set(door, ::ISOframe::StandDesigner::Constants::KEY_HEIGHT, height.to_s)
+            door
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] storage door upper panel failed: #{e.message}"
             nil
           end
 
@@ -346,8 +390,30 @@ module ISOframe
             [nil, nil, nil]
           end
 
+          # Right-handed axes for a storage end. Some ends have an outward
+          # that is left-handed with the graphic. Using that pair mirrors the
+          # room, so a left-hand room reads as a right-hand room turned around.
+          def rh_end_axes(outward, graphic)
+            ox = outward.x
+            oy = outward.y
+            gx = graphic.x
+            gy = graphic.y
+            cross = (ox * gy) - (oy * gx)
+            if cross < 0.0
+              ox = -ox
+              oy = -oy
+            end
+            [
+              Geom::Vector3d.new(ox, oy, 0),
+              Geom::Vector3d.new(gx, gy, 0),
+              Geom::Vector3d.new(0, 0, 1)
+            ]
+          end
+
           def pose_for_join!(room, static_frame, join_type, end_sym)
+            return nil unless room?(room)
             bake_parent!(room)
+            kind = Attributes.get(room, KEY_ROOM).to_s
             end_sym = end_sym.to_sym == :left ? :left : :right
             tip, outward, graphic = end_sym == :left ? front_free_end(room) : door_free_end(room)
             return nil unless tip && outward && graphic && static_frame
@@ -369,12 +435,17 @@ module ISOframe
               )
             end
             # Move the whole room so the chosen free end meets the join.
-            # The door stays on the short return because both sit in the room.
-            current = Geom::Transformation.new(outward, graphic, Geom::Vector3d.new(0, 0, 1), tip)
+            # The axes stay right-handed, so a left-hand room stays left-hand.
+            cx, cy, cz = rh_end_axes(outward, graphic)
+            return nil unless Geometry.right_handed_axes?(cx, cy, cz)
+            current = Geom::Transformation.new(cx, cy, cz, tip)
             wanted = Geom::Transformation.new(xb, yb, zb, target_tip)
             room.transformation = wanted * current.inverse * room.transformation
             bake_parent!(room)
-            follow_return!(nested_return(room))
+            Attributes.set(room, KEY_ROOM, kind) unless kind.empty?
+            ret = nested_return(room)
+            Attributes.set(ret, LeftReturn::KEY_KIND, kind) if ret && ret.valid? && !kind.empty?
+            follow_return!(ret)
             # The post centre is half a post out from the static tip. The room
             # tip sits on the far face of that post, 18.5 mm further on.
             if type == C::JOIN_TYPE_STRAIGHT_180
@@ -511,32 +582,54 @@ module ISOframe
                     wall_end: wall_end,
                     room_end: room_end,
                     type: type,
+                    dist: dist,
+                    kind: Attributes.get(room, KEY_ROOM).to_s,
+                    wall_tip: Geom::Point3d.new(frame[:tip].x, frame[:tip].y, frame[:tip].z),
                     join: join_near(wall, room, frame[:tip])
                   }
                 end
               end
             end
-            snaps.uniq { |snap| [snap[:room].entityID, snap[:wall_end], snap[:room_end]] }
+            # One follow per room. A second pose on the other end turns the room.
+            snaps.group_by { |snap| snap[:room].entityID }.map do |_id, group|
+              group.min_by { |snap| [snap[:join] ? 0 : 1, snap[:dist].to_f] }
+            end
           rescue StandardError => e
             puts "[ISOframe][Fabric] storage join snapshot failed: #{e.message}"
             []
           end
 
+          # Keep the joined room where it is, with the same hand and orientation.
+          # Only slide it if the joined wall tip moved.
           def follow_wall_resize!(wall, snaps)
             Array(snaps).each do |snap|
               room = snap[:room]
-              next unless room && room.valid? && wall && wall.valid?
+              next unless room && room.valid? && wall && wall.valid? && room?(room)
+              kind = snap[:kind].to_s
+              kind = Attributes.get(room, KEY_ROOM).to_s if kind.empty?
               frame = Geometry.join_frame_at_end(wall, snap[:wall_end])
-              next unless frame
-              centre = pose_for_join!(room, frame, snap[:type], snap[:room_end])
-              join = snap[:join]
-              next unless join && join.valid? && centre
-              origin = join.transformation.origin
-              join.transform!(
-                Geom::Transformation.translation(
-                  Geom::Vector3d.new(centre.x - origin.x, centre.y - origin.y, 0)
+              next unless frame && frame[:tip] && snap[:wall_tip]
+              dx = frame[:tip].x - snap[:wall_tip].x
+              dy = frame[:tip].y - snap[:wall_tip].y
+              if dx.abs > 0.05.mm || dy.abs > 0.05.mm
+                room.transform!(
+                  Geom::Transformation.translation(Geom::Vector3d.new(dx, dy, 0))
                 )
-              )
+                bake_parent!(room)
+              end
+              Attributes.set(room, KEY_ROOM, kind) unless kind.empty?
+              ret = nested_return(room)
+              if ret && ret.valid? && !kind.empty?
+                Attributes.set(ret, LeftReturn::KEY_KIND, kind)
+              end
+              follow_return!(ret)
+              join = snap[:join]
+              next unless join && join.valid?
+              if dx.abs > 0.05.mm || dy.abs > 0.05.mm
+                join.transform!(
+                  Geom::Transformation.translation(Geom::Vector3d.new(dx, dy, 0))
+                )
+              end
               Constraints.snap_floor_sitting_to_floor!(join)
             end
           rescue StandardError => e
