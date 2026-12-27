@@ -382,6 +382,7 @@ module ISOframe
                 return false
               end
               Feet.refresh_all!(model)
+              G.reapply_join_artwork!(model) if G.respond_to?(:reapply_join_artwork!)
               Sketchup.status_text =
                 "Lumen Join: #{n + 1} groups snapped together Straight, in one line (undo = one step)."
               model.commit_operation

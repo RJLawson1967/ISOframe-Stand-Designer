@@ -810,6 +810,7 @@ module ISOframe
 
         def apply_link_flex!(link, angle, hinge_side, pin_point, pin_yaw, stick = nil)
           return unless link && link.valid?
+          remember_link_art!(link)
           angle = quantize_angle(angle)
           height = Attributes.get(link, Constants::KEY_HEIGHT, AUTHORED_MM).to_f
           defn = definition_named(link.model, link_definition_name(height, angle))
@@ -2293,9 +2294,37 @@ module ISOframe
           [u, z]
         end
 
-        # After a bend the sheet is rebuilt blank. Put the continuous picture back.
+        # The flex rebuild replaces the sheet and wipes its material.
+        # The picture path and UV slice stay on the module attributes, and
+        # the continuous picture is drawn again after that rebuild.
+        def remember_link_art!(link)
+          return unless link && link.valid?
+          path = Attributes.get(link, KEY_ART).to_s
+          donor = link
+          if path.empty? || !File.file?(path)
+            artwork_assembly(link).each do |member|
+              next unless member && member.valid?
+              candidate = Attributes.get(member, KEY_ART).to_s
+              next if candidate.empty? || !File.file?(candidate)
+              path = candidate
+              donor = member
+              break
+            end
+          end
+          return if path.empty?
+          Attributes.set(link, KEY_ART, path)
+          %w[artwork_u0 artwork_u1 ripple_art_side artwork_image_path artwork_mat_name].each do |key|
+            next unless Attributes.get(link, key).to_s.empty?
+            value = Attributes.get(donor, key).to_s
+            Attributes.set(link, key, value) unless value.empty?
+          end
+        rescue StandardError
+          nil
+        end
+
         def restore_link_art!(link)
           return unless link && link.valid?
+          remember_link_art!(link)
           path = Attributes.get(link, KEY_ART).to_s
           return if path.empty? || !File.file?(path)
           Artwork.reapply_ripple_run!(link) if defined?(Artwork) && Artwork.respond_to?(:reapply_ripple_run!)
@@ -2578,15 +2607,11 @@ module ISOframe
           begin
             unique_instance!(piece)
             unique_nested!(piece.definition)
-            faces = wrap_faces(piece.definition)
-            raise 'No Graphic wrap group on that counter. The case and hardware stay plain.' if faces.empty?
-            width_mm, height_mm, path_local = Counters.wrap_path_and_size(faces)
-            source = Artwork.load_source_rep!(image_path)
-            mat = Artwork.ensure_wrap_material_like_wall!(
-              model, "ripple-#{Attributes.get(piece, KEY_KIND)}-#{piece.entityID}",
-              source, image_path, width_mm, height_mm
-            )
-            painted = Artwork.map_wrap_faces_like_wall!(faces, mat, path_local, height_mm)
+            painted = if defined?(Artwork) && Artwork.respond_to?(:apply_ripple_wrap!)
+                        Artwork.apply_ripple_wrap!(piece, image_path)
+                      else
+                        0
+                      end
             raise 'No Graphic wrap group on that counter. The case and hardware stay plain.' if painted.to_i <= 0
             Attributes.set(piece, KEY_ART, image_path.to_s)
             model.commit_operation
@@ -3037,6 +3062,7 @@ module ISOframe
             if @open && @link && @link.valid?
               apply_drag!(@drag)
               @link.model.commit_operation
+              Ripple.restore_link_art!(@link)
               @open = false
               @angle = @drag
             end
@@ -3061,6 +3087,7 @@ module ISOframe
             begin
               apply_drag!(angle)
               model.commit_operation
+              Ripple.restore_link_art!(@link)
               @angle = angle
               @drag = angle
             rescue StandardError => e

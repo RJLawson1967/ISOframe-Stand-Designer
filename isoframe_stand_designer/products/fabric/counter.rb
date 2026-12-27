@@ -23,7 +23,7 @@ module ISOframe
           KEY_SIZE = 'fabric_counter_size'
           KEY_VARIANT = 'fabric_counter_variant'
 
-          DEFN_VERSION = 'v228'
+          DEFN_VERSION = 'v233'
           DEFAULT_SIZE = 'medium'
           DEFAULT_VARIANT = 'plain'
 
