@@ -20,11 +20,13 @@ module ISOframe
           KEY_HEIGHT = 'fabric_shelf_height_mm'
           KEY_X = 'fabric_shelf_x_mm'
           INSTANCE_NAME = 'ISOframe Fabric Shelf'
-          DEFN_VERSION = 'v236'
+          DEFN_VERSION = 'v238'
 
           DEPTH_MM = 235.0
           THICK_MM = 50.0
           BEAM_GAP_MM = 200.0
+          # The shelf stays on the chosen height. Both beams sit 110 mm higher.
+          BEAM_LIFT_MM = 110.0
           WIDTHS_MM = [240, 300, 400, 600, 800, 1100].freeze
           COLOURS = {
             'white' => { label: 'White', rgb: [245, 245, 245] }.freeze,
@@ -44,9 +46,11 @@ module ISOframe
             wall = walls.first
             height = choice[:height_mm]
             wall_h = Geometry.height_mm(Geometry.wall_height_key(wall))
-            min_h = BEAM_GAP_MM + Constants::POST_MM
-            if height < min_h || height + THICK_MM > wall_h
-              UI.messagebox("Shelf height must leave room for the two beams and stay on the wall.\nUse #{min_h.to_i} mm to #{(wall_h - THICK_MM).to_i} mm.")
+            min_h = BEAM_GAP_MM + Constants::POST_MM - BEAM_LIFT_MM
+            max_h = wall_h - BEAM_LIFT_MM
+            max_h = wall_h - THICK_MM if wall_h - THICK_MM < max_h
+            if height < min_h || height > max_h
+              UI.messagebox("Shelf height must leave room for the two beams and stay on the wall.\nUse #{min_h.to_i} mm to #{max_h.to_i} mm.")
               return false
             end
             Sketchup.active_model.select_tool(PlaceTool.new(wall, choice[:width_mm], choice[:colour], height))
@@ -228,15 +232,16 @@ module ISOframe
           end
 
           # Two horizontal 37 mm beams behind the fabric, on the post profile,
-          # 200 mm apart. The upper beam sits under the shelf.
+          # 200 mm apart. Both beams sit 110 mm above the shelf underside.
+          # The shelf itself stays on the chosen height.
           def add_beams!(defn, beam_mm, beam_shift_mm = 0.0)
             half_w = beam_mm.to_f.mm / 2.0
             shift = beam_shift_mm.to_f.mm
             half = Constants::HALF_POST_MM.mm
             post = Constants::POST_MM.mm
             colour = Sketchup::Color.new(*Constants::POST_RGB)
-            upper_top = 0.0
-            upper_bot = -post
+            upper_top = BEAM_LIFT_MM.mm
+            upper_bot = upper_top - post
             lower_top = upper_top - BEAM_GAP_MM.mm
             lower_bot = lower_top - post
             add_beam_box!(defn.entities, shift - half_w, shift + half_w, -half, half, upper_bot, upper_top, colour, 'Shelf beam upper')
