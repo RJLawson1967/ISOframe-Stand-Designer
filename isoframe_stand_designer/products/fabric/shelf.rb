@@ -20,7 +20,7 @@ module ISOframe
           KEY_HEIGHT = 'fabric_shelf_height_mm'
           KEY_X = 'fabric_shelf_x_mm'
           INSTANCE_NAME = 'ISOframe Fabric Shelf'
-          DEFN_VERSION = 'v234'
+          DEFN_VERSION = 'v236'
 
           DEPTH_MM = 235.0
           THICK_MM = 50.0
@@ -78,8 +78,10 @@ module ISOframe
             "Fabric Shelf #{label} #{width_mm.to_i} x 235 x 50mm.skp"
           end
 
-          def defn_name(width_mm, colour)
-            "ISOframe Fabric Shelf #{colour} #{width_mm.to_i} #{DEFN_VERSION}"
+          def defn_name(width_mm, colour, beam_mm = nil, beam_shift_mm = 0.0)
+            beam = beam_mm.nil? ? width_mm.to_i : beam_mm.to_f.round(1)
+            shift = beam_shift_mm.to_f.round(1)
+            "ISOframe Fabric Shelf #{colour} #{width_mm.to_i} beam #{beam} shift #{shift} #{DEFN_VERSION}"
           end
 
           def post_centres_mm(wall, run)
@@ -105,8 +107,58 @@ module ISOframe
             bays.min_by { |c| (c - x_mm.to_f).abs }
           end
 
-          def definition_for!(model, width_mm, colour)
-            name = defn_name(width_mm, colour)
+          # Bay edges sit on the wall ends and on the internal post centres.
+          # A 900 mm starter bay is 900 mm. A 1000 mm extension bay is 1000 mm.
+          def bay_edges_mm(wall, run)
+            posts = post_centres_mm(wall, run)
+            return [] if posts.nil? || posts.size < 2
+            width = host_width_mm(wall, run)
+            edges = [0.0]
+            posts[1..-2].each { |centre| edges << centre.to_f }
+            edges << width.to_f
+            edges
+          end
+
+          def host_width_mm(wall, run)
+            if defined?(LeftReturn) && LeftReturn.return_module?(wall)
+              LeftReturn.run_width_mm(wall, run)
+            else
+              SideFeet.host_width_mm(wall, run)
+            end
+          end
+
+          def bay_index_for(wall, run, x_mm)
+            bays = bay_centres_mm(wall, run)
+            return nil if bays.empty?
+            bays.each_index.min_by { |i| (bays[i] - x_mm.to_f).abs }
+          end
+
+          def bay_width_mm(wall, run, x_mm)
+            edges = bay_edges_mm(wall, run)
+            index = bay_index_for(wall, run, x_mm)
+            return nil if index.nil? || edges.size < index + 2
+            edges[index + 1] - edges[index]
+          end
+
+          # Beam length is the bay width minus one 37 mm post, so the beam
+          # reaches into the posts on either side of that bay.
+          def beam_length_mm(wall, run, x_mm)
+            width = bay_width_mm(wall, run, x_mm)
+            return nil unless width
+            width.to_f - Constants::POST_MM
+          end
+
+          def beam_shift_mm(wall, run, x_mm)
+            edges = bay_edges_mm(wall, run)
+            index = bay_index_for(wall, run, x_mm)
+            snap = nearest_bay_mm(x_mm, wall, run)
+            return 0.0 if index.nil? || snap.nil? || edges.size < index + 2
+            bay_centre = (edges[index] + edges[index + 1]) * 0.5
+            bay_centre - snap.to_f
+          end
+
+          def definition_for!(model, width_mm, colour, beam_mm, beam_shift_mm = 0.0)
+            name = defn_name(width_mm, colour, beam_mm, beam_shift_mm)
             existing = model.definitions[name]
             if existing && existing.valid? && existing.entities.size > 0
               return existing
@@ -121,7 +173,7 @@ module ISOframe
             src, tr = shelf
             defn.entities.add_instance(src, centred_shelf_transform(src, tr))
             paint_shelf!(defn, colour)
-            add_beams!(defn, width_mm)
+            add_beams!(defn, beam_mm, beam_shift_mm)
             Geometry.soften_definition_edges!(defn) if Geometry.respond_to?(:soften_definition_edges!)
             defn
           end
@@ -177,8 +229,9 @@ module ISOframe
 
           # Two horizontal 37 mm beams behind the fabric, on the post profile,
           # 200 mm apart. The upper beam sits under the shelf.
-          def add_beams!(defn, width_mm)
-            half_w = width_mm.to_f.mm / 2.0
+          def add_beams!(defn, beam_mm, beam_shift_mm = 0.0)
+            half_w = beam_mm.to_f.mm / 2.0
+            shift = beam_shift_mm.to_f.mm
             half = Constants::HALF_POST_MM.mm
             post = Constants::POST_MM.mm
             colour = Sketchup::Color.new(*Constants::POST_RGB)
@@ -186,8 +239,8 @@ module ISOframe
             upper_bot = -post
             lower_top = upper_top - BEAM_GAP_MM.mm
             lower_bot = lower_top - post
-            add_beam_box!(defn.entities, -half_w, half_w, -half, half, upper_bot, upper_top, colour, 'Shelf beam upper')
-            add_beam_box!(defn.entities, -half_w, half_w, -half, half, lower_bot, lower_top, colour, 'Shelf beam lower')
+            add_beam_box!(defn.entities, shift - half_w, shift + half_w, -half, half, upper_bot, upper_top, colour, 'Shelf beam upper')
+            add_beam_box!(defn.entities, shift - half_w, shift + half_w, -half, half, lower_bot, lower_top, colour, 'Shelf beam lower')
           end
 
           def add_beam_box!(ents, x0, x1, y0, y1, z0, z1, colour, name)
@@ -230,7 +283,8 @@ module ISOframe
 
             def activate
               @ip = Sketchup::InputPoint.new
-              @defn = Shelf.definition_for!(@wall.model, @width_mm, @colour)
+              @x = Shelf.nearest_bay_mm(Shelf.bay_centres_mm(@wall, @run).first || 0, @wall, @run)
+              refresh_definition!
               start_preview!
               update_status
             rescue StandardError => e
@@ -292,7 +346,19 @@ module ISOframe
               snapped = Shelf.nearest_bay_mm(local.x.to_f / 1.mm, @wall, @run)
               return unless snapped
               @x = snapped
-              @inst.transformation = Shelf.world_transform(@wall, @run, @x, @height_mm)
+              refresh_definition!
+              @inst.transformation = Shelf.world_transform(@wall, @run, @x, @height_mm) if @inst && @inst.valid?
+            end
+
+            def refresh_definition!
+              beam = Shelf.beam_length_mm(@wall, @run, @x)
+              shift = Shelf.beam_shift_mm(@wall, @run, @x)
+              return unless beam && beam > 0
+              defn = Shelf.definition_for!(@wall.model, @width_mm, @colour, beam, shift)
+              return if @defn && @defn == defn
+              @defn = defn
+              return unless @inst && @inst.valid?
+              @inst.definition = defn if @inst.respond_to?(:definition=)
             end
 
             def finish_one!
@@ -305,7 +371,7 @@ module ISOframe
                 Shelf::KEY_COLOUR => @colour.to_s,
                 Shelf::KEY_HEIGHT => @height_mm.to_s,
                 Shelf::KEY_X => @x.to_s,
-                Constants::KEY_RANGE => Fabric::PRODUCT_ID
+                ::ISOframe::StandDesigner::Constants::KEY_RANGE => Fabric::PRODUCT_ID
               })
               model.commit_operation
               @open = false

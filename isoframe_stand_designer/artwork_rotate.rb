@@ -203,13 +203,16 @@ module ISOframe
         helper_ready = painted.all? do |row|
           side_ready?(row, true) && side_ready?(row, false)
         end
+        # SketchUp can read a texture back as a full picture on every face.
+        # That read is usable, and rotating it repeats the image on each face.
+        # Use it only when the faces still share one picture.
         if helper_ready && !turned
           painted.each { |row| attach_helper_samples!(row) }
-          return painted
+          return painted unless repeated_picture?(painted)
         end
         if helper_ready && turned && !host_paint_ready?(painted)
           painted.each { |row| attach_helper_samples!(row) }
-          return painted
+          return painted unless repeated_picture?(painted)
         end
 
         stored_ready = painted.all? do |row|
@@ -244,8 +247,53 @@ module ISOframe
         row[:back_samples] = load_samples(row[:face], false) if row[:back]
       end
 
+      def repeated_picture?(painted)
+        rows = painted.select { |row| row[:front_samples] || row[:back_samples] }
+        return false if rows.size < 2
+        spans = rows.map { |row| sample_u_span(row[:front_samples] || row[:back_samples]) }
+        return false if spans.any?(&:nil?)
+        run_lo = rows.map { |row| sample_u_min(row[:front_samples] || row[:back_samples]) }.min
+        run_hi = rows.map { |row| sample_u_max(row[:front_samples] || row[:back_samples]) }.max
+        run_span = run_hi - run_lo
+        return false if run_span < 1.0e-6
+        wide = spans.count { |span| span > run_span * 0.85 }
+        return true if wide >= 2
+
+        painted.group_by { |row| row[:host] }.each do |host, host_rows|
+          window = slice_window(host)
+          next unless window
+          slice = (window[1] - window[0]).abs
+          next if slice > 0.98
+          host_rows.each do |row|
+            samples = row[:front_samples] || row[:back_samples]
+            span = sample_u_span(samples)
+            return true if span && span > slice + 0.08 && span > 0.85
+          end
+        end
+        false
+      rescue StandardError
+        false
+      end
+
+      def sample_u_span(samples)
+        return nil if samples.nil? || samples.empty?
+        us = samples.map { |sample| sample[:u].to_f }
+        us.max - us.min
+      end
+
+      def sample_u_min(samples)
+        samples.map { |sample| sample[:u].to_f }.min
+      end
+
+      def sample_u_max(samples)
+        samples.map { |sample| sample[:u].to_f }.max
+      end
+
       def assign_continuous_samples!(painted)
         hosts = painted.map { |row| row[:host] }.uniq
+        if hosts.all? { |host| wave_host?(host) } && assign_wave_samples!(painted)
+          return
+        end
         sliced = hosts.all? { |host| slice_window(host) }
         if sliced
           hosts.each do |host|
@@ -254,6 +302,67 @@ module ISOframe
         else
           assign_run_span!(painted)
         end
+      end
+
+      def wave_host?(host)
+        defined?(Artwork) && Artwork.respond_to?(:wave_module?) && Artwork.wave_module?(host)
+      rescue StandardError
+        false
+      end
+
+      # Rebuild the Wave picture from the same strip the kit painted, so a
+      # curved wall keeps its own slices instead of a full image on each face.
+      def assign_wave_samples!(painted)
+        return false unless defined?(Artwork) && Artwork.respond_to?(:uv_strip)
+        hosts = painted.map { |row| row[:host] }.uniq
+        strips = hosts.map { |host| [host, Artwork.uv_strip(host)] }
+        return false if strips.any? { |_host, strip| strip.nil? || strip.empty? }
+        total = strips.sum { |_host, strip| strip.sum(&:length) }
+        return false if total <= 0
+        sliced = hosts.all? { |host| slice_window(host) }
+        at = 0.0
+        strips.each do |host, strip|
+          window = slice_window(host)
+          lo, hi = if sliced
+                     window
+                   else
+                     [at / total, (at + strip.sum(&:length)) / total]
+                   end
+          at += strip.sum(&:length)
+          strip_total = strip.sum(&:length)
+          offset = 0.0
+          strip.each do |segment|
+            u0 = lo + (hi - lo) * offset / strip_total
+            offset += segment.length
+            u1 = lo + (hi - lo) * offset / strip_total
+            rows = painted.select { |row| row[:face].equal?(segment.face) || row[:face] == segment.face }
+            rows.each { |row| attach_segment_samples!(row, segment, u0, u1) }
+          end
+        end
+        painted.all? { |row| usable_samples?(row[:front_samples] || row[:back_samples]) }
+      rescue StandardError
+        false
+      end
+
+      def attach_segment_samples!(row, segment, u0, u1)
+        a = segment.a
+        b = segment.b
+        top = segment.top_a
+        dx = b.x.to_f - a.x.to_f
+        dy = b.y.to_f - a.y.to_f
+        len2 = dx * dx + dy * dy
+        z0 = a.z.to_f
+        z1 = top.z.to_f
+        return if len2 < 1.0e-12 || (z1 - z0).abs < 1.0e-9
+        mapped = face_points(row[:face]).map do |point|
+          t = ((point.x.to_f - a.x.to_f) * dx + (point.y.to_f - a.y.to_f) * dy) / len2
+          t = 0.0 if t < 0.0
+          t = 1.0 if t > 1.0
+          v = (point.z.to_f - z0) / (z1 - z0)
+          { point: point, u: u0 + t * (u1 - u0), v: v }
+        end
+        row[:front_samples] = mapped if row[:front]
+        row[:back_samples] = mapped if row[:back]
       end
 
       def slice_window(host)
