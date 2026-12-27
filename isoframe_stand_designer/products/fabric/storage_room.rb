@@ -1,8 +1,9 @@
 # frozen_string_literal: true
-# Right-hand storage room. Looking at the door, the door is on the right.
-# To its left is a 400 mm fixed frame, then a Fabric External corner with a
-# 900 mm return. The free ends stay open. A join post is added later when a
-# join is made. The left-hand room is not built yet.
+# Storage rooms. A left-hand room is a left-hand return with the universal
+# door on the free end of the 400 mm return. A right-hand room is the same
+# with a right-hand return. The return keeps its own size prompt, so the
+# 900 mm wall and the 400 mm wall can be lengthened after place. The door
+# stays on that free end when the return changes size.
 
 module ISOframe
   module StandDesigner
@@ -13,132 +14,133 @@ module ISOframe
 
           C = Products::Fabric::Constants
 
-          FRAME_MM = 400.0
-          RETURN_MM = 900.0
           KEY_ROOM = 'fabric_storage_room'
+          KEY_DOOR_PID = 'fabric_storage_door_pid'
+          KEY_RETURN_PID = 'fabric_storage_return_pid'
 
-          def start!
+          def start!(kind = LeftReturn::KIND_LEFT)
             return false unless License.require_active!
-            choice = prompt!
-            return false unless choice
-            Sketchup.active_model.select_tool(PlaceTool.new(choice[0], choice[1]))
+            kind = LeftReturn.normalize_kind(kind)
+            kind = LeftReturn::KIND_LEFT if kind == LeftReturn::KIND_BOTH
+            hinge = prompt_hinge!(kind)
+            return false unless hinge
+            Sketchup.active_model.select_tool(PlaceTool.new(kind, hinge))
             true
           end
 
-          def prompt!
-            labels = FrameSize::HEIGHT_CHOICES.map { |_, lab| lab }
-            height_in = UI.inputbox(
-              ['Height'],
-              [labels.first],
-              [labels.join('|')],
-              'Right-hand storage room — height'
-            )
-            return nil unless height_in
-            height_key = FrameSize.height_key_from_label(height_in[0])
-            unless height_key
-              UI.messagebox("Unknown height: #{height_in[0]}")
-              return nil
-            end
+          def prompt_hinge!(kind)
             hinge_in = UI.inputbox(
               ['Hinge'],
               ['Hinge left'],
               ['Hinge left|Hinge right'],
-              'Right-hand storage room — hinge'
+              "#{room_name(kind)} — hinge"
             )
             return nil unless hinge_in
-            hinge = hinge_in[0].to_s.downcase.include?('right') ? 'right' : 'left'
-            [height_key, hinge]
+            hinge_in[0].to_s.downcase.include?('right') ? 'right' : 'left'
           end
 
-          def place!(model, point, height_key, hinge)
-            height = height_key.to_s
-            height = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(height)
+          def room_name(kind)
+            kind.to_s == LeftReturn::KIND_RIGHT ? 'Right-hand storage room' : 'Left-hand storage room'
+          end
+
+          def short_run(kind)
+            kind.to_s == LeftReturn::KIND_RIGHT ? LeftReturn::RUN_RIGHT : LeftReturn::RUN_LEFT
+          end
+
+          def place!(model, point, kind, hinge)
+            kind = LeftReturn.normalize_kind(kind)
+            kind = LeftReturn::KIND_LEFT if kind == LeftReturn::KIND_BOTH
             hinge = hinge.to_s == 'right' ? 'right' : 'left'
-            door = UniversalDoor.place!(model, point, height, hinge, false)
+            ret = LeftReturn.place!(
+              model, point, kind, C::DEFAULT_HEIGHT,
+              LeftReturn::FRONT_START_MM, LeftReturn::RETURN_START_MM, LeftReturn::RETURN_START_MM
+            )
+            raise 'Could not place the storage room return.' unless ret && ret.valid?
+            ret.name = room_name(kind)
+            door = UniversalDoor.place!(model, point, C::DEFAULT_HEIGHT, hinge, false)
             raise 'Could not place the storage room door.' unless door && door.valid?
-            Attributes.set(door, KEY_ROOM, 'right')
+            Attributes.set(ret, KEY_ROOM, kind)
+            Attributes.set(door, KEY_ROOM, kind)
+            Attributes.set(ret, KEY_DOOR_PID, pid_of(door))
+            Attributes.set(door, KEY_RETURN_PID, pid_of(ret))
+            attach_door!(ret, door)
+            ret
+          end
 
-            frame = place_fixed_frame!(model, point, height)
-            joined = Geometry.join_walls_at_type!(
-              door, frame,
-              join_type: C::JOIN_TYPE_STRAIGHT_180,
-              end_a: :left,
-              end_b: :right
-            )
-            raise 'Could not join the 400 mm fixed frame to the left of the door.' unless joined
+          # Keep the door on the free end of the short return after a size change.
+          def follow_return!(ret)
+            return unless ret && ret.valid?
+            return if Attributes.get(ret, KEY_ROOM).to_s.empty?
+            door = door_for(ret)
+            return unless door && door.valid?
+            height = LeftReturn.height_key(ret)
+            if UniversalDoor.door?(door) && Geometry.wall_height_key(door).to_s != height.to_s
+              UniversalDoor.rebuild_instance!(door, height)
+              Attributes.set(door, ::ISOframe::StandDesigner::Constants::KEY_HEIGHT, height.to_s)
+            end
+            attach_door!(ret, door)
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] storage room door follow failed: #{e.message}"
+            nil
+          end
 
-            ret = place_return_wall!(model, point, height)
-            corner = Geometry.pose_fabric_external_dynamic!(
-              frame, ret, end_a: :left, end_b: :right, storage_corner: true
+          def attach_door!(ret, door)
+            run = short_run(LeftReturn.kind_of(ret))
+            tip, outward, graphic = free_end(ret, run)
+            raise 'Could not find the free end of the storage room return.' unless tip && outward && graphic
+            # Same straight butt as a fabric join: the frames meet, and the
+            # door graphic faces the same outside as the short return.
+            xb, yb, zb = Geometry.rh_wall_axes_for_graphic(outward, graphic)
+            raise 'Could not attach the storage room door.' unless Geometry.right_handed_axes?(xb, yb, zb)
+            origin = Geometry.origin_for_straight_opposite_face(
+              tip, xb, UniversalDoor::WIDTH_MM.mm, outward, :right
             )
-            raise 'Could not make the fabric external corner.' unless corner
-            Geometry.mark_fabric_external_end!(frame, :left)
-            corner_end = mark_return_corner!(frame, ret)
-            Geometry.clear_junction_supports!(frame, :left)
-            Geometry.clear_junction_supports!(ret, corner_end)
-            Geometry.reapply_fabric_external_graphics!(frame)
-            Geometry.reapply_fabric_external_graphics!(ret)
+            door.transformation = Geom::Transformation.new(xb, yb, zb, origin)
+            Constraints.mark_floor_slide!(door)
+            Constraints.snap_floor_sitting_to_floor!(door)
             door
           end
 
-          def place_fixed_frame!(model, point, height)
-            defn = Geometry.definition_for_fixed!(model, FRAME_MM, height)
-            origin = Geom::Point3d.new(point.x, point.y, Floorspace.module_base_z(model))
-            inst = model.active_entities.add_instance(defn, Geometry.placement_transform(origin))
-            inst.name = FixedFrame::INSTANCE_NAME
-            seq = FixedFrame.frames(model).map { |w| FixedFrame.place_seq(w) }.max.to_i + 1
-            Attributes.set_many(inst, {
-              ::ISOframe::StandDesigner::Constants::KEY_RANGE =>
-                ::ISOframe::StandDesigner::Constants::RANGE_FABRIC,
-              ::ISOframe::StandDesigner::Constants::KEY_TYPE =>
-                ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_WALL,
-              ::ISOframe::StandDesigner::Constants::KEY_HEIGHT => height,
-              ::ISOframe::StandDesigner::Constants::KEY_FABRIC_WIDTH_MM => FRAME_MM,
-              ::ISOframe::StandDesigner::Constants::KEY_FLOOR_SLIDE => '1',
-              ::ISOframe::StandDesigner::Constants::KEY_FLEX => 0.0,
-              FixedFrame::KEY_FIXED => '1',
-              FixedFrame::KEY_SEQ => seq,
-              KEY_ROOM => 'right'
-            })
-            Constraints.mark_floor_slide!(inst)
-            Constraints.snap_floor_sitting_to_floor!(inst)
-            inst
+          # The short return runs back from the front. Its free end is the far
+          # end, and the door continues straight on from that end.
+          def free_end(ret, run)
+            tr = LeftReturn.run_transform(ret, run)
+            width = LeftReturn.run_width_mm(ret, run).to_f.mm
+            outward = tr.xaxis.clone
+            outward.length = 1.0
+            graphic = tr.yaxis.clone
+            graphic.length = 1.0
+            if run == LeftReturn::RUN_LEFT
+              tip = tr.origin.offset(outward, width)
+            else
+              tip = tr.origin
+              outward = Geom::Vector3d.new(-outward.x, -outward.y, -outward.z)
+            end
+            z = Floorspace.module_base_z(ret.model)
+            tip = Geom::Point3d.new(tip.x, tip.y, z)
+            [tip, outward, graphic]
+          rescue StandardError
+            [nil, nil, nil]
           end
 
-          def place_return_wall!(model, point, height)
-            defn = Geometry.definition_for!(model, RETURN_MM, height)
-            origin = Geom::Point3d.new(point.x, point.y, Floorspace.module_base_z(model))
-            inst = model.active_entities.add_instance(defn, Geometry.placement_transform(origin))
-            inst.name = C::INSTANCE_NAME
-            Attributes.set_many(inst, {
-              ::ISOframe::StandDesigner::Constants::KEY_RANGE =>
-                ::ISOframe::StandDesigner::Constants::RANGE_FABRIC,
-              ::ISOframe::StandDesigner::Constants::KEY_TYPE =>
-                ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_WALL,
-              ::ISOframe::StandDesigner::Constants::KEY_HEIGHT => height,
-              ::ISOframe::StandDesigner::Constants::KEY_FABRIC_WIDTH_MM => RETURN_MM,
-              ::ISOframe::StandDesigner::Constants::KEY_FLOOR_SLIDE => '1',
-              ::ISOframe::StandDesigner::Constants::KEY_FLEX => 0.0,
-              Place::KEY_SEQ => Place.next_seq(model),
-              KEY_ROOM => 'right'
-            })
-            Constraints.mark_floor_slide!(inst)
-            Constraints.snap_floor_sitting_to_floor!(inst)
-            inst
+          def door_for(ret)
+            pid = Attributes.get(ret, KEY_DOOR_PID).to_s
+            return nil if pid.empty?
+            ret.model.active_entities.grep(Sketchup::ComponentInstance).find do |ent|
+              ent.valid? && pid_of(ent) == pid
+            end
+          rescue StandardError
+            nil
           end
 
-          def mark_return_corner!(frame, ret)
-            tip = Geometry.viewer_left_tip_world(frame)
-            left = Geometry.viewer_left_tip_world(ret)
-            right = Geometry.viewer_right_tip_world(ret)
-            end_sym = left.distance(tip) <= right.distance(tip) ? :left : :right
-            Geometry.mark_fabric_external_end!(ret, end_sym)
-            end_sym
+          def pid_of(ent)
+            return '' unless ent
+            ent.respond_to?(:persistent_id) ? ent.persistent_id.to_s : ent.entityID.to_s
           end
 
           class PlaceTool
-            def initialize(height_key, hinge)
-              @height_key = height_key
+            def initialize(kind, hinge)
+              @kind = kind
               @hinge = hinge
             end
 
@@ -148,16 +150,16 @@ module ISOframe
             end
 
             def deactivate(view)
-              view.invalidate
+              view.invalidate if view
             end
 
             def resume(view)
               update_status
-              view.invalidate
+              view.invalidate if view
             end
 
             def onCancel(_reason, view)
-              view.invalidate
+              view.invalidate if view
             end
 
             def onMouseMove(_flags, x, y, view)
@@ -189,24 +191,36 @@ module ISOframe
             def update_status
               side = @hinge.to_s == 'right' ? 'hinge right' : 'hinge left'
               Sketchup.status_text =
-                "Right-hand storage room: click floorspace to place the door, #{side}. Esc cancels."
+                "#{StorageRoom.room_name(@kind)}: click floorspace to place, #{side}. Esc cancels."
             end
 
             def place_at(point)
               return unless License.require_active!
               return unless Floorspace.require_defined!
               model = Sketchup.active_model
-              model.start_operation('Right-hand storage room', true)
+              model.start_operation(StorageRoom.room_name(@kind), true)
               begin
-                inst = StorageRoom.place!(model, point, @height_key, @hinge)
+                inst = StorageRoom.place!(model, point, @kind, @hinge)
                 model.selection.clear
                 model.selection.add(inst) if inst && inst.valid?
-                Sketchup.status_text = 'Right-hand storage room placed. The door is on the right.'
+                Sketchup.status_text =
+                  "#{StorageRoom.room_name(@kind)} placed. Set the 900 mm wall and the 400 mm wall."
                 model.commit_operation
-                FrameSize.prompt_door!(inst) if inst && inst.valid? && defined?(FrameSize)
+                schedule_size(inst)
               rescue StandardError => e
                 model.abort_operation
-                UI.messagebox("Right-hand storage room failed:\n#{e.message}")
+                UI.messagebox("#{StorageRoom.room_name(@kind)} failed:\n#{e.message}")
+              end
+            end
+
+            def schedule_size(inst)
+              opener = proc do
+                LeftReturn.prompt_selected!(inst) if inst && inst.valid?
+              end
+              if defined?(UI) && UI.respond_to?(:start_timer)
+                UI.start_timer(0.0, false, &opener)
+              else
+                opener.call
               end
             end
           end
