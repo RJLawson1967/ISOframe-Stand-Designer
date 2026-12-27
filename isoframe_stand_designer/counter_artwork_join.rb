@@ -25,33 +25,35 @@ module ISOframe
         wave_counter?(counter)
       end
 
+      def rectangular?(counter)
+        return false unless wave_counter?(counter)
+        kind = Counters.counter_kind(counter).to_s
+        return true if kind.include?('rectangular')
+        name = "#{counter.name} #{counter.definition.name}"
+        name =~ /rectangular/i
+      rescue StandardError
+        false
+      end
+
       def centre_rear_join!(counter)
-        return 0 unless wave_counter?(counter)
+        return 0 unless rectangular?(counter)
         rows = wrap_rows(counter)
         return 0 if rows.empty?
         rail = longest_rail(rows)
         return 0 unless rail && rail_length(rail) > 400.mm
         rail, closed = prepare_rail(rail)
         return 0 unless rail && rail.size >= 3
-        if closed
-          rear = rear_centre_point(rail)
-          return 0 unless rear
-          rail = start_at_rear_centre(rail, rear)
-        else
-          rail = start_open_at_rear_centre(rail)
-        end
+        # Shelf copies already open at the rear centre. Leave that kit paint.
+        return 0 unless closed
+        rear = rear_centre_point(rail)
+        return 0 unless rear
+        rail = start_at_rear_centre(rail, rear)
         return 0 unless rail && rail.size >= 3
         area = (rail + [rail.first]).each_cons(2).sum { |a, b| a.x.to_f * b.y.to_f - b.x.to_f * a.y.to_f }
         rail = rail.reverse if area < 0
         rail = rail + [rail.first]
         total = rail_length(rail)
         return 0 if total <= 0.0
-        positions = {}
-        offset = 0.0
-        rail.each_cons(2) do |a, b|
-          positions[point_key(a)] = offset / total
-          offset += a.distance(b).to_f
-        end
         mat = wrap_material(counter, rows)
         return 0 unless mat && mat.texture
         mirror = mirrored?(counter)
@@ -59,7 +61,7 @@ module ISOframe
         rows.each do |face, pts, ps, tr, z, h|
           next unless face && face.valid?
           next if (z - rail.first.z).abs > 0.1.mm
-          us = ps.map { |p| uv_at(positions, rail, p) }
+          us = ps.map { |p| u_along(rail, total, p) }
           next if us.any?(&:nil?)
           us = us.map { |u| u < 0.5 ? u + 1.0 : u } if us.max - us.min > 0.5
           a, b = us.each_index.minmax_by { |i| us[i] }
@@ -77,8 +79,10 @@ module ISOframe
             v = (ps[i].z.to_f - z) / span
             [pts[i], u, v]
           end
-          painted += 1 if pin_face(face, mat, front, triples.first(3))
+          painted += 1 if pin_face(face, mat, true, triples.first(3))
+          painted += 1 if pin_face(face, mat, false, triples.first(3))
         end
+        puts "[ISOframe] Rectangular counter rear join painted=#{painted}"
         painted
       rescue StandardError => e
         puts "[ISOframe] Counter rear join left as painted: #{e.class}: #{e.message}"
@@ -87,12 +91,7 @@ module ISOframe
 
       def wrap_rows(counter)
         rows = []
-        if defined?(Artwork) && Artwork.respond_to?(:uv_mesh)
-          Artwork.uv_unique(counter) if Artwork.respond_to?(:uv_unique)
-          Artwork.uv_mesh(counter, Geom::Transformation.new, false, rows)
-        else
-          collect_wrap_faces(counter, Geom::Transformation.new, rows, 0)
-        end
+        collect_wrap_faces(counter, Geom::Transformation.new, rows, 0)
         rows
       end
 
@@ -206,7 +205,10 @@ module ISOframe
           break
         end
         return nil unless insert_at
-        opened = rail.rotate(insert_at)
+        # Continue past the rear centre along the rail. Starting back on the
+        # previous vertex walks the rear edge twice and leaves the picture off centre.
+        nxt = (insert_at + 1) % rail.size
+        opened = rail.rotate(nxt)
         [rear] + opened
       end
 
@@ -251,18 +253,27 @@ module ISOframe
         nil
       end
 
-      def uv_at(positions, rail, point)
-        hit = positions[point_key(point)]
-        return hit unless hit.nil?
+      def u_along(rail, total, point)
+        return nil if total.to_f <= 0.0
         best = nil
-        best_d = 0.6.mm
-        rail.each do |rp|
-          d = rp.distance(point).to_f
-          next unless d < best_d
-          best_d = d
-          best = positions[point_key(rp)]
+        covered = 0.0
+        rail.each_cons(2) do |a, b|
+          ab = a.distance(b).to_f
+          if ab > EPS
+            t = ((point.x - a.x) * (b.x - a.x) + (point.y - a.y) * (b.y - a.y)) / (ab * ab)
+            t = 0.0 if t < 0.0
+            t = 1.0 if t > 1.0
+            px = a.x + (b.x - a.x) * t
+            py = a.y + (b.y - a.y) * t
+            dist = Math.hypot(point.x - px, point.y - py)
+            if best.nil? || dist < best[0]
+              best = [dist, (covered + ab * t) / total]
+            end
+          end
+          covered += ab
         end
-        best
+        return nil unless best && best[0] <= 8.mm
+        best[1]
       end
 
       def closed_rail?(rail)
@@ -312,7 +323,7 @@ module ISOframe
     module CounterArtworkJoinWrap
       def map_counter_instance!(counter_inst, image_path)
         painted = super
-        if painted.to_i > 0 && CounterArtworkJoin.wave_counter?(counter_inst)
+        if painted.to_i > 0 && CounterArtworkJoin.rectangular?(counter_inst)
           CounterArtworkJoin.centre_rear_join!(counter_inst)
         end
         painted

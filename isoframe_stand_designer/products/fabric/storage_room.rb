@@ -269,12 +269,18 @@ module ISOframe
             run = short_run(LeftReturn.kind_of(ret))
             tip, outward, graphic = free_end(ret, run)
             raise 'Could not find the free end of the storage room return.' unless tip && outward && graphic
-            # Same straight butt as a fabric join: the frames meet, and the
-            # door graphic faces the same outside as the short return.
-            xb, yb, zb = Geometry.rh_wall_axes_for_graphic(outward, graphic)
+            # Turn the door at the back of the return so its graphic faces the
+            # stand front, the same way as the 900 mm wall. Left-hand and
+            # right-hand rooms both face the front.
+            front = LeftReturn.run_transform(ret, LeftReturn::RUN_FRONT)
+            front_graphic = front.yaxis.clone
+            front_graphic.length = 1.0
+            along = Geom::Vector3d.new(-graphic.x, -graphic.y, 0)
+            along.length = 1.0
+            xb, yb, zb = Geometry.rh_wall_axes_for_graphic(along, front_graphic)
             raise 'Could not attach the storage room door.' unless Geometry.right_handed_axes?(xb, yb, zb)
             origin = Geometry.origin_for_straight_opposite_face(
-              tip, xb, UniversalDoor::WIDTH_MM.mm, outward, :right
+              tip, xb, UniversalDoor::WIDTH_MM.mm, along, :right
             )
             world = Geom::Transformation.new(xb, yb, zb, origin)
             parent = parent_of(door) || parent_of(ret)
@@ -285,7 +291,7 @@ module ISOframe
           end
 
           # The short return runs back from the front. Its free end is the far
-          # end, and the door continues straight on from that end.
+          # end. The door turns there and faces the front of the stand.
           def free_end(ret, run)
             tr = LeftReturn.run_transform(ret, run)
             width = LeftReturn.run_width_mm(ret, run).to_f.mm
@@ -330,11 +336,13 @@ module ISOframe
             room
           end
 
-          # :right is the free end of the door. :left is the free end of the front.
+          # Viewer left and viewer right, looking at the stand from the front.
+          # A left-hand room has the door on the left. A right-hand room has
+          # the door on the right.
           def join_frame(room, end_sym)
             bake_parent!(room)
             end_sym = end_sym.to_sym == :left ? :left : :right
-            tip, outward, graphic = end_sym == :left ? front_free_end(room) : door_free_end(room)
+            tip, outward, graphic = viewer_end_geometry(room, end_sym)
             return nil unless tip && outward && graphic
             xa = Geom::Vector3d.new(-outward.x, -outward.y, 0)
             {
@@ -350,12 +358,40 @@ module ISOframe
 
           def nearest_join_end(room, point)
             bake_parent!(room)
-            door_tip = door_free_end(room)[0]
-            front_tip = front_free_end(room)[0]
-            return :right unless door_tip && front_tip && point
-            door_tip.distance(point) <= front_tip.distance(point) ? :right : :left
+            left_tip = viewer_end_geometry(room, :left)[0]
+            right_tip = viewer_end_geometry(room, :right)[0]
+            return :right unless left_tip && right_tip && point
+            left_tip.distance(point) <= right_tip.distance(point) ? :left : :right
           rescue StandardError
             :right
+          end
+
+          def viewer_right_xy(room)
+            ret = nested_return(room)
+            front = ret ? LeftReturn.run_transform(ret, LeftReturn::RUN_FRONT) : room.transformation
+            ya = front.yaxis
+            Geom::Vector3d.new(-ya.y, ya.x, 0)
+          rescue StandardError
+            Geom::Vector3d.new(1, 0, 0)
+          end
+
+          def door_is_viewer_right?(room)
+            door_tip = door_free_end(room)[0]
+            front_tip = front_free_end(room)[0]
+            return false unless door_tip && front_tip
+            right = viewer_right_xy(room)
+            door_along = door_tip.x * right.x + door_tip.y * right.y
+            front_along = front_tip.x * right.x + front_tip.y * right.y
+            door_along >= front_along
+          rescue StandardError
+            false
+          end
+
+          def viewer_end_geometry(room, end_sym)
+            end_sym = end_sym.to_sym == :left ? :left : :right
+            door_right = door_is_viewer_right?(room)
+            use_door = end_sym == :right ? door_right : !door_right
+            use_door ? door_free_end(room) : front_free_end(room)
           end
 
           def door_free_end(room)
@@ -415,7 +451,7 @@ module ISOframe
             bake_parent!(room)
             kind = Attributes.get(room, KEY_ROOM).to_s
             end_sym = end_sym.to_sym == :left ? :left : :right
-            tip, outward, graphic = end_sym == :left ? front_free_end(room) : door_free_end(room)
+            tip, outward, graphic = viewer_end_geometry(room, end_sym)
             return nil unless tip && outward && graphic && static_frame
             type = Geometry.normalize_join_type(join_type)
             along, graphic_target = Geometry.join_type_dirs(static_frame, type)
@@ -463,7 +499,7 @@ module ISOframe
           def end_joined?(room, end_sym)
             return false unless room?(room)
             end_sym = end_sym.to_sym == :left ? :left : :right
-            tip = end_sym == :left ? front_free_end(room)[0] : door_free_end(room)[0]
+            tip = viewer_end_geometry(room, end_sym)[0]
             return false unless tip
             pid = pid_of(room)
             limit = (C::POST_MM * 1.5).mm
@@ -480,19 +516,18 @@ module ISOframe
             false
           end
 
-          # A later fabric wall joins the right-hand side of the storage room
-          # when that side is free.
+          # A later fabric wall joins the viewer-right side of the storage room
+          # when that side is free. Build left to right.
           def join_end_for_later_wall(room)
             return :right unless end_joined?(room, :right)
             :left
           end
 
-          def free_join_end(room, point)
-            right_free = !end_joined?(room, :right)
-            left_free = !end_joined?(room, :left)
-            return :right if right_free && !left_free
-            return :left if left_free && !right_free
-            nearest_join_end(room, point)
+          # A storage room placed after a fabric wall joins on its viewer-left
+          # side, onto that wall's viewer-right side.
+          def free_join_end(room, _point = nil)
+            return :left unless end_joined?(room, :left)
+            :right
           end
 
           def pid_of(ent)
@@ -572,7 +607,7 @@ module ISOframe
                 frame = Geometry.join_frame_at_end(wall, wall_end)
                 next unless frame && frame[:tip]
                 %i[left right].each do |room_end|
-                  tip = room_end == :left ? front_free_end(room)[0] : door_free_end(room)[0]
+                  tip = viewer_end_geometry(room, room_end)[0]
                   next unless tip
                   dist = Geometry.plan_distance(tip, frame[:tip])
                   next unless dist <= (C::POST_MM * 1.6).mm
