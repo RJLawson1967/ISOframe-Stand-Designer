@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.241 FlexiLink module sheet, button names, and storage room join."""
+"""v0.1.242 FlexiLink module sheet, button names, and storage room join."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -31,14 +31,12 @@ kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 main = (BASE / "main.rb").read_text()
 wave_ext = (BASE / "tools/place_extension.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.241'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0241" in dialog, "dialog key keeps v0201")
-check('version = "0.1.241"' in pack, "the zip is version 0.1.241")
+check("EXTENSION_VERSION = '0.1.242'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0242" in dialog, "dialog key keeps v0201")
+check('version = "0.1.242"' in pack, "the zip is version 0.1.242")
 
-check("def copy_module_sheet!" in ripple and "module_sheet_faces" in ripple,
-      "FlexiLink copies the rigid module graphic sheet")
-check("copy_module_sheet!(defn, angle, height_mm)" in ripple.split("def rebuild_link!")[1].split("def copy_module_sheet!")[0],
-      "a FlexiLink rebuild uses that module sheet")
+check("copy_module_sheet!" not in ripple and "link_sheet_plan(angle)" in ripple.split("def rebuild_link!")[1].split("def orient_sheet_faces!")[0],
+      "a FlexiLink rebuild follows the bend path")
 check("restore_link_art!(link)" in ripple and "Do not copy another panel's slice" in ripple,
       "FlexiLink artwork still stays on its own slice after a flex")
 check("def finish_joined_run!" in ripple, "the shared Ripple finish stays")

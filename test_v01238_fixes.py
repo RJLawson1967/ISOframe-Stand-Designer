@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.241 shelf beams up 110 mm, FlexiLink tone matched to the rigid module."""
+"""v0.1.242 shelf beams up 110 mm, FlexiLink tone matched to the rigid module."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -28,9 +28,9 @@ kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 main = (BASE / "main.rb").read_text()
 rotate = (BASE / "artwork_rotate.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.241'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0241" in dialog, "dialog key keeps v0201")
-check('version = "0.1.241"' in pack, "the zip is version 0.1.241")
+check("EXTENSION_VERSION = '0.1.242'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0242" in dialog, "dialog key keeps v0201")
+check('version = "0.1.242"' in pack, "the zip is version 0.1.242")
 
 check("BEAM_LIFT_MM = 110.0" in shelf, "both shelf beams move up by 110 mm")
 check("upper_top = BEAM_LIFT_MM.mm" in shelf, "the upper beam top is 110 mm above the shelf underside")
@@ -46,8 +46,8 @@ check("def match_module_sheet!" in ripple and "match_module_sheet!(defn)" in rip
       "FlexiLink sheets are finished like a rigid Ripple module")
 check("ISOframe Ripple Module Graphic" in ripple and "PLAIN_GRAPHIC_RGB = [255, 255, 255]" in ripple,
       "FlexiLink and the rigid module use the same white material")
-check("Geometry.soften_placed!(defn)" in ripple.split("def match_module_sheet!")[1].split("def resize_link!")[0],
-      "FlexiLink edges use the same soften as the rigid module")
+check("finish_wave_graphics!(defn)" in ripple.split("def match_module_sheet!")[1].split("def resize_link!")[0],
+      "FlexiLink edges use the same Wave slab finish as the rigid module")
 check("def lighten_sheet!" not in ripple and "lighten_sheet!" not in ripple,
       "the FlexiLink lighten that left the face unsmoothed is gone")
 check("restore_link_art!(link)" in ripple, "FlexiLink artwork is still restored after a flex")

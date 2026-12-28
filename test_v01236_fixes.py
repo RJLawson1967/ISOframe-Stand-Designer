@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.241 FlexiLink brightness, one-picture rotate, shelf place and beam length."""
+"""v0.1.242 FlexiLink brightness, one-picture rotate, shelf place and beam length."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -28,9 +28,9 @@ main = (BASE / "main.rb").read_text()
 geometry = (BASE / "products/lumen/geometry.rb").read_text()
 chains = (BASE / "products/lumen/chains.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.241'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0241" in dialog, "dialog key keeps v0201")
-check('version = "0.1.241"' in pack, "the zip is version 0.1.241")
+check("EXTENSION_VERSION = '0.1.242'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0242" in dialog, "dialog key keeps v0201")
+check('version = "0.1.242"' in pack, "the zip is version 0.1.242")
 
 check("::ISOframe::StandDesigner::Constants::KEY_RANGE" in shelf,
       "placing a shelf writes the plugin range key")
@@ -44,8 +44,8 @@ check("def match_module_sheet!" in ripple and "match_module_sheet!(defn)" in rip
       "FlexiLink sheets use the rigid module material and soften")
 check("ISOframe Ripple Module Graphic" in ripple.split("def paint_sheet!")[1].split("def match_module_sheet!")[0],
       "FlexiLink paint uses the module graphic material")
-check("edge.smooth = false" not in ripple.split("def match_module_sheet!")[1].split("def resize_link!")[0],
-      "FlexiLink edges are not left unsmoothed")
+check("soften_longitudinal_seams!" in ripple.split("def match_module_sheet!")[1].split("def resize_link!")[0],
+      "FlexiLink edges use the Wave slab seam finish")
 check("def restore_link_art!" in ripple and "restore_link_art!(link)" in ripple,
       "FlexiLink artwork is still restored after a flex")
 

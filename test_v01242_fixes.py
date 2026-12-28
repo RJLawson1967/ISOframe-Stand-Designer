@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""v0.1.242 Wave-style Ripple graphics, FlexiLink bend, and dimensioned views."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+BASE = ROOT / "isoframe_stand_designer"
+fails = []
+
+
+def check(cond, msg):
+    if cond:
+        print(f"ok   {msg}")
+    else:
+        print(f"FAIL {msg}")
+        fails.append(msg)
+
+
+reg = (ROOT / "isoframe_stand_designer.rb").read_text()
+dialog = (BASE / "ui/dialog.rb").read_text()
+html = (BASE / "ui/dialog.html").read_text()
+menu = (BASE / "ui/menu.rb").read_text()
+pack = (ROOT / "pack_release_zip.py").read_text()
+ripple = (BASE / "products/ripple.rb").read_text()
+views = (BASE / "dimensioned_views.rb").read_text()
+geometry = (BASE / "geometry.rb").read_text()
+main = (BASE / "main.rb").read_text()
+bridge = (BASE / "uv_artwork_bridge.rb").read_text()
+kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
+kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
+wave_ext = (BASE / "tools/place_extension.rb").read_text()
+
+check("EXTENSION_VERSION = '0.1.242'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0242" in dialog, "dialog key keeps v0201")
+check('version = "0.1.242"' in pack, "the zip is version 0.1.242")
+
+rebuild = ripple.split("def rebuild_link!")[1].split("def orient_sheet_faces!")[0]
+check("copy_module_sheet!" not in ripple and "link_sheet_plan(angle)" in rebuild,
+      "a FlexiLink rebuild follows the Wave bend path")
+check("Geometry::ARC_SEGMENTS" in ripple and "flat_segs = 4" in ripple,
+      "FlexiLink bending stays the Wave flat, arc, and flat")
+check("restore_link_art!(link)" in ripple and "Do not copy another panel's slice" in ripple,
+      "the graphic stays on the flexed panel, each FlexiLink keeping its own slice")
+
+check("replace_module_graphics!(defn)" in ripple and "add_continuous_slab_along!" in ripple,
+      "a Ripple module graphic is a Wave-style slab")
+check("soften_longitudinal_seams!" in ripple and "def finish_wave_graphics!" in ripple,
+      "Ripple graphics use the Wave seam finish so the tone stays even")
+check("def face_path" in geometry and "ARC_SEGMENTS = 24" in geometry,
+      "the Wave module bend itself is unchanged")
+check("world_continue_end" in wave_ext, "Wave Place Extension still uses the right free end")
+
+check("Dimensioned views" in html and "Dimensioned views" in menu and "run_dimensioned_views" in dialog,
+      "Dimensioned views is on the panel and the menu")
+check("dimensioned_views" in main, "the plugin loads Dimensioned views")
+check("camera.perspective = false" in views, "the saved views use Parallel Projection")
+check("ISOframe Plan" in views and "ISOframe Front" in views and "ISOframe Side" in views,
+      "Plan, Front, and Side are the same scenes for every stand")
+check("TYPE_FLOORSPACE" in views and "floorspace_group?" in views,
+      "the measurement leaves out the 10 mm floorspace")
+check("%PDF-1.4" in views and "Layout.send" not in views and "layout_file" not in views,
+      "the plugin writes the PDF and does not drive LayOut")
+
+check("mat.color" not in bridge, "the artwork bridge leaves the material colour alone")
+check(bridge == kit_bridge, "the plugin bridge matches the kit already in the plugin")
+check(kit_main.strip() == "require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')",
+      "the kit main.rb stays the 57-byte loader")
+check(main.count("require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')") == 1,
+      "the plugin loads the bridge once")
+check("require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')" in main.split("load_files!")[-1].split("AppMenu.install!")[0],
+      "the UV kit insert stays after load and before the menu")
+check("uv_artwork_bridge.rb" in pack and "uv_artwork_kit/main.rb" in pack
+      and "uv_artwork_kit/uv_artwork_bridge.rb" in pack,
+      "the zip requires the bridge and both kit files")
+
+if fails:
+    print(f"\nFAILURES: {len(fails)}")
+    raise SystemExit(1)
+print("\nALL OK")

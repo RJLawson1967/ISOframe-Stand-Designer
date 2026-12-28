@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.241 return icons, one-piece storage rooms, FlexiLink tone and slices."""
+"""v0.1.242 return icons, one-piece storage rooms, FlexiLink tone and slices."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -30,9 +30,9 @@ kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 main = (BASE / "main.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.241'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0241" in dialog, "dialog key keeps v0201")
-check('version = "0.1.241"' in pack, "the zip is version 0.1.241")
+check("EXTENSION_VERSION = '0.1.242'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0242" in dialog, "dialog key keeps v0201")
+check('version = "0.1.242"' in pack, "the zip is version 0.1.242")
 
 check(".return-icon.lh .rt-leg { right: 1px; }" in html, "the left-hand return icon matches the left-hand return")
 check(".return-icon.rh .rt-leg { left: 1px; }" in html, "the right-hand return icon matches the right-hand return")
@@ -60,10 +60,10 @@ check("reapply_ripple_run!(link)" not in ripple.split("def restore_link_art!")[1
 check("group.material = nil" in ripple, "the FlexiLink group does not carry a separate material")
 check("def finish_joined_run!" in ripple and "finish_joined_run!(members)" in ripple,
       "a joined Ripple run gets one shared graphic finish")
-check("def finish_run_graphic!" in ripple and "paint_sheet!(defn)" in ripple.split("def finish_link_graphic!")[1].split("def clear_link_group_material!")[0],
-      "a plain FlexiLink keeps the module sheet finish")
-check("Geometry.soften_placed!(defn)" in ripple.split("def finish_link_graphic!")[1].split("def clear_link_group_material!")[0],
-      "the shared finish uses the rigid module edge treatment")
+check("def finish_run_graphic!" in ripple and "orient_sheet_faces!" in ripple.split("def finish_link_graphic!")[1].split("def clear_link_group_material!")[0],
+      "a plain FlexiLink is turned so its front faces the viewer")
+check("finish_wave_graphics!(defn)" in ripple.split("def finish_link_graphic!")[1].split("def clear_link_group_material!")[0],
+      "the shared finish uses the Wave slab edge treatment")
 check("finish_run_graphic!(link)" in ripple.split("def restore_link_art!")[1].split("def art_strip")[0],
       "a flex puts the shared finish back on the rebuilt FlexiLink")
 check("restore_link_art!(link)" in ripple, "FlexiLink artwork is still restored after a flex")
