@@ -204,9 +204,11 @@ module ISOframe
               @end_a = :right
             end
             @end_b = later_end
-            if defined?(StorageRoom) && StorageRoom.room?(@wall_b)
-              tip = Fabric::Geometry.join_frame_at_end(@wall_a, @end_a)[:tip]
-              @end_b = StorageRoom.free_join_end(@wall_b, tip) if tip
+            # Left to right: the later piece joins on its viewer-left side.
+            # A storage room after a fabric wall uses the room's left side.
+            # A fabric wall after a storage room uses that wall's left side.
+            if defined?(StorageRoom) && (StorageRoom.room?(@wall_a) || StorageRoom.room?(@wall_b))
+              @end_b = :left
             end
             model.start_operation("Fabric Join #{type_label}", true)
             begin

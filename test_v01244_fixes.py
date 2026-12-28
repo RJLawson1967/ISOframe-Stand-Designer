@@ -32,9 +32,9 @@ kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 main = (BASE / "main.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.246'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0246" in dialog, "dialog key keeps v0201")
-check('version = "0.1.246"' in pack, "the zip is version 0.1.244")
+check("EXTENSION_VERSION = '0.1.247'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0247" in dialog, "dialog key keeps v0201")
+check('version = "0.1.247"' in pack, "the zip is version 0.1.244")
 
 check("bay = WIDTH_MM.mm" in ripple and "flat_segs" not in ripple,
       "FlexiLink path has no 18.5 mm end flats")

@@ -36,9 +36,9 @@ pack = (ROOT / "pack_release_zip.py").read_text()
 tables = (BASE / "tables.rb").read_text()
 main = (BASE / "main.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.246'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0246" in dialog, "dialog key keeps v0201")
-check('version = "0.1.246"' in pack, "the zip is version 0.1.232")
+check("EXTENSION_VERSION = '0.1.247'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0247" in dialog, "dialog key keeps v0201")
+check('version = "0.1.247"' in pack, "the zip is version 0.1.232")
 
 panel = artwork.split("def clear_from_wave_panel!")[1].split("def clear_selected!")[0]
 check("clear_every_table_and_counter!" not in panel, "Clear Artwork does not clear every table and counter")
@@ -58,7 +58,7 @@ check("expand_lumen_run(model, walls) if product.to_sym == :lumen" in sheet, "Lu
 check("mods = sel.size > 1 ? sel : wall" in bridge, "Wave Place artwork still spans the wall")
 
 check("wave_counter?" in join, "the rear join runs on every Wave freestanding counter")
-check("close_rail" in join and "uv_at" in join, "the rear join still starts on the rear centre line")
+check("close_rail" in join and "u_along" in join, "the rear join still starts on the rear centre line")
 check(bridge == kit_bridge, "the plugin bridge matches the drop-in kit bridge")
 check(kit_main.strip() == "require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')", "the kit main.rb stays the 57-byte loader")
 check("counter_artwork_join.rb" in main and "artwork_rotate.rb" in main, "the join and rotate helpers still load")

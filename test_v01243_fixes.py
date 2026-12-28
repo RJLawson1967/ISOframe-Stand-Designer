@@ -28,9 +28,9 @@ kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 main = (BASE / "main.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.246'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0246" in dialog, "dialog key keeps v0201")
-check('version = "0.1.246"' in pack, "the zip is version 0.1.243")
+check("EXTENSION_VERSION = '0.1.247'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0247" in dialog, "dialog key keeps v0201")
+check('version = "0.1.247"' in pack, "the zip is version 0.1.243")
 
 check("SheetArtwork.start_fabric!(:front)" in fabric, "Place artwork starts a click")
 check("SheetArtwork.start_fabric!(:rear)" in fabric, "Rear graphic artwork starts a click")
@@ -38,10 +38,10 @@ check("def artwork_host" in sheet and "storage_room_of" in sheet and "ceiling_mo
       "a click can land on a storage room or a ceiling module")
 check("paint_storage_room!" in sheet and "door, the return, and the side" in sheet,
       "storage room artwork is one picture across the door, the return, and the side")
-check("paint_ceiling!" in sheet and "vertical front or rear" in sheet,
-      "Place artwork paints the ceiling vertical front and rear")
-check("The inside of the ceiling module is placed with Rear graphic artwork." in sheet,
-      "the ceiling inside uses Rear graphic artwork")
+check("paint_ceiling!" in sheet and "ceiling_clicked_graphic" in sheet,
+      "Place artwork paints the ceiling graphic face that was clicked")
+check("paint_ceiling_panel!" in sheet,
+      "a click on the ceiling panel paints that panel")
 check("paint_ceiling_inside!" in sheet, "Rear graphic artwork paints the ceiling inside")
 
 check("def follow_moved_screen!" in screen and "onChangeEntity" in screen,

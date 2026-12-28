@@ -35,9 +35,9 @@ wave = (BASE / "products/wave.rb").read_text()
 tables = (BASE / "tables.rb").read_text()
 bridges = (BASE / "products/lumen/bridges.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.246'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0246" in dialog, "dialog key keeps v0201")
-check('version = "0.1.246"' in pack, "the zip is version 0.1.233")
+check("EXTENSION_VERSION = '0.1.247'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0247" in dialog, "dialog key keeps v0201")
+check('version = "0.1.247"' in pack, "the zip is version 0.1.233")
 
 check("mat.color" not in bridge, "the artwork bridge leaves the material colour alone after the texture loads")
 check("def remember_link_art!" in ripple and "restore_link_art!(link)" in ripple,
