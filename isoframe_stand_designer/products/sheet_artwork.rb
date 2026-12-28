@@ -923,11 +923,14 @@ module ISOframe
         end
 
         def artwork_host(path)
-          ents = Array(path)
+          ents = path_entities(path)
           ents.reverse_each do |ent|
             next unless ent.is_a?(Sketchup::ComponentInstance)
             room = storage_room_of(ent)
             return room if room
+          end
+          ents.reverse_each do |ent|
+            next unless ent.is_a?(Sketchup::ComponentInstance)
             return ent if ceiling_module?(ent) || lumen_ceiling?(ent)
             return ent if return_module?(ent)
             return ent if fabric?(ent)
@@ -935,6 +938,14 @@ module ISOframe
           nil
         rescue StandardError
           nil
+        end
+
+        def path_entities(path)
+          return [] if path.nil?
+          return path.to_a if path.respond_to?(:to_a) && !path.is_a?(Array)
+          Array(path)
+        rescue StandardError
+          Array(path)
         end
 
         def storage_room_of(ent)
@@ -1000,14 +1011,20 @@ module ISOframe
         def paint_storage_room!(room, path)
           ret = Products::Fabric::StorageRoom.nested_return(room)
           door = Products::Fabric::StorageRoom.nested_door(room)
-          return false unless ret && ret.valid? && door && door.valid?
+          unless ret && ret.valid? && door && door.valid?
+            UI.messagebox('Artwork: the storage room door or return could not be found.')
+            return false
+          end
           unique!(room)
           ret = Products::Fabric::StorageRoom.nested_return(room)
           door = Products::Fabric::StorageRoom.nested_door(room)
           unique!(ret)
           unique!(door)
           pieces = storage_pieces(room, ret, door)
-          return false if pieces.empty?
+          if pieces.empty?
+            UI.messagebox('Artwork: the storage room graphics could not be painted.')
+            return false
+          end
           mat = room.model.materials.add(material_name([room], :front))
           return false unless attach_texture!(mat, path)
           total = pieces.sum { |piece| piece[:width] }
@@ -1074,7 +1091,9 @@ module ISOframe
           group = inst.definition.entities.grep(Sketchup::Group).find { |g| g.valid? && g.name.to_s == name }
           return nil unless group
           faces = group.entities.grep(Sketchup::Face).select { |f| f.valid? && upright_face?(f) }
+          faces = group.entities.grep(Sketchup::Face).select(&:valid?) if faces.empty?
           faces = outer_group_faces(faces)
+          faces = group.entities.grep(Sketchup::Face).select { |f| f.valid? && upright_face?(f) } if faces.empty?
           return nil if faces.empty?
           pts = faces.flat_map { |face| face_points(face).map { |pt| pt.transform(tr) } }
           return nil if pts.empty?
@@ -1149,9 +1168,18 @@ module ISOframe
             return false
           end
           faces = outer_group_faces(group.entities.grep(Sketchup::Face).select { |item| item.valid? && upright_face?(item) })
-          return false if faces.empty?
+          if faces.empty?
+            faces = group.entities.grep(Sketchup::Face).select { |item| item.valid? && upright_face?(item) }
+          end
+          if faces.empty?
+            UI.messagebox('Artwork: the ceiling vertical graphic could not be painted.')
+            return false
+          end
           mat = ceiling.model.materials.add(material_name([ceiling], use))
-          return false unless attach_texture!(mat, image_path)
+          unless attach_texture!(mat, image_path)
+            UI.messagebox("SketchUp could not load that image:\n#{image_path}")
+            return false
+          end
           faces.each do |item|
             remember_plain!(item, ceiling)
             paint_span_face!(item, mat, 0.0, 1.0)
@@ -1181,7 +1209,7 @@ module ISOframe
 
         def ceiling_inside_face?(ceiling, face, path)
           return false unless face
-          names = Array(path).select { |ent| ent.respond_to?(:name) }.map { |ent| ent.name.to_s }
+          names = path_entities(path).select { |ent| ent.respond_to?(:name) }.map { |ent| ent.name.to_s }
           panel = lumen_ceiling?(ceiling) ? Products::Fabric::LumenCeiling::GROUP_PANEL : Products::Fabric::Ceiling::GROUP_PANEL
           return true if names.include?(panel)
           face.normal.z.to_f.abs > 0.55
@@ -1190,7 +1218,7 @@ module ISOframe
         end
 
         def ceiling_upright_side(upright, face, path, lumen_upright = false)
-          names = Array(path).select { |ent| ent.respond_to?(:name) }.map { |ent| ent.name.to_s }
+          names = path_entities(path).select { |ent| ent.respond_to?(:name) }.map { |ent| ent.name.to_s }
           rear_name = lumen_upright ? Products::Lumen::Constants::GROUP_GRAPHIC_REAR : Products::Fabric::Constants::GROUP_GRAPHIC_REAR
           return :rear if names.include?(rear_name)
           return :front unless face && upright
@@ -1216,15 +1244,24 @@ module ISOframe
         def paint_ceiling_inside!(ceiling, path)
           group_name = lumen_ceiling?(ceiling) ? Products::Fabric::LumenCeiling::GROUP_PANEL : Products::Fabric::Ceiling::GROUP_PANEL
           group = ceiling.definition.entities.grep(Sketchup::Group).find { |g| g.valid? && g.name.to_s == group_name }
-          return false unless group
+          unless group
+            UI.messagebox('Artwork: the inside of the ceiling module could not be painted.')
+            return false
+          end
           faces = group.entities.grep(Sketchup::Face).select { |face| face.valid? && face.normal.z.to_f < -0.45 }
           if faces.empty?
             faces = group.entities.grep(Sketchup::Face).select { |face| face.valid? && face.normal.z.to_f.abs > 0.45 }
             faces = [faces.min_by { |face| face_points(face).map(&:z).min }] if faces.any?
           end
-          return false if faces.empty?
+          if faces.empty?
+            UI.messagebox('Artwork: the inside of the ceiling module could not be painted.')
+            return false
+          end
           mat = ceiling.model.materials.add(material_name([ceiling], :rear))
-          return false unless attach_texture!(mat, path)
+          unless attach_texture!(mat, path)
+            UI.messagebox("SketchUp could not load that image:\n#{path}")
+            return false
+          end
           faces.each do |face|
             remember_plain!(face, ceiling)
             paint_flat_face!(face, mat)
@@ -1280,11 +1317,19 @@ module ISOframe
           return if [bl, br, tl].uniq { |sample| sample[:point] }.size < 3
           uv = lambda { |sample| Geom::Point3d.new(sample[:u] * tw, sample[:v] * th, 1) }
           face.material = material
+          face.back_material = material
           face.position_material(
             material,
             [bl[:point], uv.call(bl), br[:point], uv.call(br), tl[:point], uv.call(tl)],
             true
           )
+          if face.respond_to?(:position_material)
+            face.position_material(
+              material,
+              [bl[:point], uv.call(bl), br[:point], uv.call(br), tl[:point], uv.call(tl)],
+              false
+            )
+          end
         rescue StandardError
           nil
         end
@@ -1371,8 +1416,9 @@ module ISOframe
             ph.count.times do |i|
               path = ph.path_at(i)
               next unless path
-              face = path.reverse.find { |ent| ent.is_a?(Sketchup::Face) }
-              wall = SheetArtwork.artwork_host(path)
+              ents = SheetArtwork.path_entities(path)
+              face = ents.reverse.find { |ent| ent.is_a?(Sketchup::Face) }
+              wall = SheetArtwork.artwork_host(ents)
               return { wall: wall, face: face, path: path } if wall
             end
             nil

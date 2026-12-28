@@ -195,6 +195,10 @@ module ISOframe
           Counter.run_artwork_side!('left')
         end
 
+        def run_counter_artwork_clear!
+          Counter.clear_artwork!
+        end
+
         def run_counter_variant!(size, variant)
           Counter.run_variant!(size, variant)
         end

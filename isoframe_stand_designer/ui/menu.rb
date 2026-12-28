@@ -129,6 +129,7 @@ module ISOframe
         top.add_item('Apply artwork to the front') { Products::Fabric.run_counter_artwork_front! }
         top.add_item('Apply artwork to the right-hand side') { Products::Fabric.run_counter_artwork_right! }
         top.add_item('Apply artwork to the left-hand side') { Products::Fabric.run_counter_artwork_left! }
+        top.add_item('Delete artwork') { Products::Fabric.run_counter_artwork_clear! }
       end
 
       def install_ripple_submenu!(menu)

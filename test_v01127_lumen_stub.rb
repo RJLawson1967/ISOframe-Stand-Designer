@@ -4176,12 +4176,14 @@ def ripple_end_gap_mm(angle)
   sheet = RP.link_sheet_plan(angle)
   centre = RP.link_plan(angle)
   shift = RP.sheet_shift_y_mm.mm
+  t0 = Geom::Vector3d.new(1, 0, 0)
+  t1 = ISOframe::StandDesigner::Geometry.rotate_xy(t0, angle.to_f)
   [
-    [centre[0], centre[1], centre[0], sheet[0]],
-    [centre[-2], centre[-1], centre[-1], sheet[-1]]
-  ].map do |a, b, at, got|
-    tx = b.x - a.x
-    ty = b.y - a.y
+    [t0, centre[0], sheet[0]],
+    [t1, centre[-1], sheet[-1]]
+  ].map do |tangent, at, got|
+    tx = tangent.x
+    ty = tangent.y
     len = Math.hypot(tx, ty)
     len = 1.0 if len < 1e-9
     nx = -ty / len
@@ -4925,8 +4927,8 @@ check(html_panel.include?('fabric-wall-icon') && html_panel.include?('fw-frame')
 check(html_panel.include?('Instructions') && html_panel.include?('isoOpenInstructions') &&
       html_panel.include?('.hint { display: none; }'),
       'help text opens from Instructions and does not stay on the panel')
-check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.243'"),
-      'version is 0.1.243')
+check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.244'"),
+      'version is 0.1.244')
 check(CL::WALL_CLEAR_MM == 18.5 && LCEL::WALL_CLEAR_MM == 18.5,
       'both ceiling modules sit 18.5 mm away from the fabric wall')
 check(LCEL::FRAME_MM == 37.0, 'the Lumen ceiling frame is 37 mm square')
