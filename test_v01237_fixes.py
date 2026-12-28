@@ -37,9 +37,9 @@ const = (BASE / "products/fabric/constants.rb").read_text()
 lumen = (BASE / "products/lumen/geometry.rb").read_text()
 chains = (BASE / "products/lumen/chains.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.247'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0247" in dialog, "dialog key keeps v0201")
-check('version = "0.1.247"' in pack, "the zip is version 0.1.243")
+check("EXTENSION_VERSION = '0.1.248'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0248" in dialog, "dialog key keeps v0201")
+check('version = "0.1.248"' in pack, "the zip is version 0.1.243")
 
 check("Left-hand storage room" in html and "run_fabric_left_storage_room" in html,
       "the Fabric panel places a left-hand storage room")

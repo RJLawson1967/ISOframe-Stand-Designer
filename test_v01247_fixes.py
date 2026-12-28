@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.247 rectangular counter seam, storage room join and artwork, ceiling click."""
+"""v0.1.248 rectangular counter seam, storage room join and artwork, ceiling click."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -29,9 +29,9 @@ kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 geometry = (BASE / "geometry.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.247'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0247" in dialog, "dialog key keeps v0201")
-check('version = "0.1.247"' in pack, "the zip is version 0.1.247")
+check("EXTENSION_VERSION = '0.1.248'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0248" in dialog, "dialog key keeps v0201")
+check('version = "0.1.248"' in pack, "the zip is version 0.1.248")
 
 check("require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')" in main,
       "main.rb still loads the UV artwork bridge")

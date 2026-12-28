@@ -32,13 +32,13 @@ kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 main = (BASE / "main.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.247'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0247" in dialog, "dialog key keeps v0201")
-check('version = "0.1.247"' in pack, "the zip is version 0.1.244")
+check("EXTENSION_VERSION = '0.1.248'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0248" in dialog, "dialog key keeps v0201")
+check('version = "0.1.248"' in pack, "the zip is version 0.1.244")
 
 check("bay = WIDTH_MM.mm" in ripple and "flat_segs" not in ripple,
       "FlexiLink path has no 18.5 mm end flats")
-check("v245" in ripple, "a new FlexiLink sheet is not a cached older sheet")
+check("v248" in ripple, "a new FlexiLink sheet is not a cached older sheet")
 check("flat_segs = 4" in geometry and "HALF_POST_MM" in geometry,
       "the Wave module bend itself is unchanged")
 check("restore_link_art!(link)" in ripple, "FlexiLink artwork stays on the flexed sheet")
