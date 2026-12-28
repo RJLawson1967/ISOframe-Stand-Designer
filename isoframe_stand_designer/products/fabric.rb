@@ -253,6 +253,10 @@ module ISOframe
           ScreenHolders.start!('postmount')
         end
 
+        def run_shelf!
+          Shelf.start!
+        end
+
         # Select a Fabric wall → toggle rear graphic (add if absent, remove if present).
         def run_rear_graphic!
           return unless License.require_active!

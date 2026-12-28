@@ -79,7 +79,7 @@ module ISOframe
       def build_dialog
         dlg = UI::HtmlDialog.new(
           dialog_title: 'ISOframe Stand Designer',
-          preferences_key: 'ISOframeStandDesignerDialog_v0201_v0233',
+          preferences_key: 'ISOframeStandDesignerDialog_v0201_v0234',
           scrollable: true,
           resizable: true,
           width: 248,
@@ -188,6 +188,7 @@ module ISOframe
         bind.call('run_fabric_screen_double') { Products::Fabric.run_screen_double! }
         bind.call('run_fabric_screen_single') { Products::Fabric.run_screen_single! }
         bind.call('run_fabric_screen_post') { Products::Fabric.run_screen_post! }
+        bind.call('run_fabric_shelf') { Products::Fabric.run_shelf! }
         bind.call('run_model_select_all') { Dialog.select_model_all! }
         bind.call('run_parts_list') { Parts.show! }
         bind.call('run_publish') { Parts::Publish.run! }

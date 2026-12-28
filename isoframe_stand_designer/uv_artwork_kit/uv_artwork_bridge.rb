@@ -564,6 +564,7 @@ module ISOframe::StandDesigner
       fail_with('No Graphic wrap group on that counter. The case and hardware stay plain.') if rows.empty?
       mat = uv_material(piece.model, path)
       rail = ripple_wrap_rail(rows)
+      rail = ripple_wrap_from_rear!(rail, piece)
       fail_with('No Graphic wrap group on that counter. The case and hardware stay plain.') if rail.nil? || rail.size < 2
       total = 0.0
       rail.each_cons(2) { |a, b| total += Math.hypot(b.x - a.x, b.y - a.y) }
@@ -680,6 +681,46 @@ module ISOframe::StandDesigner
           grew = true
         end
       end
+      rail
+    end
+
+    # The wrap paint stays the continuous picture. Only the seam moves,
+    # from the right-hand side to the centre of the rear.
+    def ripple_wrap_from_rear!(rail, piece)
+      return rail if rail.nil? || rail.size < 3 || piece.nil?
+      looped = rail.dup
+      looped.pop if looped.first.distance(looped.last) <= 1.5.mm
+      return rail if looped.size < 3
+      inv = piece.transformation.inverse
+      locals = looped.map { |point| point.transform(inv) }
+      xs = locals.map { |point| point.x.to_f }
+      cx = (xs.min + xs.max) * 0.5
+      best = nil
+      looped.each_index do |i|
+        a = locals[i]
+        b = locals[(i + 1) % locals.size]
+        ax = a.x.to_f
+        bx = b.x.to_f
+        next if (ax - cx) * (bx - cx) > 0.0 && (ax - cx).abs > 0.2.mm && (bx - cx).abs > 0.2.mm
+        t = (bx - ax).abs < 1.0e-9 ? 0.0 : (cx - ax) / (bx - ax)
+        next if t < -0.01 || t > 1.01
+        y = a.y.to_f + t * (b.y.to_f - a.y.to_f)
+        z = a.z.to_f + t * (b.z.to_f - a.z.to_f)
+        world = Geom::Point3d.new(cx, y, z).transform(piece.transformation)
+        best = [y, i, t, world] if best.nil? || y > best[0]
+      end
+      return rail unless best
+      _y, index, t, world = best
+      started = if t <= 0.01
+                  looped.rotate(index)
+                elsif t >= 0.99
+                  looped.rotate((index + 1) % looped.size)
+                else
+                  opened = looped.rotate(index)
+                  [world] + opened
+                end
+      started + [started.first]
+    rescue StandardError
       rail
     end
 
