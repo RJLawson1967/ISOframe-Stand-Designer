@@ -739,6 +739,10 @@ module ISOframe
           paint_sheet!(defn)
           orient_sheet_faces!(defn, angle)
           Geometry.soften_definition_edges!(defn) if Geometry.respond_to?(:soften_definition_edges!)
+          # Soften smooths the thin sheet into its edge faces, and that shading
+          # reads darker than the flat module graphic. Keep the edges soft, and
+          # light the FlexiLink face the same way as the module panel.
+          lighten_sheet!(defn)
           defn
         end
 
@@ -767,10 +771,27 @@ module ISOframe
           return unless mat
           defn.entities.grep(Sketchup::Group).each do |group|
             next unless group.valid? && group.name.to_s == GRAPHIC_GROUP
+            group.material = mat if group.respond_to?(:material=)
             group.entities.grep(Sketchup::Face).each do |face|
               next unless face.valid?
               face.material = mat
               face.back_material = mat
+            end
+          end
+        rescue StandardError
+          nil
+        end
+
+        # Same white material as the Ripple module graphic, on the side the
+        # viewer sees. Flat shading keeps that face as light as the module.
+        def lighten_sheet!(defn)
+          paint_sheet!(defn)
+          return unless defn
+          defn.entities.grep(Sketchup::Group).each do |group|
+            next unless group.valid? && group.name.to_s == GRAPHIC_GROUP
+            group.entities.grep(Sketchup::Edge).each do |edge|
+              next unless edge && edge.valid?
+              edge.smooth = false if edge.respond_to?(:smooth=)
             end
           end
         rescue StandardError
