@@ -34,9 +34,9 @@ kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 main = (BASE / "main.rb").read_text()
 fabric = html.split('id="panel-fabric"')[1].split('id="panel-lumen"')[0]
 
-check("EXTENSION_VERSION = '0.1.248'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0248" in dialog, "dialog key keeps v0201")
-check('version = "0.1.248"' in pack, "the zip is version 0.1.243")
+check("EXTENSION_VERSION = '0.1.249'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0249" in dialog, "dialog key keeps v0201")
+check('version = "0.1.249"' in pack, "the zip is version 0.1.243")
 
 check("select_tool(PlaceExtensionTool.new)" in starter, "after the starter the tool switches to Place Extension")
 check("draw_points([@ip.position], 8, 2, 'blue')" in starter, "Place starter still uses the blue dot")

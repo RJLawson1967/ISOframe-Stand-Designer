@@ -29,9 +29,9 @@ kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 geometry = (BASE / "geometry.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.248'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0248" in dialog, "dialog key keeps v0201")
-check('version = "0.1.248"' in pack, "the zip is version 0.1.248")
+check("EXTENSION_VERSION = '0.1.249'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0249" in dialog, "dialog key keeps v0201")
+check('version = "0.1.249"' in pack, "the zip is version 0.1.248")
 
 check("require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')" in main,
       "main.rb still loads the UV artwork bridge")
@@ -50,8 +50,10 @@ check("nxt = (insert_at + 1) % rail.size" in join and "[rear] + opened" in join,
 check("CounterArtworkJoin.rectangular?(counter_inst)" in join,
       "the wrap wrapper only recentres a rectangular counter")
 
-check("front_graphic" in storage and "rh_wall_axes_for_graphic(along, front_graphic)" in storage,
-      "the storage room door graphic faces the stand front")
+check("rh_wall_axes_for_graphic(outward, graphic)" in storage and "door continues straight" in storage,
+      "the storage room door continues straight from the return, as in v0.1.245")
+check("turn_deg" not in storage and "opposite_return_side" not in storage,
+      "the v0.1.248 90-degree door reseat is not applied")
 check("def viewer_end_geometry" in storage and "def door_is_viewer_right?" in storage,
       "storage joins use viewer left and viewer right")
 check("return :left unless end_joined?(room, :left)" in storage,

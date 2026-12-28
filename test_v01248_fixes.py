@@ -26,9 +26,9 @@ kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 geometry = (BASE / "geometry.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.248'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0248" in dialog, "dialog key keeps v0201")
-check('version = "0.1.248"' in pack, "the zip is version 0.1.248")
+check("EXTENSION_VERSION = '0.1.249'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0249" in dialog, "dialog key keeps v0201")
+check('version = "0.1.249"' in pack, "the zip is version 0.1.248")
 
 check("require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')" in main,
       "main.rb still loads the UV artwork bridge")
@@ -60,10 +60,10 @@ check("link_sheet_plan(angle)" in ripple and "18.5 mm end strips" in ripple,
 check("restore_link_art!(link)" in ripple, "artwork stays on the FlexiLink after a flex")
 check("SHEET_UP_MM = 64.4 - 33.2" in ripple, "the FlexiLink plane and lift stay")
 
-check("turn_deg = kind.to_s == LeftReturn::KIND_RIGHT ? -90.0 : 90.0" in storage,
-      "the left-hand door turns clockwise and the right-hand door turns anticlockwise")
-check("opposite_return_side" in storage and "front_graphic" in storage,
-      "the door meets the opposite side of the return and faces the stand front")
+check("rh_wall_axes_for_graphic(outward, graphic)" in storage and "door continues straight" in storage,
+      "the storage room door continues straight from the return, as in v0.1.245")
+check("turn_deg" not in storage and "opposite_return_side" not in storage,
+      "the v0.1.248 90-degree door reseat is not applied")
 check("return :left unless end_joined?(room, :left)" in storage,
       "storage joins still run left to right")
 check("door_u = [u0, u1] if piece[:role] == :door" in (BASE / "products/sheet_artwork.rb").read_text(),
