@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.237 left-hand and right-hand storage rooms from a return and a door."""
+"""v0.1.238 left-hand and right-hand storage rooms from a return and a door."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -37,9 +37,9 @@ const = (BASE / "products/fabric/constants.rb").read_text()
 lumen = (BASE / "products/lumen/geometry.rb").read_text()
 chains = (BASE / "products/lumen/chains.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.237'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0237" in dialog, "dialog key keeps v0201")
-check('version = "0.1.237"' in pack, "the zip is version 0.1.237")
+check("EXTENSION_VERSION = '0.1.238'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0238" in dialog, "dialog key keeps v0201")
+check('version = "0.1.238"' in pack, "the zip is version 0.1.238")
 
 check("Left-hand storage room" in html and "run_fabric_left_storage_room" in html,
       "the Fabric panel places a left-hand storage room")
@@ -73,8 +73,8 @@ check("::ISOframe::StandDesigner::Constants::KEY_RANGE" in shelf,
       "placing a shelf still writes the plugin range key")
 check("def beam_length_mm" in shelf and "width.to_f - Constants::POST_MM" in shelf,
       "beam length stays the bay width minus 37 mm")
-check("def lighten_sheet!" in ripple and "restore_link_art!(link)" in ripple,
-      "FlexiLink brightness and artwork after a flex stay")
+check("def match_module_sheet!" in ripple and "restore_link_art!(link)" in ripple,
+      "FlexiLink artwork after a flex stays")
 check("def repeated_picture?" in rotate, "rotate still rebuilds one picture")
 check("def reapply_join_artwork!" in lumen and "reapply_join_artwork!" in chains,
       "Lumen artwork after a join change stays")

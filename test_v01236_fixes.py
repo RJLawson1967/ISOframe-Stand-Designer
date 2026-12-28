@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.237 FlexiLink brightness, one-picture rotate, shelf place and beam length."""
+"""v0.1.238 FlexiLink brightness, one-picture rotate, shelf place and beam length."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -28,9 +28,9 @@ main = (BASE / "main.rb").read_text()
 geometry = (BASE / "products/lumen/geometry.rb").read_text()
 chains = (BASE / "products/lumen/chains.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.237'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0237" in dialog, "dialog key keeps v0201")
-check('version = "0.1.237"' in pack, "the zip is version 0.1.237")
+check("EXTENSION_VERSION = '0.1.238'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0238" in dialog, "dialog key keeps v0201")
+check('version = "0.1.238"' in pack, "the zip is version 0.1.238")
 
 check("::ISOframe::StandDesigner::Constants::KEY_RANGE" in shelf,
       "placing a shelf writes the plugin range key")
@@ -40,10 +40,12 @@ check("def beam_length_mm" in shelf and "width.to_f - Constants::POST_MM" in she
       "beam length is the bay width minus 37 mm")
 check("def beam_shift_mm" in shelf, "beams stay centred on the bay")
 
-check("def lighten_sheet!" in ripple and "lighten_sheet!(defn)" in ripple,
-      "FlexiLink sheets are lit like the module graphic")
-check("ISOframe Ripple Module Graphic" in ripple.split("def paint_sheet!")[1].split("def lighten_sheet!")[0],
+check("def match_module_sheet!" in ripple and "match_module_sheet!(defn)" in ripple,
+      "FlexiLink sheets use the rigid module material and soften")
+check("ISOframe Ripple Module Graphic" in ripple.split("def paint_sheet!")[1].split("def match_module_sheet!")[0],
       "FlexiLink paint uses the module graphic material")
+check("edge.smooth = false" not in ripple.split("def match_module_sheet!")[1].split("def resize_link!")[0],
+      "FlexiLink edges are not left unsmoothed")
 check("def restore_link_art!" in ripple and "restore_link_art!(link)" in ripple,
       "FlexiLink artwork is still restored after a flex")
 

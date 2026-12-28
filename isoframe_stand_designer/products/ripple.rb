@@ -738,11 +738,9 @@ module ISOframe
           )
           paint_sheet!(defn)
           orient_sheet_faces!(defn, angle)
-          Geometry.soften_definition_edges!(defn) if Geometry.respond_to?(:soften_definition_edges!)
-          # Soften smooths the thin sheet into its edge faces, and that shading
-          # reads darker than the flat module graphic. Keep the edges soft, and
-          # light the FlexiLink face the same way as the module panel.
-          lighten_sheet!(defn)
+          # Same white material and the same soft, smooth, hidden edges as a
+          # rigid Ripple module graphic. The earlier unsmoothed face read lighter.
+          match_module_sheet!(defn)
           defn
         end
 
@@ -782,18 +780,13 @@ module ISOframe
           nil
         end
 
-        # Same white material as the Ripple module graphic, on the side the
-        # viewer sees. Flat shading keeps that face as light as the module.
-        def lighten_sheet!(defn)
+        # Same material and the same edge soften as a rigid Ripple module.
+        # whiten_graphic! paints that module with this material, then
+        # Geometry.soften_placed! softens, smooths, and hides every edge.
+        def match_module_sheet!(defn)
           paint_sheet!(defn)
           return unless defn
-          defn.entities.grep(Sketchup::Group).each do |group|
-            next unless group.valid? && group.name.to_s == GRAPHIC_GROUP
-            group.entities.grep(Sketchup::Edge).each do |edge|
-              next unless edge && edge.valid?
-              edge.smooth = false if edge.respond_to?(:smooth=)
-            end
-          end
+          Geometry.soften_placed!(defn) if Geometry.respond_to?(:soften_placed!)
         rescue StandardError
           nil
         end
@@ -1196,7 +1189,7 @@ module ISOframe
         end
 
         def link_definition_name(height_mm, angle)
-          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v232"
+          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v238"
         end
 
         def tag!(inst, kind, height_mm, width_mm)
@@ -2761,6 +2754,7 @@ module ISOframe
           nested = copy.entities.add_instance(src, Geom::Transformation.new)
           nested.explode if nested
           link.definition = copy
+          match_module_sheet!(copy)
           copy
         rescue StandardError
           unique_instance!(link)
