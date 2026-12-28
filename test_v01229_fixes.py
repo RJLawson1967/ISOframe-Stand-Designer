@@ -33,9 +33,9 @@ kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 tables = (BASE / "tables.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.238'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0238" in dialog, "dialog key keeps v0201")
-check('version = "0.1.238"' in pack, "the zip is version 0.1.232")
+check("EXTENSION_VERSION = '0.1.239'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0239" in dialog, "dialog key keeps v0201")
+check('version = "0.1.239"' in pack, "the zip is version 0.1.232")
 
 check("geometric_uv_samples" in rotate, "Rotate artwork can turn a face when the placed UVs cannot be read")
 check("side_material" in rotate and "inherited_material" in rotate, "Rotate artwork sees artwork that Place artwork applied")

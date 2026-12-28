@@ -191,12 +191,23 @@ module ISOframe
               end
             end
             earlier, later = Place.order_for_join(@wall_a, @wall_b)
+            earlier_end = earlier.entityID == @wall_a.entityID ? @end_a : @end_b
             later_end = later.entityID == @wall_b.entityID ? @end_b : @end_a
             later_end = :left if later_end.nil?
             @wall_a = earlier
             @wall_b = later
-            @end_a = :right
+            # A storage room keeps the free end that was clicked. A fabric wall
+            # still joins on the earlier wall's right end.
+            if defined?(StorageRoom) && StorageRoom.room?(@wall_a)
+              @end_a = earlier_end.nil? ? :right : earlier_end
+            else
+              @end_a = :right
+            end
             @end_b = later_end
+            if defined?(StorageRoom) && StorageRoom.room?(@wall_b)
+              tip = Fabric::Geometry.join_frame_at_end(@wall_a, @end_a)[:tip]
+              @end_b = StorageRoom.nearest_join_end(@wall_b, tip) if tip
+            end
             model.start_operation("Fabric Join #{type_label}", true)
             begin
               join = Fabric::Geometry.join_walls_at_type!(
@@ -283,7 +294,9 @@ module ISOframe
 
           def fabric_wall?(ent)
             return false unless ent && ent.valid? && ent.is_a?(Sketchup::ComponentInstance)
+            return true if defined?(StorageRoom) && StorageRoom.room?(ent)
             if defined?(UniversalDoor) && UniversalDoor.door?(ent)
+              return false if defined?(StorageRoom) && StorageRoom.parent_of(ent)
               return @join_type != Fabric::Constants::JOIN_TYPE_FABRIC_EXTERNAL
             end
             Attributes.get(ent, ::ISOframe::StandDesigner::Constants::KEY_TYPE).to_s ==
@@ -298,6 +311,11 @@ module ISOframe
               path = ph.path_at(i)
               next unless path
               path.reverse_each do |ent|
+                host = defined?(StorageRoom) ? StorageRoom.parent_of(ent) : nil
+                if host
+                  best = host
+                  break
+                end
                 if fabric_wall?(ent)
                   best = ent
                   break

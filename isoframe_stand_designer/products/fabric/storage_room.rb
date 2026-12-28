@@ -15,8 +15,10 @@ module ISOframe
           C = Products::Fabric::Constants
 
           KEY_ROOM = 'fabric_storage_room'
+          KEY_HOST = 'fabric_storage_host'
           KEY_DOOR_PID = 'fabric_storage_door_pid'
           KEY_RETURN_PID = 'fabric_storage_return_pid'
+          KEY_PARENT_PID = 'fabric_storage_parent_pid'
 
           def start!(kind = LeftReturn::KIND_LEFT)
             return false unless License.require_active!
@@ -61,10 +63,140 @@ module ISOframe
             raise 'Could not place the storage room door.' unless door && door.valid?
             Attributes.set(ret, KEY_ROOM, kind)
             Attributes.set(door, KEY_ROOM, kind)
-            Attributes.set(ret, KEY_DOOR_PID, pid_of(door))
-            Attributes.set(door, KEY_RETURN_PID, pid_of(ret))
             attach_door!(ret, door)
-            ret
+            group!(model, ret, door, kind)
+          end
+
+          def room?(ent)
+            return false unless ent && ent.valid? && ent.is_a?(Sketchup::ComponentInstance)
+            Attributes.get(ent, KEY_HOST).to_s == '1'
+          rescue StandardError
+            false
+          end
+
+          def rooms_in_selection(model = Sketchup.active_model)
+            out = []
+            return out unless model
+            model.selection.each do |ent|
+              host = room?(ent) ? ent : parent_of(ent)
+              out << host if host && host.valid? && !out.include?(host)
+            end
+            out
+          rescue StandardError
+            []
+          end
+
+          def group!(model, ret, door, kind)
+            seq = Place.next_seq(model)
+            defn = model.definitions.add("#{room_name(kind)} #{seq}")
+            # Parent stays at identity so the nested return keeps the same
+            # world transform the return tools already use.
+            parent = model.active_entities.add_instance(defn, Geom::Transformation.new)
+            parent.name = room_name(kind)
+            nested_ret = defn.entities.add_instance(ret.definition, ret.transformation)
+            nested_ret.name = ret.name
+            copy_attrs!(ret, nested_ret)
+            nested_door = defn.entities.add_instance(door.definition, door.transformation)
+            nested_door.name = door.name
+            copy_attrs!(door, nested_door)
+            Attributes.set(parent, KEY_HOST, '1')
+            Attributes.set(parent, KEY_ROOM, kind)
+            Attributes.set(parent, ::ISOframe::StandDesigner::Constants::KEY_HEIGHT, LeftReturn.height_key(ret).to_s)
+            Attributes.set(parent, Place::KEY_SEQ, seq)
+            Attributes.set(nested_ret, KEY_PARENT_PID, pid_of(parent))
+            Attributes.set(nested_door, KEY_PARENT_PID, pid_of(parent))
+            Attributes.set(parent, KEY_RETURN_PID, pid_of(nested_ret))
+            Attributes.set(parent, KEY_DOOR_PID, pid_of(nested_door))
+            Attributes.set(nested_ret, KEY_DOOR_PID, pid_of(nested_door))
+            Attributes.set(nested_door, KEY_RETURN_PID, pid_of(nested_ret))
+            ret.erase! if ret.valid?
+            door.erase! if door.valid?
+            parent
+          end
+
+          def copy_attrs!(src, dest)
+            return unless src && dest && src.attribute_dictionaries
+            src.attribute_dictionaries.each do |dict|
+              dict.each { |key, value| dest.set_attribute(dict.name, key, value) }
+            end
+          rescue StandardError
+            nil
+          end
+
+          def nested_return(room)
+            find_nested(room, KEY_RETURN_PID) || find_nested_flag(room, :return)
+          end
+
+          def nested_door(room)
+            find_nested(room, KEY_DOOR_PID) || find_nested_flag(room, :door)
+          end
+
+          def find_nested(room, key)
+            return nil unless room?(room)
+            pid = Attributes.get(room, key).to_s
+            return nil if pid.empty?
+            room.definition.entities.grep(Sketchup::ComponentInstance).find do |ent|
+              ent.valid? && pid_of(ent) == pid
+            end
+          rescue StandardError
+            nil
+          end
+
+          def find_nested_flag(room, kind)
+            return nil unless room?(room)
+            room.definition.entities.grep(Sketchup::ComponentInstance).find do |ent|
+              next false unless ent.valid?
+              kind == :door ? UniversalDoor.door?(ent) : LeftReturn.return_module?(ent)
+            end
+          rescue StandardError
+            nil
+          end
+
+          def parent_of(ent)
+            return ent if room?(ent)
+            return nil unless ent && ent.valid?
+            pid = Attributes.get(ent, KEY_PARENT_PID).to_s
+            return nil if pid.empty?
+            ent.model.active_entities.grep(Sketchup::ComponentInstance).find do |host|
+              host.valid? && room?(host) && pid_of(host) == pid
+            end
+          rescue StandardError
+            nil
+          end
+
+          def prompt_selected!(room)
+            ret = nested_return(room)
+            door = nested_door(room)
+            return false unless ret && ret.valid?
+            size = LeftReturn.prompt_size!(
+              LeftReturn.kind_of(ret),
+              LeftReturn.height_key(ret),
+              LeftReturn.front_width_mm(ret),
+              LeftReturn.return_width_mm(ret),
+              LeftReturn.right_return_width_mm(ret)
+            )
+            return false unless size
+            LeftReturn.apply_size!(ret, size[0], size[1], size[2], size[3])
+            prompt_window!(door) if door && door.valid?
+            room.model.selection.clear
+            room.model.selection.add(room) if room.valid?
+            true
+          end
+
+          def prompt_window!(door)
+            return false unless door && door.valid? && UniversalDoor.door?(door)
+            window_now = UniversalDoor.porthole?(door) ? 'Window' : 'No window'
+            input = UI.inputbox(
+              ['Window'],
+              [window_now],
+              ['No window|Window'],
+              room_name(Attributes.get(door, KEY_ROOM))
+            )
+            return false unless input
+            window = input[0].to_s.strip.casecmp('Window').zero?
+            Attributes.set(door, UniversalDoor::KEY_PORTHOLE, window ? '1' : '0')
+            UniversalDoor.rebuild_instance!(door, Geometry.wall_height_key(door))
+            true
           end
 
           # Keep the door on the free end of the short return after a size change.
@@ -95,7 +227,9 @@ module ISOframe
             origin = Geometry.origin_for_straight_opposite_face(
               tip, xb, UniversalDoor::WIDTH_MM.mm, outward, :right
             )
-            door.transformation = Geom::Transformation.new(xb, yb, zb, origin)
+            world = Geom::Transformation.new(xb, yb, zb, origin)
+            parent = parent_of(door) || parent_of(ret)
+            door.transformation = parent ? parent.transformation.inverse * world : world
             Constraints.mark_floor_slide!(door)
             Constraints.snap_floor_sitting_to_floor!(door)
             door
@@ -125,12 +259,118 @@ module ISOframe
 
           def door_for(ret)
             pid = Attributes.get(ret, KEY_DOOR_PID).to_s
+            host = parent_of(ret)
+            pool = if host
+                     host.definition.entities.grep(Sketchup::ComponentInstance)
+                   else
+                     ret.model.active_entities.grep(Sketchup::ComponentInstance)
+                   end
             return nil if pid.empty?
-            ret.model.active_entities.grep(Sketchup::ComponentInstance).find do |ent|
-              ent.valid? && pid_of(ent) == pid
-            end
+            pool.find { |ent| ent.valid? && pid_of(ent) == pid }
           rescue StandardError
             nil
+          end
+
+          def bake_parent!(room)
+            return unless room?(room)
+            room.definition.entities.grep(Sketchup::ComponentInstance).each do |child|
+              next unless child && child.valid?
+              child.transformation = room.transformation * child.transformation
+            end
+            room.transformation = Geom::Transformation.new
+            room
+          end
+
+          # :right is the free end of the door. :left is the free end of the front.
+          def join_frame(room, end_sym)
+            bake_parent!(room)
+            end_sym = end_sym.to_sym == :left ? :left : :right
+            tip, outward, graphic = end_sym == :left ? front_free_end(room) : door_free_end(room)
+            return nil unless tip && outward && graphic
+            xa = Geom::Vector3d.new(-outward.x, -outward.y, 0)
+            {
+              tip: tip,
+              z: tip.z,
+              xa: xa,
+              ya: graphic,
+              outward: outward,
+              into_a: Geom::Vector3d.new(-outward.x, -outward.y, 0),
+              end_a: end_sym
+            }
+          end
+
+          def nearest_join_end(room, point)
+            bake_parent!(room)
+            door_tip = door_free_end(room)[0]
+            front_tip = front_free_end(room)[0]
+            return :right unless door_tip && front_tip && point
+            door_tip.distance(point) <= front_tip.distance(point) ? :right : :left
+          rescue StandardError
+            :right
+          end
+
+          def door_free_end(room)
+            door = nested_door(room)
+            ret = nested_return(room)
+            return [nil, nil, nil] unless door && ret
+            run = short_run(LeftReturn.kind_of(ret))
+            attach_tip = free_end(ret, run)[0]
+            width = UniversalDoor::WIDTH_MM
+            tip0 = Geometry.world_point_on_wall(door, 0.0)
+            tip1 = Geometry.world_point_on_wall(door, width)
+            free = tip0.distance(attach_tip) <= tip1.distance(attach_tip) ? tip1 : tip0
+            other = free.equal?(tip1) || free.distance(tip1) < 0.1.mm ? tip0 : tip1
+            outward = Geom::Vector3d.new(free.x - other.x, free.y - other.y, 0)
+            outward.length = 1.0
+            graphic = door.transformation.yaxis
+            graphic.length = 1.0
+            z = Floorspace.module_base_z(room.model)
+            [Geom::Point3d.new(free.x, free.y, z), outward, graphic]
+          rescue StandardError
+            [nil, nil, nil]
+          end
+
+          def front_free_end(room)
+            ret = nested_return(room)
+            return [nil, nil, nil] unless ret
+            kind = LeftReturn.kind_of(ret)
+            end_sym = kind == LeftReturn::KIND_RIGHT ? :left : :right
+            frame = Geometry.join_frame_at_end(ret, end_sym)
+            [frame[:tip], frame[:outward], frame[:ya]]
+          rescue StandardError
+            [nil, nil, nil]
+          end
+
+          def pose_for_join!(room, static_frame, join_type, end_sym)
+            bake_parent!(room)
+            end_sym = end_sym.to_sym == :left ? :left : :right
+            tip, outward, graphic = end_sym == :left ? front_free_end(room) : door_free_end(room)
+            return nil unless tip && outward && graphic && static_frame
+            type = Geometry.normalize_join_type(join_type)
+            along, graphic_target = Geometry.join_type_dirs(static_frame, type)
+            if type == C::JOIN_TYPE_STRAIGHT_180
+              along = static_frame[:outward]
+              graphic_target = static_frame[:ya]
+            end
+            xb, yb, zb = Geometry.rh_wall_axes_for_graphic(along, graphic_target)
+            return nil unless Geometry.right_handed_axes?(xb, yb, zb)
+            target_tip = static_frame[:tip]
+            if type != C::JOIN_TYPE_STRAIGHT_180
+              half = C::HALF_POST_MM.mm
+              target_tip = Geom::Point3d.new(
+                static_frame[:tip].x + static_frame[:outward].x * half + along.x * half,
+                static_frame[:tip].y + static_frame[:outward].y * half + along.y * half,
+                static_frame[:z]
+              )
+            end
+            # Move the whole room so the chosen free end meets the join.
+            # The door stays on the short return because both sit in the room.
+            current = Geom::Transformation.new(outward, graphic, Geom::Vector3d.new(0, 0, 1), tip)
+            wanted = Geom::Transformation.new(xb, yb, zb, target_tip)
+            room.transformation = wanted * current.inverse * room.transformation
+            bake_parent!(room)
+            follow_return!(nested_return(room))
+            target_tip
           end
 
           def pid_of(ent)
@@ -215,7 +455,7 @@ module ISOframe
 
             def schedule_size(inst)
               opener = proc do
-                LeftReturn.prompt_selected!(inst) if inst && inst.valid?
+                StorageRoom.prompt_selected!(inst) if inst && inst.valid?
               end
               if defined?(UI) && UI.respond_to?(:start_timer)
                 UI.start_timer(0.0, false, &opener)

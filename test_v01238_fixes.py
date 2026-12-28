@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.238 shelf beams up 110 mm, FlexiLink tone matched to the rigid module."""
+"""v0.1.239 shelf beams up 110 mm, FlexiLink tone matched to the rigid module."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -28,9 +28,9 @@ kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 main = (BASE / "main.rb").read_text()
 rotate = (BASE / "artwork_rotate.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.238'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0238" in dialog, "dialog key keeps v0201")
-check('version = "0.1.238"' in pack, "the zip is version 0.1.238")
+check("EXTENSION_VERSION = '0.1.239'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0239" in dialog, "dialog key keeps v0201")
+check('version = "0.1.239"' in pack, "the zip is version 0.1.239")
 
 check("BEAM_LIFT_MM = 110.0" in shelf, "both shelf beams move up by 110 mm")
 check("upper_top = BEAM_LIFT_MM.mm" in shelf, "the upper beam top is 110 mm above the shelf underside")
