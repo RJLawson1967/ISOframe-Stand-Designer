@@ -1,11 +1,10 @@
 # frozen_string_literal: true
 # Counter artwork join at the rear centre.
 # Loaded after the UV kit. The kit files stay unchanged.
-# Every Wave freestanding counter, with or without a shelf. The kit starts
-# a closed wrap at the rail vertex nearest the rear, and those drawings
-# often have no vertex on the centre line, so the join lands off to one
-# side. This pass starts the wrap at the rear centre so the picture
-# centres on the front.
+# Closed Wave counter wraps start at the rear centre so the picture
+# centres on the front. Shelf counters have an open wrap at the rear
+# opening; those start at the centre of that opening, including the
+# large circular shelf counter whose opening is not on the +Y axis.
 
 module ISOframe
   module StandDesigner
@@ -28,16 +27,19 @@ module ISOframe
 
       def centre_rear_join!(counter)
         return 0 unless wave_counter?(counter)
-        rows = []
-        collect_wrap_faces(counter, Geom::Transformation.new, rows, 0)
+        rows = wrap_rows(counter)
         return 0 if rows.empty?
         rail = longest_rail(rows)
         return 0 unless rail && rail_length(rail) > 400.mm
-        rail = close_rail(rail)
-        return 0 unless rail
-        rear = rear_centre_point(rail)
-        return 0 unless rear
-        rail = start_at_rear_centre(rail, rear)
+        rail, closed = prepare_rail(rail)
+        return 0 unless rail && rail.size >= 3
+        if closed
+          rear = rear_centre_point(rail)
+          return 0 unless rear
+          rail = start_at_rear_centre(rail, rear)
+        else
+          rail = start_open_at_rear_centre(rail)
+        end
         return 0 unless rail && rail.size >= 3
         area = (rail + [rail.first]).each_cons(2).sum { |a, b| a.x.to_f * b.y.to_f - b.x.to_f * a.y.to_f }
         rail = rail.reverse if area < 0
@@ -83,6 +85,17 @@ module ISOframe
         0
       end
 
+      def wrap_rows(counter)
+        rows = []
+        if defined?(Artwork) && Artwork.respond_to?(:uv_mesh)
+          Artwork.uv_unique(counter) if Artwork.respond_to?(:uv_unique)
+          Artwork.uv_mesh(counter, Geom::Transformation.new, false, rows)
+        else
+          collect_wrap_faces(counter, Geom::Transformation.new, rows, 0)
+        end
+        rows
+      end
+
       def collect_wrap_faces(node, tr, rows, depth)
         return if node.nil? || depth > 16
         ents = if node.is_a?(Sketchup::Group)
@@ -111,6 +124,11 @@ module ISOframe
       end
 
       def longest_rail(rows)
+        if defined?(Artwork) && Artwork.respond_to?(:uv_rails)
+          bands = rows.group_by { |r| [r[4], r[5]].map { |x| (x * 254).round } }
+          rails = bands.values.flat_map { |band| Artwork.uv_rails(band) }
+          return rails.max_by { |r| rail_length(r) }
+        end
         edges = {}
         rows.each do |_, _, ps, _, z, _|
           bot = ps.select { |p| (p.z - z).abs < EPS }
@@ -138,6 +156,16 @@ module ISOframe
           rails << rail
         end
         rails.max_by { |r| rail_length(r) }
+      end
+
+      def prepare_rail(rail)
+        closed = close_rail(rail)
+        return [closed, true] if closed
+        body = rail.dup
+        body.pop if body.size > 1 && point_key(body.first) == point_key(body.last)
+        return [nil, false] if body.size < 3
+        return [nil, false] if body.first.distance(body.last).to_f <= 1.mm
+        [body, false]
       end
 
       def rear_centre_point(rail)
@@ -180,6 +208,19 @@ module ISOframe
         return nil unless insert_at
         opened = rail.rotate(insert_at)
         [rear] + opened
+      end
+
+      # Shelf wraps stop at the two sides of the rear opening. The picture
+      # starts at the centre of that opening so the front stays centred.
+      def start_open_at_rear_centre(rail)
+        a = rail.first
+        b = rail.last
+        rear = Geom::Point3d.new(
+          (a.x.to_f + b.x.to_f) * 0.5,
+          (a.y.to_f + b.y.to_f) * 0.5,
+          (a.z.to_f + b.z.to_f) * 0.5
+        )
+        [rear] + rail
       end
 
       def point_on_segment?(point, a, b)
