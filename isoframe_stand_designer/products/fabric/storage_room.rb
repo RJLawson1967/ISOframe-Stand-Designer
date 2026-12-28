@@ -4,10 +4,10 @@
 # with a right-hand return. The return keeps its own size prompt, so the
 # 900 mm wall and the 400 mm wall can be lengthened after place. The door
 # stays on that free end when the return changes size.
-# The door faces the front of the stand. A left-hand door is turned
-# 90 degrees clockwise from above and attached to the opposite side of
-# the return. A right-hand door is turned 90 degrees anticlockwise and
-# attached to the 400 mm return on the other side of the door.
+# The door continues straight on from that free end, the same way as
+# v0.1.245. The graphic faces the same outside as the short return.
+# It is not turned to face the stand front, and it is not moved onto
+# the opposite side of the return.
 
 module ISOframe
   module StandDesigner
@@ -273,27 +273,12 @@ module ISOframe
             run = short_run(LeftReturn.kind_of(ret))
             tip, outward, graphic = free_end(ret, run)
             raise 'Could not find the free end of the storage room return.' unless tip && outward && graphic
-            kind = LeftReturn.kind_of(ret)
-            # v0.1.247 faced the door to the stand front, but the door met
-            # the return on the wrong side. Left-hand: turn 90 degrees
-            # clockwise from above and attach to the opposite side of the
-            # return. Right-hand: turn 90 degrees anticlockwise and attach
-            # to the 400 mm return on the other side of the door. The
-            # graphic is then faced to the stand front again.
-            turn_deg = kind.to_s == LeftReturn::KIND_RIGHT ? -90.0 : 90.0
-            turned = rotate_plan(graphic, turn_deg)
-            front = LeftReturn.run_transform(ret, LeftReturn::RUN_FRONT)
-            front_graphic = front.yaxis.clone
-            front_graphic.length = 1.0
-            along = Geom::Vector3d.new(-graphic.x, -graphic.y, 0)
-            along.length = 1.0
-            # The turn puts the door on the other side of the return. Face
-            # the stand front, and meet the return on that opposite side.
-            tip = opposite_return_side(tip, outward, turned, kind)
-            xb, yb, zb = Geometry.rh_wall_axes_for_graphic(along, front_graphic)
+            # Same straight butt as a fabric join: the frames meet, and the
+            # door graphic faces the same outside as the short return.
+            xb, yb, zb = Geometry.rh_wall_axes_for_graphic(outward, graphic)
             raise 'Could not attach the storage room door.' unless Geometry.right_handed_axes?(xb, yb, zb)
             origin = Geometry.origin_for_straight_opposite_face(
-              tip, xb, UniversalDoor::WIDTH_MM.mm, along, :right
+              tip, xb, UniversalDoor::WIDTH_MM.mm, outward, :right
             )
             world = Geom::Transformation.new(xb, yb, zb, origin)
             parent = parent_of(door) || parent_of(ret)
@@ -303,28 +288,8 @@ module ISOframe
             door
           end
 
-          # Clockwise is positive when looking from above, with +X right and +Y up.
-          def rotate_plan(vec, degrees)
-            rad = degrees.to_f * Math::PI / 180.0
-            c = Math.cos(rad)
-            s = Math.sin(rad)
-            # Positive degrees turn clockwise when looking from above.
-            Geom::Vector3d.new((vec.x * c) + (vec.y * s), (-vec.x * s) + (vec.y * c), 0)
-          end
-
-          # The free end has two faces. v0.1.247 met the inner face. The
-          # opposite side is one post further out, along the return.
-          def opposite_return_side(tip, outward, _turned, _kind)
-            shift = C::POST_MM.mm
-            Geom::Point3d.new(
-              tip.x + outward.x * shift,
-              tip.y + outward.y * shift,
-              tip.z
-            )
-          end
-
           # The short return runs back from the front. Its free end is the far
-          # end. The door turns there and faces the front of the stand.
+          # end, and the door continues straight on from that end.
           def free_end(ret, run)
             tr = LeftReturn.run_transform(ret, run)
             width = LeftReturn.run_width_mm(ret, run).to_f.mm
@@ -432,10 +397,7 @@ module ISOframe
             ret = nested_return(room)
             return [nil, nil, nil] unless door && ret
             run = short_run(LeftReturn.kind_of(ret))
-            tip, outward, graphic = free_end(ret, run)
-            kind = LeftReturn.kind_of(ret)
-            turn_deg = kind.to_s == LeftReturn::KIND_RIGHT ? -90.0 : 90.0
-            attach_tip = opposite_return_side(tip, outward, rotate_plan(graphic, turn_deg), kind)
+            attach_tip = free_end(ret, run)[0]
             width = UniversalDoor::WIDTH_MM
             tip0 = Geometry.world_point_on_wall(door, 0.0)
             tip1 = Geometry.world_point_on_wall(door, width)
