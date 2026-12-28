@@ -52,10 +52,10 @@ module ISOframe
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
         INSTANCE_DOUBLE = 'ISOframe Ripple Double'
-        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v242'
-        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v242'
-        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v242'
-        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v242'
+        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v245'
+        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v245'
+        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v245'
+        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v245'
         REAR_SHEET_GROUP = 'Ripple Rear Sheet'
         GRAPHIC_GROUP = 'RippleGraphic'
         WRAP_GROUP = 'Graphic wrap'
@@ -827,6 +827,32 @@ module ISOframe
             edge.smooth = false
           end
           Geometry.soften_longitudinal_seams!(group.entities) if Geometry.respond_to?(:soften_longitudinal_seams!)
+          hide_graphic_end_caps!(group)
+        rescue StandardError
+          nil
+        end
+
+        # The 2.2 mm end faces read as dark vertical lines where panels meet.
+        # Hide those thin ends so the print faces meet the way Wave joins do.
+        # FlexiLink stays 800 mm and keeps no 18.5 mm end strips.
+        def hide_graphic_end_caps!(group)
+          return unless group && group.valid?
+          group.entities.grep(Sketchup::Face).each do |face|
+            next unless face && face.valid?
+            next if face.normal.z.abs >= 0.45
+            plan_len = face.edges.map do |edge|
+              next 0.0 unless edge && edge.valid?
+              a = edge.start.position
+              b = edge.end.position
+              Math.hypot(a.x - b.x, a.y - b.y)
+            end.max.to_f
+            next unless plan_len <= 8.mm
+            face.hidden = true if face.respond_to?(:hidden=)
+            face.edges.each do |edge|
+              next unless edge && edge.valid?
+              edge.hidden = true if edge.faces.all? { |other| other.hidden? }
+            end
+          end
         rescue StandardError
           nil
         end
@@ -908,7 +934,12 @@ module ISOframe
           thick_in = (bb.max.y - bb.min.y).to_f
           thick_mm = thick_in * 25.4
           thick_mm = GRAPHIC_MM if thick_mm < 0.4 || thick_mm > 8.0
-          path = straight_graphic_path(bb.min.x, bb.max.x, bb.min.y)
+          x0 = bb.min.x
+          x1 = bb.max.x
+          # Meet the next panel on the 800 mm module ends.
+          x0 = 0.0 if (x0.to_f * 25.4).abs <= 2.0
+          x1 = WIDTH_MM.mm if ((x1.to_f * 25.4) - WIDTH_MM).abs <= 2.0
+          path = straight_graphic_path(x0, x1, bb.min.y)
           Geometry.add_continuous_slab_along!(
             defn.entities,
             path,
@@ -1349,7 +1380,7 @@ module ISOframe
         end
 
         def link_definition_name(height_mm, angle)
-          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v244"
+          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v245"
         end
 
         def tag!(inst, kind, height_mm, width_mm)

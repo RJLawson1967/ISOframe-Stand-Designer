@@ -1056,7 +1056,8 @@ module ISOframe
           [
             piece_from_group(ret, room_tr * ret.transformation, Products::Fabric::Constants::GROUP_GRAPHIC),
             piece_from_group(ret, room_tr * ret.transformation, return_name),
-            piece_from_group(door, room_tr * door.transformation, Products::Fabric::Constants::GROUP_GRAPHIC)
+            piece_from_group(door, room_tr * door.transformation, Products::Fabric::Constants::GROUP_GRAPHIC),
+            piece_from_door_upper(door, room_tr * door.transformation)
           ].compact
         end
 
@@ -1084,6 +1085,32 @@ module ISOframe
           true
         rescue StandardError
           false
+        end
+
+        # The panel above the 2000 mm door sits in UniversalDoorUpperFrame.
+        def piece_from_door_upper(door, tr)
+          return nil unless door && door.definition
+          upper = door.definition.entities.grep(Sketchup::Group).find do |group|
+            group && group.valid? && group.name.to_s == Products::Fabric::UniversalDoor::GROUP_UPPER
+          end
+          return nil unless upper
+          group = upper.entities.grep(Sketchup::Group).find do |item|
+            item && item.valid? && item.name.to_s == Products::Fabric::Constants::GROUP_GRAPHIC
+          end
+          return nil unless group
+          faces = group.entities.grep(Sketchup::Face).select { |f| f.valid? && upright_face?(f) }
+          faces = group.entities.grep(Sketchup::Face).select(&:valid?) if faces.empty?
+          faces = outer_group_faces(faces)
+          return nil if faces.empty?
+          nested = tr * upper.transformation * group.transformation
+          pts = faces.flat_map { |face| face_points(face).map { |pt| pt.transform(nested) } }
+          return nil if pts.empty?
+          width = [span_of(pts, :x), span_of(pts, :y)].max * 25.4
+          height = span_of(pts, :z) * 25.4
+          width = 1.0 if width < 1.0
+          { faces: faces, width: width, height: height }
+        rescue StandardError
+          nil
         end
 
         def piece_from_group(inst, tr, name)

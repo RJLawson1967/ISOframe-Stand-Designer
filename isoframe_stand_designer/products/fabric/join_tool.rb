@@ -297,6 +297,7 @@ module ISOframe
             return true if defined?(StorageRoom) && StorageRoom.room?(ent)
             if defined?(UniversalDoor) && UniversalDoor.door?(ent)
               return false if defined?(StorageRoom) && StorageRoom.parent_of(ent)
+              return false if defined?(StorageRoom) && StorageRoom.room?(ent)
               return @join_type != Fabric::Constants::JOIN_TYPE_FABRIC_EXTERNAL
             end
             Attributes.get(ent, ::ISOframe::StandDesigner::Constants::KEY_TYPE).to_s ==
