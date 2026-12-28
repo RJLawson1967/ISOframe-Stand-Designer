@@ -207,14 +207,15 @@ module ISOframe
           run_artwork!
         end
 
-        # Highlight the fabric panel, then Place artwork. The picture goes on
-        # the front of the highlighted panels.
+        # Place artwork: choose the picture, then click the fabric module.
+        # Every fabric module can be clicked, including a ceiling upright and
+        # a storage room. The ceiling inside uses Rear graphic artwork.
         def run_artwork!
-          SheetArtwork.prompt!(:fabric, :front)
+          SheetArtwork.start_fabric!(:front)
         end
 
         def run_artwork_rear!
-          SheetArtwork.prompt!(:fabric, :rear)
+          SheetArtwork.start_fabric!(:rear)
         end
 
         def run_clear_artwork!

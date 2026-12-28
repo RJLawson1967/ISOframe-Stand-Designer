@@ -26,18 +26,18 @@ door = (BASE / "products/fabric/universal_door.rb").read_text()
 flood = (BASE / "products/fabric/floodlight.rb").read_text()
 const = (BASE / "products/fabric/constants.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.242'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0242" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.243'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0243" in dialog, "dialog key keeps v0201")
 check("Rear graphic artwork" in html and "run_fabric_art_rear" in html,
       "Rear graphic artwork is back on the panel")
 check("Clear artwork" in html, "Clear artwork stays")
-check("Place artwork" in html and "highlight the fabric panel" in html,
-      "Place artwork uses the highlighted panel")
+check("Place artwork" in html and "click the fabric module" in html,
+      "Place artwork lets him click the fabric module")
 check("Rear graphic artwork" in menu, "the Fabric menu has Rear graphic artwork")
-check("SheetArtwork.prompt!(:fabric, :front)" in fabric,
-      "Place artwork paints the highlighted fabric panels")
-check("SheetArtwork.prompt!(:fabric, :rear)" in fabric,
-      "Rear graphic artwork paints the back sheet of the selected walls")
+check("SheetArtwork.start_fabric!(:front)" in fabric,
+      "Place artwork lets him click the fabric module")
+check("SheetArtwork.start_fabric!(:rear)" in fabric,
+      "Rear graphic artwork lets him click the back sheet")
 check("fabric_external_connected_walls" in geo and "sync_fabric_external_height!" in frame,
       "a Fabric External chain takes one height")
 check("Square post, quadrant profile, straight joins, and internal 90" in html,

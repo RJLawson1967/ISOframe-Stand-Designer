@@ -17,14 +17,20 @@ module ISOframe
         KEY_SIDE = 'sheet_side'
         KEY_MAT = 'sheet_mat_name'
 
-        # Fabric Artwork: choose the picture, then click each fabric panel.
+        # Fabric Artwork: choose the picture, then click each fabric module.
         # The picture stays one continuous graphic across the panels clicked.
-        def start_fabric_front!
+        # A storage room takes one picture across the door, the return, and the side.
+        def start_fabric!(side = :front)
           return false unless License.require_active!
-          path = UI.openpanel('Artwork', '', IMAGE_FILTER)
+          side = side.to_sym == :rear ? :rear : :front
+          path = UI.openpanel(panel_title(side), '', IMAGE_FILTER)
           return false if path.nil? || path.to_s.strip.empty?
-          Sketchup.active_model.select_tool(FabricClickTool.new(path))
+          Sketchup.active_model.select_tool(FabricClickTool.new(path, side))
           true
+        end
+
+        def start_fabric_front!
+          start_fabric!(:front)
         end
 
         def prompt!(product, side)
@@ -916,16 +922,383 @@ module ISOframe
           end
         end
 
+        def artwork_host(path)
+          ents = Array(path)
+          ents.reverse_each do |ent|
+            next unless ent.is_a?(Sketchup::ComponentInstance)
+            room = storage_room_of(ent)
+            return room if room
+            return ent if ceiling_module?(ent) || lumen_ceiling?(ent)
+            return ent if return_module?(ent)
+            return ent if fabric?(ent)
+          end
+          nil
+        rescue StandardError
+          nil
+        end
+
+        def storage_room_of(ent)
+          return nil unless defined?(Products::Fabric::StorageRoom)
+          return ent if Products::Fabric::StorageRoom.room?(ent)
+          Products::Fabric::StorageRoom.parent_of(ent)
+        rescue StandardError
+          nil
+        end
+
+        def ceiling_module?(ent)
+          defined?(Products::Fabric::Ceiling) && Products::Fabric::Ceiling.ceiling?(ent)
+        rescue StandardError
+          false
+        end
+
+        def lumen_ceiling?(ent)
+          defined?(Products::Fabric::LumenCeiling) && Products::Fabric::LumenCeiling.ceiling?(ent)
+        rescue StandardError
+          false
+        end
+
+        def return_module?(ent)
+          defined?(Products::Fabric::LeftReturn) && Products::Fabric::LeftReturn.return_module?(ent)
+        rescue StandardError
+          false
+        end
+
+        def special_artwork?(ent)
+          return false unless ent && ent.valid?
+          storage_room_of(ent) || ceiling_module?(ent) || lumen_ceiling?(ent) || return_module?(ent)
+        rescue StandardError
+          false
+        end
+
+        def apply_special!(wall, face, path, side, image_path)
+          load_path = safe_image_path(normalize_image_path(image_path))
+          unless load_path && File.file?(load_path)
+            UI.messagebox("Image file not found:\n#{image_path}")
+            return false
+          end
+          room = storage_room_of(wall)
+          if room
+            if side.to_sym == :rear
+              UI.messagebox('A storage room takes Place artwork. The picture runs across the door, the return, and the side.')
+              return false
+            end
+            return paint_storage_room!(room, load_path)
+          end
+          if ceiling_module?(wall) || lumen_ceiling?(wall)
+            return paint_ceiling!(wall, face, path, side, load_path)
+          end
+          if return_module?(wall)
+            if side.to_sym == :rear
+              UI.messagebox('A return module cannot take a fabric graphic on the rear.')
+              return false
+            end
+            return paint_return!(wall, load_path)
+          end
+          false
+        end
+
+        def paint_storage_room!(room, path)
+          ret = Products::Fabric::StorageRoom.nested_return(room)
+          door = Products::Fabric::StorageRoom.nested_door(room)
+          return false unless ret && ret.valid? && door && door.valid?
+          unique!(room)
+          ret = Products::Fabric::StorageRoom.nested_return(room)
+          door = Products::Fabric::StorageRoom.nested_door(room)
+          unique!(ret)
+          unique!(door)
+          pieces = storage_pieces(room, ret, door)
+          return false if pieces.empty?
+          mat = room.model.materials.add(material_name([room], :front))
+          return false unless attach_texture!(mat, path)
+          total = pieces.sum { |piece| piece[:width] }
+          total = 1.0 if total <= 1e-6
+          tall = pieces.map { |piece| piece[:height] }.max || 2270.0
+          mat.texture.size = [total.mm, tall.to_f.mm] if mat.texture.respond_to?(:size=)
+          acc = 0.0
+          pieces.each do |piece|
+            u0 = acc / total
+            acc += piece[:width]
+            u1 = acc / total
+            piece[:faces].each do |face|
+              remember_plain!(face, room)
+              paint_span_face!(face, mat, u0, u1)
+            end
+          end
+          Sketchup.status_text = 'Artwork: one picture across the storage room door, return, and side'
+          true
+        rescue StandardError => e
+          UI.messagebox("Artwork failed:\n#{e.message}")
+          false
+        end
+
+        # Side, then the return, then the door. One picture runs across that L.
+        def storage_pieces(room, ret, door)
+          kind = Products::Fabric::LeftReturn.kind_of(ret)
+          return_name = kind == Products::Fabric::LeftReturn::KIND_RIGHT ? Products::Fabric::LeftReturn::GROUP_GRAPHIC_RETURN_RIGHT : Products::Fabric::LeftReturn::GROUP_GRAPHIC_RETURN
+          room_tr = room.transformation
+          [
+            piece_from_group(ret, room_tr * ret.transformation, Products::Fabric::Constants::GROUP_GRAPHIC),
+            piece_from_group(ret, room_tr * ret.transformation, return_name),
+            piece_from_group(door, room_tr * door.transformation, Products::Fabric::Constants::GROUP_GRAPHIC)
+          ].compact
+        end
+
+        def paint_return!(ret, path)
+          unique!(ret)
+          kind = Products::Fabric::LeftReturn.kind_of(ret)
+          names = [Products::Fabric::Constants::GROUP_GRAPHIC]
+          names << Products::Fabric::LeftReturn::GROUP_GRAPHIC_RETURN if kind != Products::Fabric::LeftReturn::KIND_RIGHT
+          names << Products::Fabric::LeftReturn::GROUP_GRAPHIC_RETURN_RIGHT if kind != Products::Fabric::LeftReturn::KIND_LEFT
+          pieces = names.map { |name| piece_from_group(ret, ret.transformation, name) }.compact
+          return false if pieces.empty?
+          mat = ret.model.materials.add(material_name([ret], :front))
+          return false unless attach_texture!(mat, path)
+          total = pieces.sum { |piece| piece[:width] }
+          total = 1.0 if total <= 1e-6
+          tall = pieces.map { |piece| piece[:height] }.max || 2270.0
+          mat.texture.size = [total.mm, tall.to_f.mm] if mat.texture.respond_to?(:size=)
+          acc = 0.0
+          pieces.each do |piece|
+            u0 = acc / total
+            acc += piece[:width]
+            u1 = acc / total
+            piece[:faces].each { |face| remember_plain!(face, ret); paint_span_face!(face, mat, u0, u1) }
+          end
+          true
+        rescue StandardError
+          false
+        end
+
+        def piece_from_group(inst, tr, name)
+          return nil unless inst && inst.definition
+          group = inst.definition.entities.grep(Sketchup::Group).find { |g| g.valid? && g.name.to_s == name }
+          return nil unless group
+          faces = group.entities.grep(Sketchup::Face).select { |f| f.valid? && upright_face?(f) }
+          faces = outer_group_faces(faces)
+          return nil if faces.empty?
+          pts = faces.flat_map { |face| face_points(face).map { |pt| pt.transform(tr) } }
+          return nil if pts.empty?
+          width = [span_of(pts, :x), span_of(pts, :y)].max * 25.4
+          height = span_of(pts, :z) * 25.4
+          width = 1.0 if width < 1.0
+          { faces: faces, width: width, height: height }
+        rescue StandardError
+          nil
+        end
+
+        def outer_group_faces(faces)
+          return faces if faces.nil? || faces.size < 2
+          pts = faces.flat_map { |face| face_points(face) }
+          return faces if pts.empty?
+          axis = span_of(pts, :x) <= span_of(pts, :y) ? :x : :y
+          centres = faces.map { |face| [face, face_centre_axis(face, axis)] }
+          lo = centres.map { |item| item[1] }.min
+          hi = centres.map { |item| item[1] }.max
+          mid = (lo + hi) / 2.0
+          outer = centres.select do |face, centre|
+            normal = face.normal
+            along = axis == :x ? normal.x.to_f : normal.y.to_f
+            centre >= mid ? along > 0.2 : along < -0.2
+          end.map(&:first)
+          outer.empty? ? faces : outer
+        rescue StandardError
+          faces
+        end
+
+        def face_centre_axis(face, axis)
+          pts = face_points(face)
+          return 0.0 if pts.empty?
+          pts.map { |pt| pt.send(axis).to_f }.sum / pts.size
+        end
+
+        def upright_face?(face)
+          return false unless face.respond_to?(:normal) && face.normal
+          face.normal.z.to_f.abs < 0.45
+        rescue StandardError
+          false
+        end
+
+        def span_of(pts, axis)
+          vals = pts.map { |pt| pt.send(axis).to_f }
+          vals.max - vals.min
+        end
+
+        def paint_ceiling!(ceiling, face, path, side, image_path)
+          unique!(ceiling)
+          if side.to_sym == :rear
+            unless ceiling_inside_face?(ceiling, face, path)
+              UI.messagebox('Rear graphic artwork paints the inside of the ceiling module.')
+              return false
+            end
+            return paint_ceiling_inside!(ceiling, image_path)
+          end
+          if ceiling_inside_face?(ceiling, face, path)
+            UI.messagebox('The inside of the ceiling module is placed with Rear graphic artwork.')
+            return false
+          end
+          upright = ceiling_upright(ceiling)
+          unless upright && upright.valid?
+            UI.messagebox('Artwork: click the vertical front or rear of the ceiling module.')
+            return false
+          end
+          unique!(upright)
+          use = ceiling_upright_side(upright, face, path, lumen_ceiling?(ceiling))
+          group = upright_graphic_group(upright, use, lumen_ceiling?(ceiling))
+          unless group
+            UI.messagebox('Artwork: click the vertical front or rear of the ceiling module.')
+            return false
+          end
+          faces = outer_group_faces(group.entities.grep(Sketchup::Face).select { |item| item.valid? && upright_face?(item) })
+          return false if faces.empty?
+          mat = ceiling.model.materials.add(material_name([ceiling], use))
+          return false unless attach_texture!(mat, image_path)
+          faces.each do |item|
+            remember_plain!(item, ceiling)
+            paint_span_face!(item, mat, 0.0, 1.0)
+          end
+          true
+        end
+
+        def upright_graphic_group(upright, side, lumen_upright)
+          return nil unless upright && upright.definition
+          name = if lumen_upright
+                   side.to_sym == :rear ? Products::Lumen::Constants::GROUP_GRAPHIC_REAR : Products::Lumen::Constants::GROUP_GRAPHIC_FRONT
+                 else
+                   side.to_sym == :rear ? Products::Fabric::Constants::GROUP_GRAPHIC_REAR : Products::Fabric::Constants::GROUP_GRAPHIC
+                 end
+          upright.definition.entities.grep(Sketchup::Group).find { |group| group.valid? && group.name.to_s == name }
+        rescue StandardError
+          nil
+        end
+
+        def ceiling_upright(ceiling)
+          return nil unless ceiling && ceiling.definition
+          name = lumen_ceiling?(ceiling) ? Products::Fabric::LumenCeiling::UPRIGHT_NAME : Products::Fabric::Ceiling::UPRIGHT_NAME
+          ceiling.definition.entities.grep(Sketchup::ComponentInstance).find { |ent| ent.valid? && ent.name.to_s == name }
+        rescue StandardError
+          nil
+        end
+
+        def ceiling_inside_face?(ceiling, face, path)
+          return false unless face
+          names = Array(path).select { |ent| ent.respond_to?(:name) }.map { |ent| ent.name.to_s }
+          panel = lumen_ceiling?(ceiling) ? Products::Fabric::LumenCeiling::GROUP_PANEL : Products::Fabric::Ceiling::GROUP_PANEL
+          return true if names.include?(panel)
+          face.normal.z.to_f.abs > 0.55
+        rescue StandardError
+          false
+        end
+
+        def ceiling_upright_side(upright, face, path, lumen_upright = false)
+          names = Array(path).select { |ent| ent.respond_to?(:name) }.map { |ent| ent.name.to_s }
+          rear_name = lumen_upright ? Products::Lumen::Constants::GROUP_GRAPHIC_REAR : Products::Fabric::Constants::GROUP_GRAPHIC_REAR
+          return :rear if names.include?(rear_name)
+          return :front unless face && upright
+          # The upright rear sheet sits on the lower local Y of that module.
+          ys = face_points(face).map(&:y)
+          return :front if ys.empty?
+          mid = (ys.min + ys.max) / 2.0
+          rear = upright_graphic_group(upright, :rear, lumen_upright)
+          front = upright_graphic_group(upright, :front, lumen_upright)
+          return :rear if rear && front && mid < face_group_y(front)
+          :front
+        rescue StandardError
+          :front
+        end
+
+        def face_group_y(group)
+          return 0.0 unless group
+          ys = group.entities.grep(Sketchup::Face).flat_map { |face| face_points(face).map(&:y) }
+          return 0.0 if ys.empty?
+          (ys.min + ys.max) / 2.0
+        end
+
+        def paint_ceiling_inside!(ceiling, path)
+          group_name = lumen_ceiling?(ceiling) ? Products::Fabric::LumenCeiling::GROUP_PANEL : Products::Fabric::Ceiling::GROUP_PANEL
+          group = ceiling.definition.entities.grep(Sketchup::Group).find { |g| g.valid? && g.name.to_s == group_name }
+          return false unless group
+          faces = group.entities.grep(Sketchup::Face).select { |face| face.valid? && face.normal.z.to_f < -0.45 }
+          if faces.empty?
+            faces = group.entities.grep(Sketchup::Face).select { |face| face.valid? && face.normal.z.to_f.abs > 0.45 }
+            faces = [faces.min_by { |face| face_points(face).map(&:z).min }] if faces.any?
+          end
+          return false if faces.empty?
+          mat = ceiling.model.materials.add(material_name([ceiling], :rear))
+          return false unless attach_texture!(mat, path)
+          faces.each do |face|
+            remember_plain!(face, ceiling)
+            paint_flat_face!(face, mat)
+          end
+          Sketchup.status_text = 'Rear graphic artwork: inside of the ceiling module'
+          true
+        rescue StandardError
+          false
+        end
+
+        def paint_span_face!(face, material, u0, u1)
+          pts = face_points(face)
+          return if pts.size < 3
+          use_y = span_of(pts, :y) > span_of(pts, :x)
+          z0 = pts.map(&:z).min
+          z1 = pts.map(&:z).max
+          h0 = use_y ? pts.map(&:y).min : pts.map(&:x).min
+          h1 = use_y ? pts.map(&:y).max : pts.map(&:x).max
+          return if (h1 - h0).abs < 1e-6 || (z1 - z0).abs < 1e-6
+          samples = pts.map do |point|
+            horiz = use_y ? point.y : point.x
+            frac = (horiz - h0) / (h1 - h0)
+            { point: point, u: u0 + frac * (u1 - u0), v: z_frac(point.z, z0, z1), horiz: frac }
+          end
+          pin_samples!(face, material, samples)
+        rescue StandardError
+          nil
+        end
+
+        def paint_flat_face!(face, material)
+          pts = face_points(face)
+          return if pts.size < 3
+          x0 = pts.map(&:x).min
+          x1 = pts.map(&:x).max
+          y0 = pts.map(&:y).min
+          y1 = pts.map(&:y).max
+          return if (x1 - x0).abs < 1e-6 || (y1 - y0).abs < 1e-6
+          samples = pts.map do |point|
+            { point: point, u: (point.x - x0) / (x1 - x0), v: (point.y - y0) / (y1 - y0), horiz: (point.x - x0) / (x1 - x0) }
+          end
+          pin_samples!(face, material, samples)
+        rescue StandardError
+          nil
+        end
+
+        def pin_samples!(face, material, samples)
+          tex = material.respond_to?(:texture) ? material.texture : nil
+          return unless tex
+          tw, th = texture_wh(tex)
+          bl = samples.min_by { |sample| sample[:horiz] + sample[:v] }
+          br = samples.max_by { |sample| sample[:horiz] - sample[:v] }
+          tl = samples.max_by { |sample| sample[:v] - sample[:horiz] }
+          return if [bl, br, tl].uniq { |sample| sample[:point] }.size < 3
+          uv = lambda { |sample| Geom::Point3d.new(sample[:u] * tw, sample[:v] * th, 1) }
+          face.material = material
+          face.position_material(
+            material,
+            [bl[:point], uv.call(bl), br[:point], uv.call(br), tl[:point], uv.call(tl)],
+            true
+          )
+        rescue StandardError
+          nil
+        end
+
         class FabricClickTool
-          def initialize(path)
+          def initialize(path, side = :front)
             @path = path
+            @side = side.to_sym == :rear ? :rear : :front
             @walls = []
           end
 
           def activate
             @ip = Sketchup::InputPoint.new
-            Sketchup.status_text =
-              'Artwork: click a fabric panel. Click more panels to keep one picture. Esc finishes.'
+            Sketchup.status_text = click_status
           end
 
           def deactivate(view)
@@ -933,8 +1306,7 @@ module ISOframe
           end
 
           def resume(view)
-            Sketchup.status_text =
-              'Artwork: click a fabric panel. Click more panels to keep one picture. Esc finishes.'
+            Sketchup.status_text = click_status
             view.invalidate if view
           end
 
@@ -950,15 +1322,22 @@ module ISOframe
 
           def onLButtonDown(_flags, x, y, view)
             @ip.pick(view, x, y) if @ip
-            wall = pick_fabric(view, x, y)
-            unless wall && wall.valid?
-              UI.messagebox('Artwork: click a fabric panel.')
+            hit = pick_fabric(view, x, y)
+            unless hit && hit[:wall] && hit[:wall].valid?
+              UI.messagebox('Artwork: click a fabric module.')
               return
             end
-            @walls << wall unless @walls.any? { |w| w.entityID == wall.entityID }
+            wall = hit[:wall]
             model = wall.model
-            SheetArtwork.with_operation(model, 'Artwork') do
-              SheetArtwork.apply!(model, @walls, :front, @path)
+            if SheetArtwork.special_artwork?(wall)
+              SheetArtwork.with_operation(model, @side == :rear ? 'Artwork Rear' : 'Artwork') do
+                SheetArtwork.apply_special!(wall, hit[:face], hit[:path], @side, @path)
+              end
+            else
+              @walls << wall unless @walls.any? { |w| w.entityID == wall.entityID }
+              SheetArtwork.with_operation(model, @side == :rear ? 'Artwork Rear' : 'Artwork') do
+                SheetArtwork.apply!(model, @walls, @side, @path)
+              end
             end
             view.invalidate if view
           end
@@ -978,15 +1357,23 @@ module ISOframe
 
           private
 
+          def click_status
+            if @side == :rear
+              'Rear graphic artwork: click a fabric wall, or the inside of a ceiling module. Esc finishes.'
+            else
+              'Artwork: click a fabric module. Click more panels to keep one picture. Esc finishes.'
+            end
+          end
+
           def pick_fabric(view, x, y)
             ph = view.pick_helper
             ph.do_pick(x, y)
             ph.count.times do |i|
               path = ph.path_at(i)
               next unless path
-              path.reverse_each do |ent|
-                return ent if SheetArtwork.fabric?(ent)
-              end
+              face = path.reverse.find { |ent| ent.is_a?(Sketchup::Face) }
+              wall = SheetArtwork.artwork_host(path)
+              return { wall: wall, face: face, path: path } if wall
             end
             nil
           rescue StandardError
