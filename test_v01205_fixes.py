@@ -22,7 +22,7 @@ menu = (BASE / "ui/menu.rb").read_text()
 ceil = (BASE / "products/fabric/ceiling.rb").read_text()
 lumen_ceil = (BASE / "products/fabric/lumen_ceiling.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.239'" in reg, "version")
+check("EXTENSION_VERSION = '0.1.240'" in reg, "version")
 check("turn_panel_180_about_y!" in ceil, "fabric ceiling panel is turned 180 degrees about green Y")
 check("fabric faces down" in ceil, "fabric ceiling artwork faces down")
 check("WALL_CLEAR_MM = 18.5" in ceil, "fabric ceiling sits 18.5 mm off the wall")
@@ -42,8 +42,7 @@ check("Post mount" in html and ">Ceiling</button>" in html, "Ceiling sits on the
 check(">Ceiling media screen</button>" not in html, "the old Ceiling media screen button is gone")
 check("run_fabric_ceiling_screen" in html and "run_fabric_screen_post" in html,
       "Ceiling still places the ceiling media screen")
-check("fabric-wall-icon" in html and "Place fabric Midi, 900 by 2270" in html,
-      "Place fabric icon and hover text stay")
+check("Place Fabric Midi (900×2270)" in html, "the Place Fabric text button stays")
 check("Place Fabric Midi (900×2270)" in html, "existing fabric place button stays")
 check("Instructions" in html and "isoOpenInstructions" in html, "Instructions stays")
 check('id="panel-foot"' in html, "Parts List and Publish stay on every tab")

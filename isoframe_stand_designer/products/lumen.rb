@@ -31,7 +31,9 @@ module ISOframe
 
         def run_place_midi!
           return unless License.require_active!
-          Sketchup.active_model.select_tool(PlaceTool.new)
+          size = FrameSize.prompt_place_size!
+          return false unless size
+          Sketchup.active_model.select_tool(PlaceTool.new(size[0], size[1]))
           true
         end
 

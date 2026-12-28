@@ -33,9 +33,9 @@ kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 tables = (BASE / "tables.rb").read_text()
 uploaded = Path("/cursor/stores/self/uploads/uv_artwork_bridge.rb")
 
-check("EXTENSION_VERSION = '0.1.239'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0239" in dialog, "dialog key keeps v0201")
-check('version = "0.1.239"' in pack, "the zip is version 0.1.232")
+check("EXTENSION_VERSION = '0.1.240'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0240" in dialog, "dialog key keeps v0201")
+check('version = "0.1.240"' in pack, "the zip is version 0.1.232")
 
 check("apply_lumen_span!" in bridge and "lumen_unique!" in bridge,
       "the first Lumen placement uniques every module, then spans one picture")
@@ -53,10 +53,10 @@ check(kit_main.strip() == "require File.join(EXTENSION_DIR, 'uv_artwork_bridge.r
 
 check("side_from_face" in counter and "graphic_target" in counter,
       "a click on the side of the counter paints that side")
-check("click the front, the left-hand side, or the right-hand side" in counter,
-      "the counter tool says to click the front or a side")
-check("click the front of the counter, the left-hand side, or the right-hand side" in html,
-      "the panel says which side to click")
+check("click the face that should take the artwork" in counter,
+      "the counter tool says to click the face that should take the artwork")
+check("Apply artwork" in html and "run_fabric_counter_art" in html,
+      "the counter has one Apply artwork button")
 check(md5(BASE / "models/500mm counter without shelf.skp") == "4ab5a0373d9010305e5e83a6d832d8c5",
       "the 500 mm counter drawing is Richard's upload")
 

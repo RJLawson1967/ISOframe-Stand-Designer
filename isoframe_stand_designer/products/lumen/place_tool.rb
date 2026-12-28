@@ -1,13 +1,19 @@
 # frozen_string_literal: true
-# Click floorspace to place a Lumen Midi 800 module (800 × 2270). Products::Lumen only.
-# v0.1.128: within Constants::SNAP_DISTANCE_MM of a free module end the new module
-# snaps Straight (green outline previews it). Join… corrects a wrong snap.
+# Place Lumen module. Height and width are asked first. The first click places
+# that module. Each later click places the next module already joined Straight
+# to the previous one. Join… can later change a pair to Internal 90.
 
 module ISOframe
   module StandDesigner
     module Products
       module Lumen
         class PlaceTool
+          def initialize(height_key = nil, width_mm = nil)
+            @height = Lumen::Geometry.normalize_height_key(height_key || Constants::DEFAULT_HEIGHT)
+            @width = Lumen::Geometry.snap_width_mm(width_mm || Constants::DEFAULT_WIDTH_MM)
+            @anchor = nil
+          end
+
           def activate
             @ip = Sketchup::InputPoint.new
             @preview = nil
@@ -30,7 +36,6 @@ module ISOframe
           end
 
           def onMouseMove(_flags, x, y, view)
-            return if @awaiting_size
             @ip.pick(view, x, y)
             view.tooltip = @ip.tooltip if @ip.valid?
             @preview = compute_preview
@@ -47,7 +52,13 @@ module ISOframe
 
           def draw(view)
             return unless @ip && @ip.valid?
-            if @preview
+            if @anchor && @anchor.valid?
+              view.drawing_color = 'green'
+              tip = Lumen::Geometry.tip_world_for_end(@anchor, join_end_of(@anchor))
+              view.draw_points([tip], 10, 2, 'green')
+              view.line_stipple = '_'
+              view.draw_line(tip, @ip.position)
+            elsif @preview
               view.line_width = 2
               view.drawing_color = 'green'
               view.draw_polyline(@preview[:corners] + [@preview[:corners].first])
@@ -67,10 +78,10 @@ module ISOframe
           private
 
           def update_status
-            Sketchup.status_text = if @preview
-                                     'Lumen: click to place — snaps Straight to the neighbouring module. Esc cancels.'
+            Sketchup.status_text = if @anchor && @anchor.valid?
+                                     'Lumen: click to place the next module, joined Straight to the previous one. Esc cancels.'
                                    else
-                                     'Lumen: click floorspace to place Midi 800 (800 × 2270 mm). Esc cancels.'
+                                     "Lumen: click floorspace to place the first module (#{@width.to_i} × #{@height}). Esc cancels."
                                    end
           end
 
@@ -82,75 +93,48 @@ module ISOframe
 
           def compute_preview
             return nil unless @ip && @ip.valid? && @scene
+            return nil if @anchor && @anchor.valid?
             model = Sketchup.active_model
             Lumen::Geometry.snap_preview(@scene, @ip.position, Floorspace.module_base_z(model))
           end
 
-          # After the place operation has committed. A mouse-move while the box
-          # is opening used to invalidate the view and the box never appeared.
-          def schedule_frame_size(inst)
-            @awaiting_size = true
-            opener = proc { open_frame_size(inst) }
-            if defined?(UI) && UI.respond_to?(:start_timer)
-              UI.start_timer(0.0, false, &opener)
-            else
-              opener.call
-            end
-          rescue StandardError => e
-            @awaiting_size = false
-            UI.messagebox("Lumen Frame Size failed:\n#{e.message}") if defined?(UI)
-          end
-
-          def open_frame_size(inst)
-            wall = inst if inst && inst.respond_to?(:valid?) && inst.valid?
-            wall ||= selected_lumen
-            FrameSize.prompt_wall!(wall) if wall
-          rescue StandardError => e
-            UI.messagebox("Lumen Frame Size failed:\n#{e.message}") if defined?(UI)
-          ensure
-            @awaiting_size = false
-          end
-
-          def selected_lumen
-            model = Sketchup.active_model
-            return nil unless model && model.respond_to?(:selection)
-            found = nil
-            model.selection.each do |ent|
-              if Lumen::Geometry.lumen_module?(ent)
-                found = ent
-                break
-              end
-            end
-            found
+          def join_end_of(wall)
+            graph = Chains.build_graph(wall.model)
+            return :right unless Chains.end_taken?(graph, wall, :right)
+            return :left unless Chains.end_taken?(graph, wall, :left)
+            :right
           rescue StandardError
-            nil
+            :right
           end
 
           def place_at(point)
             return unless License.require_active!
             return unless Floorspace.require_defined!
             model = Sketchup.active_model
-            model.start_operation('Place Lumen Midi 800', true)
+            model.start_operation('Place Lumen module', true)
             inst = nil
             begin
-              inst = Lumen::Geometry.place_module!(model, point)
-              snapped = Lumen::Geometry.snap_module!(model, inst, pointer: point, scene: @scene)
+              inst = Lumen::Geometry.place_module!(model, point, @width, @height)
+              if @anchor && @anchor.valid?
+                end_a = join_end_of(@anchor)
+                joined = Lumen::Geometry.join_walls_with_feet!(
+                  @anchor, inst, join_type: Constants::JOIN_TYPE_STRAIGHT, end_a: end_a
+                )
+                raise 'Could not join the new Lumen module Straight to the previous one.' unless joined
+              else
+                Lumen::Geometry.snap_module!(model, inst, pointer: point, scene: @scene)
+              end
               model.selection.clear
               model.selection.add(inst)
-              Sketchup.status_text = if snapped
-                                       'Lumen Midi 800 placed and snapped Straight — set height and width, or Cancel to keep this size.'
-                                     else
-                                       'Lumen Midi 800 placed — set height and width. Cancel keeps this size.'
-                                     end
+              Sketchup.status_text = 'Lumen module placed. Click again to join the next one Straight.'
               model.commit_operation
+              @anchor = inst
               refresh_scene!
               @preview = nil
             rescue StandardError => e
               model.abort_operation
               UI.messagebox("Place Lumen failed:\n#{e.message}")
-              return
             end
-            schedule_frame_size(inst)
           end
         end
       end

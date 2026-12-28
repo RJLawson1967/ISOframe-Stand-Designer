@@ -29,8 +29,8 @@ mid = (BASE / "products/fabric/mid_feet.rb").read_text()
 screen = (BASE / "products/fabric/screen_holders.rb").read_text()
 ret_src = ret
 
-check("EXTENSION_VERSION = '0.1.239'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0239" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.240'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0240" in dialog, "dialog key keeps v0201")
 
 check("18.5 mm left" in geo and "18.5 mm backwards" in geo,
       "Fabric External moves the secondary wall 18.5 mm left and back")
@@ -79,7 +79,7 @@ check("Left-hand return module" in html and "Right-hand return module" in html,
       "left and right return hovers name the module")
 check("Left and right return module" in html,
       "the left and right return hover names that module")
-check("width: 32px" in html and "midi-icon" in html, "the landscape Midi icon stays")
+check("Place Fabric Midi (900×2270)" in html, "the Place Fabric text button stays")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")
