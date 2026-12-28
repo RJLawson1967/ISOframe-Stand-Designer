@@ -59,7 +59,15 @@ module ISOframe
         end
 
         def run_place_storage_room!
-          StorageRoom.start!
+          StorageRoom.start!(LeftReturn::KIND_RIGHT)
+        end
+
+        def run_place_left_storage_room!
+          StorageRoom.start!(LeftReturn::KIND_LEFT)
+        end
+
+        def run_place_right_storage_room!
+          StorageRoom.start!(LeftReturn::KIND_RIGHT)
         end
 
         def run_place_left_return!

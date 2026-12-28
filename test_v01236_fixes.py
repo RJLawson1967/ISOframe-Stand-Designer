@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.236 FlexiLink brightness, one-picture rotate, shelf place and beam length."""
+"""v0.1.237 FlexiLink brightness, one-picture rotate, shelf place and beam length."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -28,9 +28,9 @@ main = (BASE / "main.rb").read_text()
 geometry = (BASE / "products/lumen/geometry.rb").read_text()
 chains = (BASE / "products/lumen/chains.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.236'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0236" in dialog, "dialog key keeps v0201")
-check('version = "0.1.236"' in pack, "the zip is version 0.1.236")
+check("EXTENSION_VERSION = '0.1.237'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0237" in dialog, "dialog key keeps v0201")
+check('version = "0.1.237"' in pack, "the zip is version 0.1.237")
 
 check("::ISOframe::StandDesigner::Constants::KEY_RANGE" in shelf,
       "placing a shelf writes the plugin range key")

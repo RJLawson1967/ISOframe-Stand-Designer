@@ -29,27 +29,23 @@ pack = (ROOT / "pack_release_zip.py").read_text()
 
 handle = door.split("def handle_transform")[1].split("def load_obj_defn")[0]
 
-check("EXTENSION_VERSION = '0.1.236'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0236" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.237'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0237" in dialog, "dialog key keeps v0201")
 check("place_connecting_post!" not in room and "Storage Connecting Post" not in room,
       "the storage room does not place connecting posts at either end")
-check("FRAME_MM = 400.0" in room and "RETURN_MM = 900.0" in room,
-      "the 400 mm frame and 900 mm return stay")
-check("storage_corner: true" in room and "JOIN_TYPE_STRAIGHT_180" in room,
-      "the door, fixed frame, and fabric external corner stay")
+check("LeftReturn.place!" in room and "attach_door!" in room,
+      "the storage room attaches the door to the return")
 check("Right-hand storage room" in html, "the right-hand storage room stays on the panel")
-check("Left-hand storage room" not in html, "the left-hand storage room is still not on the panel")
-check("A join post is added later when a join is made." in html,
-      "the instructions say a join post is added later")
+check("Left-hand storage room" in html, "the left-hand storage room is on the panel")
+check("400 mm wall" in html, "the instructions say the 400 mm wall can be changed")
 check("Math::PI" in handle, "the door handle turn stays")
-check("FrameSize.prompt_door!(inst)" in room and "'No window|Window'" in frame,
-      "the window dropdown stays")
+check("'No window|Window'" in frame, "the window dropdown stays")
 check("DROP_MM = 65.9" in flood, "fabric floodlight placement stays locked")
 check("GRAPHIC_THICKNESS_MM = 2.0" in const, "fabric graphic thickness stays 2 mm")
 check("18.5 mm left" in geo, "the external-corner overlay stays")
 check("keep_artwork_colour!" in ripple, "Ripple artwork colour stays")
 check("isoFitPanel" in html, "panel resize stays")
-check('version = "0.1.236"' in pack, "the zip is version 0.1.226")
+check('version = "0.1.237"' in pack, "the zip is version 0.1.226")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")

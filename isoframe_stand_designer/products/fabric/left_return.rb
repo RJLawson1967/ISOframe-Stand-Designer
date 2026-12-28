@@ -606,6 +606,7 @@ module ISOframe
               Constraints.mark_floor_slide!(inst)
               Constraints.snap_floor_sitting_to_floor!(inst)
               sync_accessories!(inst)
+              StorageRoom.follow_return!(inst) if defined?(StorageRoom) && StorageRoom.respond_to?(:follow_return!)
               model.selection.clear
               model.selection.add(inst)
               Sketchup.status_text =
