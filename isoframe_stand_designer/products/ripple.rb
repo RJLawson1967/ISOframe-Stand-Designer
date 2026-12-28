@@ -1,8 +1,10 @@
 # frozen_string_literal: true
-# Ripple. The 2000 mm and 2200 mm module files are placed as exported.
-# The frame mesh is not rebuilt, scaled, or turned. The graphic is a
-# Wave-style continuous slab, painted plain white, so the tone stays even
-# from left to right. FlexiLink uses that same slab and flexes with the run.
+# Ripple. The 2000 mm module file and Richard's single-sided 2200 mm
+# drawing are placed as exported. The frame mesh is not rebuilt, scaled,
+# or turned. The graphic is a Wave-style continuous slab, painted plain
+# white, so the tone stays even from left to right. A straight FlexiLink
+# uses Richard's FlexiLink panel drawing. A bent FlexiLink still flexes
+# with the run.
 #
 # Place grows a run to the right, the way a Wave extension does.
 # The first module is placed on its own. Each later module joins the free
@@ -19,6 +21,10 @@
 # join straight to each other. A graphic link blocks it.
 # Spotlight and the small media screen go on a module, never on a FlexiLink.
 # Double-sided modules use RIPPLE-DOUBLE-SIDED-MODULE.skp as exported.
+# Single-sided 2200 mm modules use RIPPLE-SINGLE-SIDED-MODULE.skp as exported.
+# The FlexiLink panel uses RIPPLE-FLEXILINK-PANEL.skp. That drawing sits
+# 21.3 mm low in the saved scene, so the panel is placed on the module
+# graphic height. A 2000 mm run uses the same bottom and a 2000 mm graphic.
 # They click together in a straight line only, and they cannot take a FlexiLink.
 # Apply Artwork paints the front of that wall. Rear artwork paints the back.
 
@@ -29,9 +35,14 @@ module ISOframe
         module_function
 
         PRODUCT_ID = 'ripple'
-        SKP_NAME = 'Ripple Module 2200.skp'
+        SKP_NAME = 'RIPPLE-SINGLE-SIDED-MODULE.skp'
         SKP_MINI = 'Ripple Module 2000.skp'
         DOUBLE_SKP = 'RIPPLE-DOUBLE-SIDED-MODULE.skp'
+        LINK_SKP = 'RIPPLE-FLEXILINK-PANEL.skp'
+        # The FlexiLink drawing is authored on the module graphic: bottom
+        # 31.3 mm, top 2231.3 mm. The saved scene drops that panel 21.3 mm.
+        LINK_GRAPHIC_BOT_MM = 31.3
+        LINK_DRAWING_MM = 2200.0
         AUTHORED_MM = 2200.0
         WIDTH_MM = 800.0
         GRAPHIC_MM = 2.2
@@ -52,10 +63,10 @@ module ISOframe
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
         INSTANCE_DOUBLE = 'ISOframe Ripple Double'
-        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v245'
-        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v245'
-        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v245'
-        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v245'
+        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v248'
+        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v248'
+        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v248'
+        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v248'
         REAR_SHEET_GROUP = 'Ripple Rear Sheet'
         GRAPHIC_GROUP = 'RippleGraphic'
         WRAP_GROUP = 'Graphic wrap'
@@ -736,6 +747,10 @@ module ISOframe
           # The sheet stays 800 mm and flexes with the run. The Wave module
           # bend is unchanged. A FlexiLink has no posts, so the sheet has no
           # 18.5 mm end strips.
+          if angle.to_f.abs < 0.5 && place_link_drawing!(defn, height_mm)
+            match_module_sheet!(defn)
+            return defn
+          end
           z0 = sheet_up_mm.mm
           Geometry.add_continuous_slab_along!(
             defn.entities,
@@ -754,6 +769,80 @@ module ISOframe
           # Ripple module graphic. The sheet still flexes with the run.
           match_module_sheet!(defn)
           defn
+        end
+
+        # Straight FlexiLink uses Richard's panel drawing. The drawing
+        # geometry already sits on the module graphic. The scene instance
+        # in the SKP drops it 21.3 mm, so that scene shift is not applied.
+        # A 2000 mm run keeps the same bottom and matches the 2000 mm graphic.
+        def place_link_drawing!(defn, height_mm)
+          return false unless defn
+          src = link_panel_definition(defn.model)
+          return false unless live?(src)
+          group = defn.entities.add_group
+          group.name = GRAPHIC_GROUP
+          copy = group.entities.add_instance(src, Geom::Transformation.new)
+          copy.explode if copy
+          if group.entities.size == 0
+            group.erase! if group.valid?
+            return false
+          end
+          span = sheet_span_mm(height_mm)
+          if (span - LINK_DRAWING_MM).abs > 0.5
+            scale = span / LINK_DRAWING_MM
+            pivot = Geom::Point3d.new(0, 0, LINK_GRAPHIC_BOT_MM.mm)
+            group.transform!(Geom::Transformation.scaling(pivot, 1, 1, scale))
+          end
+          true
+        rescue StandardError
+          false
+        end
+
+        LINK_DRAWING_DEF = 'ISOframe Ripple FlexiLink Drawing v248'
+
+        def link_panel_definition(model)
+          existing = model.definitions[LINK_DRAWING_DEF]
+          if live?(existing) && existing.entities.size > 0
+            @link_panel_defn = existing
+            return existing
+          end
+          # The FlexiLink drawing and the single-sided module both carry the
+          # exported name "ISOframe Ripple Module 2200 v166". Hold that name
+          # so SketchUp cannot reuse the module mesh as the panel.
+          held = hold_definition_name!(model, 'ISOframe Ripple Module 2200 v166')
+          begin
+            root = MeshImport.load_definition!(model, LINK_SKP)
+            raise "Could not load #{LINK_SKP}" unless root && root.valid?
+            found = find_panel(root.entities, Geom::Transformation.new)
+            raise "No FlexiLink panel in #{LINK_SKP}" unless found && found[0] && found[0].valid?
+            defn = model.definitions[LINK_DRAWING_DEF]
+            defn = model.definitions.add(LINK_DRAWING_DEF) unless live?(defn)
+            defn.entities.clear! if defn.entities.size > 0
+            # Identity keeps the panel on the module graphic. The scene
+            # instance in the SKP is the 21.3 mm drop, and it is not copied.
+            copy = defn.entities.add_instance(found[0], Geom::Transformation.new)
+            copy.explode if copy
+            raise 'Could not copy the FlexiLink panel.' if defn.entities.size == 0
+            rename_loaded_link_source!(found[0])
+            @link_panel_defn = defn
+            defn
+          ensure
+            held.name = 'ISOframe Ripple Module 2200 v166' if held && live?(held) && model.definitions['ISOframe Ripple Module 2200 v166'].nil?
+          end
+        end
+
+        def rename_loaded_link_source!(defn)
+          return unless defn && live?(defn)
+          return if defn.name.to_s == LINK_DRAWING_DEF
+          name = 'ISOframe Ripple FlexiLink Source v248'
+          n = 1
+          while defn.model.definitions[name] && defn.model.definitions[name] != defn
+            n += 1
+            name = "ISOframe Ripple FlexiLink Source v248 #{n}"
+          end
+          defn.name = name
+        rescue StandardError
+          nil
         end
 
         # Turn the print faces so the front is the side the viewer sees.
@@ -1380,7 +1469,7 @@ module ISOframe
         end
 
         def link_definition_name(height_mm, angle)
-          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v245"
+          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v248"
         end
 
         def tag!(inst, kind, height_mm, width_mm)

@@ -4135,8 +4135,8 @@ check(RP.graphic_height_mm(2200) == 2200.0 && (RP.placed_z_scale(2200) - 1.0).ab
       'R5 Midi stays a 2200 mm graphic')
 check(RP.graphic_height_mm(2000) == 2000.0 && (RP.placed_z_scale(2000) - 1.0).abs < 1e-9,
       'R5 Mini places the 2000 mm file, unscaled')
-check(src.include?(RP::SKP_MINI) && src.include?('Ripple Module 2200.skp') && !src.include?('bake_mini_height!'),
-      'R5 the 2000 and 2200 files are used as they are')
+check(src.include?(RP::SKP_MINI) && src.include?('RIPPLE-SINGLE-SIDED-MODULE.skp') && !src.include?('bake_mini_height!'),
+      'R5 the 2000 file and the single-sided drawing are used as they are')
 id = Geom::Transformation.new
 same = RP.with_authored_graphic_scale(id, 2200)
 check(same.equal?(id), 'R5 a later 2200 module is not scaled again')
@@ -4927,8 +4927,8 @@ check(html_panel.include?('fabric-wall-icon') && html_panel.include?('fw-frame')
 check(html_panel.include?('Instructions') && html_panel.include?('isoOpenInstructions') &&
       html_panel.include?('.hint { display: none; }'),
       'help text opens from Instructions and does not stay on the panel')
-check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.247'"),
-      'version is 0.1.247')
+check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.248'"),
+      'version is 0.1.248')
 check(CL::WALL_CLEAR_MM == 18.5 && LCEL::WALL_CLEAR_MM == 18.5,
       'both ceiling modules sit 18.5 mm away from the fabric wall')
 check(LCEL::FRAME_MM == 37.0, 'the Lumen ceiling frame is 37 mm square')

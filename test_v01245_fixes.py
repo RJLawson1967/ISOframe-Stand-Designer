@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.247 Ripple joins, storage room hand, door upper panel, and door identity."""
+"""v0.1.248 Ripple joins, storage room hand, door upper panel, and door identity."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -28,14 +28,14 @@ main = (BASE / "main.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.247'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0247" in dialog, "dialog key keeps v0201")
-check('version = "0.1.247"' in pack, "the zip is version 0.1.247")
+check("EXTENSION_VERSION = '0.1.248'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0248" in dialog, "dialog key keeps v0201")
+check('version = "0.1.248"' in pack, "the zip is version 0.1.248")
 
 check("hide_graphic_end_caps!" in ripple, "Ripple hides the thin graphic ends at a join")
 check("bay = WIDTH_MM.mm" in ripple and "flat_segs" not in ripple,
       "FlexiLink path still has no 18.5 mm end flats")
-check("v245" in ripple, "Ripple definitions are rebuilt for this join finish")
+check("v248" in ripple, "Ripple definitions are rebuilt for this join finish")
 check("flat_segs = 4" in geometry and "HALF_POST_MM" in geometry,
       "the Wave module bend itself is unchanged")
 check("sheet_shift_y_mm" in ripple and "SHEET_TOWARD_FRONT_MM = 1.6" in ripple,
