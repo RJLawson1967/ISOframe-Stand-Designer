@@ -553,6 +553,164 @@ module ISOframe::StandDesigner
       true
     end
 
+    # One picture across the Graphic wrap of a case counter or tube counter.
+    # Each facet is a slice of that picture, not its own copy of the image.
+    def apply_ripple_wrap!(piece, path)
+      fail_with('Select a case counter or tube counter.') unless piece && piece.valid?
+      ripple = Products::Ripple
+      ripple.unique_instance!(piece)
+      ripple.unique_nested!(piece.definition)
+      rows = ripple_wrap_rows(piece)
+      fail_with('No Graphic wrap group on that counter. The case and hardware stay plain.') if rows.empty?
+      mat = uv_material(piece.model, path)
+      rail = ripple_wrap_rail(rows)
+      fail_with('No Graphic wrap group on that counter. The case and hardware stay plain.') if rail.nil? || rail.size < 2
+      total = 0.0
+      rail.each_cons(2) { |a, b| total += Math.hypot(b.x - a.x, b.y - a.y) }
+      fail_with('No Graphic wrap group on that counter. The case and hardware stay plain.') if total < 1.mm
+      z0 = rows.map { |row| row[:z0] }.min
+      z1 = rows.map { |row| row[:z1] }.max
+      height = z1 - z0
+      height = 1.mm if height < 1e-6
+      painted = 0
+      rows.each do |row|
+        samples = row[:locals].each_with_index.map do |local, i|
+          world = row[:worlds][i]
+          along = ripple_wrap_along(world, rail, total)
+          up = (world.z - z0) / height
+          up = 0.0 if up < 0.0
+          up = 1.0 if up > 1.0
+          { local: local, across: along, up: up, u: along, v: up }
+        end
+        uv_pin_samples(row[:face], mat, row[:front], samples)
+        uv_pin_samples(row[:face], mat, !row[:front], samples.map { |sample| sample.merge(u: 1.0 - sample[:u]) })
+        painted += 1
+      end
+      A.set_many(piece, {
+        ripple::KEY_ART => path.to_s,
+        PATH => path.to_s,
+        MAT => mat.name
+      })
+      painted
+    end
+
+    def ripple_wrap_rows(piece)
+      rows = []
+      walk = lambda do |entities, tr, inside, depth|
+        return if entities.nil? || depth > 8
+        entities.each do |ent|
+          next unless ent && (!ent.respond_to?(:valid?) || ent.valid?)
+          if ent.is_a?(Sketchup::Face)
+            next unless inside
+            pts = uv_face_points(ent)
+            next if pts.size < 3
+            world = pts.map { |point| point.transform(tr) }
+            zs = world.map(&:z)
+            next unless zs.max - zs.min > 50.mm
+            cx = world.map(&:x).sum / world.size
+            cy = world.map(&:y).sum / world.size
+            rows << {
+              face: ent,
+              tr: tr,
+              locals: pts,
+              worlds: world,
+              z0: zs.min,
+              z1: zs.max,
+              cx: cx,
+              cy: cy,
+              front: true
+            }
+          elsif ent.is_a?(Sketchup::Group) || ent.is_a?(Sketchup::ComponentInstance)
+            label = "#{ent.respond_to?(:name) ? ent.name : ''} #{ent.respond_to?(:definition) && ent.definition ? ent.definition.name : ''}"
+            now = inside || label =~ /graphic\s*wrap/i
+            child = tr * (ent.respond_to?(:transformation) ? ent.transformation : Geom::Transformation.new)
+            inner = if ent.respond_to?(:definition) && ent.definition
+                      ent.definition.entities
+                    elsif ent.respond_to?(:entities)
+                      ent.entities
+                    end
+            walk.call(inner, child, now, depth + 1)
+          end
+        end
+      end
+      origin = piece.model.edit_transform * piece.transformation
+      walk.call(piece.definition.entities, origin, false, 0)
+      return rows if rows.empty?
+      mx = rows.map { |row| row[:cx] }.sum / rows.size
+      my = rows.map { |row| row[:cy] }.sum / rows.size
+      rows.each do |row|
+        normal = row[:face].normal
+        world_n = normal.transform(row[:tr])
+        outward = Geom::Vector3d.new(row[:cx] - mx, row[:cy] - my, 0)
+        row[:front] = world_n.dot(outward) >= 0
+      end
+      rows
+    end
+
+    def ripple_wrap_rail(rows)
+      edges = []
+      rows.each do |row|
+        bottom = row[:worlds].select { |point| (point.z - row[:z0]).abs <= 1.mm }
+        next if bottom.size < 2
+        pair = bottom.combination(2).max_by { |a, b| a.distance(b) }
+        a, b = pair
+        next if a.distance(b) < 0.5.mm
+        edges << [a, b]
+      end
+      return nil if edges.empty?
+      rail = [edges.first[0], edges.first[1]]
+      used = { 0 => true }
+      grew = true
+      while grew
+        grew = false
+        edges.each_with_index do |edge, i|
+          next if used[i]
+          if edge[0].distance(rail.last) <= 1.5.mm
+            rail << edge[1]
+          elsif edge[1].distance(rail.last) <= 1.5.mm
+            rail << edge[0]
+          elsif edge[0].distance(rail.first) <= 1.5.mm
+            rail.unshift(edge[1])
+          elsif edge[1].distance(rail.first) <= 1.5.mm
+            rail.unshift(edge[0])
+          else
+            next
+          end
+          used[i] = true
+          grew = true
+        end
+      end
+      rail
+    end
+
+    def ripple_wrap_along(point, rail, total)
+      best = 1e9
+      along = 0.0
+      covered = 0.0
+      rail.each_cons(2) do |a, b|
+        dx = b.x - a.x
+        dy = b.y - a.y
+        len = Math.hypot(dx, dy)
+        if len > 1e-9
+          t = ((point.x - a.x) * dx + (point.y - a.y) * dy) / (len * len)
+          t = 0.0 if t < 0.0
+          t = 1.0 if t > 1.0
+          px = a.x + dx * t
+          py = a.y + dy * t
+          dist = Math.hypot(point.x - px, point.y - py)
+          if dist < best
+            best = dist
+            along = covered + len * t
+          end
+        end
+        covered += len
+      end
+      u = along / total
+      u = 0.0 if u < 0.0
+      u = 1.0 if u > 1.0
+      u
+    end
+
     def reapply_ripple_run!(seed)
       return unless seed && seed.valid?
       path = A.get(seed, Products::Ripple::KEY_ART).to_s

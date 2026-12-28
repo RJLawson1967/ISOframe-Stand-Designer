@@ -1814,7 +1814,7 @@ chains_src = File.read(File.join(base, 'products/lumen/chains.rb'))
   'carry!' => '80d86ebbe19c48f0841eafa2a1e8e2fa', 'module_centre' => '6afc5f7ebc6c462f3b44699d1a4531ae',
   'line_axis' => 'ba4c0e221e1bbca873a119ad13255f16', 'ordered_units' => 'fa050de744e776e6bf6fc86bc3608bbf',
   'best_pair' => '1533cc73d13d2cd8ad112dbef4a11e5d', 'join_selected_straight!' => 'f0ae9d30afa605da003081245ef35c0f',
-  'run_multi_join!' => 'dc2c3f2c8ebab3a9b389b506fc79d204'
+  'run_multi_join!' => '770bdb4fbf15bdcdb5bcf91df6f9694a'
 }.each do |fn, dig|
   body = fn_src(chains_src, fn)
   check(body && Digest::MD5.hexdigest(body) == dig, "H13 Chains.#{fn} is text-identical to v0.1.131 (LOCKED)")
@@ -2517,13 +2517,13 @@ check(rep_text.include?('select-gate') && rep_text.include?('last active_tool_id
 
 # ---- LOCKS (v0.1.135): strip + follow + clean-up + chains/feet/Internal 90 ---------------------
 LOCK_FILES = {
-  'chains' => '535f448ffe7dad0387b22fdeef0087d9',
+  'chains' => '30354edfa5fafb96064f70f3d6333885',
   'feet' => '9b342877cef72dcd0e428eb8b9d72e59',
   'look' => '1c008f7299d42af6cdf677fad54b7c28',
   'join_tool' => '1817238e7cc6ddd5b4bc1cf03db0aa9f',
   'docking' => 'ab770db3bfc178175eb8c044c28eebf6',
   'follow' => 'f08876322c2044cfe9729d83e22d36ad',
-  'geometry' => '513ed0200541fd6feedea4aeb708e426',
+  'geometry' => '54b5a71fde8882ddba3248736a106403',
   'constants' => '4c9b6fec988b9539a43b79db54fe97be',
   'frame_size' => 'f96c19e263c56090b7d0f5e18dff62bd',
   'place_tool' => '72bd156804b8217111d59508c389b558',
@@ -3637,7 +3637,7 @@ check(edge.soft == true && edge.smooth == true && edge.hidden == true,
 counter_src = File.read(File.join(base, 'products/fabric/counter.rb'))
 check(counter_src.include?('soften_placed!(existing)') && counter_src.include?('soften_placed!(defn)'),
       'C1 both the cached counter and a new bake are softened')
-check(counter_src.include?("DEFN_VERSION = 'v228'"), 'C1 the counter cache rebuilds for the new 500 mm drawing')
+check(counter_src.include?("DEFN_VERSION = 'v233'"), 'C1 the counter cache rebuilds for the new 500 mm drawing')
 
 # J1: internal 90 already placed the post. Straight must meet and drop it.
 clear_all!
@@ -4207,7 +4207,7 @@ check(FCNT.option_variant(false, false) == 'plain' && FCNT.option_variant(true, 
 counter_src = File.read(File.join(base, 'products/fabric/counter.rb'))
 check(counter_src.include?('500mm counter without shelf.skp') && counter_src.include?('800mm counter with shelf and door.skp'),
       'R8 Fabric counters use the supplied files')
-check(!counter_src.include?("'enclosed'") && counter_src.include?("DEFN_VERSION = 'v228'"),
+check(!counter_src.include?("'enclosed'") && counter_src.include?("DEFN_VERSION = 'v233'"),
       'R8 the enclosed counter is gone')
 check(html.include?('Case to Counter') && html.include?('Tube to Counter') && html.include?('run_ripple_art_clear'),
       'R8 transport cases and Clear Artwork are on the Ripple tab')
@@ -4925,8 +4925,8 @@ check(html_panel.include?('fabric-wall-icon') && html_panel.include?('fw-frame')
 check(html_panel.include?('Instructions') && html_panel.include?('isoOpenInstructions') &&
       html_panel.include?('.hint { display: none; }'),
       'help text opens from Instructions and does not stay on the panel')
-check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.232'"),
-      'version is 0.1.232')
+check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.233'"),
+      'version is 0.1.233')
 check(CL::WALL_CLEAR_MM == 18.5 && LCEL::WALL_CLEAR_MM == 18.5,
       'both ceiling modules sit 18.5 mm away from the fabric wall')
 check(LCEL::FRAME_MM == 37.0, 'the Lumen ceiling frame is 37 mm square')

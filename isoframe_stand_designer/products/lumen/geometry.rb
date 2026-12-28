@@ -524,8 +524,28 @@ module ISOframe
                 puts "[ISOframe][Lumen] feet refresh after join failed: #{e.message}"
               end
               Docking.sync!(wall_a.model) if defined?(Docking)
+              # A join change can swap the module onto a plain foot definition.
+              # The stored picture is drawn again across the joined run.
+              reapply_join_artwork!(wall_a.model)
             end
             res
+          end
+
+          def reapply_join_artwork!(model)
+            return unless model && defined?(Products::SheetArtwork)
+            seen = {}
+            model.active_entities.grep(Sketchup::ComponentInstance).each do |inst|
+              next unless lumen_module?(inst)
+              next if seen[inst.entityID]
+              path = Attributes.get(inst, SD::KEY_ARTWORK_PATH).to_s
+              next if path.empty?
+              run = Products::SheetArtwork.expand_lumen_run(model, [inst])
+              run.each { |mod| seen[mod.entityID] = true if mod && mod.respond_to?(:entityID) }
+              Products::SheetArtwork.reapply_lumen_run!(inst)
+            end
+          rescue StandardError => e
+            puts "[ISOframe][Lumen] artwork after join failed: #{e.message}"
+            nil
           end
 
           # Connector height = shorter of the two modules.
