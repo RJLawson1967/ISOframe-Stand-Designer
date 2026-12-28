@@ -29,9 +29,9 @@ kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 geometry = (BASE / "geometry.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.249'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0249" in dialog, "dialog key keeps v0201")
-check('version = "0.1.249"' in pack, "the zip is version 0.1.248")
+check("EXTENSION_VERSION = '0.1.250'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0250" in dialog, "dialog key keeps v0201")
+check('version = "0.1.250"' in pack, "the zip is version 0.1.248")
 
 check("require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')" in main,
       "main.rb still loads the UV artwork bridge")
@@ -65,8 +65,8 @@ check("door_u = [u0, u1] if piece[:role] == :door" in sheet,
       "the overhead door panel keeps the same slice as the door")
 check("paint_storage_face!" in sheet and "storage_height_span" in sheet,
       "storage artwork uses one height across the door, corner, and overhead panel")
-check("KIND_RIGHT" in sheet and "[front, bend, leaf]" in sheet and "[leaf, bend, front]" in sheet,
-      "storage artwork runs from the viewer-left end around the corner onto the door")
+check("ordered = [leaf, side, front].compact" in sheet,
+      "storage artwork runs across the door, the 400 mm side, and the 900 mm return")
 
 check("def ceiling_clicked_graphic" in sheet and "def paint_ceiling_panel!" in sheet,
       "Place artwork paints the ceiling graphic face that was clicked")

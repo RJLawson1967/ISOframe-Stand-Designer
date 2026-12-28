@@ -26,9 +26,9 @@ kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 geometry = (BASE / "geometry.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.249'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0249" in dialog, "dialog key keeps v0201")
-check('version = "0.1.249"' in pack, "the zip is version 0.1.248")
+check("EXTENSION_VERSION = '0.1.250'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0250" in dialog, "dialog key keeps v0201")
+check('version = "0.1.250"' in pack, "the zip is version 0.1.248")
 
 check("require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')" in main,
       "main.rb still loads the UV artwork bridge")
@@ -66,8 +66,8 @@ check("turn_deg" not in storage and "opposite_return_side" not in storage,
       "the v0.1.248 90-degree door reseat is not applied")
 check("return :left unless end_joined?(room, :left)" in storage,
       "storage joins still run left to right")
-check("door_u = [u0, u1] if piece[:role] == :door" in (BASE / "products/sheet_artwork.rb").read_text(),
-      "the overhead door panel keeps the same picture slice as the door")
+check("ordered = [leaf, side, front].compact" in (BASE / "products/sheet_artwork.rb").read_text(),
+      "storage artwork runs across the door, the 400 mm side, and the 900 mm return")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")
