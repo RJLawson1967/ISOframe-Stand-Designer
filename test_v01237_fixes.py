@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.240 left-hand and right-hand storage rooms from a return and a door."""
+"""v0.1.241 left-hand and right-hand storage rooms from a return and a door."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -37,9 +37,9 @@ const = (BASE / "products/fabric/constants.rb").read_text()
 lumen = (BASE / "products/lumen/geometry.rb").read_text()
 chains = (BASE / "products/lumen/chains.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.240'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0240" in dialog, "dialog key keeps v0201")
-check('version = "0.1.240"' in pack, "the zip is version 0.1.240")
+check("EXTENSION_VERSION = '0.1.241'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0241" in dialog, "dialog key keeps v0201")
+check('version = "0.1.241"' in pack, "the zip is version 0.1.241")
 
 check("Left-hand storage room" in html and "run_fabric_left_storage_room" in html,
       "the Fabric panel places a left-hand storage room")

@@ -71,7 +71,7 @@ module ISOframe
 
       def install_fabric_submenu!(menu)
         fabric = menu.add_submenu(Products.label_for('fabric'))
-        fabric.add_item('Place Fabric Midi (900×2270)') { Products::Fabric.run_place_midi! }
+        fabric.add_item('Place fabric wall') { Products::Fabric.run_place_midi! }
         fabric.add_item('Place fixed frame module') { Products::Fabric.run_place_fixed_frame! }
         fabric.add_item('Universal Door') { Products::Fabric.run_place_universal_door! }
         fabric.add_item('Universal Door with Window') { Products::Fabric.run_place_door_window! }
@@ -132,7 +132,7 @@ module ISOframe
 
       def install_ripple_submenu!(menu)
         ripple = menu.add_submenu(Products.label_for('ripple'))
-        ripple.add_item('Place') { Products::Ripple.run_place! }
+        ripple.add_item('Place single sided module') { Products::Ripple.run_place! }
         ripple.add_item('Place double-sided module') { Products::Ripple.run_double! }
         ripple.add_item('Height') { Products::Ripple.run_height! }
         ripple.add_item('Straight Join') { Products::Ripple.run_straight! }

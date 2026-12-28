@@ -38,7 +38,13 @@ module ISOframe
           end
 
           def next_seq(model)
-            fabric_walls(model).map { |w| place_seq(w) }.max.to_i + 1
+            seqs = fabric_walls(model).map { |w| place_seq(w) }
+            if model && defined?(StorageRoom)
+              model.active_entities.grep(Sketchup::ComponentInstance).each do |ent|
+                seqs << place_seq(ent) if StorageRoom.room?(ent)
+              end
+            end
+            seqs.max.to_i + 1
           end
 
           # Earlier wall first. Place order wins. Walls from before this order

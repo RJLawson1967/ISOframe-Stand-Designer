@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.240 return icons, one-piece storage rooms, FlexiLink tone and slices."""
+"""v0.1.241 return icons, one-piece storage rooms, FlexiLink tone and slices."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -30,9 +30,9 @@ kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 main = (BASE / "main.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.240'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0240" in dialog, "dialog key keeps v0201")
-check('version = "0.1.240"' in pack, "the zip is version 0.1.240")
+check("EXTENSION_VERSION = '0.1.241'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0241" in dialog, "dialog key keeps v0201")
+check('version = "0.1.241"' in pack, "the zip is version 0.1.241")
 
 check(".return-icon.lh .rt-leg { right: 1px; }" in html, "the left-hand return icon matches the left-hand return")
 check(".return-icon.rh .rt-leg { left: 1px; }" in html, "the right-hand return icon matches the right-hand return")
@@ -45,7 +45,7 @@ check("StorageRoom.rooms_in_selection" in frame, "Height / Width opens the stora
 check("straight connection or an internal 90 only" in geo, "a storage room join is straight or internal 90")
 check("StorageRoom.pose_for_join!" in geo, "joining moves the whole storage room")
 check("StorageRoom.parent_of(ent)" in join, "a click on the storage room door selects the whole room")
-check("StorageRoom.room?(@wall_a)" in join, "a storage room join keeps the clicked free end")
+check("join_end_for_later_wall" in join, "a later wall joins the free right-hand side of the storage room")
 
 check("BEAM_LIFT_MM = 110.0" in shelf and "upper_top = BEAM_LIFT_MM.mm" in shelf,
       "the shelf beams stay 110 mm higher")
@@ -60,8 +60,8 @@ check("reapply_ripple_run!(link)" not in ripple.split("def restore_link_art!")[1
 check("group.material = nil" in ripple, "the FlexiLink group does not carry a separate material")
 check("def finish_joined_run!" in ripple and "finish_joined_run!(members)" in ripple,
       "a joined Ripple run gets one shared graphic finish")
-check("def finish_run_graphic!" in ripple and "orient_sheet_faces!" in ripple.split("def finish_link_graphic!")[1].split("def clear_link_group_material!")[0],
-      "a plain FlexiLink is turned so its front faces the viewer")
+check("def finish_run_graphic!" in ripple and "paint_sheet!(defn)" in ripple.split("def finish_link_graphic!")[1].split("def clear_link_group_material!")[0],
+      "a plain FlexiLink keeps the module sheet finish")
 check("Geometry.soften_placed!(defn)" in ripple.split("def finish_link_graphic!")[1].split("def clear_link_group_material!")[0],
       "the shared finish uses the rigid module edge treatment")
 check("finish_run_graphic!(link)" in ripple.split("def restore_link_art!")[1].split("def art_strip")[0],

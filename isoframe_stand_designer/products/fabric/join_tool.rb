@@ -196,17 +196,17 @@ module ISOframe
             later_end = :left if later_end.nil?
             @wall_a = earlier
             @wall_b = later
-            # A storage room keeps the free end that was clicked. A fabric wall
-            # still joins on the earlier wall's right end.
+            # A later fabric wall joins the free right-hand side of a storage
+            # room. A fabric wall still joins on the earlier wall's right end.
             if defined?(StorageRoom) && StorageRoom.room?(@wall_a)
-              @end_a = earlier_end.nil? ? :right : earlier_end
+              @end_a = StorageRoom.join_end_for_later_wall(@wall_a)
             else
               @end_a = :right
             end
             @end_b = later_end
             if defined?(StorageRoom) && StorageRoom.room?(@wall_b)
               tip = Fabric::Geometry.join_frame_at_end(@wall_a, @end_a)[:tip]
-              @end_b = StorageRoom.nearest_join_end(@wall_b, tip) if tip
+              @end_b = StorageRoom.free_join_end(@wall_b, tip) if tip
             end
             model.start_operation("Fabric Join #{type_label}", true)
             begin
