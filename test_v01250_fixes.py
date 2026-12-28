@@ -25,21 +25,21 @@ main = (BASE / "main.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.250'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0250" in dialog, "dialog key keeps v0201")
-check('version = "0.1.250"' in pack, "the zip is version 0.1.250")
+check("EXTENSION_VERSION = '0.1.251'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0251" in dialog, "dialog key keeps v0201")
+check('version = "0.1.251"' in pack, "the zip is version 0.1.250")
 
 check("rh_wall_axes_for_graphic(outward, graphic)" in storage and "door continues straight" in storage,
       "storage rooms stay created the v0.1.245 way")
 check("turn_deg" not in storage and "opposite_return_side" not in storage,
       "the v0.1.248 90-degree door reseat stays out")
 
-check("ordered = [leaf, side, front].compact" in sheet,
+check("paint_storage_unfold!" in sheet and "side_u0 = door_u1" in sheet,
       "the picture walks the door, the 400 mm side, and the 900 mm return")
-check("paint_storage_header!" in sheet and "door_piece[:flip]" in sheet,
+check("header" in sheet and "door_u0, door_u1" in sheet,
       "the header keeps the door slice and continues the picture upward")
-check("pin_storage_samples!" in sheet and "Geom::Point3d.new(sample[:u], sample[:v], 0)" in sheet,
-      "storage faces are pinned with 0..1 UVs so each panel does not take the whole picture")
+check("pin_storage_print!" in sheet and "sample[:u] * tw" in sheet,
+      "a failed storage pin does not leave the whole picture on the panel")
 check("one face bent" in sheet and "400 mm side" in sheet and "900 mm return" in sheet,
       "the storage room is one face bent through 90 degrees")
 

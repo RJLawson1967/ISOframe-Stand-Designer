@@ -29,9 +29,9 @@ kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 geometry = (BASE / "geometry.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.250'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0250" in dialog, "dialog key keeps v0201")
-check('version = "0.1.250"' in pack, "the zip is version 0.1.248")
+check("EXTENSION_VERSION = '0.1.251'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0251" in dialog, "dialog key keeps v0201")
+check('version = "0.1.251"' in pack, "the zip is version 0.1.248")
 
 check("require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')" in main,
       "main.rb still loads the UV artwork bridge")
@@ -61,11 +61,11 @@ check("return :left unless end_joined?(room, :left)" in storage,
 check("StorageRoom.room?(@wall_a) || StorageRoom.room?(@wall_b)" in join_tool and "@end_b = :left" in join_tool,
       "a later piece joins a storage room left to right")
 
-check("door_u = [u0, u1] if piece[:role] == :door" in sheet,
-      "the overhead door panel keeps the same slice as the door")
-check("paint_storage_face!" in sheet and "storage_height_span" in sheet,
-      "storage artwork uses one height across the door, corner, and overhead panel")
-check("ordered = [leaf, side, front].compact" in sheet,
+check("paint_storage_unfold!" in sheet and "door_u1 = door_len / total" in sheet,
+      "the header keeps the same slice as the door on one unfolded picture")
+check("storage_unfold_height" in sheet,
+      "storage artwork uses one height across the door, header, side, and return")
+check("paint_storage_print!" in sheet and "400 mm" in sheet,
       "storage artwork runs across the door, the 400 mm side, and the 900 mm return")
 
 check("def ceiling_clicked_graphic" in sheet and "def paint_ceiling_panel!" in sheet,
