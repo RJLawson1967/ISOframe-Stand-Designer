@@ -1025,37 +1025,16 @@ module ISOframe
           door = Products::Fabric::StorageRoom.nested_door(room)
           unique!(ret)
           unique!(door)
-          run, upper = storage_pieces(room, ret, door)
-          if run.empty?
+          panels = storage_panels(room, ret, door)
+          if panels[:door].nil? || panels[:side].nil? || panels[:return].nil?
             UI.messagebox('Artwork: the storage room graphics could not be painted.')
             return false
           end
           mat = room.model.materials.add(material_name([room], :front))
           return false unless attach_texture!(mat, path)
-          total = run.sum { |piece| piece[:width] }
-          total = 1.0 if total <= 1e-6
-          z0, z1 = storage_height_span(run, upper)
-          tall = ((z1 - z0) * 25.4).abs
-          tall = 2270.0 if tall < 10.0
-          mat.texture.size = [total.mm, tall.to_f.mm] if mat.texture.respond_to?(:size=)
-          acc = 0.0
-          door_piece = run.find { |piece| piece[:role] == :door }
-          door_u = [0.0, 1.0]
-          run.each do |piece|
-            u0 = acc / total
-            acc += piece[:width]
-            u1 = acc / total
-            door_u = [u0, u1] if piece[:role] == :door
-            piece[:faces].each do |face|
-              remember_plain!(face, room)
-              paint_storage_face!(face, mat, u0, u1, z0, z1, piece[:flip], piece[:tr])
-            end
-          end
-          if upper && door_piece
-            upper[:faces].each do |face|
-              remember_plain!(face, room)
-              paint_storage_header!(face, mat, door_u[0], door_u[1], z0, z1, door_piece, upper)
-            end
+          unless paint_storage_unfold!(panels, mat)
+            UI.messagebox('Artwork: the storage room picture could not be continued across the door, header, side, and return.')
+            return false
           end
           Sketchup.status_text = 'Artwork: one picture across the storage room door, header, 400 mm side, and 900 mm return'
           true
@@ -1064,127 +1043,245 @@ module ISOframe
           false
         end
 
-        # One picture across the door, the 400 mm side, and the 900 mm return.
-        # Left-hand and right-hand rooms use that same walk. The header sits
-        # above the door and keeps the door's slice of the picture.
-        def storage_pieces(room, ret, door)
+        # Door FabricGraphic, the header FabricGraphic inside
+        # UniversalDoorUpperFrame, the 400 mm FabricGraphicReturn, and the
+        # 900 mm FabricGraphic. Left-hand and right-hand rooms both.
+        def storage_panels(room, ret, door)
           kind = Products::Fabric::LeftReturn.kind_of(ret)
-          return_name = kind == Products::Fabric::LeftReturn::KIND_RIGHT ? Products::Fabric::LeftReturn::GROUP_GRAPHIC_RETURN_RIGHT : Products::Fabric::LeftReturn::GROUP_GRAPHIC_RETURN
+          side_name = kind == Products::Fabric::LeftReturn::KIND_RIGHT ? Products::Fabric::LeftReturn::GROUP_GRAPHIC_RETURN_RIGHT : Products::Fabric::LeftReturn::GROUP_GRAPHIC_RETURN
           room_tr = room.transformation
-          front = piece_from_group(ret, room_tr * ret.transformation, Products::Fabric::Constants::GROUP_GRAPHIC)
-          side = piece_from_group(ret, room_tr * ret.transformation, return_name)
-          leaf = piece_from_group(door, room_tr * door.transformation, Products::Fabric::Constants::GROUP_GRAPHIC)
-          upper = piece_from_door_upper(door, room_tr * door.transformation)
-          front[:role] = :return if front
-          side[:role] = :side if side
-          leaf[:role] = :door if leaf
-          upper[:role] = :upper if upper
-          ordered = [leaf, side, front].compact
-          ordered.each_with_index { |piece, i| piece[:flip] = storage_flip?(piece, ordered, i) }
-          upper[:flip] = leaf ? leaf[:flip] : false if upper
-          [ordered, upper]
+          side_out = kind == Products::Fabric::LeftReturn::KIND_RIGHT ? -1.0 : 1.0
+          {
+            door: storage_panel(door, room_tr * door.transformation, Products::Fabric::Constants::GROUP_GRAPHIC, :y, 1.0),
+            header: storage_header_panel(door, room_tr * door.transformation),
+            side: storage_panel(ret, room_tr * ret.transformation, side_name, :x, side_out),
+            return: storage_panel(ret, room_tr * ret.transformation, Products::Fabric::Constants::GROUP_GRAPHIC, :y, 1.0)
+          }
         end
 
-        def storage_height_span(run, upper)
+        def storage_panel(inst, tr, name, thin_axis, outward_sign)
+          return nil unless inst && inst.definition
+          group = inst.definition.entities.grep(Sketchup::Group).find { |g| g.valid? && g.name.to_s == name }
+          storage_panel_from_group(group, tr, thin_axis, outward_sign)
+        rescue StandardError
+          nil
+        end
+
+        def storage_header_panel(door, tr)
+          return nil unless door && door.definition
+          upper = door.definition.entities.grep(Sketchup::Group).find do |group|
+            group && group.valid? && group.name.to_s == Products::Fabric::UniversalDoor::GROUP_UPPER
+          end
+          return nil unless upper
+          group = upper.entities.grep(Sketchup::Group).find do |item|
+            item && item.valid? && item.name.to_s == Products::Fabric::Constants::GROUP_GRAPHIC
+          end
+          storage_panel_from_group(group, tr * upper.transformation, :y, 1.0)
+        rescue StandardError
+          nil
+        end
+
+        def storage_panel_from_group(group, tr, thin_axis, outward_sign)
+          return nil unless group && group.valid?
+          nested = tr * group.transformation
+          face = storage_print_face(group, thin_axis, outward_sign)
+          return nil unless face
+          pts = face_points(face)
+          return nil if pts.size < 3
+          world = pts.map { |pt| pt.transform(nested) }
+          {
+            face: face,
+            tr: nested,
+            world: world,
+            length: storage_face_length(world),
+            thin_axis: thin_axis,
+            outward_sign: outward_sign
+          }
+        rescue StandardError
+          nil
+        end
+
+        # The print face is the large upright face on the outside of the sheet.
+        # Door, header, and the 900 mm return face local +Y. The left 400 mm
+        # side faces local +X. The right 400 mm side faces local -X.
+        def storage_print_face(group, thin_axis, outward_sign)
+          faces = group.entities.grep(Sketchup::Face).select { |face| face.valid? && upright_face?(face) }
+          return nil if faces.empty?
+          large = faces.select do |face|
+            pts = face_points(face)
+            pts.size >= 3 && [span_of(pts, :x), span_of(pts, :y)].max > 1.0.mm
+          end
+          large = faces if large.empty?
+          large.max_by do |face|
+            pts = face_points(face)
+            centre = pts.map { |pt| thin_axis == :y ? pt.y.to_f : pt.x.to_f }.inject(0.0, :+) / pts.size
+            centre * outward_sign.to_f
+          end
+        rescue StandardError
+          nil
+        end
+
+        def storage_face_length(world)
+          dx = span_of(world, :x)
+          dy = span_of(world, :y)
+          len = [dx, dy].max
+          len = 1.0 / 25.4 if len < 1e-6
+          len
+        end
+
+        # One face bent through 90 degrees. U runs from the free end of the
+        # door, across the door, along the 400 mm side, around the corner,
+        # and along the 900 mm return. The header is the top of the door.
+        def paint_storage_unfold!(panels, mat)
+          door = panels[:door]
+          side = panels[:side]
+          ret = panels[:return]
+          header = panels[:header]
+          door_axis = storage_axis(door[:world])
+          side_axis = storage_axis(side[:world])
+          ret_axis = storage_axis(ret[:world])
+          door_meet = storage_near_end(door[:world], side[:world], door_axis)
+          side_meet_door = storage_near_end(side[:world], door[:world], side_axis)
+          side_meet_ret = storage_near_end(side[:world], ret[:world], side_axis)
+          ret_meet = storage_near_end(ret[:world], side[:world], ret_axis)
+          door_len = door[:length]
+          side_len = side[:length]
+          ret_len = ret[:length]
+          total = door_len + side_len + ret_len
+          total = 1.0 / 25.4 if total < 1e-6
+          z0, z1 = storage_unfold_height(panels)
+          tall = ((z1 - z0) * 25.4).abs
+          tall = 2270.0 if tall < 10.0
+          mat.texture.size = [(total * 25.4).mm, tall.to_f.mm] if mat.texture.respond_to?(:size=)
+          door_u0 = 0.0
+          door_u1 = door_len / total
+          side_u0 = door_u1
+          side_u1 = (door_len + side_len) / total
+          ret_u0 = side_u1
+          ret_u1 = 1.0
+          painted = []
+          painted << paint_storage_print!(door, mat, door_axis, door_meet, false, door_u0, door_u1, z0, z1)
+          painted << paint_storage_print!(side, mat, side_axis, side_meet_door, true, side_u0, side_u1, z0, z1)
+          painted << paint_storage_print!(ret, mat, ret_axis, ret_meet, true, ret_u0, ret_u1, z0, z1)
+          if header
+            painted << paint_storage_print!(header, mat, door_axis, door_meet, false, door_u0, door_u1, z0, z1)
+          end
+          painted.all?
+        rescue StandardError
+          false
+        end
+
+        def storage_axis(world)
+          span_of(world, :y) > span_of(world, :x) ? :y : :x
+        end
+
+        def storage_near_end(world, other, axis)
+          vals = world.map { |pt| axis == :y ? pt.y.to_f : pt.x.to_f }
+          lo = vals.min
+          hi = vals.max
+          other_vals = other.map { |pt| axis == :y ? pt.y.to_f : pt.x.to_f }
+          # Compare in plan. The meeting end is the end closer to the other sheet.
+          lo_pt = world.min_by { |pt| axis == :y ? pt.y.to_f : pt.x.to_f }
+          hi_pt = world.max_by { |pt| axis == :y ? pt.y.to_f : pt.x.to_f }
+          d_lo = other.map { |pt| Math.hypot(lo_pt.x - pt.x, lo_pt.y - pt.y) }.min
+          d_hi = other.map { |pt| Math.hypot(hi_pt.x - pt.x, hi_pt.y - pt.y) }.min
+          d_lo <= d_hi ? lo : hi
+        rescue StandardError
+          0.0
+        end
+
+        def storage_unfold_height(panels)
           zs = []
-          (Array(run) + [upper]).compact.each do |piece|
-            Array(piece[:world]).each { |pt| zs << pt.z.to_f }
+          panels.each_value do |panel|
+            next unless panel
+            Array(panel[:world]).each { |pt| zs << pt.z.to_f }
           end
           return [0.0, 2270.0 / 25.4] if zs.empty?
           [zs.min, zs.max]
         end
 
-        def storage_flip?(piece, ordered, index)
-          pts = Array(piece && piece[:world])
-          return false if pts.size < 2
-          use_y = span_of(pts, :y) > span_of(pts, :x)
-          lo = pts.min_by { |pt| use_y ? pt.y : pt.x }
-          hi = pts.max_by { |pt| use_y ? pt.y : pt.x }
-          return false unless lo && hi
-          nxt = ordered[index + 1] || ordered[index - 1]
-          npts = Array(nxt && nxt[:world])
-          return false if npts.empty?
-          # The end nearer the neighbouring sheet is the corner. U increases
-          # toward that corner when this sheet comes first, and away from it
-          # when this sheet comes second.
-          d_lo = npts.map { |pt| Math.hypot(lo.x - pt.x, lo.y - pt.y) }.min
-          d_hi = npts.map { |pt| Math.hypot(hi.x - pt.x, hi.y - pt.y) }.min
-          if index < ordered.size - 1
-            d_lo < d_hi
-          else
-            d_hi < d_lo
+        def paint_storage_print!(panel, mat, axis, meet, meet_is_start, u0, u1, z0, z1)
+          face = panel[:face]
+          tr = panel[:tr]
+          pts = face_points(face)
+          return false if pts.size < 3
+          world = pts.map { |pt| pt.transform(tr) }
+          vals = world.map { |pt| axis == :y ? pt.y.to_f : pt.x.to_f }
+          lo = vals.min
+          hi = vals.max
+          return false if (hi - lo).abs < 1e-6 || (z1 - z0).abs < 1e-6
+          samples = pts.each_with_index.map do |point, i|
+            along = axis == :y ? world[i].y.to_f : world[i].x.to_f
+            frac = (along - lo) / (hi - lo)
+            # The meeting end is where this sheet joins the next one.
+            meet_at_lo = (meet - lo).abs <= (meet - hi).abs
+            if meet_is_start
+              frac = 1.0 - frac unless meet_at_lo
+            elsif meet_at_lo
+              frac = 1.0 - frac
+            end
+            v = (world[i].z.to_f - z0) / (z1 - z0)
+            v = 0.0 if v < 0.0
+            v = 1.0 if v > 1.0
+            { point: point, u: u0 + frac * (u1 - u0), v: v, across: frac, up: v }
           end
+          pin_storage_print!(face, mat, samples, panel)
         rescue StandardError
           false
         end
 
-        def paint_storage_face!(face, material, u0, u1, z0, z1, flip, tr = nil)
-          pts = face_points(face)
-          return if pts.size < 3
-          use_y = span_of(pts, :y) > span_of(pts, :x)
-          h0 = use_y ? pts.map(&:y).min : pts.map(&:x).min
-          h1 = use_y ? pts.map(&:y).max : pts.map(&:x).max
-          return if (h1 - h0).abs < 1e-6 || (z1 - z0).abs < 1e-6
-          samples = pts.map do |point|
-            horiz = use_y ? point.y : point.x
-            frac = (horiz - h0) / (h1 - h0)
-            frac = 1.0 - frac if flip
-            world = tr ? point.transform(tr) : point
-            v = (world.z.to_f - z0) / (z1 - z0)
-            v = 0.0 if v < 0.0
-            v = 1.0 if v > 1.0
-            { point: point, u: u0 + frac * (u1 - u0), v: v, horiz: frac }
-          end
-          pin_storage_samples!(face, material, samples)
-        rescue StandardError
-          nil
-        end
-
-        # The header is the top of the door. Its U follows the door span, and
-        # its V is the upper band of the same picture.
-        def paint_storage_header!(face, material, u0, u1, z0, z1, door_piece, upper)
-          pts = face_points(face)
-          return if pts.size < 3
-          door_pts = Array(door_piece && door_piece[:world])
-          return if door_pts.size < 2
-          use_y = span_of(door_pts, :y) > span_of(door_pts, :x)
-          d0 = door_pts.map { |pt| use_y ? pt.y.to_f : pt.x.to_f }.min
-          d1 = door_pts.map { |pt| use_y ? pt.y.to_f : pt.x.to_f }.max
-          return if (d1 - d0).abs < 1e-6 || (z1 - z0).abs < 1e-6
-          tr = upper && upper[:tr]
-          samples = pts.map do |point|
-            world = tr ? point.transform(tr) : point
-            horiz = use_y ? world.y.to_f : world.x.to_f
-            frac = (horiz - d0) / (d1 - d0)
-            frac = 0.0 if frac < 0.0
-            frac = 1.0 if frac > 1.0
-            frac = 1.0 - frac if door_piece[:flip]
-            v = (world.z.to_f - z0) / (z1 - z0)
-            v = 0.0 if v < 0.0
-            v = 1.0 if v > 1.0
-            { point: point, u: u0 + frac * (u1 - u0), v: v, horiz: frac }
-          end
-          pin_storage_samples!(face, material, samples)
-        rescue StandardError
-          nil
-        end
-
-        # Texture-size pins are rejected on these faces, and SketchUp then
-        # fits the whole picture on each panel. 0..1 pins keep one picture.
-        def pin_storage_samples!(face, material, samples)
-          bl = samples.min_by { |sample| sample[:horiz] + sample[:v] }
-          br = samples.max_by { |sample| sample[:horiz] - sample[:v] }
-          tl = samples.max_by { |sample| sample[:v] - sample[:horiz] }
-          return if [bl, br, tl].uniq { |sample| sample[:point] }.size < 3
+        # Fabric graphic faces take the same texture-size pins as a fabric wall.
+        # A failed pin must not leave the material on the face, or SketchUp
+        # fits the whole picture on that panel.
+        def pin_storage_print!(face, mat, samples, panel)
+          tex = mat.respond_to?(:texture) ? mat.texture : nil
+          return false unless tex && face.respond_to?(:position_material)
+          tw, th = texture_wh(tex)
+          bl = samples.min_by { |sample| sample[:across] + sample[:up] }
+          br = samples.max_by { |sample| sample[:across] - sample[:up] }
+          tl = samples.max_by { |sample| sample[:up] - sample[:across] }
+          return false if [bl, br, tl].uniq { |sample| sample[:point] }.size < 3
           pins = [bl, br, tl].flat_map do |sample|
-            [sample[:point], Geom::Point3d.new(sample[:u], sample[:v], 0)]
+            [sample[:point], Geom::Point3d.new(sample[:u] * tw, sample[:v] * th, 1)]
           end
-          face.material = material
-          face.back_material = material
-          pin_lumen_face!(face, material, pins, true)
-          pin_lumen_face!(face, material, pins, false)
+          front = storage_print_front?(face, panel)
+          states = []
+          face.edges.each do |edge|
+            next unless edge && edge.valid?
+            states << [edge, edge.soft?, edge.smooth?, edge.hidden?]
+            edge.soft = false
+            edge.smooth = false
+            edge.hidden = false
+          end
+          if face.respond_to?(:clear_texture_projection) && face.respond_to?(:texture_projected?)
+            face.clear_texture_projection(front) if face.texture_projected?(front)
+          end
+          front ? face.material = mat : face.back_material = mat
+          ok = face.position_material(mat, pins, front)
+          unless ok
+            front ? face.material = nil : face.back_material = nil
+            return false
+          end
+          true
         rescue StandardError
-          nil
+          false
+        ensure
+          Array(states).each do |edge, soft, smooth, hidden|
+            next unless edge && edge.valid?
+            edge.soft = soft
+            edge.smooth = smooth
+            edge.hidden = hidden
+          rescue StandardError
+            nil
+          end
+        end
+
+        def storage_print_front?(face, panel)
+          normal = face.normal
+          axis = panel[:thin_axis] == :y ? normal.y.to_f : normal.x.to_f
+          axis * panel[:outward_sign].to_f > 0.0
+        rescue StandardError
+          true
         end
 
         def paint_return!(ret, path)
