@@ -19,7 +19,9 @@ module ISOframe
 
         # Fabric Artwork: choose the picture, then click each fabric module.
         # The picture stays one continuous graphic across the panels clicked.
-        # A storage room takes one picture across the door, the return, and the side.
+        # A storage room takes one picture across the door, the header, the
+        # 400 mm side, and the 900 mm return. The module is one face bent
+        # through 90 degrees.
         def start_fabric!(side = :front)
           return false unless License.require_active!
           side = side.to_sym == :rear ? :rear : :front
@@ -1037,6 +1039,7 @@ module ISOframe
           tall = 2270.0 if tall < 10.0
           mat.texture.size = [total.mm, tall.to_f.mm] if mat.texture.respond_to?(:size=)
           acc = 0.0
+          door_piece = run.find { |piece| piece[:role] == :door }
           door_u = [0.0, 1.0]
           run.each do |piece|
             u0 = acc / total
@@ -1048,39 +1051,35 @@ module ISOframe
               paint_storage_face!(face, mat, u0, u1, z0, z1, piece[:flip], piece[:tr])
             end
           end
-          if upper
+          if upper && door_piece
             upper[:faces].each do |face|
               remember_plain!(face, room)
-              paint_storage_face!(face, mat, door_u[0], door_u[1], z0, z1, upper[:flip], upper[:tr])
+              paint_storage_header!(face, mat, door_u[0], door_u[1], z0, z1, door_piece, upper)
             end
           end
-          Sketchup.status_text = 'Artwork: one picture across the storage room door, corner, and overhead panel'
+          Sketchup.status_text = 'Artwork: one picture across the storage room door, header, 400 mm side, and 900 mm return'
           true
         rescue StandardError => e
           UI.messagebox("Artwork failed:\n#{e.message}")
           false
         end
 
-        # One picture from the viewer-left end, around the 90 degree corner,
-        # and onto the door. The overhead panel keeps the same slice as the door.
+        # One picture across the door, the 400 mm side, and the 900 mm return.
+        # Left-hand and right-hand rooms use that same walk. The header sits
+        # above the door and keeps the door's slice of the picture.
         def storage_pieces(room, ret, door)
           kind = Products::Fabric::LeftReturn.kind_of(ret)
           return_name = kind == Products::Fabric::LeftReturn::KIND_RIGHT ? Products::Fabric::LeftReturn::GROUP_GRAPHIC_RETURN_RIGHT : Products::Fabric::LeftReturn::GROUP_GRAPHIC_RETURN
           room_tr = room.transformation
           front = piece_from_group(ret, room_tr * ret.transformation, Products::Fabric::Constants::GROUP_GRAPHIC)
-          bend = piece_from_group(ret, room_tr * ret.transformation, return_name)
+          side = piece_from_group(ret, room_tr * ret.transformation, return_name)
           leaf = piece_from_group(door, room_tr * door.transformation, Products::Fabric::Constants::GROUP_GRAPHIC)
           upper = piece_from_door_upper(door, room_tr * door.transformation)
-          front[:role] = :front if front
-          bend[:role] = :return if bend
+          front[:role] = :return if front
+          side[:role] = :side if side
           leaf[:role] = :door if leaf
           upper[:role] = :upper if upper
-          ordered = if kind == Products::Fabric::LeftReturn::KIND_RIGHT
-                      [front, bend, leaf]
-                    else
-                      [leaf, bend, front]
-                    end
-          ordered = ordered.compact
+          ordered = [leaf, side, front].compact
           ordered.each_with_index { |piece, i| piece[:flip] = storage_flip?(piece, ordered, i) }
           upper[:flip] = leaf ? leaf[:flip] : false if upper
           [ordered, upper]
@@ -1136,7 +1135,54 @@ module ISOframe
             v = 1.0 if v > 1.0
             { point: point, u: u0 + frac * (u1 - u0), v: v, horiz: frac }
           end
-          pin_samples!(face, material, samples)
+          pin_storage_samples!(face, material, samples)
+        rescue StandardError
+          nil
+        end
+
+        # The header is the top of the door. Its U follows the door span, and
+        # its V is the upper band of the same picture.
+        def paint_storage_header!(face, material, u0, u1, z0, z1, door_piece, upper)
+          pts = face_points(face)
+          return if pts.size < 3
+          door_pts = Array(door_piece && door_piece[:world])
+          return if door_pts.size < 2
+          use_y = span_of(door_pts, :y) > span_of(door_pts, :x)
+          d0 = door_pts.map { |pt| use_y ? pt.y.to_f : pt.x.to_f }.min
+          d1 = door_pts.map { |pt| use_y ? pt.y.to_f : pt.x.to_f }.max
+          return if (d1 - d0).abs < 1e-6 || (z1 - z0).abs < 1e-6
+          tr = upper && upper[:tr]
+          samples = pts.map do |point|
+            world = tr ? point.transform(tr) : point
+            horiz = use_y ? world.y.to_f : world.x.to_f
+            frac = (horiz - d0) / (d1 - d0)
+            frac = 0.0 if frac < 0.0
+            frac = 1.0 if frac > 1.0
+            frac = 1.0 - frac if door_piece[:flip]
+            v = (world.z.to_f - z0) / (z1 - z0)
+            v = 0.0 if v < 0.0
+            v = 1.0 if v > 1.0
+            { point: point, u: u0 + frac * (u1 - u0), v: v, horiz: frac }
+          end
+          pin_storage_samples!(face, material, samples)
+        rescue StandardError
+          nil
+        end
+
+        # Texture-size pins are rejected on these faces, and SketchUp then
+        # fits the whole picture on each panel. 0..1 pins keep one picture.
+        def pin_storage_samples!(face, material, samples)
+          bl = samples.min_by { |sample| sample[:horiz] + sample[:v] }
+          br = samples.max_by { |sample| sample[:horiz] - sample[:v] }
+          tl = samples.max_by { |sample| sample[:v] - sample[:horiz] }
+          return if [bl, br, tl].uniq { |sample| sample[:point] }.size < 3
+          pins = [bl, br, tl].flat_map do |sample|
+            [sample[:point], Geom::Point3d.new(sample[:u], sample[:v], 0)]
+          end
+          face.material = material
+          face.back_material = material
+          pin_lumen_face!(face, material, pins, true)
+          pin_lumen_face!(face, material, pins, false)
         rescue StandardError
           nil
         end
