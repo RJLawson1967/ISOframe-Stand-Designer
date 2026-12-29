@@ -1014,6 +1014,9 @@ module ISOframe
         end
 
         def paint_storage_room!(room, path)
+          if defined?(Products::Fabric::StorageDrawing) && Products::Fabric::StorageDrawing.drawing?(room)
+            return paint_drawing_storage!(room, path)
+          end
           ret = Products::Fabric::StorageRoom.nested_return(room)
           door = Products::Fabric::StorageRoom.nested_door(room)
           unless ret && ret.valid? && door && door.valid?
@@ -1040,6 +1043,66 @@ module ISOframe
           true
         rescue StandardError => e
           UI.messagebox("Artwork failed:\n#{e.message}")
+          false
+        end
+
+        # Right-hand drawing: one picture rolls from the front face, around
+        # the external fabric corner, onto the return face that holds the door.
+        # The corner is one join. The return face does not get the picture
+        # again from the other side. Door lines stay visible.
+        def paint_drawing_storage!(room, path)
+          unique!(room)
+          ret = Products::Fabric::StorageRoom.nested_return(room)
+          unless ret && ret.valid?
+            UI.messagebox('Artwork: the storage room return could not be found.')
+            return false
+          end
+          unique!(ret)
+          room_tr = room.transformation
+          ret_tr = room_tr * ret.transformation
+          front = storage_panel(ret, ret_tr, Products::Fabric::Constants::GROUP_GRAPHIC, :y, 1.0)
+          side = storage_panel(ret, ret_tr, Products::Fabric::LeftReturn::GROUP_GRAPHIC_RETURN_RIGHT, :x, -1.0)
+          if front.nil? || side.nil?
+            UI.messagebox('Artwork: the storage room front or door face could not be painted.')
+            return false
+          end
+          mat = room.model.materials.add(material_name([room], :front))
+          return false unless attach_texture!(mat, path)
+          unless paint_drawing_roll!(front, side, mat)
+            UI.messagebox('Artwork: the picture could not roll from the front face onto the door face.')
+            return false
+          end
+          Products::Fabric::StorageDrawing.show_outline!(room.definition)
+          Sketchup.status_text = 'Artwork: one picture rolls from the front face onto the door face'
+          true
+        rescue StandardError => e
+          UI.messagebox("Artwork failed:\n#{e.message}")
+          false
+        end
+
+        # U starts at the free end of the front face, reaches the corner, and
+        # continues along the return face to the free end of the door face.
+        # Both faces share the same U at the corner, so the picture is not
+        # placed again, and not mirrored, on the second face.
+        def paint_drawing_roll!(front, side, mat)
+          front_axis = storage_axis(front[:world])
+          side_axis = storage_axis(side[:world])
+          front_corner = storage_near_end(front[:world], side[:world], front_axis)
+          side_corner = storage_near_end(side[:world], front[:world], side_axis)
+          front_len = front[:length]
+          side_len = side[:length]
+          total = front_len + side_len
+          total = 1.0 / 25.4 if total < 1e-6
+          z0, z1 = storage_unfold_height(front: front, side: side)
+          tall = ((z1 - z0) * 25.4).abs
+          tall = 2270.0 if tall < 10.0
+          mat.texture.size = [(total * 25.4).mm, tall.to_f.mm] if mat.texture.respond_to?(:size=)
+          corner_u = front_len / total
+          painted = []
+          painted << paint_storage_print!(front, mat, front_axis, front_corner, false, 0.0, corner_u, z0, z1)
+          painted << paint_storage_print!(side, mat, side_axis, side_corner, true, corner_u, 1.0, z0, z1)
+          painted.all?
+        rescue StandardError
           false
         end
 
