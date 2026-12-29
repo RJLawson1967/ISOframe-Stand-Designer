@@ -64,11 +64,11 @@ module ISOframe
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
         INSTANCE_DOUBLE = 'ISOframe Ripple Double'
-        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v260'
-        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v260'
-        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v260'
-        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v260'
-        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v260'
+        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v261'
+        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v261'
+        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v261'
+        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v261'
+        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v261'
         # Module GraphicHint in the exported drawing, SketchUp millimetres.
         # The FlexiLink sheet sits on this same plane.
         MODULE_GRAPHIC_Y0_MM = 186.462
@@ -807,8 +807,60 @@ module ISOframe
           inner = group.entities.add_instance(inst.definition, inst.transformation)
           inner.explode if inner && inner.valid?
           inst.erase! if inst.valid?
+          # The copied module graphic has only the straight Wave stations.
+          # Split it along its length so the bend has Wave facet density.
+          split_graphic_stations!(group, Geometry::ARC_SEGMENTS)
           bend_graphic_group!(group, angle)
           group
+        end
+
+        # Cut the flat sheet into stations along X. Each station can stay
+        # planar after the bend. Wave face_path itself is not changed.
+        def split_graphic_stations!(group, stations)
+          return unless group && group.valid?
+          count = stations.to_i
+          return if count < 2
+          bb = group.bounds
+          return if bb.empty?
+          x0 = bb.min.x
+          span = bb.max.x - x0
+          return if span < 1.mm
+          (1...count).each do |i|
+            split_graphic_at_x!(group, x0 + span * i.to_f / count)
+          end
+        rescue StandardError => e
+          puts "[ISOframe][Ripple] FlexiLink graphic split failed: #{e.message}"
+          nil
+        end
+
+        def split_graphic_at_x!(group, x)
+          ents = group.entities
+          tol = 0.2.mm
+          ents.grep(Sketchup::Edge).to_a.each do |edge|
+            next unless edge && edge.valid?
+            a = edge.start.position
+            b = edge.end.position
+            next if (a.x - x).abs <= tol || (b.x - x).abs <= tol
+            next unless (a.x - x) * (b.x - x) < 0.0
+            t = (x - a.x) / (b.x - a.x)
+            edge.split(Geom::Point3d.new(x, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t))
+          end
+          verts = []
+          ents.grep(Sketchup::Edge).each do |edge|
+            next unless edge && edge.valid?
+            edge.vertices.each do |vertex|
+              next unless vertex && vertex.valid?
+              next unless (vertex.position.x - x).abs <= tol
+              verts << vertex unless verts.include?(vertex)
+            end
+          end
+          verts.combination(2) do |va, vb|
+            next unless va.valid? && vb.valid?
+            next if va.position.distance(vb.position) < tol
+            next if (va.faces & vb.faces).empty?
+            next if va.edges.any? { |edge| edge.valid? && edge.other_vertex(va) == vb }
+            ents.add_line(va.position, vb.position)
+          end
         end
 
         def bend_graphic_group!(group, angle)
@@ -818,8 +870,10 @@ module ISOframe
           bb = group.bounds
           return if bb.empty?
           y0 = bb.min.y
-          dy = y0 - path.first.y
-          path = path.map { |pt| Geom::Point3d.new(pt.x, pt.y + dy, 0) }
+          # Seat the Wave path on the module graphic plane. A straight shift
+          # in link Y keeps the left end on the module and pulls the right
+          # end off the join once the sheet is bent.
+          path = seat_graphic_path(path, y0)
           lengths = [0.0]
           path.each_cons(2) { |a, b| lengths << (lengths.last + Math.hypot(b.x - a.x, b.y - a.y)) }
           total = lengths.last
@@ -861,6 +915,29 @@ module ISOframe
           normal.length = 1
           y_off = pos.y - y0
           Geom::Point3d.new(x + normal.x * y_off, y + normal.y * y_off, pos.z)
+        end
+
+        # Move each path point onto the module graphic along that point's
+        # normal. The left end stays on the left module. The right end lands
+        # on the right module graphic, which follows the free-end normal.
+        def seat_graphic_path(path, y0)
+          return path if path.nil? || path.size < 2
+          shift = y0 - path.first.y
+          return path if shift.abs < 1.0e-9
+          path.each_with_index.map do |pt, i|
+            prev = i.zero? ? path[0] : path[i - 1]
+            nxt = i.zero? ? path[1] : path[i + 1]
+            if i == path.size - 1
+              prev = path[-2]
+              nxt = path[-1]
+            end
+            tangent = Geom::Vector3d.new(nxt.x - prev.x, nxt.y - prev.y, 0)
+            tangent = Geom::Vector3d.new(1, 0, 0) if tangent.length < 1.0e-9
+            tangent.length = 1
+            normal = Geometry.left_normal(tangent)
+            normal.length = 1
+            Geom::Point3d.new(pt.x + normal.x * shift, pt.y + normal.y * shift, 0)
+          end
         end
 
         # Wave path without the 18.5 mm flats. The ends stay on the modules,
@@ -1606,7 +1683,7 @@ module ISOframe
         end
 
         def link_definition_name(height_mm, angle)
-          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v260"
+          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v261"
         end
 
         def tag!(inst, kind, height_mm, width_mm)
