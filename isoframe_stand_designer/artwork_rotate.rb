@@ -111,6 +111,20 @@ module ISOframe
         nil
       end
 
+      # Fabric walls already match TYPE_FABRIC_WALL. Ceilings, doors inside a
+      # storage room, storage rooms, returns, and fixed frames carry a picture
+      # without that type, so Rotate artwork accepts those hosts too.
+      def fabric_artwork_host?(ent)
+        return true if defined?(Products::Fabric::StorageRoom) && Products::Fabric::StorageRoom.room?(ent)
+        return true if defined?(Products::Fabric::LeftReturn) && Products::Fabric::LeftReturn.return_module?(ent)
+        return true if defined?(Products::Fabric::UniversalDoor) && Products::Fabric::UniversalDoor.door?(ent)
+        return true if defined?(Products::Fabric::Ceiling) && Products::Fabric::Ceiling.ceiling?(ent)
+        return true if defined?(Products::Fabric::FixedFrame) && Products::Fabric::FixedFrame.fixed?(ent)
+        false
+      rescue StandardError
+        false
+      end
+
       def artwork_host?(ent)
         return false unless ent.is_a?(Sketchup::ComponentInstance)
         return true if defined?(Tables) && Tables.table_instance?(ent)
@@ -118,6 +132,7 @@ module ISOframe
         return true if Artwork.wave_module?(ent)
         type = Attributes.get(ent, Constants::KEY_TYPE).to_s
         return true if type == Constants::TYPE_FABRIC_WALL
+        return true if fabric_artwork_host?(ent)
         return true if defined?(Products::Lumen::Geometry) && Products::Lumen::Geometry.lumen_module?(ent)
         kind = Attributes.get(ent, 'ripple_kind').to_s
         %w[panel link double case tube].include?(kind)
@@ -400,18 +415,13 @@ module ISOframe
           end
         end
         return if world.size < 3
-        xs = world.map { |p| p.x.to_f }
-        ys = world.map { |p| p.y.to_f }
-        zs = world.map { |p| p.z.to_f }
-        use_x = (xs.max - xs.min) >= (ys.max - ys.min)
-        a0, a1 = use_x ? [xs.min, xs.max] : [ys.min, ys.max]
-        z0, z1 = zs.min, zs.max
-        return if (a1 - a0).abs < 1.0e-9 || (z1 - z0).abs < 1.0e-9
+        axes = face_uv_axes(world)
+        return unless axes
+        across, up, a0, a1, v0, v1 = axes
         rows.each do |row|
           mapped = face_points(row[:face]).map do |point|
             placed = world_point(row[:tr], point)
-            across = use_x ? placed.x.to_f : placed.y.to_f
-            { point: point, u: (across - a0) / (a1 - a0), v: (placed.z.to_f - z0) / (z1 - z0) }
+            { point: point, u: (across.call(placed) - a0) / (a1 - a0), v: (up.call(placed) - v0) / (v1 - v0) }
           end
           row[:front_samples] = mapped if row[:front]
           row[:back_samples] = mapped if row[:back]
@@ -421,18 +431,14 @@ module ISOframe
       def span_samples(points, u0, u1, v0, v1)
         mapped = {}
         return mapped if points.nil? || points.size < 3
-        xs = points.map { |p| p.x.to_f }
-        ys = points.map { |p| p.y.to_f }
-        zs = points.map { |p| p.z.to_f }
-        across = (xs.max - xs.min) >= (ys.max - ys.min) ? xs : ys
-        a0, a1 = across.min, across.max
-        z0, z1 = zs.min, zs.max
-        return mapped if (a1 - a0).abs < 1.0e-9 || (z1 - z0).abs < 1.0e-9
-        points.each_with_index do |point, i|
+        axes = face_uv_axes(points)
+        return mapped unless axes
+        across, up, a0, a1, b0, b1 = axes
+        points.each do |point|
           mapped[point_key(point)] = {
             point: point,
-            u: u0 + ((across[i] - a0) / (a1 - a0)) * (u1 - u0),
-            v: v0 + ((zs[i] - z0) / (z1 - z0)) * (v1 - v0)
+            u: u0 + ((across.call(point) - a0) / (a1 - a0)) * (u1 - u0),
+            v: v0 + ((up.call(point) - b0) / (b1 - b0)) * (v1 - v0)
           }
         end
         mapped
@@ -794,18 +800,50 @@ module ISOframe
 
       # When the placed UVs cannot be read, turn the picture from the face
       # itself: U across the face, V up it. Place artwork maps that way.
+      # A ceiling face lies flat, so V follows the other plan axis.
       def geometric_uv_samples(pts)
         return [] if pts.nil? || pts.size < 3
+        axes = face_uv_axes(pts)
+        return [] unless axes
+        across, up, a0, a1, v0, v1 = axes
+        pts.map do |point|
+          { point: point, u: (across.call(point) - a0) / (a1 - a0), v: (up.call(point) - v0) / (v1 - v0) }
+        end
+      end
+
+      # Vertical faces keep U across the plan and V up Z. A face whose Z span
+      # is the thin one uses the two plan axes, so a ceiling can still turn.
+      def face_uv_axes(pts)
+        return nil if pts.nil? || pts.size < 3
         xs = pts.map { |p| p.x.to_f }
         ys = pts.map { |p| p.y.to_f }
         zs = pts.map { |p| p.z.to_f }
-        across = (xs.max - xs.min) >= (ys.max - ys.min) ? xs : ys
-        a0, a1 = across.min, across.max
-        z0, z1 = zs.min, zs.max
-        return [] if (a1 - a0).abs < 1.0e-9 || (z1 - z0).abs < 1.0e-9
-        pts.each_with_index.map do |point, i|
-          { point: point, u: (across[i] - a0) / (a1 - a0), v: (zs[i] - z0) / (z1 - z0) }
+        xspan = xs.max - xs.min
+        yspan = ys.max - ys.min
+        zspan = zs.max - zs.min
+        if zspan < xspan && zspan < yspan
+          if xspan >= yspan
+            across = ->(p) { p.x.to_f }
+            up = ->(p) { p.y.to_f }
+            a0, a1, v0, v1 = xs.min, xs.max, ys.min, ys.max
+          else
+            across = ->(p) { p.y.to_f }
+            up = ->(p) { p.x.to_f }
+            a0, a1, v0, v1 = ys.min, ys.max, xs.min, xs.max
+          end
+        else
+          if xspan >= yspan
+            across = ->(p) { p.x.to_f }
+            a0, a1 = xs.min, xs.max
+          else
+            across = ->(p) { p.y.to_f }
+            a0, a1 = ys.min, ys.max
+          end
+          up = ->(p) { p.z.to_f }
+          v0, v1 = zs.min, zs.max
         end
+        return nil if (a1 - a0).abs < 1.0e-9 || (v1 - v0).abs < 1.0e-9
+        [across, up, a0, a1, v0, v1]
       end
 
       def pin_corners(samples)
