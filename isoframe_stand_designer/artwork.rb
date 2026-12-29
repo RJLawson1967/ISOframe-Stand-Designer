@@ -1487,7 +1487,7 @@ module ISOframe
       def clear_from_wave_panel!
         return false unless License.require_active!
         model = Sketchup.active_model
-        mods = model.selection.grep(Sketchup::ComponentInstance).select { |inst| wave_module?(inst) }
+        mods = model.selection.grep(Sketchup::ComponentInstance).select { |inst| wave_clearable?(inst) }
         tables = highlighted_table_attachments(model)
         counters = highlighted_counters(model)
         if mods.empty? && tables.empty? && counters.empty?
@@ -1526,7 +1526,7 @@ module ISOframe
       def clear_selected!
         return false unless License.require_active!
         model = Sketchup.active_model
-        mods = model.selection.grep(Sketchup::ComponentInstance).select { |inst| wave_module?(inst) }
+        mods = model.selection.grep(Sketchup::ComponentInstance).select { |inst| wave_clearable?(inst) }
         if mods.empty?
           UI.messagebox('Select the Wave modules, then Clear Artwork.')
           return false
@@ -1723,6 +1723,20 @@ module ISOframe
           name.start_with?('ISOframe Fabric Counter') ||
           name.start_with?('ISOframe Sheet') ||
           name.start_with?('ISOframe Ripple Art')
+      end
+
+      def wave_clearable?(inst)
+        return true if wave_module?(inst)
+        return false unless inst && inst.valid? && inst.definition
+        collect_faces_deep(inst.definition, 0).any? do |face|
+          mat = face.material
+          name = mat && mat.respond_to?(:name) ? mat.name.to_s : ''
+          back = face.back_material
+          back_name = back && back.respond_to?(:name) ? back.name.to_s : ''
+          name.start_with?('ISOframe Artwork') || back_name.start_with?('ISOframe Artwork')
+        end
+      rescue StandardError
+        false
       end
 
       def wave_module?(inst)
