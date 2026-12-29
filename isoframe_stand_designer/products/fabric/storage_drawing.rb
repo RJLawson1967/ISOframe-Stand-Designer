@@ -162,10 +162,7 @@ module ISOframe
             model.start_operation('Right-hand storage room size', true)
             begin
               room.make_unique if room.respond_to?(:make_unique)
-              fill!(room.definition, model, choice)
-              write_room_attrs!(room, choice, Attributes.get(room, Place::KEY_SEQ))
-              Constraints.mark_floor_slide!(room)
-              Constraints.snap_floor_sitting_to_floor!(room)
+              fill_room!(room, model, choice)
               model.commit_operation
               true
             rescue StandardError => e
@@ -196,10 +193,7 @@ module ISOframe
             model.start_operation('Right-hand storage room size', true)
             begin
               room.make_unique if room.respond_to?(:make_unique)
-              fill!(room.definition, model, choice)
-              write_room_attrs!(room, choice, Attributes.get(room, Place::KEY_SEQ))
-              Constraints.mark_floor_slide!(room)
-              Constraints.snap_floor_sitting_to_floor!(room)
+              fill_room!(room, model, choice)
               model.selection.clear
               model.selection.add(room) if room.valid?
               model.commit_operation
@@ -209,6 +203,21 @@ module ISOframe
               UI.messagebox("Right-hand storage room size failed:\n#{e.message}")
               false
             end
+          end
+
+          # A height change rebuilds the drawing. One retry covers a reload
+          # that SketchUp drops on the first pass, so the change does not
+          # flash an error and then succeed.
+          def fill_room!(room, model, choice)
+            begin
+              fill!(room.definition, model, choice)
+            rescue StandardError
+              @loaded_module = nil
+              fill!(room.definition, model, choice)
+            end
+            write_room_attrs!(room, choice, Attributes.get(room, Place::KEY_SEQ))
+            Constraints.mark_floor_slide!(room)
+            Constraints.snap_floor_sitting_to_floor!(room)
           end
 
           def current_choice(room)
@@ -268,8 +277,8 @@ module ISOframe
             # that was already moved on an earlier height.
             @loaded_module = nil
             src = load_module!(model)
-            ret_src = find_instance(src.entities, 'ISOframe Right-hand Return')
-            door_src = find_instance(src.entities, 'ISOframe Universal Door Module')
+            ret_src = find_named_child(src.entities, 'ISOframe Right-hand Return')
+            door_src = find_named_child(src.entities, 'ISOframe Universal Door Module')
             raise 'The right-hand storage drawing is missing the return or the door.' unless ret_src && door_src
             ret = defn.entities.add_instance(ret_src.definition, ret_src.transformation)
             ret.name = 'ISOframe Right-hand Return'
@@ -288,6 +297,7 @@ module ISOframe
             add_extension_top_beams!(ret, choice[:door_face], choice[:height])
             remove_stray_return_beams!(ret, choice[:height])
             rebuild_braces!(ret, choice[:front], choice[:door_face], choice[:height])
+            remove_thin_poles!(ret)
             apply_hinge!(door, choice[:hinge])
             fit_door_face_fabric!(ret, choice[:door_face], choice[:height])
             cut_window!(ret, door) if choice[:window]
@@ -307,7 +317,13 @@ module ISOframe
           def load_module!(model)
             @loaded_module = nil unless @loaded_module && @loaded_module.valid?
             return @loaded_module if @loaded_module
-            root = MeshImport.load_definition!(model, SKP_NAME)
+            root = nil
+            begin
+              root = MeshImport.load_definition!(model, SKP_NAME)
+            rescue StandardError => e
+              puts "[ISOframe][Fabric] storage drawing reload failed: #{e.message}"
+              root = nil
+            end
             raise "Could not load #{SKP_NAME}" unless root && root.valid?
             # The loaded drawing can be the module itself, or a wrapper whose
             # inner definition was renamed on a later load.
@@ -365,6 +381,19 @@ module ISOframe
             entities.grep(Sketchup::ComponentInstance).find do |ent|
               ent.valid? && ent.name.to_s == name
             end
+          end
+
+          def find_named_child(entities, name)
+            hit = find_instance(entities, name)
+            return hit if hit
+            entities.find do |ent|
+              next false unless ent && ent.valid?
+              label = ent.respond_to?(:name) ? ent.name.to_s : ''
+              label = ent.definition.name.to_s if label.empty? && ent.respond_to?(:definition) && ent.definition
+              label == name || label.start_with?("#{name}#")
+            end
+          rescue StandardError
+            nil
           end
 
           def copy_outline!(defn, src)
@@ -814,9 +843,11 @@ module ISOframe
             ents = ret.definition.entities
             doomed = []
             ents.each do |ent|
-              next unless ent && ent.valid? && ent.respond_to?(:name)
-              name = ent.name.to_s
-              doomed << ent if name.start_with?('FabricBrace_') || name.start_with?('StorageBrace_')
+              next unless ent && ent.valid?
+              name = ent.respond_to?(:name) ? ent.name.to_s : ''
+              defn_name = ent.respond_to?(:definition) && ent.definition ? ent.definition.name.to_s : ''
+              label = name.empty? ? defn_name : name
+              doomed << ent if label.start_with?('FabricBrace_') || label.start_with?('StorageBrace_')
             end
             doomed.each { |ent| ent.erase! if ent.valid? }
             tip = graphic_top_mm(height_key)
@@ -849,6 +880,32 @@ module ISOframe
             end
           rescue StandardError => e
             puts "[ISOframe][Fabric] storage braces failed: #{e.message}"
+            nil
+          end
+
+          # Ultra Maxi must not keep a pole thinner than half a brace.
+          # Graphics stay: they are 2 mm sheets, not poles.
+          def remove_thin_poles!(ret)
+            return unless ret && ret.definition
+            doomed = []
+            ret.definition.entities.each do |ent|
+              next unless ent && ent.valid? && ent.respond_to?(:bounds)
+              name = ent.respond_to?(:name) ? ent.name.to_s : ''
+              next if name.start_with?('FabricGraphic') || name.start_with?('StorageBrace_')
+              next if name == GROUP_OUTLINE
+              bb = ent.bounds
+              spans = [
+                (bb.max.x - bb.min.x).to_mm,
+                (bb.max.y - bb.min.y).to_mm,
+                (bb.max.z - bb.min.z).to_mm
+              ].sort
+              next unless spans[0] >= 2.5 && spans[0] <= 6.5
+              next unless spans[2] >= 200.0
+              doomed << ent
+            end
+            doomed.each { |ent| ent.erase! if ent.valid? }
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] storage thin pole cleanup failed: #{e.message}"
             nil
           end
 

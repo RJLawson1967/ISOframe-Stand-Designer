@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.258 Wave-style Ripple drawings, FlexiLink flex, and kit artwork."""
+"""v0.1.259 Wave-style Ripple drawings, FlexiLink flex, and kit artwork."""
 from hashlib import md5
 from pathlib import Path
 
@@ -26,9 +26,9 @@ geometry = (BASE / "geometry.rb").read_text()
 sheet = (BASE / "products/sheet_artwork.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.258'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0258" in dialog, "dialog key keeps v0201")
-check('version = "0.1.258"' in pack, "the zip is version 0.1.258")
+check("EXTENSION_VERSION = '0.1.259'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0259" in dialog, "dialog key keeps v0201")
+check('version = "0.1.259"' in pack, "the zip is version 0.1.259")
 
 single = models / "RIPPLE-SINGLE-SIDED-MODULE.skp"
 double = models / "RIPPLE-DOUBLE-SIDED-MODULE.skp"
@@ -42,10 +42,10 @@ check("scale_drawing_height!" in ripple and "MINI_DEF_NAME" in ripple and "DOUBL
       "2.0 m versions are the 2.2 m drawings scaled in height")
 
 rebuild = ripple.split("def rebuild_link!")[1].split("def place_link_drawing!")[0]
-check("Geometry.add_bay_panels!" in rebuild and "Geometry::GROUP_GRAPHIC" in rebuild,
+check("link_graphic_path" in rebuild and "Geometry::GROUP_GRAPHIC" in rebuild,
       "FlexiLink flex rebuilds the Wave GraphicHint")
 check("Geometry.face_path" in ripple and "flat_segs = 4" in geometry,
-      "FlexiLink flex uses the Wave path and the Wave flats")
+      "FlexiLink flex uses the Wave path and the Wave arc")
 check("end_post_center_local" in ripple.split("def sheet_end_local")[1].split("def straight_on_end")[0],
       "FlexiLink joining follows the Wave free end")
 check("run_flex!" in ripple and "FlexTool" in ripple,
@@ -56,7 +56,7 @@ check("apply_double_height!" in ripple, "double-sided modules stay rigid and can
 
 check(bridge == kit_bridge, "the plugin bridge matches the drop-in kit bridge")
 check("def ripple_kit_strip" in bridge and "graphic_strip(hint" in bridge,
-      "Ripple and FlexiLink artwork use the Wave GraphicHint rules")
+      "Ripple artwork uses the Wave GraphicHint rules")
 check("ripple_kit_draw!" in ripple, "FlexiLink artwork is reapplied with the Wave kit after a flex")
 check("paint_drawing_roll!" in sheet, "locked storage artwork stays")
 
