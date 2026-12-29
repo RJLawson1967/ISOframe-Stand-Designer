@@ -665,6 +665,25 @@ module ISOframe
             []
           end
 
+          # A wall that slid to stay joined carries any storage room on it.
+          def follow_wall_shift!(wall, dx, dy)
+            return unless wall && wall.valid?
+            return if dx.to_f.abs < 0.05.mm && dy.to_f.abs < 0.05.mm
+            snaps = snapshot_wall_joins(wall)
+            shift = Geom::Transformation.translation(Geom::Vector3d.new(dx, dy, 0))
+            snaps.each do |snap|
+              room = snap[:room]
+              next unless room && room.valid? && room?(room)
+              room.transform!(shift)
+              bake_parent!(room)
+              join = snap[:join]
+              join.transform!(shift) if join && join.valid?
+            end
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] storage wall shift failed: #{e.message}"
+            nil
+          end
+
           # Keep the joined room where it is, with the same hand and orientation.
           # Only slide it if the joined wall tip moved.
           def follow_wall_resize!(wall, snaps)

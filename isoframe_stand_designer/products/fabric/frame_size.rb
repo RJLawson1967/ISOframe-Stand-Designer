@@ -176,6 +176,10 @@ module ISOframe
             width = Fabric::Geometry.snap_width_mm(width_mm)
             model = wall.model
             old_width = Fabric::Geometry.wall_local_width_mm(wall)
+            old_tips = {
+              left: Fabric::Geometry.viewer_left_tip_world(wall),
+              right: Fabric::Geometry.viewer_right_tip_world(wall)
+            }
             storage_snaps = if defined?(StorageRoom)
                               StorageRoom.snapshot_wall_joins(wall)
                             else
@@ -206,8 +210,22 @@ module ISOframe
               )
               # Extensions add to the RIGHT (front view); starter stays left-anchored.
               Fabric::Geometry.shift_for_widen_right!(wall, old_width, width)
+              moved_walls = Fabric::Geometry.follow_connected_walls!(wall, old_tips)
               if defined?(StorageRoom)
                 StorageRoom.follow_wall_resize!(wall, storage_snaps)
+              end
+              Array(moved_walls).each do |moved|
+                next unless moved && moved.valid?
+                Fabric::Geometry.sync_joins_for_wall_height!(moved)
+                if defined?(ScreenHolders) && ScreenHolders.respond_to?(:sync_wall!)
+                  ScreenHolders.sync_wall!(moved)
+                end
+                if defined?(Ceiling) && Ceiling.respond_to?(:sync_wall!)
+                  Ceiling.sync_wall!(moved)
+                end
+                if defined?(LumenCeiling) && LumenCeiling.respond_to?(:sync_wall!)
+                  LumenCeiling.sync_wall!(moved)
+                end
               end
               Fabric::Geometry.reapply_fabric_external_graphics!(wall)
               # Rebuild clears entities — restore optional rear sheet if flagged.

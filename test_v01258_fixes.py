@@ -26,9 +26,9 @@ geometry = (BASE / "geometry.rb").read_text()
 sheet = (BASE / "products/sheet_artwork.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.259'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0259" in dialog, "dialog key keeps v0201")
-check('version = "0.1.259"' in pack, "the zip is version 0.1.259")
+check("EXTENSION_VERSION = '0.1.260'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0260" in dialog, "dialog key keeps v0201")
+check('version = "0.1.260"' in pack, "the zip is version 0.1.259")
 
 single = models / "RIPPLE-SINGLE-SIDED-MODULE.skp"
 double = models / "RIPPLE-DOUBLE-SIDED-MODULE.skp"
@@ -42,8 +42,8 @@ check("scale_drawing_height!" in ripple and "MINI_DEF_NAME" in ripple and "DOUBL
       "2.0 m versions are the 2.2 m drawings scaled in height")
 
 rebuild = ripple.split("def rebuild_link!")[1].split("def place_link_drawing!")[0]
-check("link_graphic_path" in rebuild and "Geometry::GROUP_GRAPHIC" in rebuild,
-      "FlexiLink flex rebuilds the Wave GraphicHint")
+check("copy_module_front_graphic!" in rebuild and "Geometry::GROUP_GRAPHIC" in rebuild,
+      "FlexiLink flex rebuilds the module front GraphicHint")
 check("Geometry.face_path" in ripple and "flat_segs = 4" in geometry,
       "FlexiLink flex uses the Wave path and the Wave arc")
 check("end_post_center_local" in ripple.split("def sheet_end_local")[1].split("def straight_on_end")[0],

@@ -127,6 +127,13 @@ module ISOframe
         # counter, which otherwise comes in with visible mesh edges.
         soften = shelf != '1' || kind == 'large_circular'
         Geometry.soften_placed!(entity) if defined?(Geometry) && soften
+        # Softening hides every edge, including the storage door outline.
+        # Those lines have to stay visible from the first placement.
+        if defined?(Products::Fabric::StorageDrawing) &&
+           Products::Fabric::StorageDrawing.respond_to?(:drawing?) &&
+           Products::Fabric::StorageDrawing.drawing?(entity)
+          Products::Fabric::StorageDrawing.show_outline!(entity.definition)
+        end
         Attributes.set(entity, Constants::KEY_FLOOR_SLIDE, '1')
         watch_entity!(entity)
         entity
