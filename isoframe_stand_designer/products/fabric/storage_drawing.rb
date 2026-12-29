@@ -25,7 +25,7 @@ module ISOframe
           DOOR_MM = 1000.0
           AUTHORED_TOP_MM = 2275.0
           DOOR_TOP_MM = 2000.0
-          OUTLINE_PROUD_MM = 0.4
+          OUTLINE_PROUD_MM = 1.0
 
           def drawing?(room)
             return false unless room && room.valid?
@@ -264,6 +264,9 @@ module ISOframe
           # The return, the door, and the door lines stay in the places he drew.
           def fill!(defn, model, choice)
             defn.entities.clear! if defn.entities.size > 0
+            # Reload the drawing so a later height never starts from a rail
+            # that was already moved on an earlier height.
+            @loaded_module = nil
             src = load_module!(model)
             ret_src = find_instance(src.entities, 'ISOframe Right-hand Return')
             door_src = find_instance(src.entities, 'ISOframe Universal Door Module')
@@ -283,6 +286,7 @@ module ISOframe
             build_return_bays!(ret, choice[:door_face])
             apply_height!(ret, door, defn, choice[:height])
             add_extension_top_beams!(ret, choice[:door_face], choice[:height])
+            remove_stray_return_beams!(ret, choice[:height])
             rebuild_braces!(ret, choice[:front], choice[:door_face], choice[:height])
             apply_hinge!(door, choice[:hinge])
             cut_window!(ret, door) if choice[:window]
@@ -323,8 +327,8 @@ module ISOframe
             group.name = GROUP_OUTLINE
             src.entities.grep(Sketchup::Edge).each do |edge|
               next unless edge && edge.valid?
-              # Sit the door lines just outside the return graphic so they
-              # are visible from the first placement, including before artwork.
+              # Sit the door lines 1 mm off the return graphic so they stay
+              # visible with or without artwork.
               a = edge.start.position
               b = edge.end.position
               group.entities.add_line(
@@ -535,6 +539,50 @@ module ISOframe
             nil
           end
 
+          # The 400 mm return keeps only the top beam and the bottom beam.
+          # A leftover 37 mm beam between them is removed. The 12.5 mm braces stay.
+          def remove_stray_return_beams!(ret, height_key)
+            return unless ret && ret.definition
+            top = graphic_top_mm(height_key)
+            rail = named_child(ret, 'FabricRailTop_R')
+            strip_middle_beam!(rail, top)
+            doomed = []
+            ret.definition.entities.each do |ent|
+              next unless ent && ent.valid? && ent.respond_to?(:bounds)
+              name = ent.respond_to?(:name) ? ent.name.to_s : ''
+              next if name.start_with?('StorageBrace_') || name.start_with?('FabricBrace_')
+              next if name == 'FabricRailTop_R' || name.start_with?('StorageReturnRail_') || name.start_with?('StorageReturnTop_')
+              bb = ent.bounds
+              tall = (bb.max.z - bb.min.z).to_mm
+              long = (bb.max.y - bb.min.y).to_mm
+              next unless (tall - C::POST_MM).abs < 2.0
+              next unless long > 300.0 && long < 450.0
+              mid = ((bb.min.z + bb.max.z) / 2.0).to_mm
+              next unless mid > 80.0 && mid < (top - C::POST_MM - 2.0)
+              doomed << ent
+            end
+            doomed.each { |ent| ent.erase! if ent.valid? }
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] stray return beam failed: #{e.message}"
+            nil
+          end
+
+          def strip_middle_beam!(group, top_mm)
+            return unless group && group.valid? && group.respond_to?(:entities)
+            doomed = []
+            group.entities.grep(Sketchup::Edge).each do |edge|
+              next unless edge && edge.valid?
+              zs = edge.vertices.map { |vertex| vertex.position.z.to_mm }
+              next if zs.empty?
+              mid = zs.inject(0.0, :+) / zs.size
+              next unless mid > 80.0 && mid < (top_mm.to_f - C::POST_MM - 2.0)
+              doomed << edge
+            end
+            group.entities.erase_entities(doomed) unless doomed.empty?
+          rescue StandardError
+            nil
+          end
+
           def seat_top_beam!(group, new_top_mm)
             return unless group && group.valid?
             current_top = group.bounds.max.z.to_mm
@@ -597,18 +645,29 @@ module ISOframe
               UniversalDoor::PORTHOLE_CENTRE_Z_MM.mm
             )
             local = centre.transform(ret.transformation.inverse)
-            # The graphic may already be stretched in height. Cut in the
-            # graphic's own coordinates so the 250 mm window stays at 1600 mm.
-            in_group = local.transform(group.transformation.inverse)
+            # Height stretch scales the graphic group. Bake that scale first,
+            # then cut a true 250 mm circle so the window stays round.
+            bake_group!(group)
             radius = (UniversalDoor::PORTHOLE_DIAMETER_MM / 2.0).mm
             faces = group.entities.grep(Sketchup::Face).select do |face|
               face.valid? && face.normal.x.abs > face.normal.y.abs && face.normal.x.abs > face.normal.z.abs
             end
             faces.each do |face|
-              cut_round_hole!(group, face, in_group.y, in_group.z, radius)
+              cut_round_hole!(group, face, local.y, UniversalDoor::PORTHOLE_CENTRE_Z_MM.mm, radius)
             end
           rescue StandardError => e
             puts "[ISOframe][Fabric] storage door window failed: #{e.message}"
+            nil
+          end
+
+          def bake_group!(group)
+            return unless group && group.valid?
+            tr = group.transformation
+            return if tr.identity?
+            group.entities.transform_entities(tr, group.entities.to_a)
+            group.transformation = Geom::Transformation.new
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] storage graphic bake failed: #{e.message}"
             nil
           end
 

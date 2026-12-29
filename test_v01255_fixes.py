@@ -25,9 +25,9 @@ door = (BASE / "products/fabric/universal_door.rb").read_text()
 ripple = (BASE / "products/ripple.rb").read_text()
 skp = BASE / "models/Right-hand Storage Module.skp"
 
-check("EXTENSION_VERSION = '0.1.255'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0255" in dialog, "dialog key keeps v0201")
-check('version = "0.1.255"' in pack, "the zip is version 0.1.255")
+check("EXTENSION_VERSION = '0.1.256'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0256" in dialog, "dialog key keeps v0201")
+check('version = "0.1.256"' in pack, "the zip is version 0.1.255")
 check(hashlib.md5(skp.read_bytes()).hexdigest() == "b1ebce7a4620ae5b792df787997ed222",
       "the third right-hand storage drawing stays")
 
@@ -47,7 +47,7 @@ check("C::POST_MM" in drawing.split("def add_extension_top_beams!")[1].split("de
       "the extension top beam is 37 mm square")
 
 check("seat_top_beam!" in drawing, "the overhead top beam is seated on the module top")
-check("in_group.z" in drawing, "the window is cut after the height change")
+check("bake_group!" in drawing and "cut_window!" in drawing, "the window is cut after the height change")
 check("def apply_door_height!" in drawing and "stretch_to_top!" in drawing,
       "the overhead panel follows a reduced storage height")
 check("DOOR_TOP_MM" in drawing or "2000" in drawing, "the door stays 2000 mm")
