@@ -34,9 +34,9 @@ pack = (ROOT / "pack_release_zip.py").read_text()
 geo = (BASE / "geometry.rb").read_text()
 grey = BASE / "models/Keyboard_Extension_Module_Grey.skp"
 
-check("EXTENSION_VERSION = '0.1.253'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0253" in dialog, "dialog key keeps v0201")
-check('version = "0.1.253"' in pack, "the zip is version 0.1.226")
+check("EXTENSION_VERSION = '0.1.254'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0254" in dialog, "dialog key keeps v0201")
+check('version = "0.1.254"' in pack, "the zip is version 0.1.226")
 
 check(UPLOAD.is_file() and grey.is_file() and md5(UPLOAD) == md5(grey),
       "the bundled keyboard SKP is Richard's v2 drawing, unchanged")

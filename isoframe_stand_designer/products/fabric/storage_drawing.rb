@@ -256,6 +256,7 @@ module ISOframe
             apply_door_face!(ret, door, defn, choice[:door_face])
             build_return_bays!(ret, choice[:door_face])
             apply_height!(ret, door, defn, choice[:height])
+            rebuild_braces!(ret, choice[:front], choice[:door_face], choice[:height])
             apply_hinge!(door, choice[:hinge])
             cut_window!(ret, door) if choice[:window]
             show_outline!(defn)
@@ -339,7 +340,10 @@ module ISOframe
               if post_src && post_src.respond_to?(:copy)
                 post = post_src.copy
                 post.name = "StorageReturnPost_#{index}"
-                post.transform!(Geom::Transformation.translation(Geom::Vector3d.new(0, -along.mm, 0)))
+                # Same far post as the right-hand return: 37 mm square, outer
+                # face on the outside edge of this bay, running top to bottom.
+                centre_y = C::HALF_POST_MM - along
+                post.transform!(Geom::Transformation.translation(Geom::Vector3d.new(0, centre_y.mm, 0)))
               end
               next if index.zero?
               next unless rail_src && rail_src.respond_to?(:copy)
@@ -381,14 +385,10 @@ module ISOframe
           def apply_door_face!(ret, door, defn, door_face_mm)
             extra = door_face_mm.to_f - DOOR_FACE_MM
             return if extra.abs < 0.05
-            gap = door_face_mm.to_f - DOOR_MM
-            gap_factor = gap / GAP_MM
             face_factor = door_face_mm.to_f / DOOR_FACE_MM
             scale_axis!(named_child(ret, 'FabricGraphicReturnRight'), :y, corner_y(named_child(ret, 'FabricGraphicReturnRight')), face_factor)
-            scale_axis!(named_child(ret, 'FabricRailTop_R'), :y, 0.0, gap_factor)
-            %w[FabricBrace_R0_0 FabricBrace_R0_1].each do |name|
-              scale_axis!(named_child(ret, name), :y, 0.0, gap_factor)
-            end
+            # The 400 mm rail stays 400 mm. Extra width is built as its own
+            # extension rails. Braces are rebuilt to the return-module rules.
             # In the drawing the door face runs along module +Y. Extra width
             # moves the door and its outline outward. The door stays 1000 mm.
             move = Geom::Transformation.translation(Geom::Vector3d.new(0, extra.mm, 0))
@@ -406,15 +406,22 @@ module ISOframe
             new_top = graphic_top_mm(height_key)
             return if (new_top - AUTHORED_TOP_MM).abs < 0.05
             lift_outline_top!(defn, new_top)
-            %w[FabricPost_f0 FabricPost_f1 FabricGraphic FabricGraphicReturnRight FabricRailTop_R].each do |name|
+            %w[FabricPost_f0 FabricPost_f1 FabricGraphic FabricGraphicReturnRight].each do |name|
               stretch_top!(named_child(ret, name), AUTHORED_TOP_MM, new_top)
             end
             lift_to_top!(named_child(ret, 'FabricRailTop'), AUTHORED_TOP_MM, new_top)
+            # FabricRailTop_R holds both the top beam and the bottom beam.
+            # Stretching that group from the floor makes those 37 mm beams
+            # taller. Move only the top beam, and keep both beams 37 mm.
+            fit_return_beams!(named_child(ret, 'FabricRailTop_R'), new_top)
             ret.definition.entities.each do |ent|
               next unless ent && ent.valid? && ent.respond_to?(:name)
               name = ent.name.to_s
-              next unless name.start_with?('StorageReturnPost_') || name.start_with?('StorageReturnRail_')
-              stretch_top!(ent, AUTHORED_TOP_MM, new_top)
+              if name.start_with?('StorageReturnPost_')
+                stretch_top!(ent, AUTHORED_TOP_MM, new_top)
+              elsif name.start_with?('StorageReturnRail_')
+                fit_return_beams!(ent, new_top)
+              end
             end
             return unless door && door.definition
             upper = door.definition.entities.grep(Sketchup::Group).find do |group|
@@ -529,6 +536,85 @@ module ISOframe
             sx = axis == :x ? factor : 1.0
             sy = axis == :y ? factor : 1.0
             group.transform!(Geom::Transformation.scaling(origin, sx, sy, 1.0))
+          end
+
+          # Keep the return top and bottom beams 37 mm, matching the rest of
+          # the fabric system. Only the top beam moves with the fabric height.
+          def fit_return_beams!(group, new_top_mm)
+            return unless group && group.valid? && group.respond_to?(:entities)
+            top_target = new_top_mm.to_f
+            under_target = top_target - C::POST_MM
+            top_verts = []
+            under_verts = []
+            group.entities.grep(Sketchup::Edge).each do |edge|
+              next unless edge && edge.valid?
+              edge.vertices.each do |vertex|
+                next unless vertex && vertex.valid?
+                z_mm = vertex.position.z.to_mm
+                if (z_mm - AUTHORED_TOP_MM).abs < 1.0
+                  top_verts << vertex unless top_verts.include?(vertex)
+                elsif z_mm > 2000.0
+                  under_verts << vertex unless under_verts.include?(vertex)
+                end
+              end
+            end
+            unless top_verts.empty?
+              delta = (top_target - AUTHORED_TOP_MM).mm
+              group.entities.transform_entities(Geom::Transformation.translation(Geom::Vector3d.new(0, 0, delta)), top_verts)
+            end
+            unless under_verts.empty?
+              sample = under_verts.first.position.z.to_mm
+              delta = (under_target - sample).mm
+              group.entities.transform_entities(Geom::Transformation.translation(Geom::Vector3d.new(0, 0, delta)), under_verts)
+            end
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] storage return beams failed: #{e.message}"
+            nil
+          end
+
+          # Front and return braces follow the right-hand return module:
+          # 12.5 mm round braces between post centres, at the fabric brace heights.
+          def rebuild_braces!(ret, front_mm, door_face_mm, height_key)
+            return unless ret && ret.definition
+            ents = ret.definition.entities
+            doomed = []
+            ents.each do |ent|
+              next unless ent && ent.valid? && ent.respond_to?(:name)
+              name = ent.name.to_s
+              doomed << ent if name.start_with?('FabricBrace_') || name.start_with?('StorageBrace_')
+            end
+            doomed.each { |ent| ent.erase! if ent.valid? }
+            tip = graphic_top_mm(height_key)
+            zs = Geometry.brace_z_list(height_key)
+            front = front_mm.to_f
+            front_centres = [C::HALF_POST_MM, front - C::HALF_POST_MM]
+            zs.each_with_index do |z_mm, zi|
+              next if z_mm >= tip
+              Geometry.add_brace!(
+                ents, front_centres.first.mm, front_centres.last.mm, z_mm,
+                "StorageBrace_f_#{zi}"
+              )
+            end
+            gap = door_face_mm.to_f - DOOR_MM
+            centres = [0.0]
+            along = 0.0
+            return_bays(gap).each do |bay|
+              along += bay.to_f
+              centres << (C::HALF_POST_MM - along)
+            end
+            ordered = centres.sort
+            (0...(ordered.size - 1)).each do |i|
+              zs.each_with_index do |z_mm, zi|
+                next if z_mm >= tip
+                LeftReturn.add_brace_y!(
+                  ents, C::HALF_POST_MM, ordered[i], ordered[i + 1], z_mm,
+                  "StorageBrace_R#{i}_#{zi}"
+                )
+              end
+            end
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] storage braces failed: #{e.message}"
+            nil
           end
 
           def stretch_top!(group, old_top_mm, new_top_mm)
