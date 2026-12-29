@@ -24,6 +24,14 @@ module ISOframe
             return false unless License.require_active!
             model = Sketchup.active_model
             rooms = defined?(StorageRoom) ? StorageRoom.rooms_in_selection(model) : []
+            walls = fabric_walls_in_selection(model)
+            walls = walls.reject { |w| defined?(StorageRoom) && StorageRoom.room?(w) }
+            walls = walls.reject { |w| defined?(LeftReturn) && LeftReturn.left_return?(w) }
+            # Fabric walls and a storage room together change height once.
+            # Width, window, and other size questions stay off that prompt.
+            if rooms.any? && (walls.any? || rooms.size > 1)
+              return prompt_group_height!(walls, rooms)
+            end
             if rooms.size == 1
               return StorageRoom.prompt_selected!(rooms.first)
             end
@@ -39,8 +47,6 @@ module ISOframe
               UI.messagebox('Select one return module, then Height / Width.')
               return false
             end
-            walls = fabric_walls_in_selection(model)
-            walls = walls.reject { |w| defined?(LeftReturn) && LeftReturn.left_return?(w) }
             if walls.empty?
               UI.messagebox(
                 'Select a Fabric wall, a fixed frame module, or a universal door module, then Frame Size.'
@@ -106,6 +112,56 @@ module ISOframe
             rescue StandardError => e
               model.abort_operation
               UI.messagebox("Universal door failed:\n#{e.message}")
+              false
+            end
+          end
+
+          def prompt_group_height!(walls, rooms)
+            walls = Array(walls).select { |w| w && w.valid? }
+            rooms = Array(rooms).select { |r| r && r.valid? }
+            return false if walls.empty? && rooms.empty?
+            sample = walls.first || rooms.first
+            cur = if walls.first
+                    Fabric::Geometry.wall_height_key(walls.first)
+                  else
+                    Attributes.get(rooms.first, ::ISOframe::StandDesigner::Constants::KEY_HEIGHT, C::DEFAULT_HEIGHT)
+                  end
+            cur_label = label_for_height(cur)
+            labels = HEIGHT_CHOICES.map { |_, lab| lab }
+            input = UI.inputbox(
+              ['Height'],
+              [cur_label],
+              [labels.join('|')],
+              'Height'
+            )
+            return false unless input
+            height_key = height_key_from_label(input[0])
+            unless height_key
+              UI.messagebox("Unknown height: #{input[0]}")
+              return false
+            end
+            apply_group_height!(walls, rooms, height_key)
+          end
+
+          def apply_group_height!(walls, rooms, height_key)
+            height = height_key.to_s
+            height = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(height)
+            walls = Array(walls).select { |w| w && w.valid? }
+            rooms = Array(rooms).select { |r| r && r.valid? }
+            walls = expand_fabric_external_walls(walls) unless walls.empty?
+            model = (walls.first || rooms.first).model
+            model.start_operation('Fabric Height', true)
+            begin
+              walls.each { |wall| apply_height!(wall, height) }
+              rooms.each { |room| StorageRoom.apply_height_only!(room, height) }
+              model.selection.clear
+              (walls + rooms).each { |ent| model.selection.add(ent) if ent.valid? }
+              Sketchup.status_text = "Height → #{label_for_height(height)}."
+              model.commit_operation
+              true
+            rescue StandardError => e
+              model.abort_operation
+              UI.messagebox("Height change failed:\n#{e.message}")
               false
             end
           end

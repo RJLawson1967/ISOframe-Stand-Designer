@@ -72,25 +72,19 @@ module ISOframe
 
       def install_fabric_submenu!(menu)
         fabric = menu.add_submenu(Products.label_for('fabric'))
-        fabric.add_item('Place fabric wall') { Products::Fabric.run_place_midi! }
+        fabric.add_item('Place starter module') { Products::Fabric.run_place_midi! }
+        fabric.add_item('Left-hand return') { Products::Fabric.run_place_left_return! }
+        fabric.add_item('Right-hand return') { Products::Fabric.run_place_right_return! }
+        fabric.add_item('Left and right hand return') { Products::Fabric.run_place_both_return! }
+        fabric.add_item('Join…') { Products::Fabric.run_join! }
+        fabric.add_item('Height / Width…') { Products::Fabric.run_frame_size! }
         fabric.add_item('Place fixed frame module') { Products::Fabric.run_place_fixed_frame! }
         fabric.add_item('Universal Door') { Products::Fabric.run_place_universal_door! }
         fabric.add_item('Universal Door with Window') { Products::Fabric.run_place_door_window! }
         fabric.add_item('Left-hand storage room') { Products::Fabric.run_place_left_storage_room! }
         fabric.add_item('Right-hand storage room') { Products::Fabric.run_place_right_storage_room! }
-        fabric.add_item('LH return') { Products::Fabric.run_place_left_return! }
-        fabric.add_item('RH return') { Products::Fabric.run_place_right_return! }
-        fabric.add_item('L and R return') { Products::Fabric.run_place_both_return! }
         fabric.add_item('Place ceiling module') { Products::Fabric.run_place_ceiling! }
         fabric.add_item('Lumen ceiling module') { Products::Fabric.run_place_lumen_ceiling! }
-        fabric.add_item('Ceiling') { Products::Fabric.run_ceiling_screen! }
-        fabric.add_item('Height / Width…') { Products::Fabric.run_frame_size! }
-        fabric.add_item('Join…') { Products::Fabric.run_join! }
-        fabric.add_item('Rear Graphic') { Products::Fabric.run_rear_graphic! }
-        fabric.add_item('Place artwork') { Products::Fabric.run_artwork! }
-        fabric.add_item('Rear graphic artwork') { Products::Fabric.run_artwork_rear! }
-        fabric.add_item('Clear Artwork') { Products::Fabric.run_clear_artwork! }
-        fabric.add_item('Rotate artwork') { ArtworkRotate.rotate_selected! }
         fabric.add_separator
         fabric.add_item('Double-sided Left') { Products::Fabric.run_side_double_left! }
         fabric.add_item('Double-sided Right') { Products::Fabric.run_side_double_right! }
@@ -102,6 +96,13 @@ module ISOframe
         fabric.add_item('Screen Holder Double') { Products::Fabric.run_screen_double! }
         fabric.add_item('Screen Holder Single') { Products::Fabric.run_screen_single! }
         fabric.add_item('Screen Holder Post Mount') { Products::Fabric.run_screen_post! }
+        fabric.add_item('Ceiling') { Products::Fabric.run_ceiling_screen! }
+        fabric.add_separator
+        fabric.add_item('Place artwork') { Products::Fabric.run_artwork! }
+        fabric.add_item('Rear artwork') { Products::Fabric.run_artwork_rear! }
+        fabric.add_item('Clear Artwork') { Products::Fabric.run_clear_artwork! }
+        fabric.add_item('Rotate artwork') { ArtworkRotate.rotate_selected! }
+        fabric.add_item('Rear Graphic') { Products::Fabric.run_rear_graphic! }
         fabric.add_separator
         install_fabric_counter_menu!(fabric)
       end
@@ -121,7 +122,7 @@ module ISOframe
       # Counter ▸ Small / Medium / Large. Shelf and door are asked after.
       def install_fabric_counter_menu!(fabric)
         counter = Products::Fabric::Counter
-        top = fabric.add_submenu('Counter')
+        top = fabric.add_submenu('Counters')
         counter::SIZE_ORDER.each do |size|
           label = counter::SIZES[size][:label]
           top.add_item(label) { Products::Fabric.run_counter_size!(size) }

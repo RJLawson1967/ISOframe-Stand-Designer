@@ -26,9 +26,9 @@ kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 geometry = (BASE / "geometry.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.261'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0261" in dialog, "dialog key keeps v0201")
-check('version = "0.1.261"' in pack, "the zip is version 0.1.248")
+check("EXTENSION_VERSION = '0.1.262'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0262" in dialog, "dialog key keeps v0201")
+check('version = "0.1.262"' in pack, "the zip is version 0.1.248")
 
 check("require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')" in main,
       "main.rb still loads the UV artwork bridge")
@@ -41,14 +41,14 @@ check("SKP_NAME = 'RIPPLE-SINGLE-SIDED-MODULE.skp'" in ripple,
       "the single-sided module uses Richard's drawing")
 check("DOUBLE_SKP = 'RIPPLE-DOUBLE-SIDED-MODULE.skp'" in ripple,
       "the double-sided module uses Richard's drawing")
-check("LINK_SKP = 'RIPPLE-FLEXILINK-PANEL.skp'" in ripple,
+check("LINK_SKP = 'ISOFRAME-RIPPLE-FLEXILINK-wave-Style.skp'" in ripple,
       "the FlexiLink panel uses Richard's drawing")
 check("SKP_MINI = 'RIPPLE-SINGLE-SIDED-MODULE.skp'" in ripple and "scale_drawing_height!" in ripple,
       "the 2000 mm module is the Wave-style drawing scaled in height")
 check((models / "RIPPLE-SINGLE-SIDED-MODULE.skp").is_file(), "the single-sided drawing is in models")
 check((models / "RIPPLE-DOUBLE-SIDED-MODULE.skp").is_file(), "the double-sided drawing is in models")
-check((models / "RIPPLE-FLEXILINK-PANEL.skp").is_file(), "the FlexiLink drawing is in models")
-check("RIPPLE-SINGLE-SIDED-MODULE.skp" in pack and "RIPPLE-FLEXILINK-PANEL.skp" in pack,
+check((models / "ISOFRAME-RIPPLE-FLEXILINK-wave-Style.skp").is_file(), "the FlexiLink drawing is in models")
+check("RIPPLE-SINGLE-SIDED-MODULE.skp" in pack and "ISOFRAME-RIPPLE-FLEXILINK-wave-Style.skp" in pack,
       "the zip includes the new Ripple drawings")
 
 check("def place_link_drawing!" in ripple and "LINK_GRAPHIC_BOT_MM = 31.3" in ripple,

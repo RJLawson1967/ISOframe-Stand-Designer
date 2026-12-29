@@ -39,7 +39,7 @@ module ISOframe
         SKP_MINI = 'RIPPLE-SINGLE-SIDED-MODULE.skp'
         DOUBLE_SKP = 'RIPPLE-DOUBLE-SIDED-MODULE.skp'
         DOUBLE_MINI_SKP = 'RIPPLE-DOUBLE-SIDED-MODULE.skp'
-        LINK_SKP = 'RIPPLE-FLEXILINK-PANEL.skp'
+        LINK_SKP = 'ISOFRAME-RIPPLE-FLEXILINK-wave-Style.skp'
         # The FlexiLink drawing is authored on the module graphic: bottom
         # 31.3 mm, top 2231.3 mm. The saved scene drops that panel 21.3 mm.
         LINK_GRAPHIC_BOT_MM = 31.3
@@ -64,11 +64,11 @@ module ISOframe
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
         INSTANCE_DOUBLE = 'ISOframe Ripple Double'
-        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v261'
-        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v261'
-        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v261'
-        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v261'
-        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v261'
+        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v262'
+        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v262'
+        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v262'
+        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v262'
+        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v262'
         # Module GraphicHint in the exported drawing, SketchUp millimetres.
         # The FlexiLink sheet sits on this same plane.
         MODULE_GRAPHIC_Y0_MM = 186.462
@@ -758,23 +758,104 @@ module ISOframe
 
         def rebuild_link!(defn, angle, height_mm)
           defn.entities.clear! if defn.entities.size > 0
-          # The FlexiLink graphic is the Ripple module front graphic.
+          # The FlexiLink graphic is Richard's Wave-style drawing.
           # Straight, it is that graphic. Bent, it follows the Wave arc.
-          copy_module_front_graphic!(defn, height_mm)
+          copy_flexilink_drawing!(defn, height_mm)
           flex_copied_graphic!(defn, angle) if angle.to_f.abs > 0.01
           defn
         end
 
-        # Copy the module front GraphicHint, including the nested transform
-        # that seats it on the module graphic plane.
-        def copy_module_front_graphic!(defn, height_mm)
-          src = panel_definition(defn.model, height_mm)
-          hit = front_graphic_hint(src)
-          raise 'The Ripple module front graphic is missing.' unless hit && hit[:definition]
-          copy = defn.entities.add_instance(hit[:definition], hit[:transform])
-          raise 'Could not copy the Ripple module front graphic.' unless copy
+        # Place the GraphicHint from the FlexiLink drawing on the same
+        # transform as the Ripple module front graphic. The drawing is the
+        # graphic. It is not rebuilt.
+        def copy_flexilink_drawing!(defn, height_mm)
+          hit = flexilink_graphic_hint(defn.model)
+          raise 'The FlexiLink drawing graphic is missing.' unless hit && hit[:definition]
+          # The module graphic transform already follows the run height.
+          # Scale the drawing only when that seat is missing.
+          seat = module_graphic_transform(defn.model, height_mm)
+          copy = defn.entities.add_instance(hit[:definition], seat || hit[:transform])
+          raise 'Could not copy the FlexiLink drawing graphic.' unless copy
           copy.name = Geometry::GROUP_GRAPHIC
+          scale_link_graphic_height!(copy, height_mm) unless seat
           copy
+        end
+
+        def flexilink_graphic_hint(model)
+          # The FlexiLink file uses the same Wave starter name as the module
+          # drawing. Hold the module names so SketchUp cannot reuse them.
+          held = hold_flexilink_names!(model)
+          begin
+            root = MeshImport.load_definition!(model, LINK_SKP)
+            return nil unless root && root.valid?
+            rename_flexilink_tree!(root)
+            front_graphic_hint(root)
+          ensure
+            restore_flexilink_names!(held)
+          end
+        rescue StandardError
+          nil
+        end
+
+        def hold_flexilink_names!(model)
+          names = [
+            'ISOframe Wave Starter Midi',
+            'Group113#3',
+            'Group1',
+            'ISOframe Ripple Module 2200 v166'
+          ]
+          names.map { |name| [name, hold_definition_name!(model, name)] }
+        end
+
+        def restore_flexilink_names!(held)
+          Array(held).each do |name, defn|
+            next unless defn && live?(defn)
+            defn.name = name if defn.model.definitions[name].nil?
+          end
+        rescue StandardError
+          nil
+        end
+
+        def rename_flexilink_tree!(defn, seen = {})
+          return unless defn && live?(defn)
+          return if seen[defn.object_id]
+          seen[defn.object_id] = true
+          unless defn.name.to_s.start_with?('ISOframe Ripple FlexiLink')
+            base = "ISOframe Ripple FlexiLink #{defn.name}"
+            name = base
+            n = 1
+            while defn.model.definitions[name] && defn.model.definitions[name] != defn
+              n += 1
+              name = "#{base} #{n}"
+            end
+            defn.name = name
+          end
+          defn.entities.each do |ent|
+            next unless ent && ent.valid?
+            next unless ent.is_a?(Sketchup::ComponentInstance) || ent.is_a?(Sketchup::Group)
+            rename_flexilink_tree!(ent.definition, seen)
+          end
+        rescue StandardError
+          nil
+        end
+
+        def module_graphic_transform(model, height_mm)
+          src = panel_definition(model, height_mm)
+          hit = front_graphic_hint(src)
+          hit && hit[:transform]
+        rescue StandardError
+          nil
+        end
+
+        def scale_link_graphic_height!(inst, height_mm)
+          return unless inst && inst.valid?
+          span = sheet_span_mm(height_mm)
+          return if (span - AUTHORED_MM).abs < 0.5
+          factor = span / AUTHORED_MM
+          pivot = Geom::Point3d.new(0, 0, MODULE_GRAPHIC_Z0_MM.mm)
+          inst.transform!(Geom::Transformation.scaling(pivot, 1, 1, factor))
+        rescue StandardError
+          nil
         end
 
         def front_graphic_hint(defn, tr = nil, depth = 0)
@@ -826,7 +907,11 @@ module ISOframe
           span = bb.max.x - x0
           return if span < 1.mm
           (1...count).each do |i|
-            split_graphic_at_x!(group, x0 + span * i.to_f / count)
+            begin
+              split_graphic_at_x!(group, x0 + span * i.to_f / count)
+            rescue StandardError => e
+              puts "[ISOframe][Ripple] FlexiLink station split failed: #{e.message}"
+            end
           end
         rescue StandardError => e
           puts "[ISOframe][Ripple] FlexiLink graphic split failed: #{e.message}"
@@ -843,7 +928,11 @@ module ISOframe
             next if (a.x - x).abs <= tol || (b.x - x).abs <= tol
             next unless (a.x - x) * (b.x - x) < 0.0
             t = (x - a.x) / (b.x - a.x)
-            edge.split(Geom::Point3d.new(x, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t))
+            begin
+              edge.split(Geom::Point3d.new(x, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t))
+            rescue StandardError
+              nil
+            end
           end
           verts = []
           ents.grep(Sketchup::Edge).each do |edge|
@@ -870,6 +959,9 @@ module ISOframe
           bb = group.bounds
           return if bb.empty?
           y0 = bb.min.y
+          @bend_x0 = bb.min.x
+          @bend_span = bb.max.x - bb.min.x
+          @bend_span = WIDTH_MM.mm if @bend_span < 1.mm
           # Seat the Wave path on the module graphic plane. A straight shift
           # in link Y keeps the left end on the module and pulls the right
           # end off the join once the sheet is bent.
@@ -896,7 +988,9 @@ module ISOframe
         end
 
         def bent_graphic_point(pos, path, lengths, total, y0)
-          t = pos.x.to_f / WIDTH_MM.mm
+          x0 = @bend_x0 || 0.0
+          span = @bend_span || WIDTH_MM.mm
+          t = span > 1.0e-9 ? (pos.x.to_f - x0.to_f) / span.to_f : 0.0
           t = 0.0 if t < 0.0
           t = 1.0 if t > 1.0
           dist = t * total
@@ -1683,7 +1777,7 @@ module ISOframe
         end
 
         def link_definition_name(height_mm, angle)
-          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v261"
+          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v262"
         end
 
         def tag!(inst, kind, height_mm, width_mm)

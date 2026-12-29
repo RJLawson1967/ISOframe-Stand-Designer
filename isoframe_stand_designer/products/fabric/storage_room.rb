@@ -184,6 +184,40 @@ module ISOframe
             nil
           end
 
+          # Height only. Widths and the door window stay as they are.
+          def apply_height_only!(room, height_key)
+            return false unless room && room.valid? && room?(room)
+            height = height_key.to_s
+            if defined?(StorageDrawing) && StorageDrawing.drawing?(room)
+              choice = StorageDrawing.current_choice(room)
+              choice[:height] = height
+              room.make_unique if room.respond_to?(:make_unique)
+              StorageDrawing.fill_room!(room, room.model, choice)
+              return true
+            end
+            ret = nested_return(room)
+            return false unless ret && ret.valid?
+            LeftReturn.rebuild!(
+              ret.definition,
+              LeftReturn.kind_of(ret),
+              LeftReturn.front_width_mm(ret),
+              LeftReturn.return_width_mm(ret),
+              LeftReturn.right_return_width_mm(ret),
+              height
+            )
+            LeftReturn.write_attrs!(
+              ret,
+              LeftReturn.kind_of(ret),
+              height,
+              LeftReturn.front_width_mm(ret),
+              LeftReturn.return_width_mm(ret),
+              LeftReturn.right_return_width_mm(ret)
+            )
+            Attributes.set(room, ::ISOframe::StandDesigner::Constants::KEY_HEIGHT, height)
+            follow_return!(ret)
+            true
+          end
+
           def prompt_selected!(room)
             if defined?(StorageDrawing) && StorageDrawing.drawing?(room)
               return StorageDrawing.prompt_selected!(room)

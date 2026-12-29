@@ -30,9 +30,9 @@ kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 main = (BASE / "main.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.261'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0261" in dialog, "dialog key keeps v0201")
-check('version = "0.1.261"' in pack, "the zip is version 0.1.243")
+check("EXTENSION_VERSION = '0.1.262'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0262" in dialog, "dialog key keeps v0201")
+check('version = "0.1.262"' in pack, "the zip is version 0.1.243")
 
 check(".return-icon.lh .rt-leg { right: 1px; }" in html, "the left-hand return icon matches the left-hand return")
 check(".return-icon.rh .rt-leg { left: 1px; }" in html, "the right-hand return icon matches the right-hand return")
@@ -60,7 +60,7 @@ check("reapply_ripple_run!(link)" not in ripple.split("def restore_link_art!")[1
 check("group.material = nil" in ripple, "the FlexiLink group does not carry a separate material")
 check("def finish_joined_run!" in ripple and "finish_joined_run!(members)" in ripple,
       "a joined Ripple run gets one shared graphic finish")
-check("def finish_run_graphic!" in ripple and "copy_module_front_graphic!" in ripple,
+check("def finish_run_graphic!" in ripple and "copy_flexilink_drawing!" in ripple,
       "a plain FlexiLink keeps the module front graphic")
 check("finish_link_hint!" not in ripple.split("def finish_link_graphic!")[1].split("def clear_link_group_material!")[0],
       "the shared finish leaves the copied module graphic")

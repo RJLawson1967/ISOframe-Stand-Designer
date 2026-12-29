@@ -31,9 +31,9 @@ kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 main = (BASE / "main.rb").read_text()
 wave_ext = (BASE / "tools/place_extension.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.261'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0261" in dialog, "dialog key keeps v0201")
-check('version = "0.1.261"' in pack, "the zip is version 0.1.243")
+check("EXTENSION_VERSION = '0.1.262'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0262" in dialog, "dialog key keeps v0201")
+check('version = "0.1.262"' in pack, "the zip is version 0.1.243")
 
 check("copy_module_sheet!" not in ripple and "link_graphic_path" in ripple.split("def rebuild_link!")[1].split("def orient_sheet_faces!")[0],
       "a FlexiLink rebuild follows the Wave bend path")
@@ -43,8 +43,8 @@ check("def finish_joined_run!" in ripple, "the shared Ripple finish stays")
 
 check("Place single sided module" in html and "Place single sided module" in menu,
       "the Ripple place button is Place single sided module")
-check("Place fabric wall" in html and "Place fabric wall" in menu,
-      "the Fabric place button is Place fabric wall")
+check("Place starter module" in html and "Place starter module" in menu,
+      "the Fabric place button is Place starter module")
 check("Place Fabric Midi (900×2270)" not in html, "the old Fabric Midi label is gone")
 
 check("StorageRoom.room?(ent)" in place, "a storage room takes the next place order")
