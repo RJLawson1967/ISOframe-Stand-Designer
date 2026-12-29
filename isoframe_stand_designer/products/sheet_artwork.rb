@@ -258,7 +258,7 @@ module ISOframe
           model ||= Sketchup.active_model
           walls = selected_sheets(model)
           if walls.empty?
-            UI.messagebox('Select the Lumen modules or Fabric walls, then choose Clear Artwork.')
+            UI.messagebox('Select the modules with artwork, then choose Clear Artwork.')
             return false
           end
           lumens = walls.select { |w| lumen?(w) }
@@ -279,7 +279,7 @@ module ISOframe
         def clear!(walls)
           n = 0
           Array(walls).each do |wall|
-            next unless alive?(wall) && (lumen?(wall) || fabric?(wall))
+            next unless alive?(wall) && clearable?(wall)
             artwork_faces(wall).each do |face|
               restore_face!(face, wall)
               n += 1
@@ -467,7 +467,23 @@ module ISOframe
 
         def selected_sheets(model)
           return [] unless model && model.respond_to?(:selection)
-          model.selection.grep(Sketchup::ComponentInstance).select { |ent| lumen?(ent) || fabric?(ent) }
+          model.selection.grep(Sketchup::ComponentInstance).select { |ent| clearable?(ent) }
+        end
+
+        # Clear artwork works on any selected module that can carry a picture:
+        # fabric walls, returns, doors, ceilings, storage rooms, and Lumen modules.
+        def clearable?(ent)
+          return false unless ent && ent.valid? && ent.is_a?(Sketchup::ComponentInstance)
+          return true if lumen?(ent) || fabric?(ent)
+          return true if defined?(Products::Fabric::StorageRoom) && Products::Fabric::StorageRoom.room?(ent)
+          return true if defined?(Products::Fabric::LeftReturn) && Products::Fabric::LeftReturn.return_module?(ent)
+          return true if defined?(Products::Fabric::UniversalDoor) && Products::Fabric::UniversalDoor.door?(ent)
+          return true if defined?(Products::Fabric::Ceiling) && Products::Fabric::Ceiling.ceiling?(ent)
+          return true if defined?(Products::Fabric::LumenCeiling) && Products::Fabric::LumenCeiling.ceiling?(ent)
+          return true if defined?(Products::Fabric::FixedFrame) && Products::Fabric::FixedFrame.fixed?(ent)
+          artwork_faces(ent).any?
+        rescue StandardError
+          false
         end
 
         def artwork_faces(wall)

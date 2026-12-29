@@ -3037,9 +3037,9 @@ module ISOframe
         def run_clear_artwork!
           return false unless License.require_active!
           model = Sketchup.active_model
-          members = model.selection.grep(Sketchup::ComponentInstance).select { |ent| sheet_or_panel?(ent) || double_instance?(ent) || transport?(ent) }
+          members = model.selection.grep(Sketchup::ComponentInstance).select { |ent| ripple_clearable?(ent) }
           if members.empty?
-            UI.messagebox('Select the Ripple panels, FlexiLink sheets, or counters, then Clear Artwork.')
+            UI.messagebox('Select the Ripple modules with artwork, then Clear Artwork.')
             return false
           end
           model.start_operation('Clear Artwork', true)
@@ -3053,6 +3053,15 @@ module ISOframe
             UI.messagebox("Clear Artwork failed:\n#{e.message}")
             false
           end
+        end
+
+        def ripple_clearable?(ent)
+          return false unless ent && ent.valid?
+          return true if sheet_or_panel?(ent) || double_instance?(ent) || transport?(ent)
+          return false unless Attributes.get(ent, Constants::KEY_RANGE).to_s == PRODUCT_ID
+          collect_faces(ent.definition).any? { |face| ripple_art_material?(face.material) || ripple_art_material?(face.back_material) }
+        rescue StandardError
+          false
         end
 
         def clear_art!(inst)

@@ -105,9 +105,34 @@ module ISOframe
               UI.messagebox("The door face must be at least #{DOOR_FACE_MM.to_i} mm.")
               return nil
             end
-            snapped = DOOR_FACE_MM + (((typed - DOOR_FACE_MM) / C::WIDTH_STEP_MM).round * C::WIDTH_STEP_MM)
-            snapped = DOOR_FACE_MM if snapped < DOOR_FACE_MM
-            LeftReturn.resolve_width!(typed, snapped, 'Door face')
+            snapped = snap_door_face_mm(typed)
+            if (typed - snapped).abs >= 0.5
+              UI.messagebox("Door face #{typed.round} mm is nearest #{snapped.round} mm, filled with 1000, 750, 500, and 250 mm extensions.")
+            end
+            snapped
+          end
+
+          # 1400 mm plus the nearest combination of 1000, 750, 500, and 250.
+          # Those pieces are all multiples of 250, so the nearest width is the
+          # nearest 250 mm step at or above 1400 mm.
+          def snap_door_face_mm(typed)
+            extra = typed.to_f - DOOR_FACE_MM
+            extra = 0.0 if extra < 0.0
+            steps = (extra / C::WIDTH_STEP_MM).round
+            steps = 0 if steps < 0
+            (DOOR_FACE_MM + (steps * C::WIDTH_STEP_MM)).to_f
+          end
+
+          def return_bays(gap_mm)
+            bays = [GAP_MM]
+            rem = gap_mm.to_f - GAP_MM
+            C::EXTENSION_WIDTHS_MM.each do |piece|
+              while rem + 0.05 >= piece
+                bays << piece.to_f
+                rem -= piece
+              end
+            end
+            bays
           end
 
           def place!(model, point, choice)
@@ -229,6 +254,7 @@ module ISOframe
             copy_outline!(defn, src)
             apply_front!(ret, choice[:front])
             apply_door_face!(ret, door, defn, choice[:door_face])
+            build_return_bays!(ret, choice[:door_face])
             apply_height!(ret, door, defn, choice[:height])
             apply_hinge!(door, choice[:hinge])
             cut_window!(ret, door) if choice[:window]
@@ -269,20 +295,60 @@ module ISOframe
             group.name = GROUP_OUTLINE
             src.entities.grep(Sketchup::Edge).each do |edge|
               next unless edge && edge.valid?
-              group.entities.add_line(edge.start.position, edge.end.position)
+              # Sit the door lines just outside the return graphic so they
+              # are visible from the first placement, including before artwork.
+              a = edge.start.position
+              b = edge.end.position
+              group.entities.add_line(
+                Geom::Point3d.new(a.x + OUTLINE_PROUD_MM.mm, a.y, a.z),
+                Geom::Point3d.new(b.x + OUTLINE_PROUD_MM.mm, b.y, b.z)
+              )
             end
+            show_outline_group!(group)
             group
           end
 
           def show_outline!(defn)
             group = defn.entities.grep(Sketchup::Group).find { |g| g.valid? && g.name.to_s == GROUP_OUTLINE }
-            return unless group
+            show_outline_group!(group)
+          end
+
+          def show_outline_group!(group)
+            return unless group && group.valid?
             group.hidden = false if group.respond_to?(:hidden=)
             group.entities.grep(Sketchup::Edge).each do |edge|
               next unless edge && edge.valid?
               edge.hidden = false
               edge.soft = false
               edge.smooth = false
+            end
+          end
+
+          # Finish the return before the door. The first 400 mm is already in
+          # the drawing. A vertical post closes that piece. Any extra width is
+          # built from 1000, 750, 500, and 250 mm extensions, each closed by a post.
+          def build_return_bays!(ret, door_face_mm)
+            return unless ret && ret.definition
+            gap = door_face_mm.to_f - DOOR_MM
+            bays = return_bays(gap)
+            post_src = named_child(ret, 'FabricPost_f0')
+            rail_src = named_child(ret, 'FabricRailTop_R')
+            along = 0.0
+            bays.each_with_index do |bay, index|
+              along += bay.to_f
+              if post_src && post_src.respond_to?(:copy)
+                post = post_src.copy
+                post.name = "StorageReturnPost_#{index}"
+                post.transform!(Geom::Transformation.translation(Geom::Vector3d.new(0, -along.mm, 0)))
+              end
+              next if index.zero?
+              next unless rail_src && rail_src.respond_to?(:copy)
+              rail = rail_src.copy
+              rail.name = "StorageReturnRail_#{index}"
+              factor = bay.to_f / GAP_MM
+              rail.transform!(Geom::Transformation.scaling(Geom::Point3d.new(0, 0, 0), 1, factor, 1))
+              start = along - bay.to_f
+              rail.transform!(Geom::Transformation.translation(Geom::Vector3d.new(0, -start.mm, 0)))
             end
           end
 
@@ -344,14 +410,23 @@ module ISOframe
               stretch_top!(named_child(ret, name), AUTHORED_TOP_MM, new_top)
             end
             lift_to_top!(named_child(ret, 'FabricRailTop'), AUTHORED_TOP_MM, new_top)
+            ret.definition.entities.each do |ent|
+              next unless ent && ent.valid? && ent.respond_to?(:name)
+              name = ent.name.to_s
+              next unless name.start_with?('StorageReturnPost_') || name.start_with?('StorageReturnRail_')
+              stretch_top!(ent, AUTHORED_TOP_MM, new_top)
+            end
             return unless door && door.definition
             upper = door.definition.entities.grep(Sketchup::Group).find do |group|
               group && group.valid? && group.name.to_s == UniversalDoor::GROUP_UPPER
             end
             return unless upper
+            # The panel above the door starts at 2000 mm. Stretch it to the
+            # selected fabric height. Do not scale it from the floor, or the
+            # top runs far past Midi, Maxi, Super Maxi, and Ultra Maxi.
             %w[FabricPost_upper_0 FabricPost_upper_1 FabricGraphic].each do |name|
               child = upper.entities.find { |ent| ent.respond_to?(:name) && ent.name.to_s == name }
-              stretch_from!(child, DOOR_TOP_MM, AUTHORED_TOP_MM, new_top)
+              stretch_top!(child, AUTHORED_TOP_MM, new_top)
             end
             top_rail = upper.entities.find { |ent| ent.respond_to?(:name) && ent.name.to_s == 'FabricRailTop' }
             lift_to_top!(top_rail, AUTHORED_TOP_MM, new_top)
@@ -399,11 +474,11 @@ module ISOframe
             end
           end
 
+          # 250 mm window, centred on the door. Centre is 1600 mm, so the base
+          # sits about 1500 mm from the floor, the same as the earlier storage window.
           def cut_window!(ret, door)
             group = named_child(ret, LeftReturn::GROUP_GRAPHIC_RETURN_RIGHT)
             return unless group && door
-            face = print_face(group, :x, -1.0)
-            return unless face
             bb = door.bounds
             centre = Geom::Point3d.new(
               (bb.min.x + bb.max.x) / 2.0,
@@ -411,20 +486,26 @@ module ISOframe
               UniversalDoor::PORTHOLE_CENTRE_Z_MM.mm
             )
             local = centre.transform(ret.transformation.inverse)
-            cy = local.y
-            cz = UniversalDoor::PORTHOLE_CENTRE_Z_MM.mm
-            cx = face.vertices.first.position.x
             radius = (UniversalDoor::PORTHOLE_DIAMETER_MM / 2.0).mm
-            normal = face.normal
-            group.entities.add_circle(Geom::Point3d.new(cx, cy, cz), normal, radius, 24)
-            hole = group.entities.grep(Sketchup::Face).select do |item|
-              next false unless item && item.valid? && item != face
-              item.area < (Math::PI * radius * radius * 1.4)
-            end.min_by(&:area)
-            hole.erase! if hole && hole.valid?
+            faces = group.entities.grep(Sketchup::Face).select do |face|
+              face.valid? && face.normal.x.abs > face.normal.y.abs && face.normal.x.abs > face.normal.z.abs
+            end
+            faces.each do |face|
+              cut_round_hole!(group, face, local.y, UniversalDoor::PORTHOLE_CENTRE_Z_MM.mm, radius)
+            end
           rescue StandardError => e
             puts "[ISOframe][Fabric] storage door window failed: #{e.message}"
             nil
+          end
+
+          def cut_round_hole!(group, face, cy, cz, radius)
+            return unless group && face && face.valid?
+            cx = face.vertices.first.position.x
+            edges = group.entities.add_circle(Geom::Point3d.new(cx, cy, cz), face.normal, radius, 32)
+            disk = Array(edges).flat_map { |edge| edge.faces }.select do |item|
+              item && item.valid? && item.area < (Math::PI * radius * radius * 1.2)
+            end.min_by(&:area)
+            disk.erase! if disk && disk.valid?
           end
 
           def print_face(group, thin_axis, outward_sign)
