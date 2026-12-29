@@ -536,21 +536,89 @@ module ISOframe::StandDesigner
         Products::Ripple.unique_nested!(inst.definition)
       end
       ordered = ripple_chain_order(ordered)
-      # Same material load as Wave. Do not set the colour after the texture,
-      # or SketchUp colourises the picture and washes it pale.
+      # Same GraphicHint strip and UV pins as a Wave wall.
       mat = uv_material(ordered.first.model, path)
-      lengths = ordered.map { |inst| ripple_surface_length(inst) }
-      total = lengths.sum
+      rows = ordered.map { |inst| [inst, ripple_kit_strip(inst, side)] }
+      total = rows.sum { |_, strip| strip.sum(&:length) }
       total = 1.0 if total <= 1e-9
+      height = rows.map { |_, strip| strip.first.start_point.distance(strip.first.top_a.transform(strip.first.transform)).to_f }.max
       at = 0.0
-      ordered.each_with_index do |inst, i|
+      rows.each do |inst, strip|
         lo = at / total
-        at += lengths[i]
+        at += strip.sum(&:length)
         hi = at / total
-        painted = ripple_draw!(inst, mat, lo, hi, path, side)
-        fail_with('No outward Ripple graphic faces found to paint.') if painted.to_i <= 0
+        painted = ripple_kit_draw!(inst, mat, lo, hi, path, side, strip, height)
+        fail_with('No GraphicHint faces found to paint.') if painted.to_i <= 0
       end
       true
+    end
+
+    def ripple_kit_hints(inst, side = :front)
+      fail_with('Select a Ripple panel or FlexiLink.') unless inst && inst.valid?
+      found = []
+      root_tr = inst.model.edit_transform * inst.transformation
+      ripple_collect_hints(inst.definition.entities, root_tr, [], found, 0)
+      fail_with('Expected a GraphicHint on that Ripple panel.') if found.empty?
+      rear = side.to_s == 'rear'
+      picked = found.select { |row| row[:rear] == rear }
+      picked = found if picked.empty? && !rear && found.size == 1
+      fail_with(rear ? 'Expected a rear GraphicHint.' : 'Expected a front GraphicHint.') if picked.empty?
+      picked
+    end
+
+    def ripple_collect_hints(entities, tr, labels, found, depth)
+      return if entities.nil? || depth > 12
+      entities.each do |ent|
+        next unless container?(ent)
+        child = tr * ent.transformation
+        name = ent.name.to_s
+        defn_name = ent.definition ? ent.definition.name.to_s : ''
+        next_labels = labels + [name, defn_name]
+        if name == Geometry::GROUP_GRAPHIC
+          rear = next_labels.any? { |label| label.to_s =~ /rear/i }
+          found << { hint: ent, transform: child, rear: rear }
+        else
+          ripple_collect_hints(ent.definition.entities, child, next_labels, found, depth + 1)
+        end
+      end
+    end
+
+    def ripple_kit_strip(inst, side = :front)
+      hints = ripple_kit_hints(inst, side)
+      fail_with('Expected one GraphicHint on that side.') unless hints.size == 1
+      hint = hints.first[:hint]
+      uv_unique(hint)
+      graphic_strip(hint, hints.first[:transform])
+    end
+
+    def ripple_kit_draw!(inst, mat, lo, hi, path, side = :front, strip = nil, height = nil)
+      strip ||= ripple_kit_strip(inst, side)
+      hint = ripple_kit_hints(inst, side).first[:hint]
+      restore_plain_wall_faces!(hint.definition.entities.grep(Sketchup::Face), inst.model)
+      height ||= strip.first.start_point.distance(strip.first.top_a.transform(strip.first.transform)).to_f
+      total = strip.sum(&:length)
+      total = 1.0 if total <= 1e-9
+      offset = 0.0
+      strip.each do |seg|
+        u = lo + (hi - lo) * offset / total
+        offset += seg.length
+        r = lo + (hi - lo) * offset / total
+        v = seg.start_point.distance(seg.top_a.transform(seg.transform)).to_f / height
+        uv_pin(seg.face, mat, seg.front, [[seg.a, u, 0], [seg.b, r, 0], [seg.top_a, u, v]])
+      end
+      ripple = Products::Ripple
+      A.set_many(inst, {
+        ripple::KEY_ART => path.to_s,
+        PATH => path.to_s,
+        MAT => mat.name,
+        'artwork_u0' => lo,
+        'artwork_u1' => hi,
+        'artwork_v0' => 0.0,
+        'artwork_v1' => strip.first.a.distance(strip.first.top_a).to_f / height,
+        'artwork_panel_h_mm' => height * 25.4,
+        'ripple_art_side' => side.to_s
+      })
+      strip.size
     end
 
     # One picture across the Graphic wrap of a case counter or tube counter.

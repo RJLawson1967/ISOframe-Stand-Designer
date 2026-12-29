@@ -1,10 +1,10 @@
 # frozen_string_literal: true
-# Ripple. The 2000 mm module file and Richard's single-sided 2200 mm
-# drawing are placed as exported. The frame mesh is not rebuilt, scaled,
-# or turned. The graphic is a Wave-style continuous slab, painted plain
-# white, so the tone stays even from left to right. A straight FlexiLink
-# uses Richard's FlexiLink panel drawing. A bent FlexiLink still flexes
-# with the run.
+# Ripple. Richard's Wave-style single-sided and double-sided drawings are
+# placed as exported, including the GraphicHint. The 2.0 m modules are the
+# same drawings scaled in height only. Fixed graphics stay rigid and do not
+# flex. A FlexiLink flexes on the Wave path, with the Wave flats, and its
+# artwork uses the Wave kit. Double-sided modules stay rigid and cannot
+# join a flexible module.
 #
 # Place grows a run to the right, the way a Wave extension does.
 # The first module is placed on its own. Each later module joins the free
@@ -36,8 +36,9 @@ module ISOframe
 
         PRODUCT_ID = 'ripple'
         SKP_NAME = 'RIPPLE-SINGLE-SIDED-MODULE.skp'
-        SKP_MINI = 'Ripple Module 2000.skp'
+        SKP_MINI = 'RIPPLE-SINGLE-SIDED-MODULE.skp'
         DOUBLE_SKP = 'RIPPLE-DOUBLE-SIDED-MODULE.skp'
+        DOUBLE_MINI_SKP = 'RIPPLE-DOUBLE-SIDED-MODULE.skp'
         LINK_SKP = 'RIPPLE-FLEXILINK-PANEL.skp'
         # The FlexiLink drawing is authored on the module graphic: bottom
         # 31.3 mm, top 2231.3 mm. The saved scene drops that panel 21.3 mm.
@@ -63,10 +64,11 @@ module ISOframe
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
         INSTANCE_DOUBLE = 'ISOframe Ripple Double'
-        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v248'
-        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v248'
-        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v248'
-        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v248'
+        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v258'
+        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v258'
+        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v258'
+        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v258'
+        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v258'
         REAR_SHEET_GROUP = 'Ripple Rear Sheet'
         GRAPHIC_GROUP = 'RippleGraphic'
         WRAP_GROUP = 'Graphic wrap'
@@ -98,8 +100,9 @@ module ISOframe
         REAR_STRAIGHT_MSG = 'Rear graphic is only for a straight run where the frames join each other.'
         FLEX_DOUBLE_MSG = 'Double-sided modules cannot be used with the flex ceiling graphic.'
         DOUBLE_REAR_MSG = 'Double-sided modules already have a back graphic. Use Rear artwork to place the picture.'
-        DOUBLE_HEIGHT_MSG = 'Double-sided modules stay at the exported 2200 mm height.'
-        DOUBLE_JOIN_MSG = 'Select two double-sided Ripple modules, then Straight Join. They connect in a straight line only.'
+        DOUBLE_HEIGHT_MSG = 'Double-sided modules stay rigid. They can be 2.0 m or 2.2 m.'
+        DOUBLE_JOIN_MSG = 'Double-sided Ripple modules stay rigid and cannot join flexible modules.'
+        DOUBLE_FLEX_JOIN_MSG = 'Double-sided Ripple modules cannot join flexible modules.'
         # Baked frame is 470 mm deep. The placed link shares the panel origin,
         # and in that definition local Y = 0 is the front face (the foot),
         # local Y = 470 is the back, and the centre line is 235 mm back.
@@ -275,8 +278,12 @@ module ISOframe
         # Same bend as the centreline, offset along the left normal so each
         # end stays on the module. The centreline length is chosen so this
         # path is 800 mm. The path has no 18.5 mm end strips.
+        # FlexiLink flex matches the Wave graphic path: 18.5 mm flats and the
+        # same arc. Fixed module graphics do not use this path.
         def link_sheet_plan(angle)
-          plan_points(angle, sheet_shift_y_mm.mm)
+          hinge = Geometry.hinge_center_local
+          free = Geometry.end_post_center_local(angle)
+          Geometry.face_path(hinge, free, angle, Constants::HALF_POST_MM.mm)
         end
 
         # Distance in the plan from a point to the viewer face of the sheet.
@@ -441,18 +448,21 @@ module ISOframe
           [level, level, level]
         end
 
+        # Wave joining: the next module origin sits one half-post back from
+        # the free post, so a straight link still meets at 800 mm and a bent
+        # link carries the right-hand module with the Wave free end.
         def sheet_end_local(angle)
-          pts = link_plan(angle)
-          last = pts[-1]
+          free = Geometry.end_post_center_local(angle)
           t1 = Geometry.rotate_xy(Geom::Vector3d.new(1, 0, 0), angle.to_f)
           t1.length = 1
           n1 = Geometry.left_normal(t1)
           n1.length = 1
+          join = Geometry.offset_point(free, t1, -Constants::HALF_POST_MM.mm)
           Geom::Transformation.new(
             t1,
             n1,
             Geom::Vector3d.new(0, 0, 1),
-            last
+            join
           )
         end
 
@@ -498,15 +508,12 @@ module ISOframe
           panels = model.selection.grep(Sketchup::ComponentInstance).select { |ent| panel_instance?(ent) }
           links = model.selection.grep(Sketchup::ComponentInstance).select { |ent| link_instance?(ent) }
           doubles = model.selection.grep(Sketchup::ComponentInstance).select { |ent| double_instance?(ent) }
-          if doubles.any? && panels.empty? && links.empty?
-            UI.messagebox(DOUBLE_HEIGHT_MSG)
-            return false
-          end
-          return true if panels.empty? && links.empty?
+          return true if panels.empty? && links.empty? && doubles.empty?
           model.start_operation('Ripple Height', true)
           begin
             panels.each { |panel| apply_height!(panel, picked) }
             links.each { |link| resize_link!(link, picked) }
+            doubles.each { |panel| apply_double_height!(panel, picked) }
             model.commit_operation
             true
           rescue StandardError => e
@@ -548,7 +555,7 @@ module ISOframe
             return
           end
           if doubles.any?
-            UI.messagebox(DOUBLE_JOIN_MSG)
+            UI.messagebox(DOUBLE_FLEX_JOIN_MSG)
             return false
           end
           panels = selected(PANEL)
@@ -744,30 +751,16 @@ module ISOframe
 
         def rebuild_link!(defn, angle, height_mm)
           defn.entities.clear! if defn.entities.size > 0
-          # The sheet stays 800 mm and flexes with the run. The Wave module
-          # bend is unchanged. A FlexiLink has no posts, so the sheet has no
-          # 18.5 mm end strips.
-          if angle.to_f.abs < 0.5 && place_link_drawing!(defn, height_mm)
-            match_module_sheet!(defn)
-            return defn
+          # FlexiLink flex matches Wave exactly: the same hinge, free post,
+          # 18.5 mm flats, arc, thickness, and GraphicHint.
+          hinge = Geometry.hinge_center_local
+          free = Geometry.end_post_center_local(angle)
+          Geometry.add_bay_panels!(defn.entities, hinge, free, angle, sheet_span_mm(height_mm))
+          defn.entities.to_a.each do |ent|
+            next unless ent && ent.valid?
+            next if ent.respond_to?(:name) && ent.name.to_s == Geometry::GROUP_GRAPHIC
+            ent.erase! if ent.valid?
           end
-          z0 = sheet_up_mm.mm
-          Geometry.add_continuous_slab_along!(
-            defn.entities,
-            link_sheet_plan(angle),
-            z_bot: z0,
-            z_top: height_mm.to_f.mm + z0,
-            thickness_mm: GRAPHIC_MM,
-            name: 'RippleGraphic',
-            color: Sketchup::Color.new(*sheet_rgb),
-            front_biased: true,
-            front_clearance_mm: 0
-          )
-          paint_sheet!(defn)
-          orient_sheet_faces!(defn, angle)
-          # Same white material and the same Wave slab finish as a rigid
-          # Ripple module graphic. The sheet still flexes with the run.
-          match_module_sheet!(defn)
           defn
         end
 
@@ -1509,82 +1502,99 @@ module ISOframe
           found
         end
 
-        # Our own definition. The loaded SKP is copied as exported: no height
-        # scale and no extra turn. Graphic faces on the copy are painted white.
+        # Our own definition. The loaded drawing is copied as exported,
+        # including the Wave GraphicHint. A 2.0 m module is that drawing
+        # scaled in height only. The graphic is not rebuilt.
         def panel_definition(model, height_mm = AUTHORED_MM)
           name = mini_height?(height_mm) ? MINI_DEF_NAME : PANEL_DEF_NAME
           existing = model.definitions[name]
           if live?(existing) && existing.entities.size > 0
-            finish_wave_graphics!(existing)
             return existing
           end
-          build_panel_definition(model, name, skp_for_height(height_mm))
+          build_panel_definition(model, name, SKP_NAME, height_mm)
         end
 
-        def build_panel_definition(model, name = PANEL_DEF_NAME, skp = SKP_NAME)
-          src_defn, src_tr = load_panel(model, skp)
+        def build_panel_definition(model, name = PANEL_DEF_NAME, skp = SKP_NAME, height_mm = AUTHORED_MM)
+          path = MeshImport.model_path!(skp)
+          root = model.definitions.load(path)
+          raise "Could not load #{skp}" unless root && root.valid?
           defn = model.definitions[name]
           defn = model.definitions.add(name) unless live?(defn)
           defn.entities.clear! if defn.entities.size > 0
-          copy = defn.entities.add_instance(src_defn, src_tr)
-          copy.explode if copy
+          copy_exported_drawing!(defn, root)
           raise 'Could not copy the Ripple panel.' if defn.entities.size == 0
           unique_nested!(defn)
-          replace_module_graphics!(defn)
-          whiten_graphic!(defn)
-          Geometry.soften_placed!(defn) if Geometry.respond_to?(:soften_placed!)
-          finish_wave_graphics!(defn)
+          scale_drawing_height!(defn, height_mm)
           defn
         end
 
-        # Richard's double-sided file, copied as exported. The owned definition
-        # has a new name so SketchUp cannot reuse the single-sided module and
-        # drop the back graphic.
-        def double_definition(model)
-          existing = model.definitions[DOUBLE_DEF_NAME]
-          if live?(existing) && existing.entities.size > 0
-            finish_wave_graphics!(existing)
-            return existing
+        # Copy every exported group, including the Wave graphic. The inner
+        # Ripple mesh alone would drop GraphicHint.
+        def copy_exported_drawing!(defn, root)
+          root.entities.each do |ent|
+            next unless ent && ent.valid?
+            next if floor_piece?(ent)
+            next unless ent.is_a?(Sketchup::ComponentInstance) || ent.is_a?(Sketchup::Group)
+            copy = defn.entities.add_instance(ent.definition, ent.transformation)
+            copy.name = ent.name.to_s if copy && copy.respond_to?(:name=)
           end
-          build_double_definition(model)
+          strip_floor!(defn.entities)
         end
 
-        def build_double_definition(model)
+        # 2.0 m is the 2.2 m drawing scaled in height about the sole.
+        def scale_drawing_height!(defn, height_mm)
+          return unless defn
+          span = sheet_span_mm(height_mm)
+          return if (span - AUTHORED_MM).abs < 0.5
+          bb = defn.bounds
+          return if bb.empty?
+          factor = span / AUTHORED_MM
+          pivot = Geom::Point3d.new(0, 0, bb.min.z)
+          tr = Geom::Transformation.scaling(pivot, 1, 1, factor)
+          defn.entities.transform_entities(tr, defn.entities.to_a)
+        end
+
+        # Richard's double-sided file, copied as exported, including both
+        # Wave graphics. The owned definition has a new name so SketchUp
+        # cannot reuse the single-sided module and drop the back graphic.
+        def double_definition(model, height_mm = AUTHORED_MM)
+          name = mini_height?(height_mm) ? DOUBLE_MINI_DEF_NAME : DOUBLE_DEF_NAME
+          existing = model.definitions[name]
+          if live?(existing) && existing.entities.size > 0
+            return existing
+          end
+          build_double_definition(model, name, height_mm)
+        end
+
+        def build_double_definition(model, name = DOUBLE_DEF_NAME, height_mm = AUTHORED_MM)
           held = {}
-          [PANEL_DEF_NAME, MINI_DEF_NAME].each do |name|
-            held[name] = hold_definition_name!(model, name)
+          [PANEL_DEF_NAME, MINI_DEF_NAME].each do |held_name|
+            held[held_name] = hold_definition_name!(model, held_name)
           end
           begin
             path = MeshImport.model_path!(DOUBLE_SKP)
             root = model.definitions.load(MeshImport.fresh_copy_path(path))
             raise "Could not load #{DOUBLE_SKP}" unless root && root.valid?
-            found = find_panel(root.entities, Geom::Transformation.new)
-            raise "No Ripple panel in #{DOUBLE_SKP}" unless found && found[0] && found[0].valid?
-            src_defn, src_tr = found
-            defn = model.definitions[DOUBLE_DEF_NAME]
-            defn = model.definitions.add(DOUBLE_DEF_NAME) unless live?(defn)
+            defn = model.definitions[name]
+            defn = model.definitions.add(name) unless live?(defn)
             defn.entities.clear! if defn.entities.size > 0
-            copy = defn.entities.add_instance(src_defn, src_tr)
-            copy.explode if copy
+            copy_exported_drawing!(defn, root)
             raise 'Could not copy the double-sided Ripple module.' if defn.entities.size == 0
             unique_nested!(defn)
-            replace_module_graphics!(defn, rear: true)
-            whiten_double_graphic!(defn)
-            Geometry.soften_placed!(defn) if Geometry.respond_to?(:soften_placed!)
-            finish_wave_graphics!(defn)
-            rename_loaded_double_source!(src_defn)
+            scale_drawing_height!(defn, height_mm)
+            rename_loaded_double_source!(root)
             defn
           ensure
-            [PANEL_DEF_NAME, MINI_DEF_NAME].each do |name|
-              leftover = model.definitions[name]
-              held_defn = held[name]
+            [PANEL_DEF_NAME, MINI_DEF_NAME].each do |held_name|
+              leftover = model.definitions[held_name]
+              held_defn = held[held_name]
               next unless leftover && live?(leftover)
               next if held_defn && leftover == held_defn
               rename_loaded_double_source!(leftover)
             end
-            held.each do |name, held_defn|
+            held.each do |held_name, held_defn|
               next unless held_defn && live?(held_defn)
-              held_defn.name = name
+              held_defn.name = held_name
             end
           end
         end
@@ -1621,6 +1631,18 @@ module ISOframe
 
         # Keep the sole on the floor when the definition changes. The new
         # file is not scaled. A flex sheet on this module takes the same height.
+        def apply_double_height!(panel, height_mm)
+          return unless panel && panel.valid?
+          height = accept_height(height_mm) || height_mm.to_f
+          defn = double_definition(panel.model, height)
+          old_shift, = fit_shift(panel.definition, Geom::Transformation.new)
+          new_shift, = fit_shift(defn, Geom::Transformation.new)
+          current = panel.transformation
+          panel.definition = defn
+          panel.transformation = current * old_shift.inverse * new_shift
+          tag!(panel, DOUBLE, height, width_mm_of(panel))
+        end
+
         def apply_height!(panel, height_mm)
           return unless panel && panel.valid?
           height = accept_height(height_mm) || height_mm.to_f
@@ -2336,25 +2358,31 @@ module ISOframe
           return unless defn
           art = Attributes.get(link, KEY_ART).to_s
           painted = !art.empty? && File.file?(art)
-          if painted
-            # The picture is already pinned. Turning a face now would turn
-            # that picture. Leave the faces and put the edge finish back.
-            clear_link_group_material!(defn)
-          else
-            angle = Attributes.get(link, Constants::KEY_FLEX, 0).to_f
-            orient_sheet_faces!(defn, angle)
-            paint_sheet!(defn)
-          end
-          finish_wave_graphics!(defn)
+          # The FlexiLink GraphicHint is the Wave slab. Leave its faces.
+          # Artwork already pinned stays on those faces.
+          clear_link_group_material!(defn) unless painted
+          finish_link_hint!(defn)
         rescue StandardError
           nil
         end
 
         def clear_link_group_material!(defn)
           return unless defn
-          defn.entities.grep(Sketchup::Group).each do |group|
-            next unless group.valid? && group.name.to_s == GRAPHIC_GROUP
+          defn.entities.each do |group|
+            next unless group && group.valid?
+            next unless group.respond_to?(:name) && group.name.to_s == Geometry::GROUP_GRAPHIC
             group.material = nil if group.respond_to?(:material=)
+          end
+        rescue StandardError
+          nil
+        end
+
+        def finish_link_hint!(defn)
+          return unless defn
+          defn.entities.each do |group|
+            next unless group && group.valid?
+            next unless group.respond_to?(:name) && group.name.to_s == Geometry::GROUP_GRAPHIC
+            finish_wave_graphic_group!(group) if group.respond_to?(:entities)
           end
         rescue StandardError
           nil
@@ -2694,14 +2722,14 @@ module ISOframe
             return
           end
           painted = 0
-          if defined?(Artwork) && Artwork.respond_to?(:ripple_draw!) && Artwork.respond_to?(:uv_material)
+          if defined?(Artwork) && Artwork.respond_to?(:ripple_kit_draw!) && Artwork.respond_to?(:uv_material)
             lo = Attributes.get(link, 'artwork_u0', nil)
             hi = Attributes.get(link, 'artwork_u1', nil)
             if !lo.nil? && !hi.nil? && hi.to_f > lo.to_f
               side = Attributes.get(link, 'ripple_art_side', 'front').to_s
               side = 'front' if side.empty?
               mat = Artwork.uv_material(link.model, path)
-              painted = Artwork.ripple_draw!(link, mat, lo.to_f, hi.to_f, path, side).to_i
+              painted = Artwork.ripple_kit_draw!(link, mat, lo.to_f, hi.to_f, path, side).to_i
             end
           end
           # Repaint only this sheet. Reapplying the whole run can move this
@@ -3342,7 +3370,11 @@ module ISOframe
                 panels = Ripple.double_panels(model)
                 anchor = panels.max_by { |panel| Ripple.pid_of(panel).to_i } unless panels.empty?
               end
-              defn = Ripple.double_definition(model)
+              height = Ripple.chosen_height || Ripple::AUTHORED_MM
+              if anchor && anchor.valid?
+                height = Ripple.accept_height(Attributes.get(anchor, Constants::KEY_HEIGHT)) || height
+              end
+              defn = Ripple.double_definition(model, height)
               raise 'Could not prepare the double-sided Ripple module.' unless Ripple.live?(defn)
               if anchor && anchor.valid?
                 tr = Ripple.follow_on_double(anchor)
@@ -3354,7 +3386,7 @@ module ISOframe
               end
               inst = model.active_entities.add_instance(defn, tr)
               inst.name = Ripple::INSTANCE_DOUBLE
-              Ripple.tag!(inst, Ripple::DOUBLE, Ripple::AUTHORED_MM, Ripple::WIDTH_MM)
+              Ripple.tag!(inst, Ripple::DOUBLE, height, Ripple::WIDTH_MM)
               Constraints.mark_floor_slide!(inst)
               Constraints.snap_floor_sitting_to_floor!(inst)
               model.selection.clear

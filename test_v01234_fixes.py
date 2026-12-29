@@ -37,9 +37,9 @@ geometry = (BASE / "products/lumen/geometry.rb").read_text()
 chains = (BASE / "products/lumen/chains.rb").read_text()
 counter = (BASE / "products/fabric/counter.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.257'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0257" in dialog, "dialog key keeps v0201")
-check('version = "0.1.257"' in pack, "the zip is version 0.1.243")
+check("EXTENSION_VERSION = '0.1.258'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0258" in dialog, "dialog key keeps v0201")
+check('version = "0.1.258"' in pack, "the zip is version 0.1.243")
 
 check(md5(BASE / "models/Fabric Shelf White 600 x 235 x 50mm.skp") == "bb73fd1beee6e977bd3cfa98fa35d871",
       "the 600 mm white shelf is Richard's drawing")
@@ -68,7 +68,7 @@ check("mat.color" not in bridge, "the artwork bridge leaves the material colour 
 
 check("def isolate_link_sheet!" in ripple and "isolate_link_sheet!(link)" in ripple,
       "a flexed sheet keeps its own definition")
-check("Artwork.ripple_draw!" in ripple and "artwork_u0" in ripple,
+check("Artwork.ripple_kit_draw!" in ripple and "artwork_u0" in ripple,
       "flex stores the UV slice and draws that slice again after the rebuild")
 check(ripple.count("Ripple.restore_link_art!(@link)") >= 2,
       "the picture is drawn again after the flex operation commits")
@@ -92,7 +92,7 @@ check(md5(BASE / "models/500mm counter without shelf.skp") == "4ab5a0373d9010305
       "the working 500 mm fabric counter stays")
 check("Front Graphic" in counter and "Left Graphic" in counter and "Right Graphic" in counter,
       "fabric counter artwork stays on the named graphic faces")
-check("v248" in ripple, "the FlexiLink sheet size stays")
+check("v258" in ripple, "the FlexiLink sheet size stays")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")

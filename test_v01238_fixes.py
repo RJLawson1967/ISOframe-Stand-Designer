@@ -28,9 +28,9 @@ kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 main = (BASE / "main.rb").read_text()
 rotate = (BASE / "artwork_rotate.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.257'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0257" in dialog, "dialog key keeps v0201")
-check('version = "0.1.257"' in pack, "the zip is version 0.1.243")
+check("EXTENSION_VERSION = '0.1.258'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0258" in dialog, "dialog key keeps v0201")
+check('version = "0.1.258"' in pack, "the zip is version 0.1.243")
 
 check("BEAM_LIFT_MM = 110.0" in shelf, "both shelf beams move up by 110 mm")
 check("upper_top = BEAM_LIFT_MM.mm" in shelf, "the upper beam top is 110 mm above the shelf underside")
@@ -51,8 +51,8 @@ check("finish_wave_graphics!(defn)" in ripple.split("def match_module_sheet!")[1
 check("def lighten_sheet!" not in ripple and "lighten_sheet!" not in ripple,
       "the FlexiLink lighten that left the face unsmoothed is gone")
 check("restore_link_art!(link)" in ripple, "FlexiLink artwork is still restored after a flex")
-check("whiten_graphic!(defn)" in ripple and "Geometry.soften_placed!(defn)" in ripple,
-      "rigid module graphics stay on their own paint and soften")
+check("copy_exported_drawing!" in ripple and "replace_module_graphics!(defn)" not in ripple,
+      "rigid module graphics stay as the exported Wave drawing")
 
 check("Left-hand storage room" in html and "Right-hand storage room" in html,
       "both storage rooms stay")

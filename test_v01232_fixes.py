@@ -33,9 +33,9 @@ wave = (BASE / "products/wave.rb").read_text()
 tables = (BASE / "tables.rb").read_text()
 main = (BASE / "main.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.257'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0257" in dialog, "dialog key keeps v0201")
-check('version = "0.1.257"' in pack, "the zip is version 0.1.232")
+check("EXTENSION_VERSION = '0.1.258'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0258" in dialog, "dialog key keeps v0201")
+check('version = "0.1.258"' in pack, "the zip is version 0.1.232")
 
 check("uv_colour_material" not in bridge, "Lumen and Ripple no longer paint the textured material white")
 check("mat.color" not in bridge, "the artwork bridge leaves the material colour alone after the texture loads")
@@ -47,9 +47,9 @@ check("def apply_lumen_span!" in bridge and "def apply_ripple_span!" in bridge,
       "the continuous UV placement stays")
 check("def lumen_picture_order" in bridge and "last < first ? ordered.reverse : ordered" in bridge,
       "joined Lumen artwork starts at the viewer-left end")
-check("path_distance(rec[:center], path) <= 0.8.mm" in bridge,
-      "Ripple FlexiLink artwork uses the viewer face of the sheet")
-check("def orient_sheet_faces!" in ripple and "v248" in ripple,
+check("def ripple_kit_strip" in bridge and "graphic_strip(hint" in bridge,
+      "Ripple FlexiLink artwork uses the Wave GraphicHint strip")
+check("def orient_sheet_faces!" in ripple and "v258" in ripple,
       "a new FlexiLink sheet faces the viewer and is not a cached older sheet")
 check("Artwork.apply_lumen_artwork!" in lumen, "Lumen Place artwork stays on the continuous UV path")
 check("Artwork.apply_ripple_artwork!" in ripple, "Ripple Place artwork stays on the continuous UV path")

@@ -26,9 +26,9 @@ kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 geometry = (BASE / "geometry.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.257'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0257" in dialog, "dialog key keeps v0201")
-check('version = "0.1.257"' in pack, "the zip is version 0.1.248")
+check("EXTENSION_VERSION = '0.1.258'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0258" in dialog, "dialog key keeps v0201")
+check('version = "0.1.258"' in pack, "the zip is version 0.1.248")
 
 check("require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')" in main,
       "main.rb still loads the UV artwork bridge")
@@ -43,8 +43,8 @@ check("DOUBLE_SKP = 'RIPPLE-DOUBLE-SIDED-MODULE.skp'" in ripple,
       "the double-sided module uses Richard's drawing")
 check("LINK_SKP = 'RIPPLE-FLEXILINK-PANEL.skp'" in ripple,
       "the FlexiLink panel uses Richard's drawing")
-check("SKP_MINI = 'Ripple Module 2000.skp'" in ripple,
-      "the 2000 mm module file stays")
+check("SKP_MINI = 'RIPPLE-SINGLE-SIDED-MODULE.skp'" in ripple and "scale_drawing_height!" in ripple,
+      "the 2000 mm module is the Wave-style drawing scaled in height")
 check((models / "RIPPLE-SINGLE-SIDED-MODULE.skp").is_file(), "the single-sided drawing is in models")
 check((models / "RIPPLE-DOUBLE-SIDED-MODULE.skp").is_file(), "the double-sided drawing is in models")
 check((models / "RIPPLE-FLEXILINK-PANEL.skp").is_file(), "the FlexiLink drawing is in models")
@@ -55,8 +55,8 @@ check("def place_link_drawing!" in ripple and "LINK_GRAPHIC_BOT_MM = 31.3" in ri
       "a straight FlexiLink uses the drawing on the module graphic height")
 check("LINK_DRAWING_MM = 2200.0" in ripple and "sheet_span_mm(height_mm)" in ripple,
       "a 2000 mm FlexiLink keeps the drawing bottom and matches the 2000 mm graphic")
-check("link_sheet_plan(angle)" in ripple and "18.5 mm end strips" in ripple,
-      "a bent FlexiLink still follows the Wave path with no end strips")
+check("Geometry.face_path" in ripple and "18.5 mm flats" in ripple,
+      "a bent FlexiLink follows the Wave path with the Wave flats")
 check("restore_link_art!(link)" in ripple, "artwork stays on the FlexiLink after a flex")
 check("SHEET_UP_MM = 64.4 - 33.2" in ripple, "the FlexiLink plane and lift stay")
 
