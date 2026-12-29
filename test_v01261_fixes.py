@@ -28,9 +28,9 @@ geometry = (BASE / "geometry.rb").read_text()
 sheet = (BASE / "products/sheet_artwork.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.261'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0261" in dialog, "dialog key keeps v0201")
-check('version = "0.1.261"' in pack, "the zip is version 0.1.261")
+check("EXTENSION_VERSION = '0.1.262'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0262" in dialog, "dialog key keeps v0201")
+check('version = "0.1.262"' in pack, "the zip is version 0.1.261")
 
 check(md5((models / "RIPPLE-SINGLE-SIDED-MODULE.skp").read_bytes()).hexdigest()
       == "41aacebb448dc85f86feb68075ffe0c2",
@@ -55,7 +55,7 @@ check("LeftReturn.return_module?" in fabric_host and "FixedFrame.fixed?" in fabr
       "Rotate artwork accepts returns and fixed frames")
 check("def face_uv_axes" in rotate and "zspan < xspan && zspan < yspan" in rotate,
       "a flat ceiling face turns from its two plan axes")
-check("LumenCeiling" not in rotate, "Lumen rotate is not given a fabric host rule")
+check("lumen_module?" in rotate, "Lumen wall rotate stays on the Lumen host rule")
 
 flex = ripple.split("def flex_copied_graphic!")[1].split("def split_graphic_stations!")[0]
 check("split_graphic_stations!" in flex and "ARC_SEGMENTS" in flex,
@@ -64,7 +64,7 @@ check("def seat_graphic_path" in ripple and "seat_graphic_path(path, y0)" in rip
       "the bent graphic is seated along each path normal")
 check("flat_segs = 4" in geometry and "ARC_SEGMENTS = 24" in geometry,
       "Wave bend rules stay")
-check("copy_module_front_graphic!" in ripple.split("def rebuild_link!")[1].split("def copy_module_front_graphic!")[0],
+check("copy_flexilink_drawing!" in ripple.split("def rebuild_link!")[1].split("def copy_flexilink_drawing!")[0],
       "FlexiLink still copies the module front graphic")
 check(bridge == kit_bridge, "the plugin bridge matches the drop-in kit bridge")
 check("paint_drawing_roll!" in sheet and "def paint_ceiling!" in sheet,

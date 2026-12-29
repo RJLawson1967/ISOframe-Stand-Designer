@@ -140,6 +140,48 @@ module ISOframe
         false
       end
 
+      def ceiling_host?(ent)
+        return true if defined?(Products::Fabric::Ceiling) && Products::Fabric::Ceiling.ceiling?(ent)
+        return true if defined?(Products::Fabric::LumenCeiling) && Products::Fabric::LumenCeiling.ceiling?(ent)
+        false
+      rescue StandardError
+        false
+      end
+
+      def rotate_ceiling!(ceiling, remember = true)
+        painted_all = []
+        turned = 0
+        ceiling_paint_groups(ceiling).each do |rows|
+          painted = current_paint(rows)
+          next if painted.empty?
+          bounds = bounds_from_paint(painted)
+          next unless bounds
+          painted.each { |row| turned += 1 if rotate_painted!(row, bounds) }
+          painted_all.concat(painted)
+        end
+        return 0 if turned <= 0
+        order = run_rows([ceiling]).map { |row| row[:face] }
+        painted_all.sort_by! { |row| order.index(row[:face]) || order.size }
+        if remember
+          turns = Attributes.get(ceiling, KEY_TURNS, '0').to_i
+          Attributes.set(ceiling, KEY_TURNS, ((turns + 1) % 4).to_s)
+        end
+        save_host_paint!([ceiling], painted_all)
+        1
+      end
+
+      # Each ceiling graphic group is its own picture: the panel, the
+      # upright front, and the upright rear.
+      def ceiling_paint_groups(ceiling)
+        buckets = {}
+        artwork_faces_with_transform(ceiling).each do |face, tr|
+          key = face.respond_to?(:parent) ? face.parent.object_id : face.object_id
+          buckets[key] ||= []
+          buckets[key] << { face: face, tr: tr, host: ceiling }
+        end
+        buckets.values
+      end
+
       def expand_joined(inst)
         return [] unless inst && inst.valid?
         if Artwork.wave_module?(inst) && defined?(WallGraph)
@@ -167,6 +209,12 @@ module ISOframe
         hosts = Array(hosts).select { |host| host && host.valid? }
         return 0 if hosts.empty?
         hosts.each { |host| Artwork.unique_artwork_tree!(host) }
+        # A ceiling panel, front, and rear are separate pictures. Turning them
+        # as one run flips the upright faces. Each ceiling graphic turns on
+        # its own, 90 degrees clockwise, the same as a fabric wall.
+        if hosts.size == 1 && ceiling_host?(hosts.first)
+          return rotate_ceiling!(hosts.first, true)
+        end
         rows = run_rows(hosts)
         return 0 if rows.empty?
         painted = current_paint(rows)
@@ -524,6 +572,11 @@ module ISOframe
         hosts = expand_joined(inst).select { |host| host && host.valid? }
         hosts = [inst] if hosts.empty?
         hosts.each { |host| Artwork.unique_artwork_tree!(host) }
+        if hosts.size == 1 && ceiling_host?(hosts.first)
+          turns.times { break if rotate_ceiling!(hosts.first, false) <= 0 }
+          Attributes.set(hosts.first, KEY_TURNS, turns.to_s)
+          return
+        end
         rows = run_rows(hosts)
         painted = current_paint(rows)
         return if painted.empty?
@@ -780,11 +833,11 @@ module ISOframe
         vs = samples.map { |sample| sample[:v] }
         if us.any?(&:nil?) || vs.any?(&:nil?) || us.size < 3 ||
            (us.max - us.min).abs < 1.0e-9 || (vs.max - vs.min).abs < 1.0e-9
-          samples = geometric_uv_samples(pts)
+          samples = geometric_uv_samples(pts, face)
         end
         samples
       rescue StandardError
-        geometric_uv_samples(face_points(face))
+        geometric_uv_samples(face_points(face), face)
       end
 
       def read_uv(helper, point, front)
@@ -801,9 +854,9 @@ module ISOframe
       # When the placed UVs cannot be read, turn the picture from the face
       # itself: U across the face, V up it. Place artwork maps that way.
       # A ceiling face lies flat, so V follows the other plan axis.
-      def geometric_uv_samples(pts)
+      def geometric_uv_samples(pts, face = nil)
         return [] if pts.nil? || pts.size < 3
-        axes = face_uv_axes(pts)
+        axes = face_uv_axes(pts, face)
         return [] unless axes
         across, up, a0, a1, v0, v1 = axes
         pts.map do |point|
@@ -813,7 +866,9 @@ module ISOframe
 
       # Vertical faces keep U across the plan and V up Z. A face whose Z span
       # is the thin one uses the two plan axes, so a ceiling can still turn.
-      def face_uv_axes(pts)
+      # The face normal decides when it is known: an upright ceiling face
+      # stays vertical even when its local Z span is the thin one.
+      def face_uv_axes(pts, face = nil)
         return nil if pts.nil? || pts.size < 3
         xs = pts.map { |p| p.x.to_f }
         ys = pts.map { |p| p.y.to_f }
@@ -821,7 +876,12 @@ module ISOframe
         xspan = xs.max - xs.min
         yspan = ys.max - ys.min
         zspan = zs.max - zs.min
-        if zspan < xspan && zspan < yspan
+        flat = if face && face.respond_to?(:normal) && face.normal
+                 face.normal.z.to_f.abs > 0.55
+               else
+                 zspan < xspan && zspan < yspan
+               end
+        if flat
           if xspan >= yspan
             across = ->(p) { p.x.to_f }
             up = ->(p) { p.y.to_f }

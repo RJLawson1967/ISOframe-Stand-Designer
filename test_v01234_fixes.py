@@ -37,9 +37,9 @@ geometry = (BASE / "products/lumen/geometry.rb").read_text()
 chains = (BASE / "products/lumen/chains.rb").read_text()
 counter = (BASE / "products/fabric/counter.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.261'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0261" in dialog, "dialog key keeps v0201")
-check('version = "0.1.261"' in pack, "the zip is version 0.1.243")
+check("EXTENSION_VERSION = '0.1.262'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0262" in dialog, "dialog key keeps v0201")
+check('version = "0.1.262"' in pack, "the zip is version 0.1.243")
 
 check(md5(BASE / "models/Fabric Shelf White 600 x 235 x 50mm.skp") == "bb73fd1beee6e977bd3cfa98fa35d871",
       "the 600 mm white shelf is Richard's drawing")
@@ -92,7 +92,7 @@ check(md5(BASE / "models/500mm counter without shelf.skp") == "4ab5a0373d9010305
       "the working 500 mm fabric counter stays")
 check("Front Graphic" in counter and "Left Graphic" in counter and "Right Graphic" in counter,
       "fabric counter artwork stays on the named graphic faces")
-check("v261" in ripple, "the FlexiLink sheet size stays")
+check("v262" in ripple, "the FlexiLink sheet size stays")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")

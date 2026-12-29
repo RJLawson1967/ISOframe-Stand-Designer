@@ -323,6 +323,7 @@ module ISOframe
             apply_door_face!(ret, door, defn, choice[:door_face])
             build_return_bays!(ret, choice[:door_face])
             apply_height!(ret, door, defn, choice[:height])
+            fit_upper_braces!(door, choice[:height])
             add_extension_top_beams!(ret, choice[:door_face], choice[:height])
             remove_stray_return_beams!(ret, choice[:height])
             rebuild_braces!(ret, choice[:front], choice[:door_face], choice[:height])
@@ -619,6 +620,36 @@ module ISOframe
 
           # The door stays 2000 mm. The overhead panel and its top beam follow
           # the selected height, including when that height is reduced.
+          # The drawing door is Midi, so its upper frame has no brace.
+          # Super Maxi and Ultra Maxi fabric walls carry a brace above the
+          # door. Put that same brace on the storage door header.
+          def fit_upper_braces!(door, height_key)
+            return unless door && door.definition
+            upper = door.definition.entities.grep(Sketchup::Group).find do |group|
+              group && group.valid? && group.name.to_s == UniversalDoor::GROUP_UPPER
+            end
+            return unless upper
+            ents = upper.entities
+            doomed = []
+            ents.each do |ent|
+              next unless ent && ent.valid?
+              name = ent.respond_to?(:name) ? ent.name.to_s : ''
+              doomed << ent if name.start_with?('FabricBrace_upper_') || name.start_with?("#{C::GROUP_BRACE}_upper_")
+            end
+            doomed.each { |ent| ent.erase! if ent.valid? }
+            sole = C::GRAPHIC_Z_BOT_MM
+            tip = Geometry.post_tip_mm(height_key) + sole
+            centres = Geometry.fixed_post_centres_mm(UniversalDoor::WIDTH_MM)
+            Geometry.brace_z_list(height_key).each_with_index do |z_mm, zi|
+              next if z_mm <= UniversalDoor::DOOR_HEIGHT_MM + C::POST_MM
+              next if z_mm >= tip - C::POST_MM
+              Geometry.add_brace!(ents, centres.first.mm, centres.last.mm, z_mm, "#{C::GROUP_BRACE}_upper_#{zi}")
+            end
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] storage upper brace failed: #{e.message}"
+            nil
+          end
+
           def apply_door_height!(door, new_top_mm)
             return unless door && door.definition
             upper = door.definition.entities.grep(Sketchup::Group).find do |group|
