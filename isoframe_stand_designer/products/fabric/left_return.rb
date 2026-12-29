@@ -584,7 +584,7 @@ module ISOframe
             return false unless inst && inst.valid? && return_module?(inst)
             host = defined?(StorageRoom) ? StorageRoom.parent_of(inst) : nil
             if host && defined?(StorageDrawing) && StorageDrawing.drawing?(host)
-              return StorageRoom.prompt_selected!(host)
+              return StorageDrawing.apply_room_size!(host, height_key, front_mm, right_mm)
             end
             kind = kind_of(inst)
             front = front_mm.to_f

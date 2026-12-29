@@ -150,6 +150,31 @@ module ISOframe
             room
           end
 
+          # Height / Width on the nested return must rebuild the drawing room,
+          # including the door, the overhead panel, and the window.
+          def apply_room_size!(room, height_key, front_mm, door_face_mm)
+            return false unless drawing?(room)
+            choice = current_choice(room)
+            choice[:height] = height_key.to_s
+            choice[:front] = front_mm.to_f
+            choice[:door_face] = door_face_mm.to_f
+            model = room.model
+            model.start_operation('Right-hand storage room size', true)
+            begin
+              room.make_unique if room.respond_to?(:make_unique)
+              fill!(room.definition, model, choice)
+              write_room_attrs!(room, choice, Attributes.get(room, Place::KEY_SEQ))
+              Constraints.mark_floor_slide!(room)
+              Constraints.snap_floor_sitting_to_floor!(room)
+              model.commit_operation
+              true
+            rescue StandardError => e
+              model.abort_operation
+              UI.messagebox("Right-hand storage room size failed:\n#{e.message}")
+              false
+            end
+          end
+
           def prompt_selected!(room)
             return false unless drawing?(room)
             choice = current_choice(room)
@@ -251,11 +276,13 @@ module ISOframe
             copy_attrs!(door_src, door)
             ret.make_unique if ret.respond_to?(:make_unique)
             door.make_unique if door.respond_to?(:make_unique)
+            erase_hinges!(door)
             copy_outline!(defn, src)
             apply_front!(ret, choice[:front])
             apply_door_face!(ret, door, defn, choice[:door_face])
             build_return_bays!(ret, choice[:door_face])
             apply_height!(ret, door, defn, choice[:height])
+            add_extension_top_beams!(ret, choice[:door_face], choice[:height])
             rebuild_braces!(ret, choice[:front], choice[:door_face], choice[:height])
             apply_hinge!(door, choice[:hinge])
             cut_window!(ret, door) if choice[:window]
@@ -404,6 +431,7 @@ module ISOframe
 
           def apply_height!(ret, door, defn, height_key)
             new_top = graphic_top_mm(height_key)
+            apply_door_height!(door, new_top)
             return if (new_top - AUTHORED_TOP_MM).abs < 0.05
             lift_outline_top!(defn, new_top)
             %w[FabricPost_f0 FabricPost_f1 FabricGraphic FabricGraphicReturnRight].each do |name|
@@ -423,20 +451,96 @@ module ISOframe
                 fit_return_beams!(ent, new_top)
               end
             end
+          end
+
+          # The door stays 2000 mm. The overhead panel and its top beam follow
+          # the selected height, including when that height is reduced.
+          def apply_door_height!(door, new_top_mm)
             return unless door && door.definition
             upper = door.definition.entities.grep(Sketchup::Group).find do |group|
               group && group.valid? && group.name.to_s == UniversalDoor::GROUP_UPPER
             end
             return unless upper
-            # The panel above the door starts at 2000 mm. Stretch it to the
-            # selected fabric height. Do not scale it from the floor, or the
-            # top runs far past Midi, Maxi, Super Maxi, and Ultra Maxi.
             %w[FabricPost_upper_0 FabricPost_upper_1 FabricGraphic].each do |name|
               child = upper.entities.find { |ent| ent.respond_to?(:name) && ent.name.to_s == name }
-              stretch_top!(child, AUTHORED_TOP_MM, new_top)
+              stretch_to_top!(child, new_top_mm)
             end
             top_rail = upper.entities.find { |ent| ent.respond_to?(:name) && ent.name.to_s == 'FabricRailTop' }
-            lift_to_top!(top_rail, AUTHORED_TOP_MM, new_top)
+            seat_top_beam!(top_rail, new_top_mm)
+          end
+
+          def stretch_to_top!(group, new_top_mm)
+            return unless group && group.valid?
+            z0 = group.bounds.min.z
+            z1 = group.bounds.max.z
+            return if (z1 - z0).abs < 0.1.mm
+            target = new_top_mm.to_f.mm
+            return if (z1 - target).abs < 0.05.mm
+            factor = (target - z0) / (z1 - z0)
+            group.transform!(Geom::Transformation.scaling(Geom::Point3d.new(0, 0, z0), 1, 1, factor))
+          end
+
+          def erase_hinges!(door)
+            return unless door && door.definition
+            doomed = []
+            door.definition.entities.each do |ent|
+              next unless ent && ent.valid?
+              name = ent.respond_to?(:name) ? ent.name.to_s : ''
+              defn_name = ent.respond_to?(:definition) && ent.definition ? ent.definition.name.to_s : ''
+              doomed << ent if name == UniversalDoor::GROUP_HINGE || defn_name == 'ISOframe Universal Door Hinge'
+            end
+            doomed.each { |ent| ent.erase! if ent.valid? }
+          rescue StandardError
+            nil
+          end
+
+          # One 37 mm square beam across the top of each extension, the full
+          # width of that extension. The copied return rail keeps the bottom beam.
+          def add_extension_top_beams!(ret, door_face_mm, height_key)
+            return unless ret && ret.definition
+            gap = door_face_mm.to_f - DOOR_MM
+            bays = return_bays(gap)
+            top = graphic_top_mm(height_key)
+            along = 0.0
+            bays.each_with_index do |bay, index|
+              start = along
+              along += bay.to_f
+              next if index.zero?
+              rail = named_child(ret, "StorageReturnRail_#{index}")
+              strip_copied_top_beam!(rail)
+              y_far = (C::HALF_POST_MM - along).mm
+              y_near = (C::HALF_POST_MM - start).mm
+              Geometry.add_box!(
+                ret.definition.entities,
+                Geom::Point3d.new(0, y_far, (top - C::POST_MM).mm),
+                Geom::Point3d.new(C::POST_MM.mm, y_near, top.mm),
+                Sketchup::Color.new(*C::POST_RGB),
+                "StorageReturnTop_#{index}"
+              )
+            end
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] storage extension top beam failed: #{e.message}"
+            nil
+          end
+
+          def strip_copied_top_beam!(group)
+            return unless group && group.valid? && group.respond_to?(:entities)
+            doomed = []
+            group.entities.grep(Sketchup::Edge).each do |edge|
+              next unless edge && edge.valid?
+              doomed << edge if edge.vertices.any? { |vertex| vertex.position.z.to_mm > 1000.0 }
+            end
+            group.entities.erase_entities(doomed) unless doomed.empty?
+          rescue StandardError
+            nil
+          end
+
+          def seat_top_beam!(group, new_top_mm)
+            return unless group && group.valid?
+            current_top = group.bounds.max.z.to_mm
+            delta = (new_top_mm.to_f - current_top).mm
+            return if delta.abs < 0.05.mm
+            group.transform!(Geom::Transformation.translation(Geom::Vector3d.new(0, 0, delta)))
           end
 
           # The door line stays at 2000 mm. Only the marks at the top of the
@@ -493,12 +597,15 @@ module ISOframe
               UniversalDoor::PORTHOLE_CENTRE_Z_MM.mm
             )
             local = centre.transform(ret.transformation.inverse)
+            # The graphic may already be stretched in height. Cut in the
+            # graphic's own coordinates so the 250 mm window stays at 1600 mm.
+            in_group = local.transform(group.transformation.inverse)
             radius = (UniversalDoor::PORTHOLE_DIAMETER_MM / 2.0).mm
             faces = group.entities.grep(Sketchup::Face).select do |face|
               face.valid? && face.normal.x.abs > face.normal.y.abs && face.normal.x.abs > face.normal.z.abs
             end
             faces.each do |face|
-              cut_round_hole!(group, face, local.y, UniversalDoor::PORTHOLE_CENTRE_Z_MM.mm, radius)
+              cut_round_hole!(group, face, in_group.y, in_group.z, radius)
             end
           rescue StandardError => e
             puts "[ISOframe][Fabric] storage door window failed: #{e.message}"
