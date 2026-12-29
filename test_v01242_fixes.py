@@ -29,21 +29,21 @@ kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 wave_ext = (BASE / "tools/place_extension.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.257'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0257" in dialog, "dialog key keeps v0201")
-check('version = "0.1.257"' in pack, "the zip is version 0.1.243")
+check("EXTENSION_VERSION = '0.1.258'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0258" in dialog, "dialog key keeps v0201")
+check('version = "0.1.258"' in pack, "the zip is version 0.1.243")
 
 rebuild = ripple.split("def rebuild_link!")[1].split("def orient_sheet_faces!")[0]
-check("copy_module_sheet!" not in ripple and "link_sheet_plan(angle)" in rebuild,
-      "a FlexiLink rebuild still flexes with the run")
-check("Geometry::ARC_SEGMENTS" in ripple and "flat_segs = 4" not in ripple,
-      "a FlexiLink sheet has no 18.5 mm end flats")
+check("copy_module_sheet!" not in ripple and "Geometry.add_bay_panels!" in rebuild,
+      "a FlexiLink rebuild uses the Wave bay graphic")
+check("Geometry.face_path" in ripple and "HALF_POST_MM" in ripple,
+      "a FlexiLink sheet uses the Wave 18.5 mm end flats")
 check("flat_segs = 4" in geometry, "the Wave module bend keeps its 18.5 mm flats")
 check("restore_link_art!(link)" in ripple and "Do not copy another panel's slice" in ripple,
       "the graphic stays on the flexed panel, each FlexiLink keeping its own slice")
 
-check("replace_module_graphics!(defn)" in ripple and "add_continuous_slab_along!" in ripple,
-      "a Ripple module graphic is a Wave-style slab")
+check("copy_exported_drawing!" in ripple and "replace_module_graphics!(defn)" not in ripple,
+      "a Ripple module keeps the exported Wave GraphicHint")
 check("soften_longitudinal_seams!" in ripple and "def finish_wave_graphics!" in ripple,
       "Ripple graphics use the Wave seam finish so the tone stays even")
 check("def face_path" in geometry and "ARC_SEGMENTS = 24" in geometry,
