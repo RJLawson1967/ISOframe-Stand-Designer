@@ -289,6 +289,7 @@ module ISOframe
             remove_stray_return_beams!(ret, choice[:height])
             rebuild_braces!(ret, choice[:front], choice[:door_face], choice[:height])
             apply_hinge!(door, choice[:hinge])
+            fit_door_face_fabric!(ret, choice[:door_face], choice[:height])
             cut_window!(ret, door) if choice[:window]
             show_outline!(defn)
             defn
@@ -308,12 +309,56 @@ module ISOframe
             return @loaded_module if @loaded_module
             root = MeshImport.load_definition!(model, SKP_NAME)
             raise "Could not load #{SKP_NAME}" unless root && root.valid?
-            found = root.entities.grep(Sketchup::ComponentInstance).find do |ent|
-              ent.valid? && ent.definition && ent.definition.name.to_s == MODULE_NAME
+            # The loaded drawing can be the module itself, or a wrapper whose
+            # inner definition was renamed on a later load.
+            if module_definition?(root) && find_instance(root.entities, 'ISOframe Right-hand Return')
+              @loaded_module = root
+              return @loaded_module
             end
-            raise "No #{MODULE_NAME} in #{SKP_NAME}" unless found && found.definition
-            @loaded_module = found.definition
+            found = find_module_instance(root)
+            found ||= find_loaded_module(model)
+            @loaded_module = found.definition if found && found.definition
+            @loaded_module ||= find_loaded_module_definition(model)
+            raise "No #{MODULE_NAME} in #{SKP_NAME}" unless @loaded_module && @loaded_module.valid?
             @loaded_module
+          end
+
+          def module_definition?(defn)
+            return false unless defn
+            name = defn.name.to_s
+            name == MODULE_NAME || name.start_with?("#{MODULE_NAME}#")
+          end
+
+          def find_module_instance(root)
+            return nil unless root && root.respond_to?(:entities)
+            root.entities.grep(Sketchup::ComponentInstance).find do |ent|
+              ent.valid? && module_definition?(ent.definition)
+            end
+          end
+
+          # A second load of the same drawing can rename the definition.
+          # The placed module is still in the model, and height change uses it.
+          def find_loaded_module(model)
+            return nil unless model && model.respond_to?(:definitions)
+            model.definitions.each do |defn|
+              next unless defn && defn.valid?
+              hit = find_module_instance(defn)
+              return hit if hit
+            end
+            nil
+          rescue StandardError
+            nil
+          end
+
+          def find_loaded_module_definition(model)
+            return nil unless model && model.respond_to?(:definitions)
+            model.definitions.each do |defn|
+              next unless defn && defn.valid? && module_definition?(defn)
+              return defn if find_instance(defn.entities, 'ISOframe Right-hand Return')
+            end
+            nil
+          rescue StandardError
+            nil
           end
 
           def find_instance(entities, name)
@@ -657,6 +702,30 @@ module ISOframe
             end
           rescue StandardError => e
             puts "[ISOframe][Fabric] storage door window failed: #{e.message}"
+            nil
+          end
+
+          # Door-face fabric matches the framework: the entered door-face width
+          # and the selected fabric height, including Maxi.
+          def fit_door_face_fabric!(ret, door_face_mm, height_key)
+            group = named_child(ret, LeftReturn::GROUP_GRAPHIC_RETURN_RIGHT)
+            return unless group && group.valid?
+            bake_group!(group)
+            bb = group.bounds
+            width = (bb.max.y - bb.min.y).to_mm
+            height = (bb.max.z - bb.min.z).to_mm
+            return if width < 1.0 || height < 1.0
+            y_factor = door_face_mm.to_f / width
+            z_top = graphic_top_mm(height_key)
+            z_bot = bb.min.z.to_mm
+            z_factor = (z_top - z_bot) / height
+            origin = Geom::Point3d.new(0, bb.max.y, bb.min.z)
+            group.entities.transform_entities(
+              Geom::Transformation.scaling(origin, 1.0, y_factor, z_factor),
+              group.entities.to_a
+            )
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] storage door-face fabric failed: #{e.message}"
             nil
           end
 
