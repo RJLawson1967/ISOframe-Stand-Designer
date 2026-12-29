@@ -36,9 +36,9 @@ pack = (ROOT / "pack_release_zip.py").read_text()
 tables = (BASE / "tables.rb").read_text()
 main = (BASE / "main.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.256'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0256" in dialog, "dialog key keeps v0201")
-check('version = "0.1.256"' in pack, "the zip is version 0.1.232")
+check("EXTENSION_VERSION = '0.1.257'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0257" in dialog, "dialog key keeps v0201")
+check('version = "0.1.257"' in pack, "the zip is version 0.1.232")
 
 panel = artwork.split("def clear_from_wave_panel!")[1].split("def clear_selected!")[0]
 check("clear_every_table_and_counter!" not in panel, "Clear Artwork does not clear every table and counter")

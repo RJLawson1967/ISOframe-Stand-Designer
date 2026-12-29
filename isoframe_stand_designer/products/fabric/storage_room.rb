@@ -337,9 +337,16 @@ module ISOframe
 
           def bake_parent!(room)
             return unless room?(room)
+            move = room.transformation
             room.definition.entities.grep(Sketchup::ComponentInstance).each do |child|
               next unless child && child.valid?
-              child.transformation = room.transformation * child.transformation
+              child.transformation = move * child.transformation
+            end
+            # Door outline lines are a group, not an instance. They must move
+            # with the room, including when a join bakes the room transform.
+            room.definition.entities.grep(Sketchup::Group).each do |child|
+              next unless child && child.valid?
+              child.transformation = move * child.transformation
             end
             room.transformation = Geom::Transformation.new
             room
@@ -404,6 +411,12 @@ module ISOframe
           end
 
           def door_free_end(room)
+            # The drawing's right-hand side is the free end of the whole
+            # storage module. The door sits on that face, and its inner end
+            # is not the join end.
+            if defined?(StorageDrawing) && StorageDrawing.drawing?(room)
+              return module_right_free_end(room)
+            end
             door = nested_door(room)
             ret = nested_return(room)
             return [nil, nil, nil] unless door && ret
@@ -420,6 +433,15 @@ module ISOframe
             graphic.length = 1.0
             z = Floorspace.module_base_z(room.model)
             [Geom::Point3d.new(free.x, free.y, z), outward, graphic]
+          rescue StandardError
+            [nil, nil, nil]
+          end
+
+          # Free end of the right-hand side of the whole storage module.
+          def module_right_free_end(room)
+            ret = nested_return(room)
+            return [nil, nil, nil] unless ret
+            free_end(ret, LeftReturn::RUN_RIGHT)
           rescue StandardError
             [nil, nil, nil]
           end
