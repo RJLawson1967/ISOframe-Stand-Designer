@@ -42,6 +42,7 @@ module ISOframe
         products/fabric/universal_door
         products/fabric/storage_room
         products/fabric/left_return
+        products/fabric/storage_drawing
         products/fabric/ceiling
         products/fabric/side_feet
         products/fabric/mid_feet

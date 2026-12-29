@@ -582,6 +582,10 @@ module ISOframe
 
           def apply_size!(inst, height_key, front_mm, left_mm, right_mm)
             return false unless inst && inst.valid? && return_module?(inst)
+            host = defined?(StorageRoom) ? StorageRoom.parent_of(inst) : nil
+            if host && defined?(StorageDrawing) && StorageDrawing.drawing?(host)
+              return StorageRoom.prompt_selected!(host)
+            end
             kind = kind_of(inst)
             front = front_mm.to_f
             left = left_mm.to_f
@@ -631,6 +635,10 @@ module ISOframe
 
           def prompt_selected!(inst)
             return false unless inst && inst.valid? && return_module?(inst)
+            host = defined?(StorageRoom) ? StorageRoom.parent_of(inst) : nil
+            if host && defined?(StorageDrawing) && StorageDrawing.drawing?(host)
+              return StorageRoom.prompt_selected!(host)
+            end
             kind = kind_of(inst)
             size = prompt_size!(
               kind,

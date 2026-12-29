@@ -1,0 +1,554 @@
+# frozen_string_literal: true
+# Right-hand storage room from Richard's drawing.
+# The drawing is placed as exported. It is not rebuilt from the return and
+# door tools. The return face is one graphic, and the door outline is lines
+# on that face. The door stays 1000 mm wide and 2000 mm high. Extra width on
+# the door face goes into the gap between the corner and the door, and the
+# door moves outward. The panel above the door follows the fabric height.
+
+module ISOframe
+  module StandDesigner
+    module Products
+      module Fabric
+        module StorageDrawing
+          module_function
+
+          C = Products::Fabric::Constants
+
+          SKP_NAME = 'Right-hand Storage Module.skp'
+          MODULE_NAME = 'Right-hand Storage Module'
+          KEY_DRAWING = 'fabric_storage_drawing'
+          GROUP_OUTLINE = 'StorageDoorOutline'
+          FRONT_MM = 900.0
+          DOOR_FACE_MM = 1400.0
+          GAP_MM = 400.0
+          DOOR_MM = 1000.0
+          AUTHORED_TOP_MM = 2275.0
+          DOOR_TOP_MM = 2000.0
+          OUTLINE_PROUD_MM = 0.4
+
+          def drawing?(room)
+            return false unless room && room.valid?
+            Attributes.get(room, KEY_DRAWING).to_s == '1'
+          rescue StandardError
+            false
+          end
+
+          def start!
+            return false unless License.require_active!
+            choice = prompt_place!
+            return false unless choice
+            Sketchup.active_model.select_tool(PlaceTool.new(choice))
+            true
+          end
+
+          def prompt_place!
+            hinge_in = UI.inputbox(
+              ['Hinge'],
+              ['Hinge left'],
+              ['Hinge left|Hinge right'],
+              'Right-hand storage room — hinge'
+            )
+            return nil unless hinge_in
+            hinge = hinge_in[0].to_s.downcase.include?('right') ? 'right' : 'left'
+
+            window_in = UI.inputbox(
+              ['Door window'],
+              ['No window'],
+              ['No window|Window'],
+              'Right-hand storage room — door window'
+            )
+            return nil unless window_in
+            window = window_in[0].to_s.strip.casecmp('Window').zero?
+
+            size = prompt_size!('midi', FRONT_MM, DOOR_FACE_MM)
+            return nil unless size
+            {
+              hinge: hinge,
+              window: window,
+              height: size[0],
+              front: size[1],
+              door_face: size[2]
+            }
+          end
+
+          def prompt_size!(height_key, front_mm, door_face_mm)
+            labels = FrameSize::HEIGHT_CHOICES.map { |_, lab| lab }
+            cur = FrameSize.label_for_height(height_key)
+            input = UI.inputbox(
+              ['Height', 'Front width (mm)', 'Door face (mm)'],
+              [cur, front_mm.to_i, door_face_mm.to_i],
+              [labels.join('|'), '', ''],
+              'Right-hand storage room'
+            )
+            return nil unless input
+            hkey = FrameSize.height_key_from_label(input[0])
+            unless hkey
+              UI.messagebox("Unknown height: #{input[0]}")
+              return nil
+            end
+            front_typed = LeftReturn.parse_width(input[1])
+            door_typed = LeftReturn.parse_width(input[2])
+            return nil unless front_typed && door_typed
+            front = LeftReturn.resolve_width!(front_typed, Geometry.snap_width_mm(front_typed), 'Front width')
+            return nil unless front
+            door_face = resolve_door_face!(door_typed)
+            return nil unless door_face
+            [hkey, front, door_face]
+          end
+
+          # The door stays 1000 mm. The door face cannot be shorter than the
+          # 400 mm gap plus that door.
+          def resolve_door_face!(typed)
+            typed = typed.to_f
+            if typed + 0.05 < DOOR_FACE_MM
+              UI.messagebox("The door face must be at least #{DOOR_FACE_MM.to_i} mm.")
+              return nil
+            end
+            snapped = DOOR_FACE_MM + (((typed - DOOR_FACE_MM) / C::WIDTH_STEP_MM).round * C::WIDTH_STEP_MM)
+            snapped = DOOR_FACE_MM if snapped < DOOR_FACE_MM
+            LeftReturn.resolve_width!(typed, snapped, 'Door face')
+          end
+
+          def place!(model, point, choice)
+            origin = Geom::Point3d.new(point.x, point.y, Floorspace.module_base_z(model))
+            # The third drawing is already oriented. Place it as exported.
+            tr = Geom::Transformation.translation(origin)
+            seq = Place.next_seq(model)
+            defn = model.definitions.add("Right-hand storage room #{seq}")
+            fill!(defn, model, choice)
+            room = model.active_entities.add_instance(defn, tr)
+            room.name = 'Right-hand storage room'
+            write_room_attrs!(room, choice, seq)
+            Constraints.mark_floor_slide!(room)
+            Constraints.snap_floor_sitting_to_floor!(room)
+            room
+          end
+
+          def prompt_selected!(room)
+            return false unless drawing?(room)
+            choice = current_choice(room)
+            size = prompt_size!(choice[:height], choice[:front], choice[:door_face])
+            return false unless size
+            window_now = choice[:window] ? 'Window' : 'No window'
+            window_in = UI.inputbox(
+              ['Door window'],
+              [window_now],
+              ['No window|Window'],
+              'Right-hand storage room'
+            )
+            return false unless window_in
+            choice[:height] = size[0]
+            choice[:front] = size[1]
+            choice[:door_face] = size[2]
+            choice[:window] = window_in[0].to_s.strip.casecmp('Window').zero?
+            model = room.model
+            model.start_operation('Right-hand storage room size', true)
+            begin
+              room.make_unique if room.respond_to?(:make_unique)
+              fill!(room.definition, model, choice)
+              write_room_attrs!(room, choice, Attributes.get(room, Place::KEY_SEQ))
+              Constraints.mark_floor_slide!(room)
+              Constraints.snap_floor_sitting_to_floor!(room)
+              model.selection.clear
+              model.selection.add(room) if room.valid?
+              model.commit_operation
+              true
+            rescue StandardError => e
+              model.abort_operation
+              UI.messagebox("Right-hand storage room size failed:\n#{e.message}")
+              false
+            end
+          end
+
+          def current_choice(room)
+            {
+              hinge: Attributes.get(room, UniversalDoor::KEY_HINGE, 'left').to_s == 'right' ? 'right' : 'left',
+              window: Attributes.get(room, UniversalDoor::KEY_PORTHOLE, '0').to_s == '1',
+              height: Attributes.get(room, ::ISOframe::StandDesigner::Constants::KEY_HEIGHT, 'midi').to_s,
+              front: Attributes.get(room, ::ISOframe::StandDesigner::Constants::KEY_FABRIC_WIDTH_MM, FRONT_MM).to_f,
+              door_face: Attributes.get(room, LeftReturn::KEY_RETURN_RIGHT_MM, DOOR_FACE_MM).to_f
+            }
+          end
+
+          def write_room_attrs!(room, choice, seq)
+            Attributes.set_many(room, {
+              StorageRoom::KEY_HOST => '1',
+              StorageRoom::KEY_ROOM => LeftReturn::KIND_RIGHT,
+              KEY_DRAWING => '1',
+              ::ISOframe::StandDesigner::Constants::KEY_HEIGHT => choice[:height].to_s,
+              ::ISOframe::StandDesigner::Constants::KEY_FABRIC_WIDTH_MM => choice[:front].to_f,
+              LeftReturn::KEY_RETURN_RIGHT_MM => choice[:door_face].to_f,
+              UniversalDoor::KEY_HINGE => choice[:hinge].to_s,
+              UniversalDoor::KEY_PORTHOLE => choice[:window] ? '1' : '0',
+              Place::KEY_SEQ => seq
+            })
+            ret = nested_named(room, 'ISOframe Right-hand Return')
+            door = nested_named(room, UniversalDoor::INSTANCE_NAME)
+            if ret && ret.valid?
+              LeftReturn.write_attrs!(ret, LeftReturn::KIND_RIGHT, choice[:height], choice[:front], LeftReturn::RETURN_START_MM, choice[:door_face])
+              Attributes.set(ret, StorageRoom::KEY_PARENT_PID, StorageRoom.pid_of(room))
+              Attributes.set(room, StorageRoom::KEY_RETURN_PID, StorageRoom.pid_of(ret))
+            end
+            if door && door.valid?
+              Attributes.set(door, UniversalDoor::KEY_DOOR, '1')
+              Attributes.set(door, UniversalDoor::KEY_HINGE, choice[:hinge].to_s)
+              Attributes.set(door, UniversalDoor::KEY_PORTHOLE, choice[:window] ? '1' : '0')
+              Attributes.set(door, StorageRoom::KEY_ROOM, LeftReturn::KIND_RIGHT)
+              Attributes.set(door, StorageRoom::KEY_PARENT_PID, StorageRoom.pid_of(room))
+              Attributes.set(door, ::ISOframe::StandDesigner::Constants::KEY_HEIGHT, choice[:height].to_s)
+              Attributes.set(room, StorageRoom::KEY_DOOR_PID, StorageRoom.pid_of(door))
+            end
+          end
+
+          def nested_named(room, name)
+            return nil unless room && room.definition
+            room.definition.entities.grep(Sketchup::ComponentInstance).find do |ent|
+              ent.valid? && (ent.name.to_s == name || ent.definition.name.to_s == name)
+            end
+          rescue StandardError
+            nil
+          end
+
+          # Copy Richard's module as exported. Floorspace from the drawing stays out.
+          # The return, the door, and the door lines stay in the places he drew.
+          def fill!(defn, model, choice)
+            defn.entities.clear! if defn.entities.size > 0
+            src = load_module!(model)
+            ret_src = find_instance(src.entities, 'ISOframe Right-hand Return')
+            door_src = find_instance(src.entities, 'ISOframe Universal Door Module')
+            raise 'The right-hand storage drawing is missing the return or the door.' unless ret_src && door_src
+            ret = defn.entities.add_instance(ret_src.definition, ret_src.transformation)
+            ret.name = 'ISOframe Right-hand Return'
+            copy_attrs!(ret_src, ret)
+            door = defn.entities.add_instance(door_src.definition, door_src.transformation)
+            door.name = UniversalDoor::INSTANCE_NAME
+            copy_attrs!(door_src, door)
+            ret.make_unique if ret.respond_to?(:make_unique)
+            door.make_unique if door.respond_to?(:make_unique)
+            copy_outline!(defn, src)
+            apply_front!(ret, choice[:front])
+            apply_door_face!(ret, door, defn, choice[:door_face])
+            apply_height!(ret, door, defn, choice[:height])
+            apply_hinge!(door, choice[:hinge])
+            cut_window!(ret, door) if choice[:window]
+            show_outline!(defn)
+            defn
+          end
+
+          def copy_attrs!(src, dest)
+            return unless src && dest && src.attribute_dictionaries
+            src.attribute_dictionaries.each do |dict|
+              dict.each { |key, value| dest.set_attribute(dict.name, key, value) }
+            end
+          rescue StandardError
+            nil
+          end
+
+          def load_module!(model)
+            @loaded_module = nil unless @loaded_module && @loaded_module.valid?
+            return @loaded_module if @loaded_module
+            root = MeshImport.load_definition!(model, SKP_NAME)
+            raise "Could not load #{SKP_NAME}" unless root && root.valid?
+            found = root.entities.grep(Sketchup::ComponentInstance).find do |ent|
+              ent.valid? && ent.definition && ent.definition.name.to_s == MODULE_NAME
+            end
+            raise "No #{MODULE_NAME} in #{SKP_NAME}" unless found && found.definition
+            @loaded_module = found.definition
+            @loaded_module
+          end
+
+          def find_instance(entities, name)
+            entities.grep(Sketchup::ComponentInstance).find do |ent|
+              ent.valid? && ent.name.to_s == name
+            end
+          end
+
+          def copy_outline!(defn, src)
+            group = defn.entities.add_group
+            group.name = GROUP_OUTLINE
+            src.entities.grep(Sketchup::Edge).each do |edge|
+              next unless edge && edge.valid?
+              group.entities.add_line(edge.start.position, edge.end.position)
+            end
+            group
+          end
+
+          def show_outline!(defn)
+            group = defn.entities.grep(Sketchup::Group).find { |g| g.valid? && g.name.to_s == GROUP_OUTLINE }
+            return unless group
+            group.hidden = false if group.respond_to?(:hidden=)
+            group.entities.grep(Sketchup::Edge).each do |edge|
+              next unless edge && edge.valid?
+              edge.hidden = false
+              edge.soft = false
+              edge.smooth = false
+            end
+          end
+
+          def named_child(inst, name)
+            return nil unless inst && inst.definition
+            inst.definition.entities.find do |ent|
+              next false unless ent && ent.valid?
+              label = ent.respond_to?(:name) ? ent.name.to_s : ''
+              label = ent.definition.name.to_s if label.empty? && ent.respond_to?(:definition) && ent.definition
+              label == name
+            end
+          end
+
+          def apply_front!(ret, front_mm)
+            delta = front_mm.to_f - FRONT_MM
+            return if delta.abs < 0.05
+            factor = front_mm.to_f / FRONT_MM
+            %w[FabricRailTop FabricRailBot_front FabricGraphic FabricBrace_f0_0 FabricBrace_f0_1].each do |name|
+              scale_axis!(named_child(ret, name), :x, 0.0, factor)
+            end
+            shift = Geom::Transformation.translation(Geom::Vector3d.new(delta.mm, 0, 0))
+            %w[FabricPost_f1 FabricFoot_f1].each do |name|
+              child = named_child(ret, name)
+              child.transform!(shift) if child
+            end
+          end
+
+          # Only the gap between the corner and the door grows. The door stays
+          # 1000 mm and moves outward with the free end of the door face.
+          def apply_door_face!(ret, door, defn, door_face_mm)
+            extra = door_face_mm.to_f - DOOR_FACE_MM
+            return if extra.abs < 0.05
+            gap = door_face_mm.to_f - DOOR_MM
+            gap_factor = gap / GAP_MM
+            face_factor = door_face_mm.to_f / DOOR_FACE_MM
+            scale_axis!(named_child(ret, 'FabricGraphicReturnRight'), :y, corner_y(named_child(ret, 'FabricGraphicReturnRight')), face_factor)
+            scale_axis!(named_child(ret, 'FabricRailTop_R'), :y, 0.0, gap_factor)
+            %w[FabricBrace_R0_0 FabricBrace_R0_1].each do |name|
+              scale_axis!(named_child(ret, name), :y, 0.0, gap_factor)
+            end
+            # In the drawing the door face runs along module +Y. Extra width
+            # moves the door and its outline outward. The door stays 1000 mm.
+            move = Geom::Transformation.translation(Geom::Vector3d.new(0, extra.mm, 0))
+            door.transform!(move) if door
+            outline = defn.entities.grep(Sketchup::Group).find { |g| g.valid? && g.name.to_s == GROUP_OUTLINE }
+            outline.transform!(move) if outline
+          end
+
+          def corner_y(group)
+            return 0.0 unless group
+            group.bounds.max.y
+          end
+
+          def apply_height!(ret, door, defn, height_key)
+            new_top = graphic_top_mm(height_key)
+            return if (new_top - AUTHORED_TOP_MM).abs < 0.05
+            lift_outline_top!(defn, new_top)
+            %w[FabricPost_f0 FabricPost_f1 FabricGraphic FabricGraphicReturnRight FabricRailTop_R].each do |name|
+              stretch_top!(named_child(ret, name), AUTHORED_TOP_MM, new_top)
+            end
+            lift_to_top!(named_child(ret, 'FabricRailTop'), AUTHORED_TOP_MM, new_top)
+            return unless door && door.definition
+            upper = door.definition.entities.grep(Sketchup::Group).find do |group|
+              group && group.valid? && group.name.to_s == UniversalDoor::GROUP_UPPER
+            end
+            return unless upper
+            %w[FabricPost_upper_0 FabricPost_upper_1 FabricGraphic].each do |name|
+              child = upper.entities.find { |ent| ent.respond_to?(:name) && ent.name.to_s == name }
+              stretch_from!(child, DOOR_TOP_MM, AUTHORED_TOP_MM, new_top)
+            end
+            top_rail = upper.entities.find { |ent| ent.respond_to?(:name) && ent.name.to_s == 'FabricRailTop' }
+            lift_to_top!(top_rail, AUTHORED_TOP_MM, new_top)
+          end
+
+          # The door line stays at 2000 mm. Only the marks at the top of the
+          # panel follow Midi, Maxi, Super Maxi, and Ultra Maxi.
+          def lift_outline_top!(defn, new_top_mm)
+            group = defn.entities.grep(Sketchup::Group).find { |g| g.valid? && g.name.to_s == GROUP_OUTLINE }
+            return unless group
+            delta = (new_top_mm - AUTHORED_TOP_MM).mm
+            verts = []
+            group.entities.grep(Sketchup::Edge).each do |edge|
+              next unless edge && edge.valid?
+              edge.vertices.each do |vertex|
+                next unless vertex && vertex.valid?
+                next unless (vertex.position.z - AUTHORED_TOP_MM.mm).abs < 1.mm
+                verts << vertex unless verts.include?(vertex)
+              end
+            end
+            unless verts.empty?
+              up = Geom::Transformation.translation(Geom::Vector3d.new(0, 0, delta))
+              group.entities.transform_entities(up, verts)
+            end
+          rescue StandardError
+            nil
+          end
+
+          def graphic_top_mm(height_key)
+            key = height_key.to_s
+            key = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(key)
+            C::HEIGHTS_MM[key].to_f + C::GRAPHIC_TOP_ABOVE_POST_MM
+          end
+
+          def apply_hinge!(door, hinge)
+            return unless door && door.definition
+            return unless hinge.to_s == 'right'
+            mid = (DOOR_MM / 2.0).mm
+            mirror = Geom::Transformation.scaling(Geom::Point3d.new(mid, 0, 0), -1, 1, 1)
+            door.definition.entities.each do |ent|
+              next unless ent && ent.valid?
+              name = ent.respond_to?(:name) ? ent.name.to_s : ''
+              next unless name == UniversalDoor::GROUP_HINGE || name == UniversalDoor::GROUP_HANDLE
+              ent.transform!(mirror)
+            end
+          end
+
+          def cut_window!(ret, door)
+            group = named_child(ret, LeftReturn::GROUP_GRAPHIC_RETURN_RIGHT)
+            return unless group && door
+            face = print_face(group, :x, -1.0)
+            return unless face
+            bb = door.bounds
+            centre = Geom::Point3d.new(
+              (bb.min.x + bb.max.x) / 2.0,
+              (bb.min.y + bb.max.y) / 2.0,
+              UniversalDoor::PORTHOLE_CENTRE_Z_MM.mm
+            )
+            local = centre.transform(ret.transformation.inverse)
+            cy = local.y
+            cz = UniversalDoor::PORTHOLE_CENTRE_Z_MM.mm
+            cx = face.vertices.first.position.x
+            radius = (UniversalDoor::PORTHOLE_DIAMETER_MM / 2.0).mm
+            normal = face.normal
+            group.entities.add_circle(Geom::Point3d.new(cx, cy, cz), normal, radius, 24)
+            hole = group.entities.grep(Sketchup::Face).select do |item|
+              next false unless item && item.valid? && item != face
+              item.area < (Math::PI * radius * radius * 1.4)
+            end.min_by(&:area)
+            hole.erase! if hole && hole.valid?
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] storage door window failed: #{e.message}"
+            nil
+          end
+
+          def print_face(group, thin_axis, outward_sign)
+            faces = group.entities.grep(Sketchup::Face).select { |face| face.valid? }
+            return nil if faces.empty?
+            faces.max_by do |face|
+              pts = face.vertices.map(&:position)
+              centre = pts.map { |pt| thin_axis == :y ? pt.y.to_f : pt.x.to_f }.inject(0.0, :+) / pts.size
+              centre * outward_sign.to_f
+            end
+          end
+
+          def scale_axis!(group, axis, anchor, factor)
+            return unless group && group.valid?
+            return if (factor - 1.0).abs < 1e-6
+            origin = if axis == :x
+                       Geom::Point3d.new(anchor, 0, 0)
+                     else
+                       Geom::Point3d.new(0, anchor, 0)
+                     end
+            sx = axis == :x ? factor : 1.0
+            sy = axis == :y ? factor : 1.0
+            group.transform!(Geom::Transformation.scaling(origin, sx, sy, 1.0))
+          end
+
+          def stretch_top!(group, old_top_mm, new_top_mm)
+            return unless group && group.valid?
+            z0 = group.bounds.min.z
+            z1 = group.bounds.max.z
+            return if (z1 - z0).abs < 0.1.mm
+            target = new_top_mm.mm
+            factor = (target - z0) / (z1 - z0)
+            group.transform!(Geom::Transformation.scaling(Geom::Point3d.new(0, 0, z0), 1, 1, factor))
+          end
+
+          def stretch_from!(group, base_mm, old_top_mm, new_top_mm)
+            return unless group && group.valid?
+            base = base_mm.mm
+            old_span = old_top_mm.mm - base
+            return if old_span.abs < 0.1.mm
+            factor = (new_top_mm.mm - base) / old_span
+            group.transform!(Geom::Transformation.scaling(Geom::Point3d.new(0, 0, base), 1, 1, factor))
+          end
+
+          def lift_to_top!(group, old_top_mm, new_top_mm)
+            return unless group && group.valid?
+            delta = (new_top_mm - old_top_mm).mm
+            group.transform!(Geom::Transformation.translation(Geom::Vector3d.new(0, 0, delta)))
+          end
+
+          class PlaceTool
+            def initialize(choice)
+              @choice = choice
+            end
+
+            def activate
+              @ip = Sketchup::InputPoint.new
+              update_status
+            end
+
+            def deactivate(view)
+              view.invalidate if view
+            end
+
+            def resume(view)
+              update_status
+              view.invalidate if view
+            end
+
+            def onCancel(_reason, view)
+              view.invalidate if view
+            end
+
+            def onMouseMove(_flags, x, y, view)
+              @ip.pick(view, x, y)
+              view.tooltip = @ip.tooltip if @ip.valid?
+              view.invalidate
+            end
+
+            def onLButtonDown(_flags, x, y, view)
+              @ip.pick(view, x, y)
+              return unless @ip.valid?
+              place_at(@ip.position)
+              view.invalidate
+            end
+
+            def draw(view)
+              return unless @ip && @ip.valid?
+              view.draw_points([@ip.position], 8, 2, 'blue')
+            end
+
+            def getExtents
+              bb = Geom::BoundingBox.new
+              bb.add(@ip.position) if @ip && @ip.valid?
+              bb
+            end
+
+            private
+
+            def update_status
+              side = @choice[:hinge].to_s == 'right' ? 'hinge right' : 'hinge left'
+              Sketchup.status_text =
+                "Right-hand storage room: click floorspace to place, #{side}. Esc cancels."
+            end
+
+            def place_at(point)
+              return unless License.require_active!
+              return unless Floorspace.require_defined!
+              model = Sketchup.active_model
+              model.start_operation('Right-hand storage room', true)
+              begin
+                inst = StorageDrawing.place!(model, point, @choice)
+                model.selection.clear
+                model.selection.add(inst) if inst && inst.valid?
+                Sketchup.status_text = 'Right-hand storage room placed.'
+                model.commit_operation
+              rescue StandardError => e
+                model.abort_operation
+                UI.messagebox("Right-hand storage room failed:\n#{e.message}")
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+end

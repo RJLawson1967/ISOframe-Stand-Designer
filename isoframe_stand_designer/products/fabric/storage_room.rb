@@ -28,6 +28,11 @@ module ISOframe
             return false unless License.require_active!
             kind = LeftReturn.normalize_kind(kind)
             kind = LeftReturn::KIND_LEFT if kind == LeftReturn::KIND_BOTH
+            # The right-hand room is Richard's drawing, placed as one entity.
+            # The left-hand room stays the earlier return-and-door room.
+            if kind == LeftReturn::KIND_RIGHT && defined?(StorageDrawing)
+              return StorageDrawing.start!
+            end
             hinge = prompt_hinge!(kind)
             return false unless hinge
             Sketchup.active_model.select_tool(PlaceTool.new(kind, hinge))
@@ -180,6 +185,9 @@ module ISOframe
           end
 
           def prompt_selected!(room)
+            if defined?(StorageDrawing) && StorageDrawing.drawing?(room)
+              return StorageDrawing.prompt_selected!(room)
+            end
             ret = nested_return(room)
             door = nested_door(room)
             return false unless ret && ret.valid?
@@ -218,6 +226,8 @@ module ISOframe
           def follow_return!(ret)
             return unless ret && ret.valid?
             return if Attributes.get(ret, KEY_ROOM).to_s.empty?
+            host = parent_of(ret)
+            return if host && defined?(StorageDrawing) && StorageDrawing.drawing?(host)
             door = door_for(ret)
             return unless door && door.valid?
             height = LeftReturn.height_key(ret)
@@ -237,6 +247,7 @@ module ISOframe
           # including on a left-hand room.
           def ensure_door_upper!(room_or_ret)
             room = room?(room_or_ret) ? room_or_ret : parent_of(room_or_ret)
+            return if room && defined?(StorageDrawing) && StorageDrawing.drawing?(room)
             ret = room ? nested_return(room) : room_or_ret
             door = room ? nested_door(room) : door_for(room_or_ret)
             return unless door && door.valid? && UniversalDoor.door?(door)
