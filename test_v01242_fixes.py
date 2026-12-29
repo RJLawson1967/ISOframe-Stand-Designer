@@ -29,12 +29,12 @@ kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 wave_ext = (BASE / "tools/place_extension.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.258'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0258" in dialog, "dialog key keeps v0201")
-check('version = "0.1.258"' in pack, "the zip is version 0.1.243")
+check("EXTENSION_VERSION = '0.1.259'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0259" in dialog, "dialog key keeps v0201")
+check('version = "0.1.259"' in pack, "the zip is version 0.1.243")
 
 rebuild = ripple.split("def rebuild_link!")[1].split("def orient_sheet_faces!")[0]
-check("copy_module_sheet!" not in ripple and "Geometry.add_bay_panels!" in rebuild,
+check("copy_module_sheet!" not in ripple and "link_graphic_path" in rebuild,
       "a FlexiLink rebuild uses the Wave bay graphic")
 check("Geometry.face_path" in ripple and "HALF_POST_MM" in ripple,
       "a FlexiLink sheet uses the Wave 18.5 mm end flats")

@@ -64,11 +64,18 @@ module ISOframe
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
         INSTANCE_DOUBLE = 'ISOframe Ripple Double'
-        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v258'
-        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v258'
-        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v258'
-        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v258'
-        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v258'
+        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v259'
+        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v259'
+        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v259'
+        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v259'
+        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v259'
+        # Module GraphicHint in the exported drawing, SketchUp millimetres.
+        # The FlexiLink sheet sits on this same plane.
+        MODULE_GRAPHIC_Y0_MM = 186.462
+        MODULE_GRAPHIC_Y1_MM = 189.462
+        MODULE_GRAPHIC_Z0_MM = 29.69
+        MODULE_GRAPHIC_Z1_MM = 2229.69
+        MODULE_SOLE_Z_MM = 10.0
         REAR_SHEET_GROUP = 'Ripple Rear Sheet'
         GRAPHIC_GROUP = 'RippleGraphic'
         WRAP_GROUP = 'Graphic wrap'
@@ -751,17 +758,73 @@ module ISOframe
 
         def rebuild_link!(defn, angle, height_mm)
           defn.entities.clear! if defn.entities.size > 0
-          # FlexiLink flex matches Wave exactly: the same hinge, free post,
-          # 18.5 mm flats, arc, thickness, and GraphicHint.
-          hinge = Geometry.hinge_center_local
-          free = Geometry.end_post_center_local(angle)
-          Geometry.add_bay_panels!(defn.entities, hinge, free, angle, sheet_span_mm(height_mm))
+          # FlexiLink flex keeps the Wave hinge, free post, and arc.
+          # The sheet has no 18.5 mm end flats, and it sits on the module graphic.
+          path = link_graphic_path(angle)
+          z0, z1 = module_graphic_z_mm(height_mm)
+          Geometry.add_continuous_slab_along!(
+            defn.entities,
+            path,
+            z_bot: z0.mm,
+            z_top: z1.mm,
+            thickness_mm: Geometry::GRAPHIC_THICKNESS_MM,
+            name: Geometry::GROUP_GRAPHIC,
+            color: Sketchup::Color.new(*Geometry::GRAPHIC_PLAIN_RGB),
+            front_biased: true,
+            front_clearance_mm: Geometry::GRAPHIC_FRONT_CLEARANCE_MM
+          )
+          seat_link_graphic!(defn, height_mm)
           defn.entities.to_a.each do |ent|
             next unless ent && ent.valid?
             next if ent.respond_to?(:name) && ent.name.to_s == Geometry::GROUP_GRAPHIC
             ent.erase! if ent.valid?
           end
           defn
+        end
+
+        # Wave path without the 18.5 mm flats. The ends stay on the modules,
+        # and the bend stays the Wave arc.
+        def link_graphic_path(angle)
+          hinge = Geometry.hinge_center_local
+          free = Geometry.end_post_center_local(angle)
+          pts = Geometry.face_path(hinge, free, angle, Constants::HALF_POST_MM.mm)
+          flat = 4
+          return pts if pts.nil? || pts.size < (flat * 2 + 2)
+          core = pts[flat..-(flat + 1)]
+          return pts if core.nil? || core.size < 2
+          t1 = Geometry.rotate_xy(Geom::Vector3d.new(1, 0, 0), angle.to_f)
+          t1.length = 1
+          n1 = Geometry.left_normal(t1)
+          n1.length = 1
+          # Left module ends on the link origin. Right module starts on the Wave join.
+          start = Geom::Point3d.new(0, core.first.y, 0)
+          finish = Geometry.offset_point(sheet_end_local(angle).origin, n1, Constants::HALF_POST_MM.mm)
+          [start] + core + [finish]
+        end
+
+        def module_graphic_z_mm(height_mm)
+          span = sheet_span_mm(height_mm)
+          factor = span / AUTHORED_MM
+          z0 = MODULE_SOLE_Z_MM + (MODULE_GRAPHIC_Z0_MM - MODULE_SOLE_Z_MM) * factor
+          z1 = MODULE_SOLE_Z_MM + (MODULE_GRAPHIC_Z1_MM - MODULE_SOLE_Z_MM) * factor
+          [z0, z1]
+        end
+
+        # Move the Wave slab onto the module graphic: back onto that plane,
+        # up onto the module graphic bottom. The ends already meet the modules.
+        def seat_link_graphic!(defn, height_mm)
+          return unless defn
+          group = defn.entities.grep(Sketchup::Group).find { |g| g.valid? && g.name.to_s == Geometry::GROUP_GRAPHIC }
+          return unless group
+          bb = group.bounds
+          return if bb.empty?
+          z0, = module_graphic_z_mm(height_mm)
+          dy = MODULE_GRAPHIC_Y0_MM.mm - bb.min.y
+          dz = z0.mm - bb.min.z
+          group.transform!(Geom::Transformation.translation(Geom::Vector3d.new(0, dy, dz)))
+        rescue StandardError => e
+          puts "[ISOframe][Ripple] FlexiLink graphic seat failed: #{e.message}"
+          nil
         end
 
         # Straight FlexiLink uses Richard's panel drawing. The drawing

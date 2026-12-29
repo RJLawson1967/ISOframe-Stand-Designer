@@ -25,9 +25,9 @@ main = (BASE / "main.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.258'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0258" in dialog, "dialog key keeps v0201")
-check('version = "0.1.258"' in pack, "the zip is version 0.1.250")
+check("EXTENSION_VERSION = '0.1.259'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0259" in dialog, "dialog key keeps v0201")
+check('version = "0.1.259"' in pack, "the zip is version 0.1.250")
 
 check("rh_wall_axes_for_graphic(outward, graphic)" in storage and "door continues straight" in storage,
       "storage rooms stay created the v0.1.245 way")

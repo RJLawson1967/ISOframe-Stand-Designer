@@ -537,8 +537,9 @@ module ISOframe::StandDesigner
       end
       ordered = ripple_chain_order(ordered)
       # Same GraphicHint strip and UV pins as a Wave wall.
+      # The rear uses that same span, lined up with the front of the run.
       mat = uv_material(ordered.first.model, path)
-      rows = ordered.map { |inst| [inst, ripple_kit_strip(inst, side)] }
+      rows = ordered.map { |inst| [inst, ripple_run_strip(inst, side, ordered)] }
       total = rows.sum { |_, strip| strip.sum(&:length) }
       total = 1.0 if total <= 1e-9
       height = rows.map { |_, strip| strip.first.start_point.distance(strip.first.top_a.transform(strip.first.transform)).to_f }.max
@@ -588,7 +589,72 @@ module ISOframe::StandDesigner
       fail_with('Expected one GraphicHint on that side.') unless hints.size == 1
       hint = hints.first[:hint]
       uv_unique(hint)
-      graphic_strip(hint, hints.first[:transform])
+      if Products::Ripple.link_instance?(inst)
+        link_graphic_strip(hint, hints.first[:transform])
+      else
+        graphic_strip(hint, hints.first[:transform])
+      end
+    end
+
+    # One rear picture across the joined modules, in the same order as the front.
+    def ripple_run_strip(inst, side, ordered)
+      strip = ripple_kit_strip(inst, side)
+      axis = ordered.first.transformation.xaxis
+      strip = ripple_align_strip(strip, axis)
+      ripple_paint_side!(strip, inst, side)
+      strip
+    end
+
+    def ripple_align_strip(strip, axis)
+      return strip if strip.nil? || strip.size < 1 || axis.nil?
+      start = strip.first.start_point
+      finish = strip.last.end_point
+      along = (finish.x - start.x) * axis.x + (finish.y - start.y) * axis.y
+      return strip if along >= 0.0
+      strip.reverse.map { |seg| reverse_segment(seg) }
+    end
+
+    # Front keeps the Wave print side. The rear paints the face away from the module.
+    def ripple_paint_side!(strip, inst, side)
+      return strip unless side.to_s == 'rear' && inst && inst.valid?
+      centre = inst.bounds.center
+      strip.each do |seg|
+        face = seg.face
+        next unless face && face.valid?
+        normal = face.normal.transform(seg.transform)
+        mid = seg.start_point
+        outward = Geom::Vector3d.new(mid.x - centre.x, mid.y - centre.y, mid.z - centre.z)
+        facing = normal.dot(outward) >= 0.0
+        seg.front = facing
+      end
+      strip
+    end
+
+    # FlexiLink sheet after the 18.5 mm flats are removed. The viewer face
+    # is the module side, the smaller-Y face of the seated graphic.
+    def link_graphic_strip(group, tr)
+      faces = group.definition.entities.grep(Sketchup::Face)
+      walls = faces.select { |f| f.normal.z.abs < 1e-6 }.map { |f| segment(f, tr) }
+      caps, sides = walls.partition { |s| ((s.a.distance(s.b).to_f * 25.4) - 3).abs <= 0.05 }
+      fail_with('Unrecognised FlexiLink end caps.') unless caps.size == 2
+      viewer = sides.select { |s| s.face.normal.y < 0 }
+      viewer = sides if viewer.empty?
+      start = viewer.min_by { |s| [s.a.x, s.b.x].min }
+      point = start.a.x <= start.b.x ? start.a : start.b
+      strip = []
+      left = viewer.dup
+      until left.empty?
+        hits = left.select { |s| close?(s.a, point) || close?(s.b, point) }
+        break if hits.empty?
+        seg = hits.first
+        seg = reverse_segment(seg) unless close?(seg.a, point)
+        seg.front = seg.face.normal.y < 0
+        strip << seg
+        left.delete(hits.first)
+        point = seg.b
+      end
+      fail_with('No FlexiLink print faces.') if strip.empty?
+      strip
     end
 
     def ripple_kit_draw!(inst, mat, lo, hi, path, side = :front, strip = nil, height = nil)
