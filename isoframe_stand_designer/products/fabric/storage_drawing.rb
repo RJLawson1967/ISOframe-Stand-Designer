@@ -147,6 +147,8 @@ module ISOframe
             write_room_attrs!(room, choice, seq)
             Constraints.mark_floor_slide!(room)
             Constraints.snap_floor_sitting_to_floor!(room)
+            # Floor slide softens every edge. Show the door and header lines again.
+            show_outline!(defn)
             room
           end
 
@@ -209,15 +211,42 @@ module ISOframe
           # that SketchUp drops on the first pass, so the change does not
           # flash an error and then succeed.
           def fill_room!(room, model, choice)
+            pose = room_pose(room)
             begin
               fill!(room.definition, model, choice)
             rescue StandardError
               @loaded_module = nil
               fill!(room.definition, model, choice)
             end
+            restore_room_pose!(room, pose)
             write_room_attrs!(room, choice, Attributes.get(room, Place::KEY_SEQ))
             Constraints.mark_floor_slide!(room)
             Constraints.snap_floor_sitting_to_floor!(room)
+            # Floor slide softens every edge. Show the door and header lines again.
+            show_outline!(room.definition)
+          end
+
+          # World pose of the nested return. A join can bake the room transform
+          # into that return, so the room instance alone is not the pose.
+          def room_pose(room)
+            return nil unless room && room.valid?
+            ret = nested_named(room, 'ISOframe Right-hand Return')
+            return room.transformation unless ret && ret.valid?
+            room.transformation * ret.transformation
+          rescue StandardError
+            room.transformation
+          end
+
+          def restore_room_pose!(room, pose)
+            return unless room && room.valid? && pose
+            ret = nested_named(room, 'ISOframe Right-hand Return')
+            return unless ret && ret.valid?
+            current = room.transformation * ret.transformation
+            delta = pose * current.inverse
+            room.transform!(delta) unless delta.identity?
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] storage pose restore failed: #{e.message}"
+            nil
           end
 
           def current_choice(room)
@@ -298,9 +327,11 @@ module ISOframe
             remove_stray_return_beams!(ret, choice[:height])
             rebuild_braces!(ret, choice[:front], choice[:door_face], choice[:height])
             remove_thin_poles!(ret)
+            remove_narrow_return_beams!(ret, choice[:height])
             apply_hinge!(door, choice[:hinge])
             fit_door_face_fabric!(ret, choice[:door_face], choice[:height])
             cut_window!(ret, door) if choice[:window]
+            draw_outline!(defn)
             show_outline!(defn)
             defn
           end
@@ -397,25 +428,82 @@ module ISOframe
           end
 
           def copy_outline!(defn, src)
+            draw_outline!(defn, src)
+          end
+
+          # Door rectangle and header rectangle, 1 mm off the outer door face.
+          # The lines stay in the room definition, so a move or a height
+          # change keeps them on the module.
+          def draw_outline!(defn, src = nil)
+            return unless defn
+            defn.entities.grep(Sketchup::Group).each do |group|
+              next unless group && group.valid? && group.name.to_s == GROUP_OUTLINE
+              group.erase! if group.valid?
+            end
+            door = find_instance(defn.entities, UniversalDoor::INSTANCE_NAME)
+            ret = find_instance(defn.entities, 'ISOframe Right-hand Return')
+            x = door_face_proud_x(ret)
+            y0, y1, z_bot, z_door, z_top = outline_span(door, ret, src)
+            return unless x && y0 && y1 && z_top
             group = defn.entities.add_group
             group.name = GROUP_OUTLINE
-            src.entities.grep(Sketchup::Edge).each do |edge|
-              next unless edge && edge.valid?
-              # Sit the door lines 1 mm off the return graphic so they stay
-              # visible with or without artwork.
-              a = edge.start.position
-              b = edge.end.position
-              group.entities.add_line(
-                Geom::Point3d.new(a.x + OUTLINE_PROUD_MM.mm, a.y, a.z),
-                Geom::Point3d.new(b.x + OUTLINE_PROUD_MM.mm, b.y, b.z)
-              )
-            end
+            add_outline_rect!(group, x, y0, y1, z_bot, z_door)
+            add_outline_rect!(group, x, y0, y1, z_door, z_top)
             show_outline_group!(group)
             group
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] storage door outline failed: #{e.message}"
+            nil
+          end
+
+          def door_face_proud_x(ret)
+            group = named_child(ret, LeftReturn::GROUP_GRAPHIC_RETURN_RIGHT)
+            return (903.0 + OUTLINE_PROUD_MM).mm unless group && ret
+            tr = ret.transformation * group.transformation
+            xs = (0..7).map { |i| group.bounds.corner(i).transform(tr).x }
+            xs.max + OUTLINE_PROUD_MM.mm
+          rescue StandardError
+            (903.0 + OUTLINE_PROUD_MM).mm
+          end
+
+          def outline_span(door, ret, src)
+            if door && door.valid?
+              bb = door.bounds
+              y0 = bb.min.y
+              y1 = bb.max.y
+              z_bot = bb.min.z
+              z_bot = 10.mm if z_bot < 0
+            else
+              y0 = 403.35.mm
+              y1 = 1403.35.mm
+              z_bot = 10.mm
+            end
+            z_door = DOOR_TOP_MM.mm
+            z_top = nil
+            graphic = named_child(ret, LeftReturn::GROUP_GRAPHIC_RETURN_RIGHT) if ret
+            if graphic && ret
+              tr = ret.transformation * graphic.transformation
+              z_top = (0..7).map { |i| graphic.bounds.corner(i).transform(tr).z }.max
+            end
+            z_top ||= AUTHORED_TOP_MM.mm
+            [y0, y1, z_bot, z_door, z_top]
+          end
+
+          def add_outline_rect!(group, x, y0, y1, z0, z1)
+            return unless group && (z1 - z0).abs > 1.mm && (y1 - y0).abs > 1.mm
+            pts = [
+              Geom::Point3d.new(x, y0, z0),
+              Geom::Point3d.new(x, y1, z0),
+              Geom::Point3d.new(x, y1, z1),
+              Geom::Point3d.new(x, y0, z1)
+            ]
+            4.times { |i| group.entities.add_line(pts[i], pts[(i + 1) % 4]) }
           end
 
           def show_outline!(defn)
+            return unless defn
             group = defn.entities.grep(Sketchup::Group).find { |g| g.valid? && g.name.to_s == GROUP_OUTLINE }
+            group = draw_outline!(defn) unless group && group.entities.grep(Sketchup::Edge).any?
             show_outline_group!(group)
           end
 
@@ -498,8 +586,7 @@ module ISOframe
             # moves the door and its outline outward. The door stays 1000 mm.
             move = Geom::Transformation.translation(Geom::Vector3d.new(0, extra.mm, 0))
             door.transform!(move) if door
-            outline = defn.entities.grep(Sketchup::Group).find { |g| g.valid? && g.name.to_s == GROUP_OUTLINE }
-            outline.transform!(move) if outline
+            draw_outline!(defn)
           end
 
           def corner_y(group)
@@ -511,7 +598,6 @@ module ISOframe
             new_top = graphic_top_mm(height_key)
             apply_door_height!(door, new_top)
             return if (new_top - AUTHORED_TOP_MM).abs < 0.05
-            lift_outline_top!(defn, new_top)
             %w[FabricPost_f0 FabricPost_f1 FabricGraphic FabricGraphicReturnRight].each do |name|
               stretch_top!(named_child(ret, name), AUTHORED_TOP_MM, new_top)
             end
@@ -643,13 +729,16 @@ module ISOframe
 
           def strip_middle_beam!(group, top_mm)
             return unless group && group.valid? && group.respond_to?(:entities)
+            # Only a beam that sits wholly between the bottom beam and the top
+            # beam. A partial erase of either 37 mm beam leaves a broken rail.
+            floor = C::POST_MM + 2.0
+            ceiling = top_mm.to_f - C::POST_MM - 2.0
             doomed = []
             group.entities.grep(Sketchup::Edge).each do |edge|
               next unless edge && edge.valid?
               zs = edge.vertices.map { |vertex| vertex.position.z.to_mm }
               next if zs.empty?
-              mid = zs.inject(0.0, :+) / zs.size
-              next unless mid > 80.0 && mid < (top_mm.to_f - C::POST_MM - 2.0)
+              next unless zs.all? { |z| z > floor && z < ceiling }
               doomed << edge
             end
             group.entities.erase_entities(doomed) unless doomed.empty?
@@ -880,6 +969,67 @@ module ISOframe
             end
           rescue StandardError => e
             puts "[ISOframe][Fabric] storage braces failed: #{e.message}"
+            nil
+          end
+
+          # A beam in the 400 mm return that is thinner than a brace.
+          # Ultra Maxi has shown one about 300 mm above the mid brace.
+          # Midi, Maxi, and Super Maxi keep the beams they already have
+          # unless a leftover is thinner than the 12.5 mm brace.
+          def remove_narrow_return_beams!(ret, height_key)
+            return unless ret && ret.definition
+            top = graphic_top_mm(height_key)
+            doomed = []
+            ret.definition.entities.each do |ent|
+              next unless ent && ent.valid? && ent.respond_to?(:bounds)
+              name = ent.respond_to?(:name) ? ent.name.to_s : ''
+              next if name.start_with?('FabricGraphic') || name.start_with?('StorageBrace_')
+              next if name.start_with?('FabricBrace_') || name == GROUP_OUTLINE
+              next if name.start_with?('FabricPost') || name.start_with?('FabricRail')
+              next if name.start_with?('StorageReturnPost_') || name.start_with?('StorageReturnRail_')
+              next if name.start_with?('StorageReturnTop_') || name.start_with?('FabricFoot')
+              bb = ent.bounds
+              spans = [
+                (bb.max.x - bb.min.x).to_mm,
+                (bb.max.y - bb.min.y).to_mm,
+                (bb.max.z - bb.min.z).to_mm
+              ].sort
+              next unless spans[0] < (C::BRACE_DIAMETER_MM - 0.4)
+              next unless spans[2] >= 200.0
+              mid_z = ((bb.min.z + bb.max.z) / 2.0).to_mm
+              next unless mid_z > 80.0 && mid_z < (top - 40.0)
+              # The 400 mm return sits on the door-face side of the corner.
+              next unless bb.max.x.to_mm > 800.0
+              doomed << ent
+            end
+            doomed.each { |ent| ent.erase! if ent.valid? }
+            ret.definition.entities.grep(Sketchup::Group).each do |group|
+              next unless group && group.valid?
+              name = group.name.to_s
+              next if name.start_with?('FabricGraphic') || name.start_with?('StorageBrace_')
+              next unless name.start_with?('FabricRail') || name.start_with?('StorageReturnRail_')
+              strip_narrow_rail_bits!(group, top)
+            end
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] narrow return beam cleanup failed: #{e.message}"
+            nil
+          end
+
+          # A rail group can hold a leftover thinner than a brace. Drop those
+          # edges only when the whole piece is thinner than 12.5 mm.
+          def strip_narrow_rail_bits!(group, top_mm)
+            return unless group && group.valid?
+            bb = group.bounds
+            spans = [
+              (bb.max.x - bb.min.x).to_mm,
+              (bb.max.y - bb.min.y).to_mm,
+              (bb.max.z - bb.min.z).to_mm
+            ].sort
+            return unless spans[0] < (C::BRACE_DIAMETER_MM - 0.4) && spans[2] >= 200.0
+            mid_z = ((bb.min.z + bb.max.z) / 2.0).to_mm
+            return unless mid_z > 80.0 && mid_z < (top_mm.to_f - 40.0)
+            group.erase! if group.valid?
+          rescue StandardError
             nil
           end
 

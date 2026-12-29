@@ -64,11 +64,11 @@ module ISOframe
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
         INSTANCE_DOUBLE = 'ISOframe Ripple Double'
-        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v259'
-        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v259'
-        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v259'
-        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v259'
-        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v259'
+        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v260'
+        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v260'
+        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v260'
+        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v260'
+        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v260'
         # Module GraphicHint in the exported drawing, SketchUp millimetres.
         # The FlexiLink sheet sits on this same plane.
         MODULE_GRAPHIC_Y0_MM = 186.462
@@ -758,28 +758,109 @@ module ISOframe
 
         def rebuild_link!(defn, angle, height_mm)
           defn.entities.clear! if defn.entities.size > 0
-          # FlexiLink flex keeps the Wave hinge, free post, and arc.
-          # The sheet has no 18.5 mm end flats, and it sits on the module graphic.
-          path = link_graphic_path(angle)
-          z0, z1 = module_graphic_z_mm(height_mm)
-          Geometry.add_continuous_slab_along!(
-            defn.entities,
-            path,
-            z_bot: z0.mm,
-            z_top: z1.mm,
-            thickness_mm: Geometry::GRAPHIC_THICKNESS_MM,
-            name: Geometry::GROUP_GRAPHIC,
-            color: Sketchup::Color.new(*Geometry::GRAPHIC_PLAIN_RGB),
-            front_biased: true,
-            front_clearance_mm: Geometry::GRAPHIC_FRONT_CLEARANCE_MM
-          )
-          seat_link_graphic!(defn, height_mm)
-          defn.entities.to_a.each do |ent|
-            next unless ent && ent.valid?
-            next if ent.respond_to?(:name) && ent.name.to_s == Geometry::GROUP_GRAPHIC
-            ent.erase! if ent.valid?
-          end
+          # The FlexiLink graphic is the Ripple module front graphic.
+          # Straight, it is that graphic. Bent, it follows the Wave arc.
+          copy_module_front_graphic!(defn, height_mm)
+          flex_copied_graphic!(defn, angle) if angle.to_f.abs > 0.01
           defn
+        end
+
+        # Copy the module front GraphicHint, including the nested transform
+        # that seats it on the module graphic plane.
+        def copy_module_front_graphic!(defn, height_mm)
+          src = panel_definition(defn.model, height_mm)
+          hit = front_graphic_hint(src)
+          raise 'The Ripple module front graphic is missing.' unless hit && hit[:definition]
+          copy = defn.entities.add_instance(hit[:definition], hit[:transform])
+          raise 'Could not copy the Ripple module front graphic.' unless copy
+          copy.name = Geometry::GROUP_GRAPHIC
+          copy
+        end
+
+        def front_graphic_hint(defn, tr = nil, depth = 0)
+          return nil unless defn && defn.respond_to?(:entities) && depth <= 8
+          tr ||= Geom::Transformation.new
+          defn.entities.each do |ent|
+            next unless ent && ent.valid?
+            next unless ent.is_a?(Sketchup::ComponentInstance) || ent.is_a?(Sketchup::Group)
+            child = tr * ent.transformation
+            name = ent.name.to_s
+            defn_name = ent.definition ? ent.definition.name.to_s : ''
+            if name == Geometry::GROUP_GRAPHIC && defn_name !~ /rear/i && name !~ /rear/i
+              return { definition: ent.definition, transform: child }
+            end
+            found = front_graphic_hint(ent.definition, child, depth + 1)
+            return found if found
+          end
+          nil
+        rescue StandardError
+          nil
+        end
+
+        # Bend the copied module graphic on the Wave path. The bend itself
+        # stays the Wave arc. Only the sheet follows that arc.
+        def flex_copied_graphic!(defn, angle)
+          inst = defn.entities.find { |ent| ent && ent.valid? && ent.respond_to?(:name) && ent.name.to_s == Geometry::GROUP_GRAPHIC }
+          return unless inst && inst.definition
+          group = defn.entities.add_group
+          group.name = Geometry::GROUP_GRAPHIC
+          inner = group.entities.add_instance(inst.definition, inst.transformation)
+          inner.explode if inner && inner.valid?
+          inst.erase! if inst.valid?
+          bend_graphic_group!(group, angle)
+          group
+        end
+
+        def bend_graphic_group!(group, angle)
+          return unless group && group.valid?
+          path = link_graphic_path(angle)
+          return if path.nil? || path.size < 2
+          bb = group.bounds
+          return if bb.empty?
+          y0 = bb.min.y
+          dy = y0 - path.first.y
+          path = path.map { |pt| Geom::Point3d.new(pt.x, pt.y + dy, 0) }
+          lengths = [0.0]
+          path.each_cons(2) { |a, b| lengths << (lengths.last + Math.hypot(b.x - a.x, b.y - a.y)) }
+          total = lengths.last
+          return if total < 1.mm
+          verts = []
+          group.entities.grep(Sketchup::Edge).each do |edge|
+            next unless edge && edge.valid?
+            edge.vertices.each { |vertex| verts << vertex unless verts.include?(vertex) }
+          end
+          targets = verts.map { |vertex| [vertex, bent_graphic_point(vertex.position, path, lengths, total, y0)] }
+          targets.each do |vertex, point|
+            next unless vertex && vertex.valid? && point
+            delta = point - vertex.position
+            next if delta.length < 1e-6
+            group.entities.transform_entities(Geom::Transformation.translation(delta), vertex)
+          end
+        rescue StandardError => e
+          puts "[ISOframe][Ripple] FlexiLink graphic bend failed: #{e.message}"
+          nil
+        end
+
+        def bent_graphic_point(pos, path, lengths, total, y0)
+          t = pos.x.to_f / WIDTH_MM.mm
+          t = 0.0 if t < 0.0
+          t = 1.0 if t > 1.0
+          dist = t * total
+          index = 0
+          index += 1 while index < lengths.size - 2 && lengths[index + 1] < dist
+          a = path[index]
+          b = path[index + 1]
+          span = lengths[index + 1] - lengths[index]
+          local = span > 1e-9 ? (dist - lengths[index]) / span : 0.0
+          x = a.x + (b.x - a.x) * local
+          y = a.y + (b.y - a.y) * local
+          tangent = Geom::Vector3d.new(b.x - a.x, b.y - a.y, 0)
+          tangent = Geom::Vector3d.new(1, 0, 0) if tangent.length < 1e-9
+          tangent.length = 1
+          normal = Geometry.left_normal(tangent)
+          normal.length = 1
+          y_off = pos.y - y0
+          Geom::Point3d.new(x + normal.x * y_off, y + normal.y * y_off, pos.z)
         end
 
         # Wave path without the 18.5 mm flats. The ends stay on the modules,
@@ -1525,7 +1606,7 @@ module ISOframe
         end
 
         def link_definition_name(height_mm, angle)
-          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v248"
+          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v260"
         end
 
         def tag!(inst, kind, height_mm, width_mm)
@@ -2419,12 +2500,11 @@ module ISOframe
         def finish_link_graphic!(link)
           defn = link.definition
           return unless defn
+          # The FlexiLink graphic is the module front graphic. Leave that
+          # finish as the module left it. Artwork already pinned stays.
           art = Attributes.get(link, KEY_ART).to_s
           painted = !art.empty? && File.file?(art)
-          # The FlexiLink GraphicHint is the Wave slab. Leave its faces.
-          # Artwork already pinned stays on those faces.
           clear_link_group_material!(defn) unless painted
-          finish_link_hint!(defn)
         rescue StandardError
           nil
         end

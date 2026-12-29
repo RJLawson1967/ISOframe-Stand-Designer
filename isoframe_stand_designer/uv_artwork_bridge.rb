@@ -590,7 +590,13 @@ module ISOframe::StandDesigner
       hint = hints.first[:hint]
       uv_unique(hint)
       if Products::Ripple.link_instance?(inst)
-        link_graphic_strip(hint, hints.first[:transform])
+        # Straight, the FlexiLink graphic is the module front graphic, so the
+        # same GraphicHint rules paint it. A bent sheet no longer has that seed.
+        begin
+          graphic_strip(hint, hints.first[:transform])
+        rescue PlacementError
+          link_graphic_strip(hint, hints.first[:transform])
+        end
       else
         graphic_strip(hint, hints.first[:transform])
       end
@@ -630,17 +636,17 @@ module ISOframe::StandDesigner
       strip
     end
 
-    # FlexiLink sheet after the 18.5 mm flats are removed. The viewer face
-    # is the module side, the smaller-Y face of the seated graphic.
+    # Bent FlexiLink. The print face is the module side, the face that
+    # starts on the viewer side of the copied module graphic.
     def link_graphic_strip(group, tr)
       faces = group.definition.entities.grep(Sketchup::Face)
       walls = faces.select { |f| f.normal.z.abs < 1e-6 }.map { |f| segment(f, tr) }
-      caps, sides = walls.partition { |s| ((s.a.distance(s.b).to_f * 25.4) - 3).abs <= 0.05 }
-      fail_with('Unrecognised FlexiLink end caps.') unless caps.size == 2
-      viewer = sides.select { |s| s.face.normal.y < 0 }
+      caps, sides = walls.partition { |s| (s.a.distance(s.b).to_f * 25.4) <= 8.05 }
+      fail_with('Unrecognised FlexiLink end caps.') if sides.empty?
+      viewer = sides.select { |s| s.face.normal.transform(tr).y < 0 }
       viewer = sides if viewer.empty?
-      start = viewer.min_by { |s| [s.a.x, s.b.x].min }
-      point = start.a.x <= start.b.x ? start.a : start.b
+      start = viewer.min_by { |s| [s.start_point.x, s.end_point.x].min }
+      point = start.a
       strip = []
       left = viewer.dup
       until left.empty?
@@ -648,8 +654,10 @@ module ISOframe::StandDesigner
         break if hits.empty?
         seg = hits.first
         seg = reverse_segment(seg) unless close?(seg.a, point)
-        seg.front = seg.face.normal.y < 0
+        outward = seg.face.normal.transform(tr)
+        seg.front = outward.y < 0 || (outward.y.abs < 0.2 && seg.face.normal.y < 0)
         strip << seg
+        left.delete(seg)
         left.delete(hits.first)
         point = seg.b
       end

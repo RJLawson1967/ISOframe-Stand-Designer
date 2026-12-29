@@ -158,6 +158,78 @@ module ISOframe
             Constraints.snap_floor_sitting_to_floor!(wall)
           end
 
+          # A resized wall keeps its joins. Any wall that met a tip that moved
+          # slides by that same amount, and walls joined on beyond it follow.
+          # The join stays. Nothing is joined again.
+          def follow_connected_walls!(wall, old_tips)
+            return [] unless wall && wall.valid? && old_tips
+            moved = []
+            seen = { wall.entityID => true }
+            queue = [[wall, old_tips]]
+            until queue.empty?
+              current, tips = queue.shift
+              next unless current && current.valid? && tips
+              new_tips = {
+                left: viewer_left_tip_world(current),
+                right: viewer_right_tip_world(current)
+              }
+              fabric_joins_for_wall(current).each do |join|
+                next unless join && join.valid?
+                partner_walls_for_join(join, current).each do |partner|
+                  next unless partner && partner.valid?
+                  next if seen[partner.entityID]
+                  mate = nearest_old_tip(partner, tips)
+                  next unless mate
+                  old = tips[mate]
+                  fresh = new_tips[mate]
+                  dx = fresh.x - old.x
+                  dy = fresh.y - old.y
+                  next if dx.abs < 0.05.mm && dy.abs < 0.05.mm
+                  partner_tips = {
+                    left: viewer_left_tip_world(partner),
+                    right: viewer_right_tip_world(partner)
+                  }
+                  if defined?(StorageRoom) && StorageRoom.respond_to?(:follow_wall_shift!)
+                    StorageRoom.follow_wall_shift!(partner, dx, dy)
+                  end
+                  shift = Geom::Transformation.translation(Geom::Vector3d.new(dx, dy, 0))
+                  partner.transform!(shift)
+                  Constraints.snap_floor_sitting_to_floor!(partner)
+                  join.transform!(shift) if join.valid?
+                  Constraints.snap_floor_sitting_to_floor!(join) if join.valid?
+                  seen[partner.entityID] = true
+                  moved << partner
+                  queue << [partner, partner_tips]
+                end
+              end
+            end
+            moved
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] connected wall follow failed: #{e.message}"
+            []
+          end
+
+          def nearest_old_tip(partner, tips)
+            return nil unless partner && tips
+            left = viewer_left_tip_world(partner)
+            right = viewer_right_tip_world(partner)
+            limit = (C::POST_MM * 1.6).mm
+            best = nil
+            best_d = limit
+            %i[left right].each do |end_sym|
+              tip = tips[end_sym]
+              next unless tip
+              dist = [plan_distance(left, tip), plan_distance(right, tip)].min
+              if dist <= best_d
+                best_d = dist
+                best = end_sym
+              end
+            end
+            best
+          rescue StandardError
+            nil
+          end
+
           def join_post_definition!(model, tip_mm)
             tip = tip_mm.to_f
             tip = 100.0 if tip < 100.0
