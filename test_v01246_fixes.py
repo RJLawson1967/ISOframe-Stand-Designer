@@ -30,9 +30,9 @@ bridge = (BASE / "uv_artwork_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.253'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0253" in dialog, "dialog key keeps v0201")
-check('version = "0.1.253"' in pack, "the zip is version 0.1.248")
+check("EXTENSION_VERSION = '0.1.254'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0254" in dialog, "dialog key keeps v0201")
+check('version = "0.1.254"' in pack, "the zip is version 0.1.248")
 
 check("counter_artwork_join.rb" in main, "the rear join helper loads with the plugin")
 startup = main.split("unless file_loaded?(__FILE__)")[1]
