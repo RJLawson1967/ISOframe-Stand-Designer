@@ -390,10 +390,9 @@ module ISOframe
           def add_hardware!(ents, model, hinge)
             hinge_left = hinge.to_s != 'right'
             # Viewer left is local +X. Viewer right is local 0.
-            hinge_x = hinge_left ? WIDTH_MM - 20.0 + HINGE_EDGE_SHIFT_MM : 20.0 - HINGE_EDGE_SHIFT_MM
             handle_x = hinge_left ? 80.0 : WIDTH_MM - 80.0
-            place_hinge!(ents, model, hinge_x, 280.0, hinge_left)
-            place_hinge!(ents, model, hinge_x, 1720.0, hinge_left)
+            # Hinges are not visible on the real door. The handle still follows
+            # hinge left or hinge right.
             place_handle!(ents, model, handle_x, HANDLE_CENTRE_Z_MM, hinge_left)
           end
 

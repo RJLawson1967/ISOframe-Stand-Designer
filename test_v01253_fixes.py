@@ -25,9 +25,9 @@ ripple = (BASE / "products/ripple.rb").read_text()
 wave = (BASE / "artwork.rb").read_text()
 skp = BASE / "models/Right-hand Storage Module.skp"
 
-check("EXTENSION_VERSION = '0.1.254'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0254" in dialog, "dialog key keeps v0201")
-check('version = "0.1.254"' in pack, "the zip is version 0.1.253")
+check("EXTENSION_VERSION = '0.1.255'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0255" in dialog, "dialog key keeps v0201")
+check('version = "0.1.255"' in pack, "the zip is version 0.1.253")
 check(hashlib.md5(skp.read_bytes()).hexdigest() == "b1ebce7a4620ae5b792df787997ed222",
       "the third right-hand storage drawing stays")
 
@@ -47,7 +47,7 @@ check("OUTLINE_PROUD_MM" in drawing and "show_outline_group!" in drawing,
 check("PORTHOLE_DIAMETER_MM" in drawing and "cut_round_hole!" in drawing,
       "the door window is a 250 mm hole")
 check("PORTHOLE_CENTRE_Z_MM" in drawing, "the window stays at the earlier storage window height")
-check("stretch_top!(child, AUTHORED_TOP_MM, new_top)" in drawing,
+check("stretch_to_top!(child, new_top_mm)" in drawing,
       "the panel above the door stretches to the selected fabric height")
 check("StorageReturnPost_" in drawing and "return_bays" in drawing,
       "a vertical post finishes the return before the door")

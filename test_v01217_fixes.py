@@ -26,8 +26,8 @@ door = (BASE / "products/fabric/universal_door.rb").read_text()
 flood = (BASE / "products/fabric/floodlight.rb").read_text()
 const = (BASE / "products/fabric/constants.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.254'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0254" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.255'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0255" in dialog, "dialog key keeps v0201")
 check("Rear graphic artwork" in html and "run_fabric_art_rear" in html,
       "Rear graphic artwork is back on the panel")
 check("Clear artwork" in html, "Clear artwork stays")
@@ -48,8 +48,9 @@ check("WIDTH_MM = 1000.0" in door and "DOOR_HEIGHT_MM = 2000.0" in door,
       "the lower door frame is 1000 mm by 2000 mm")
 check("PORTHOLE_DIAMETER_MM = 250.0" in door and "add_upper_fixed_frame!" in door,
       "the porthole is a 250 mm hole and the upper panel is a fixed frame")
-check("universal_door_leaf.obj" not in door and door.count("place_hinge!") >= 2,
-      "the door uses the counter handle and two counter hinges")
+hardware = door.split("def add_hardware!")[1].split("def graphic_outer_y")[0]
+check("universal_door_leaf.obj" not in door and "place_handle!" in hardware and "place_hinge!" not in hardware,
+      "the door uses the counter handle and has no hinges")
 check("Universal Door with Window" in html and "run_fabric_door_window" in html and "run_fabric_door_window" in dialog,
       "Universal Door with Window sits with Universal Door")
 check("UniversalDoor.start!(false)" in fabric and "UniversalDoor.start!(true)" in fabric,
