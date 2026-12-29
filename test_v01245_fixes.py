@@ -28,9 +28,9 @@ main = (BASE / "main.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.255'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0255" in dialog, "dialog key keeps v0201")
-check('version = "0.1.255"' in pack, "the zip is version 0.1.248")
+check("EXTENSION_VERSION = '0.1.256'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0256" in dialog, "dialog key keeps v0201")
+check('version = "0.1.256"' in pack, "the zip is version 0.1.248")
 
 check("hide_graphic_end_caps!" in ripple, "Ripple hides the thin graphic ends at a join")
 check("bay = WIDTH_MM.mm" in ripple and "flat_segs" not in ripple,
