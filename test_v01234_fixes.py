@@ -27,6 +27,7 @@ pack = (ROOT / "pack_release_zip.py").read_text()
 ripple = (BASE / "products/ripple.rb").read_text()
 shelf = (BASE / "products/fabric/shelf.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
+wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 main = (BASE / "main.rb").read_text()
@@ -37,9 +38,9 @@ geometry = (BASE / "products/lumen/geometry.rb").read_text()
 chains = (BASE / "products/lumen/chains.rb").read_text()
 counter = (BASE / "products/fabric/counter.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.268'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0268" in dialog, "dialog key keeps v0201")
-check('version = "0.1.268"' in pack, "the zip is version 0.1.243")
+check("EXTENSION_VERSION = '0.1.269'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0269" in dialog, "dialog key keeps v0201")
+check('version = "0.1.269"' in pack, "the zip is version 0.1.243")
 
 check(md5(BASE / "models/Fabric Shelf White 600 x 235 x 50mm.skp") == "bb73fd1beee6e977bd3cfa98fa35d871",
       "the 600 mm white shelf is Richard's drawing")
@@ -60,11 +61,11 @@ check("def isolate_counter!" in ripple and "isolate_counter!(inst)" in ripple,
       "a newly placed case or tube gets its own definition")
 check("Case to Counter v234" in ripple and "Tube to Counter v234" in ripple,
       "a new counter does not reuse a painted cached definition")
-check("apply_ripple_wrap!" in bridge and "uv_material(piece.model, path)" in bridge,
+check("apply_ripple_wrap!" in wave_bridge and "uv_material(piece.model, path)" in wave_bridge,
       "case and tube artwork stays the continuous UV paint")
-check("def ripple_wrap_from_rear!" in bridge and "ripple_wrap_from_rear!(rail, piece)" in bridge,
+check("def ripple_wrap_from_rear!" in wave_bridge and "ripple_wrap_from_rear!(rail, piece)" in wave_bridge,
       "the case and tube graphic join starts at the rear centre")
-check("mat.color" not in bridge, "the artwork bridge leaves the material colour alone after the texture loads")
+check("mat.color" not in wave_bridge, "the artwork wave_bridge leaves the material colour alone after the texture loads")
 
 check("def isolate_link_sheet!" in ripple and "isolate_link_sheet!(link)" in ripple,
       "a flexed sheet keeps its own definition")
@@ -92,7 +93,7 @@ check(md5(BASE / "models/500mm counter without shelf.skp") == "4ab5a0373d9010305
       "the working 500 mm fabric counter stays")
 check("Front Graphic" in counter and "Left Graphic" in counter and "Right Graphic" in counter,
       "fabric counter artwork stays on the named graphic faces")
-check("v268" in ripple, "the FlexiLink sheet size stays")
+check("v269" in ripple, "the FlexiLink sheet size stays")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")

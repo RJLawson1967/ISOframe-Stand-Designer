@@ -22,15 +22,16 @@ shelf = (BASE / "products/fabric/shelf.rb").read_text()
 ripple = (BASE / "products/ripple.rb").read_text()
 rotate = (BASE / "artwork_rotate.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
+wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 main = (BASE / "main.rb").read_text()
 geometry = (BASE / "products/lumen/geometry.rb").read_text()
 chains = (BASE / "products/lumen/chains.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.268'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0268" in dialog, "dialog key keeps v0201")
-check('version = "0.1.268"' in pack, "the zip is version 0.1.243")
+check("EXTENSION_VERSION = '0.1.269'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0269" in dialog, "dialog key keeps v0201")
+check('version = "0.1.269"' in pack, "the zip is version 0.1.243")
 
 check("::ISOframe::StandDesigner::Constants::KEY_RANGE" in shelf,
       "placing a shelf writes the plugin range key")
@@ -56,7 +57,7 @@ check("unless repeated_picture?(painted)" in rotate,
 
 check("def reapply_join_artwork!" in geometry and "reapply_join_artwork!" in chains,
       "Lumen artwork after a join change stays as confirmed")
-check("mat.color" not in bridge, "the artwork bridge leaves the material colour alone after the texture loads")
+check("mat.color" not in wave_bridge, "the artwork wave_bridge leaves the material colour alone after the texture loads")
 check(bridge == kit_bridge, "the plugin bridge matches the kit already in the plugin")
 check(kit_main.strip() == "require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')",
       "the kit main.rb stays the 57-byte loader")

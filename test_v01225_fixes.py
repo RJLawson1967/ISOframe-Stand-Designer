@@ -22,14 +22,15 @@ dialog = (BASE / "ui/dialog.rb").read_text()
 tables = (BASE / "tables.rb").read_text()
 artwork = (BASE / "artwork.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
+wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 pack = (ROOT / "pack_release_zip.py").read_text()
 geo = (BASE / "geometry.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.268'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0268" in dialog, "dialog key keeps v0201")
-check('version = "0.1.268"' in pack, "the zip is version 0.1.226")
+check("EXTENSION_VERSION = '0.1.269'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0269" in dialog, "dialog key keeps v0201")
+check('version = "0.1.269"' in pack, "the zip is version 0.1.226")
 
 check(not (BASE / "models/Keyboard_table_graphic_wrap.skp").exists(),
       "Keyboard_table_graphic_wrap.skp is deleted from the build")
@@ -37,15 +38,15 @@ check((BASE / "models/Keyboard_Extension_Module_Grey.skp").is_file(),
       "Keyboard_Extension_Module_Grey.skp stays")
 check("Keyboard_table_graphic_wrap.skp" in pack, "the zip bans the separate wrap SKP")
 
-check("ensure_graphic_wrap_target!" not in bridge, "keyboard artwork does not call the wrap placer")
-check("uv_keyboard_apron" in bridge and "uv_apron_mesh" in bridge,
+check("ensure_graphic_wrap_target!" not in wave_bridge, "keyboard artwork does not call the wrap placer")
+check("uv_keyboard_apron" in wave_bridge and "uv_apron_mesh" in wave_bridge,
       "keyboard artwork paints the nested Graphic Wrap")
-check("find_keyboard_graphic_wrap_with_transform" in bridge,
+check("find_keyboard_graphic_wrap_with_transform" in wave_bridge,
       "the keyboard paint target is the nested Graphic Wrap")
-check("add_instance(d,Geom::Transformation.new)" not in bridge
-      and "add_instance(d, Geom::Transformation.new)" not in bridge,
+check("add_instance(d,Geom::Transformation.new)" not in wave_bridge
+      and "add_instance(d, Geom::Transformation.new)" not in wave_bridge,
       "artwork does not place a temporary table at the model origin")
-check("node.transformation" in bridge.split("def uv_detach_template")[1].split("def uv_wrap")[0],
+check("node.transformation" in wave_bridge.split("def uv_detach_template")[1].split("def uv_wrap")[0],
       "the temporary copy stays on the clicked table")
 
 ensure = tables.split("def ensure_graphic_wrap_target!")[1].split("\n      def ")[0]

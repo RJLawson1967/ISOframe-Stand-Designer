@@ -27,29 +27,30 @@ lumen = (BASE / "products/lumen.rb").read_text()
 ripple = (BASE / "products/ripple.rb").read_text()
 bridges = (BASE / "products/lumen/bridges.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
+wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 wave = (BASE / "products/wave.rb").read_text()
 tables = (BASE / "tables.rb").read_text()
 main = (BASE / "main.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.268'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0268" in dialog, "dialog key keeps v0201")
-check('version = "0.1.268"' in pack, "the zip is version 0.1.232")
+check("EXTENSION_VERSION = '0.1.269'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0269" in dialog, "dialog key keeps v0201")
+check('version = "0.1.269"' in pack, "the zip is version 0.1.232")
 
-check("uv_colour_material" not in bridge, "Lumen and Ripple no longer paint the textured material white")
-check("mat.color" not in bridge, "the artwork bridge leaves the material colour alone after the texture loads")
-check(bridge.count("mat = uv_material(ordered.first.model, path)") == 2,
+check("uv_colour_material" not in wave_bridge, "Lumen and Ripple no longer paint the textured material white")
+check("mat.color" not in wave_bridge, "the artwork wave_bridge leaves the material colour alone after the texture loads")
+check(wave_bridge.count("mat = uv_material(ordered.first.model, path)") == 2,
       "Lumen and Ripple load the picture the same way Wave does")
-check("uv_span(mods,uv_material(model,image_path),image_path" in bridge,
+check("uv_span(mods,uv_material(model,image_path),image_path" in wave_bridge,
       "Wave artwork still uses the kit span")
-check("def apply_lumen_span!" in bridge and "def apply_ripple_span!" in bridge,
+check("def apply_lumen_span!" in wave_bridge and "def apply_ripple_span!" in wave_bridge,
       "the continuous UV placement stays")
-check("def lumen_picture_order" in bridge and "last < first ? ordered.reverse : ordered" in bridge,
+check("def lumen_picture_order" in wave_bridge and "last < first ? ordered.reverse : ordered" in wave_bridge,
       "joined Lumen artwork starts at the viewer-left end")
-check("def ripple_kit_strip" in bridge and "graphic_strip(hint" in bridge,
+check("def ripple_kit_strip" in wave_bridge and "graphic_strip(hint" in wave_bridge,
       "Ripple FlexiLink artwork uses the Wave GraphicHint strip")
-check("def orient_sheet_faces!" in ripple and "v268" in ripple,
+check("def orient_sheet_faces!" in ripple and "v269" in ripple,
       "a new FlexiLink sheet faces the viewer and is not a cached older sheet")
 check("Artwork.apply_lumen_artwork!" in lumen, "Lumen Place artwork stays on the continuous UV path")
 check("Artwork.apply_ripple_artwork!" in ripple, "Ripple Place artwork stays on the continuous UV path")

@@ -24,13 +24,14 @@ sheet = (BASE / "products/sheet_artwork.rb").read_text()
 screen = (BASE / "products/fabric/screen_holders.rb").read_text()
 geometry = (BASE / "geometry.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
+wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 main = (BASE / "main.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.268'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0268" in dialog, "dialog key keeps v0201")
-check('version = "0.1.268"' in pack, "the zip is version 0.1.243")
+check("EXTENSION_VERSION = '0.1.269'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0269" in dialog, "dialog key keeps v0201")
+check('version = "0.1.269"' in pack, "the zip is version 0.1.243")
 
 check("SheetArtwork.start_fabric!(:front)" in fabric, "Place artwork starts a click")
 check("SheetArtwork.start_fabric!(:rear)" in fabric, "Rear graphic artwork starts a click")
@@ -53,7 +54,7 @@ check("sync_slide_feet!" in screen.split("def follow_moved_screen!")[1].split("d
 
 check("def face_path" in geometry and "ARC_SEGMENTS = 24" in geometry,
       "the Wave module bend itself is unchanged")
-check("mat.color" not in bridge, "the artwork bridge leaves the material colour alone")
+check("mat.color" not in wave_bridge, "the artwork wave_bridge leaves the material colour alone")
 check(bridge == kit_bridge, "the plugin bridge matches the kit already in the plugin")
 check(kit_main.strip() == "require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')",
       "the kit main.rb stays the 57-byte loader")

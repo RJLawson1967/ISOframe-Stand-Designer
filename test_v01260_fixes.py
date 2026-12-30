@@ -21,6 +21,7 @@ dialog = (BASE / "ui/dialog.rb").read_text()
 pack = (ROOT / "pack_release_zip.py").read_text()
 ripple = (BASE / "products/ripple.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
+wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 geometry = (BASE / "geometry.rb").read_text()
 drawing = (BASE / "products/fabric/storage_drawing.rb").read_text()
@@ -30,9 +31,9 @@ sheet = (BASE / "products/sheet_artwork.rb").read_text()
 constraints = (BASE / "constraints.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.268'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0268" in dialog, "dialog key keeps v0201")
-check('version = "0.1.268"' in pack, "the zip is version 0.1.260")
+check("EXTENSION_VERSION = '0.1.269'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0269" in dialog, "dialog key keeps v0201")
+check('version = "0.1.269"' in pack, "the zip is version 0.1.260")
 
 check(md5((models / "RIPPLE-SINGLE-SIDED-MODULE.skp").read_bytes()).hexdigest()
       == "41aacebb448dc85f86feb68075ffe0c2",
@@ -55,10 +56,10 @@ check("finish_link_hint!" not in ripple.split("def finish_link_graphic!")[1].spl
       "FlexiLink finish leaves the copied module graphic")
 
 check(bridge == kit_bridge, "the plugin bridge matches the drop-in kit bridge")
-kit = bridge.split("def ripple_kit_strip")[1].split("def ripple_run_strip")[0]
+kit = wave_bridge.split("def ripple_kit_strip")[1].split("def ripple_run_strip")[0]
 check("graphic_strip(hint" in kit and "link_instance?" in kit,
       "a straight FlexiLink uses the module GraphicHint rules")
-rear = bridge.split("def ripple_run_strip")[1].split("def link_graphic_strip")[0]
+rear = wave_bridge.split("def ripple_run_strip")[1].split("def link_graphic_strip")[0]
 check("ripple_align_strip" in rear and "ripple_paint_side!" in rear,
       "double-sided rear artwork stays one picture across the run")
 check("def double_wallpaper_members" in ripple and "apply_ripple_artwork!(doubles, path, :front)" in ripple,

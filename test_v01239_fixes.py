@@ -26,13 +26,14 @@ frame = (BASE / "products/fabric/frame_size.rb").read_text()
 shelf = (BASE / "products/fabric/shelf.rb").read_text()
 ripple = (BASE / "products/ripple.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
+wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 main = (BASE / "main.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.268'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0268" in dialog, "dialog key keeps v0201")
-check('version = "0.1.268"' in pack, "the zip is version 0.1.243")
+check("EXTENSION_VERSION = '0.1.269'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0269" in dialog, "dialog key keeps v0201")
+check('version = "0.1.269"' in pack, "the zip is version 0.1.243")
 
 check(".return-icon.lh .rt-leg { right: 1px; }" in html, "the left-hand return icon matches the left-hand return")
 check(".return-icon.rh .rt-leg { left: 1px; }" in html, "the right-hand return icon matches the right-hand return")
@@ -69,7 +70,7 @@ check("finish_run_graphic!(link)" in ripple.split("def restore_link_art!")[1].sp
 check("restore_link_art!(link)" in ripple, "FlexiLink artwork is still restored after a flex")
 check("copy_exported_drawing!" in ripple, "rigid module graphics stay as the exported drawing")
 
-check("mat.color" not in bridge, "the artwork bridge leaves the material colour alone")
+check("mat.color" not in wave_bridge, "the artwork wave_bridge leaves the material colour alone")
 check(bridge == kit_bridge, "the plugin bridge matches the kit already in the plugin")
 check(kit_main.strip() == "require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')",
       "the kit main.rb stays the 57-byte loader")

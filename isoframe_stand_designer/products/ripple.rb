@@ -66,11 +66,11 @@ module ISOframe
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
         INSTANCE_DOUBLE = 'ISOframe Ripple Double'
-        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v268'
-        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v268'
-        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v268'
-        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v268'
-        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v268'
+        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v269'
+        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v269'
+        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v269'
+        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v269'
+        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v269'
         # Module GraphicHint in the exported drawing, SketchUp millimetres.
         # The FlexiLink sheet sits on this same plane.
         MODULE_GRAPHIC_Y0_MM = 186.462
@@ -805,12 +805,9 @@ module ISOframe
         def flex_link_graphic!(defn, angle, height_mm)
           copy_flexilink_drawing!(defn, height_mm)
           flex_copied_graphic!(defn, angle)
-          finish_link_hint!(defn)
-          # Finish hides thin caps. A flexed 18.5 mm end flat can measure short
-          # in plan and must be shown again. The straight drawing is not changed.
-          group = defn.entities.grep(Sketchup::Group).find { |item| item && item.valid? && item.name.to_s == Geometry::GROUP_GRAPHIC }
-          reveal_flex_graphic_ends!(group) if group
-          solid_flex_graphic_ends!(group) if group
+          # Do not hide the flexed end flats with the thin-cap finish.
+          # The straight drawing is not changed.
+          finish_flex_hint!(defn)
           defn
         rescue StandardError => e
           puts "[ISOframe][Ripple] FlexiLink graphic redraw failed: #{e.message}"
@@ -993,7 +990,6 @@ module ISOframe
           # leave the 18.5 mm end flats see-through.
           close_flex_graphic_ends!(group, angle)
           fill_flex_graphic_ends!(group, angle)
-          solid_flex_graphic_ends!(group)
           group
         end
 
@@ -1200,39 +1196,29 @@ module ISOframe
           nil
         end
 
-        # A bent end flat can look shorter than 8 mm in plan and get hidden
-        # with the thin caps. Show those full-height end faces again.
-        def reveal_flex_graphic_ends!(group)
-          return unless group && group.valid?
-          bb = group.bounds
-          return if bb.empty?
-          height = bb.max.z - bb.min.z
-          cap_area = 6.mm * [height, 1.mm].max
-          group.entities.grep(Sketchup::Face).each do |face|
-            next unless face && face.valid?
-            next if face.normal.z.abs >= 0.45
-            next unless face.area.to_f > cap_area
-            face.hidden = false if face.respond_to?(:hidden=)
-            face.edges.each do |edge|
+        # Flexed finish hides only the thin 3 mm caps. The 18.5 mm end flats
+        # stay as the bend left them. Hidden faces are not shown again.
+        def finish_flex_hint!(defn)
+          return unless defn
+          defn.entities.each do |group|
+            next unless group && group.valid?
+            next unless group.respond_to?(:name) && group.name.to_s == Geometry::GROUP_GRAPHIC
+            next unless group.respond_to?(:entities)
+            group.entities.grep(Sketchup::Edge).each do |edge|
               next unless edge && edge.valid?
-              edge.hidden = false if edge.respond_to?(:hidden=)
+              edge.soft = true
+              edge.hidden = true
+              edge.smooth = false
             end
+            Geometry.soften_longitudinal_seams!(group.entities) if Geometry.respond_to?(:soften_longitudinal_seams!)
+            hide_flex_end_caps!(group)
           end
-        rescue StandardError => e
-          puts "[ISOframe][Ripple] FlexiLink end reveal failed: #{e.message}"
+        rescue StandardError
           nil
         end
 
-        # Keep the flexed end flats visible and painted. Thin end caps stay hidden.
-        # The 18.5 mm flats sit at each end of the 800 mm graphic.
-        def solid_flex_graphic_ends!(group)
+        def hide_flex_end_caps!(group)
           return unless group && group.valid?
-          sample = nil
-          group.entities.grep(Sketchup::Face).each do |face|
-            next unless face && face.valid?
-            sample ||= face.material || face.back_material
-          end
-          bb = group.bounds
           group.entities.grep(Sketchup::Face).each do |face|
             next unless face && face.valid?
             next if face.normal.z.abs >= 0.45
@@ -1242,23 +1228,10 @@ module ISOframe
               b = edge.end.position
               Math.hypot(a.x - b.x, a.y - b.y)
             end.max.to_f
-            next unless plan_len > 8.mm
-            face.hidden = false if face.respond_to?(:hidden=)
-            face.edges.each do |edge|
-              next unless edge && edge.valid?
-              edge.hidden = false if edge.respond_to?(:hidden=)
-            end
-            next unless sample
-            centre = face.bounds.center
-            near_end = !bb.empty? && ((centre.x - bb.min.x) <= 20.mm || (bb.max.x - centre.x) <= 20.mm)
-            end_flat = plan_len <= 25.mm
-            if face.material.nil? || near_end || end_flat
-              face.material = sample
-              face.back_material = sample
-            end
+            next unless plan_len <= 4.mm
+            face.hidden = true if face.respond_to?(:hidden=)
           end
-        rescue StandardError => e
-          puts "[ISOframe][Ripple] FlexiLink end solid failed: #{e.message}"
+        rescue StandardError
           nil
         end
 
@@ -2143,7 +2116,7 @@ module ISOframe
         end
 
         def link_definition_name(height_mm, angle)
-          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v268"
+          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v269"
         end
 
         def tag!(inst, kind, height_mm, width_mm)

@@ -32,15 +32,16 @@ counters = (BASE / "counters.rb").read_text()
 constraints = (BASE / "constraints.rb").read_text()
 place = (BASE / "tools/place_counter.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
+wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 pack = (ROOT / "pack_release_zip.py").read_text()
 tables = (BASE / "tables.rb").read_text()
 lumen = (BASE / "products/lumen.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.268'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0268" in dialog, "dialog key keeps v0201")
-check('version = "0.1.268"' in pack, "the zip is version 0.1.232")
+check("EXTENSION_VERSION = '0.1.269'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0269" in dialog, "dialog key keeps v0201")
+check('version = "0.1.269"' in pack, "the zip is version 0.1.232")
 
 check("def clear_from_wave_panel!" in artwork, "Wave Clear Artwork has a table and counter path")
 check("clear_from_wave_panel!" in wave, "the Wave panel Clear Artwork uses that path")
@@ -48,7 +49,7 @@ check("highlighted_table_attachments" in artwork, "a highlighted table is found,
 check("clear_every_table_and_counter!" in artwork, "Clear Artwork clears every table attachment and counter")
 check("large_circular" in (BASE / "counters.rb").read_text(), "the circular counter stays in the counter list")
 check("semi_circular" in tables and "keyboard" in tables, "keyboard and semi-circular tables stay")
-check("Select the Wave modules to clear." in bridge, "the UV kit still clears Wave walls only")
+check("Select the Wave modules to clear." in wave_bridge, "the UV kit still clears Wave walls only")
 
 check("apply_lumen_artwork!" in (BASE / "products/lumen.rb").read_text(),
       "Lumen artwork uses the Wave continuous UV method")
@@ -86,7 +87,7 @@ check(md5(BASE / "models/Keyboard_Extension_Module_Grey.skp") == "a13ba80cf90a4a
       "the keyboard drawing stays Richard's v2 file")
 check("PLACE_CLOSER_MM = 19.5" in tables and "PLACE_LEFT_MM = 19.6" in tables,
       "keyboard position offsets stay locked")
-check("find_keyboard_graphic_wrap_with_transform" in bridge, "keyboard artwork still paints the Graphic Wrap")
+check("find_keyboard_graphic_wrap_with_transform" in wave_bridge, "keyboard artwork still paints the Graphic Wrap")
 check(bridge == kit_bridge, "the plugin bridge matches the drop-in kit bridge")
 check(kit_main.strip() == "require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')",
       "the kit main.rb stays the 57-byte loader")
@@ -95,7 +96,7 @@ check(startup.index("load_files!") < startup.index("require File.join(EXTENSION_
       < startup.index("AppMenu.install!"),
       "the bridge loads after load_files! and before AppMenu.install!")
 check("18.5 / 25.4" in bridge and "22.5 / 25.4" in bridge, "Wave print origin stays")
-check("def uv_span" in bridge and "def graphic_strip" in bridge, "Wave curved artwork stays")
+check("def uv_span" in wave_bridge and "def graphic_strip" in wave_bridge, "Wave curved artwork stays")
 check("run_multi_join!" in lumen, "Lumen can still join three or more modules")
 
 join = (BASE / "counter_artwork_join.rb").read_text()
@@ -106,7 +107,7 @@ check("def wave_counter?" in join, "the rear join runs on Wave freestanding coun
 check("rear_centre_point" in join and "start_at_rear_centre" in join,
       "the wrap starts at the centre of the rear")
 check("843.mm" in join, "the rear join uses the same counter wrap band")
-check("rail.map(&:y).max" in bridge, "the UV kit still chooses its own wrap start")
+check("rail.map(&:y).max" in wave_bridge, "the UV kit still chooses its own wrap start")
 
 # The without-shelf drawings have no rail vertex on the rear centre line.
 # The join has to land on that centre line, including between vertices.

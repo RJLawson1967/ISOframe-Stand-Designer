@@ -28,20 +28,21 @@ sheet = (BASE / "products/sheet_artwork.rb").read_text()
 bridges = (BASE / "products/lumen/bridges.rb").read_text()
 counter = (BASE / "products/fabric/counter.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
+wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 tables = (BASE / "tables.rb").read_text()
 uploaded = Path("/cursor/stores/self/uploads/uv_artwork_bridge.rb")
 
-check("EXTENSION_VERSION = '0.1.268'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0268" in dialog, "dialog key keeps v0201")
-check('version = "0.1.268"' in pack, "the zip is version 0.1.232")
+check("EXTENSION_VERSION = '0.1.269'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0269" in dialog, "dialog key keeps v0201")
+check('version = "0.1.269"' in pack, "the zip is version 0.1.232")
 
-check("apply_lumen_span!" in bridge and "lumen_unique!" in bridge,
+check("apply_lumen_span!" in wave_bridge and "lumen_unique!" in wave_bridge,
       "the first Lumen placement uniques every module, then spans one picture")
-check("reapply_lumen_run!" in bridge and "PATH" in bridge,
+check("reapply_lumen_run!" in wave_bridge and "PATH" in wave_bridge,
       "Lumen artwork is stored and drawn again after a rebuild")
-check("reapply_lumen_run!" in bridges and "def reapply_lumen_run!" in bridge,
+check("reapply_lumen_run!" in bridges and "def reapply_lumen_run!" in wave_bridge,
       "a Lumen width change puts the stored picture back")
 check("shift_right_run!" in bridges, "the right-run width push stays")
 check("uv_pin" in bridge and "Geom::Point3d.new(u,v,0)" in bridge, "Lumen artwork uses the kit pin form")

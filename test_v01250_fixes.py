@@ -23,11 +23,12 @@ storage = (BASE / "products/fabric/storage_room.rb").read_text()
 ripple = (BASE / "products/ripple.rb").read_text()
 main = (BASE / "main.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
+wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.268'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0268" in dialog, "dialog key keeps v0201")
-check('version = "0.1.268"' in pack, "the zip is version 0.1.250")
+check("EXTENSION_VERSION = '0.1.269'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0269" in dialog, "dialog key keeps v0201")
+check('version = "0.1.269"' in pack, "the zip is version 0.1.250")
 
 check("rh_wall_axes_for_graphic(outward, graphic)" in storage and "door continues straight" in storage,
       "storage rooms stay created the v0.1.245 way")

@@ -28,15 +28,16 @@ dialog = (BASE / "ui/dialog.rb").read_text()
 tables = (BASE / "tables.rb").read_text()
 artwork = (BASE / "artwork.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
+wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 pack = (ROOT / "pack_release_zip.py").read_text()
 geo = (BASE / "geometry.rb").read_text()
 grey = BASE / "models/Keyboard_Extension_Module_Grey.skp"
 
-check("EXTENSION_VERSION = '0.1.268'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0268" in dialog, "dialog key keeps v0201")
-check('version = "0.1.268"' in pack, "the zip is version 0.1.226")
+check("EXTENSION_VERSION = '0.1.269'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0269" in dialog, "dialog key keeps v0201")
+check('version = "0.1.269"' in pack, "the zip is version 0.1.226")
 
 check(UPLOAD.is_file() and grey.is_file() and md5(UPLOAD) == md5(grey),
       "the bundled keyboard SKP is Richard's v2 drawing, unchanged")
@@ -54,9 +55,9 @@ check("apply_keyboard_orientation_correction" in tables, "keyboard orientation c
 check("def follow_hosts!" in tables, "keyboard table host-follow stays")
 check("find_keyboard_graphic_wrap_with_transform" in tables, "Graphic Wrap finder is nested in the table")
 
-check("find_keyboard_graphic_wrap_with_transform" in bridge, "artwork paints the nested Graphic Wrap")
-check("ensure_graphic_wrap_target!" not in bridge, "artwork does not place a separate wrap")
-check("Keyboard Graphic Wrap missing." in bridge, "artwork fails if the nested Graphic Wrap is missing")
+check("find_keyboard_graphic_wrap_with_transform" in wave_bridge, "artwork paints the nested Graphic Wrap")
+check("ensure_graphic_wrap_target!" not in wave_bridge, "artwork does not place a separate wrap")
+check("Keyboard Graphic Wrap missing." in wave_bridge, "artwork fails if the nested Graphic Wrap is missing")
 check("active_path" in artwork, "artwork can use the keyboard table while it is open for editing")
 
 check(bridge == kit_bridge, "the plugin bridge matches the drop-in kit bridge")
