@@ -97,6 +97,26 @@ module ISOframe
             world_point_on_wall(wall, w)
           end
 
+          # Fabric walls and storage rooms both join. A room uses its own ends.
+          def join_member_tip_world(ent, end_sym)
+            if defined?(StorageRoom) && StorageRoom.room?(ent)
+              tip = StorageRoom.viewer_end_geometry(ent, end_sym)[0]
+              return tip if tip
+            end
+            tip_world_for_end(ent, end_sym)
+          end
+
+          def join_member?(ent)
+            return false unless ent && ent.valid?
+            return true if defined?(StorageRoom) && StorageRoom.room?(ent)
+            type = Attributes.get(
+              ent, ::ISOframe::StandDesigner::Constants::KEY_TYPE
+            ).to_s
+            type == ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_WALL
+          rescue StandardError
+            false
+          end
+
           # :left / :right tip in world (viewer sense under ψ=180°).
           def tip_world_for_end(wall, end_sym)
             if end_sym.to_sym == :left
@@ -170,13 +190,16 @@ module ISOframe
               current, tips = queue.shift
               next unless current && current.valid? && tips
               new_tips = {
-                left: viewer_left_tip_world(current),
-                right: viewer_right_tip_world(current)
+                left: join_member_tip_world(current, :left),
+                right: join_member_tip_world(current, :right)
               }
               fabric_joins_for_wall(current).each do |join|
                 next unless join && join.valid?
                 partner_walls_for_join(join, current).each do |partner|
                   next unless partner && partner.valid?
+                  # The storage room follow moves the room, then the wall
+                  # joined on its other side.
+                  next if defined?(StorageRoom) && StorageRoom.room?(partner)
                   next if seen[partner.entityID]
                   mate = nearest_old_tip(partner, tips)
                   next unless mate
@@ -186,14 +209,16 @@ module ISOframe
                   dy = fresh.y - old.y
                   next if dx.abs < 0.05.mm && dy.abs < 0.05.mm
                   partner_tips = {
-                    left: viewer_left_tip_world(partner),
-                    right: viewer_right_tip_world(partner)
+                    left: join_member_tip_world(partner, :left),
+                    right: join_member_tip_world(partner, :right)
                   }
                   if defined?(StorageRoom) && StorageRoom.respond_to?(:follow_wall_shift!)
                     StorageRoom.follow_wall_shift!(partner, dx, dy)
                   end
                   shift = Geom::Transformation.translation(Geom::Vector3d.new(dx, dy, 0))
                   partner.transform!(shift)
+                  # A join may step off the floorspace. Keep the join, and
+                  # only put the feet back on the floor plane.
                   Constraints.snap_floor_sitting_to_floor!(partner)
                   join.transform!(shift) if join.valid?
                   Constraints.snap_floor_sitting_to_floor!(join) if join.valid?
@@ -211,8 +236,8 @@ module ISOframe
 
           def nearest_old_tip(partner, tips)
             return nil unless partner && tips
-            left = viewer_left_tip_world(partner)
-            right = viewer_right_tip_world(partner)
+            left = join_member_tip_world(partner, :left)
+            right = join_member_tip_world(partner, :right)
             limit = (C::POST_MM * 1.6).mm
             best = nil
             best_d = limit
@@ -611,11 +636,28 @@ module ISOframe
             nil
           end
 
-          # Shorter wall's height key — connector tip always = min of the two walls.
+          # Shorter module's height key. Midi to Maxi uses Midi.
+          # Super Maxi to Ultra Maxi uses Super Maxi.
           def join_min_height_key(wall_a, wall_b)
-            ha = wall_height_key(wall_a)
-            hb = wall_height_key(wall_b)
+            ha = join_height_key(wall_a)
+            hb = join_height_key(wall_b)
             post_tip_mm(ha) <= post_tip_mm(hb) ? ha : hb
+          end
+
+          def join_height_key(ent)
+            if defined?(StorageRoom) && StorageRoom.room?(ent)
+              key = Attributes.get(ent, ::ISOframe::StandDesigner::Constants::KEY_HEIGHT, '').to_s
+              return key if C::HEIGHTS_MM.key?(key)
+              ret = StorageRoom.nested_return(ent) if StorageRoom.respond_to?(:nested_return)
+              if ret && ret.valid? && defined?(LeftReturn)
+                key = LeftReturn.height_key(ret).to_s
+                return key if C::HEIGHTS_MM.key?(key)
+              end
+            end
+            key = wall_height_key(ent)
+            C::HEIGHTS_MM.key?(key) ? key : C::DEFAULT_HEIGHT
+          rescue StandardError
+            C::DEFAULT_HEIGHT
           end
 
           def persistent_id_str(ent)
@@ -634,10 +676,7 @@ module ISOframe
             want = pid_str.to_s
             model.active_entities.grep(Sketchup::ComponentInstance).each do |ent|
               next unless ent && ent.valid?
-              type = Attributes.get(
-                ent, ::ISOframe::StandDesigner::Constants::KEY_TYPE
-              ).to_s
-              next unless type == ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_WALL
+              next unless join_member?(ent)
               return ent if persistent_id_str(ent) == want
             end
             nil
@@ -665,7 +704,7 @@ module ISOframe
             return [] unless wall && wall.valid?
             model = wall.model
             pid = persistent_id_str(wall)
-            tips = [viewer_left_tip_world(wall), viewer_right_tip_world(wall)]
+            tips = [join_member_tip_world(wall, :left), join_member_tip_world(wall, :right)]
             r = (C::POST_MM * 1.5).mm
             out = []
             model.active_entities.grep(Sketchup::ComponentInstance).each do |ent|
@@ -704,13 +743,11 @@ module ISOframe
               r = (C::POST_MM * 2.0).mm
               model.active_entities.grep(Sketchup::ComponentInstance).each do |ent|
                 next unless ent && ent.valid?
-                type = Attributes.get(
-                  ent, ::ISOframe::StandDesigner::Constants::KEY_TYPE
-                ).to_s
-                next unless type == ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_WALL
+                next unless join_member?(ent)
                 next if known_wall && ent.entityID == known_wall.entityID && walls.include?(known_wall)
-                left = viewer_left_tip_world(ent)
-                right = viewer_right_tip_world(ent)
+                left = join_member_tip_world(ent, :left)
+                right = join_member_tip_world(ent, :right)
+                next unless left && right
                 next unless plan_distance(origin, left) <= r || plan_distance(origin, right) <= r
                 walls << ent unless walls.any? { |w| w.entityID == ent.entityID }
               end
@@ -756,7 +793,7 @@ module ISOframe
               if partners.size >= 2
                 min_key = join_min_height_key(partners[0], partners[1])
               else
-                min_key = wall_height_key(partners[0])
+                min_key = join_height_key(partners[0])
               end
               cur = Attributes.get(
                 join, ::ISOframe::StandDesigner::Constants::KEY_HEIGHT, ''
@@ -1472,9 +1509,21 @@ module ISOframe
             hkey = height_key.to_s
             hkey = C::DEFAULT_HEIGHT unless C::HEIGHTS_MM.key?(hkey)
             build_frame!(defn, width, hkey, post_centres_mm(width))
+            drop_extra_super_maxi_braces!(defn, hkey)
             ensure_definition_name!(defn, width, hkey)
             ::ISOframe::StandDesigner::Geometry.soften_placed!(defn)
             defn
+          end
+
+          # Super Maxi keeps the 900 mm brace and the 2100 mm brace.
+          # A brace sitting just below the upper brace is removed.
+          def drop_extra_super_maxi_braces!(defn, height_key)
+            return unless defn && height_key.to_s == 'super_maxi'
+            return unless defined?(StorageDrawing) && StorageDrawing.respond_to?(:drop_unlisted_braces!)
+            StorageDrawing.drop_unlisted_braces!(defn.entities, brace_z_list('super_maxi'))
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] Super Maxi wall brace failed: #{e.message}"
+            nil
           end
 
           # Same posts, rails, braces, feet, and fabric sheet as a fabric wall.

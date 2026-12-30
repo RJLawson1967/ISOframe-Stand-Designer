@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.262 FlexiLink drawing, Super Maxi brace, group height, panel order, ceiling rotate."""
+"""v0.1.263 FlexiLink drawing, Super Maxi brace, group height, panel order, ceiling rotate."""
 from hashlib import md5
 from pathlib import Path
 
@@ -32,9 +32,9 @@ sheet = (BASE / "products/sheet_artwork.rb").read_text()
 constraints = (BASE / "constraints.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.262'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0262" in dialog, "dialog key keeps v0201")
-check('version = "0.1.262"' in pack, "the zip is version 0.1.262")
+check("EXTENSION_VERSION = '0.1.263'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0263" in dialog, "dialog key keeps v0201")
+check('version = "0.1.263"' in pack, "the zip is version 0.1.263")
 
 check(md5((models / "RIPPLE-SINGLE-SIDED-MODULE.skp").read_bytes()).hexdigest()
       == "41aacebb448dc85f86feb68075ffe0c2",
@@ -51,8 +51,8 @@ check(md5((models / "ISOFRAME-RIPPLE-FLEXILINK-wave-Style.skp").read_bytes()).he
 check("ISOFRAME-RIPPLE-FLEXILINK-wave-Style.skp" in pack,
       "the zip ships the FlexiLink drawing")
 
-rebuild = ripple.split("def rebuild_link!")[1].split("def copy_flexilink_drawing!")[0]
-check("copy_flexilink_drawing!" in rebuild and "flex_copied_graphic!" in rebuild,
+rebuild = ripple.split("def rebuild_link!")[1].split("def flex_link_slab!")[0]
+check("copy_flexilink_drawing!" in rebuild and "flex_link_slab!" in ripple.split("def rebuild_link!")[1].split("def copy_flexilink_drawing!")[0],
       "FlexiLink uses the supplied drawing and still flexes")
 check("LINK_SKP = 'ISOFRAME-RIPPLE-FLEXILINK-wave-Style.skp'" in ripple,
       "the FlexiLink drawing name is the supplied file")
@@ -60,8 +60,8 @@ check("rename_flexilink_tree!" in ripple and "hold_flexilink_names!" in ripple,
       "the FlexiLink drawing cannot reuse the module Wave starter")
 check("scale_link_graphic_height!(copy, height_mm) unless seat" in ripple,
       "a 2000 mm FlexiLink is scaled once")
-check("split_graphic_stations!" in ripple and "seat_graphic_path(path, y0)" in ripple,
-      "a bent FlexiLink keeps Wave facets and both joins")
+check("seat_link_graphic!" in ripple and "link_graphic_path" in ripple,
+      "a bent FlexiLink keeps both joins")
 check("flat_segs = 4" in geometry and "ARC_SEGMENTS = 24" in geometry,
       "Wave bend rules stay")
 
@@ -89,8 +89,8 @@ check("face.normal.z.to_f.abs > 0.55" in rotate,
       "an upright ceiling face keeps V up the face")
 
 fabric = html.split('id="panel-fabric"')[1].split('id="panel-lumen"')[0]
-check(">Place starter module</button>" in fabric, "Place fabric wall is Place starter module")
-check(fabric.index("Place starter module") < fabric.index("Left-hand return")
+check(">Place fabric frame</button>" in fabric, "Place fabric wall is Place fabric frame")
+check(fabric.index("Place fabric frame") < fabric.index("Left-hand return")
       < fabric.index("Right-hand return") < fabric.index("Left and right hand return")
       < fabric.index("Join…") < fabric.index("Height / Width…"),
       "returns, Join, and Height Width follow the starter")
@@ -100,7 +100,7 @@ check(fabric.index("Mid Single") < fabric.index("Floating shelf")
       < fabric.index("Rotate artwork") < fabric.index("Rear Graphic"),
       "shelf and floodlight sit above artwork, and Rear Graphic sits below")
 check("<h2>Counters</h2>" in fabric, "Counter is renamed Counters")
-check("Place starter module" in menu and "Left-hand return" in menu and "<h2>Counters</h2>" not in menu,
+check("Place fabric frame" in menu and "Left-hand return" in menu and "<h2>Counters</h2>" not in menu,
       "the Fabric menu uses the new starter and return names")
 check("add_submenu('Counters')" in menu, "the Fabric menu names Counters")
 

@@ -72,7 +72,7 @@ module ISOframe
 
       def install_fabric_submenu!(menu)
         fabric = menu.add_submenu(Products.label_for('fabric'))
-        fabric.add_item('Place starter module') { Products::Fabric.run_place_midi! }
+        fabric.add_item('Place fabric frame') { Products::Fabric.run_place_midi! }
         fabric.add_item('Left-hand return') { Products::Fabric.run_place_left_return! }
         fabric.add_item('Right-hand return') { Products::Fabric.run_place_right_return! }
         fabric.add_item('Left and right hand return') { Products::Fabric.run_place_both_return! }
