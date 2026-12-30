@@ -28,9 +28,9 @@ geometry = (BASE / "geometry.rb").read_text()
 sheet = (BASE / "products/sheet_artwork.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.264'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0264" in dialog, "dialog key keeps v0201")
-check('version = "0.1.264"' in pack, "the zip is version 0.1.261")
+check("EXTENSION_VERSION = '0.1.265'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0265" in dialog, "dialog key keeps v0201")
+check('version = "0.1.265"' in pack, "the zip is version 0.1.261")
 
 check(md5((models / "RIPPLE-SINGLE-SIDED-MODULE.skp").read_bytes()).hexdigest()
       == "41aacebb448dc85f86feb68075ffe0c2",
@@ -58,7 +58,7 @@ check("def face_uv_axes" in rotate and "zspan < xspan && zspan < yspan" in rotat
 check("lumen_module?" in rotate, "Lumen wall rotate stays on the Lumen host rule")
 
 flex = ripple.split("def flex_link_slab!")[1].split("def copy_flexilink_drawing!")[0]
-check("add_continuous_slab_along!" in flex and "link_graphic_path" in flex,
+check("add_continuous_slab_along!" in flex and "seated_link_path" in flex,
       "a bent FlexiLink uses the earlier Wave slab flex")
 check("seat_link_graphic!" in flex,
       "the bent graphic is seated on the module graphic plane")

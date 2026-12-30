@@ -43,8 +43,8 @@ module ISOframe
         # The FlexiLink drawing is authored on the module graphic: bottom
         # 31.3 mm, top 2231.3 mm. The saved scene drops that panel 21.3 mm.
         LINK_GRAPHIC_BOT_MM = 31.3
-        # Richard measured the placed FlexiLink 0.0197 m below the module graphic.
-        LINK_LIFT_MM = 19.7
+        # The earlier 19.7 mm lift put the FlexiLink graphic above the module
+        # graphic. The sheet stays on the module graphic height.
         LINK_DRAWING_MM = 2200.0
         AUTHORED_MM = 2200.0
         WIDTH_MM = 800.0
@@ -66,11 +66,11 @@ module ISOframe
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
         INSTANCE_DOUBLE = 'ISOframe Ripple Double'
-        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v264'
-        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v264'
-        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v264'
-        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v264'
-        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v264'
+        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v265'
+        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v265'
+        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v265'
+        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v265'
+        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v265'
         # Module GraphicHint in the exported drawing, SketchUp millimetres.
         # The FlexiLink sheet sits on this same plane.
         MODULE_GRAPHIC_Y0_MM = 186.462
@@ -775,7 +775,10 @@ module ISOframe
         # Wave path, including the right-hand join, and sits on the module
         # graphic plane. The faces stay the plain FlexiLink surface.
         def flex_link_slab!(defn, angle, height_mm)
-          path = link_graphic_path(angle)
+          # Build the Wave slab on the path already seated to the module
+          # graphic. Both ends then meet the module graphics. The bend stays
+          # the Wave arc, offset onto that same plane.
+          path = seated_link_path(angle)
           return defn if path.nil? || path.size < 2
           z0, z1 = module_graphic_z_mm(height_mm)
           Geometry.add_continuous_slab_along!(
@@ -814,7 +817,6 @@ module ISOframe
           raise 'Could not copy the FlexiLink drawing graphic.' unless copy
           copy.name = Geometry::GROUP_GRAPHIC
           scale_link_graphic_height!(copy, height_mm) unless seat
-          lift_link_graphic!(copy, height_mm)
           copy
         end
 
@@ -1048,6 +1050,16 @@ module ISOframe
           Geom::Point3d.new(x + normal.x * y_off, y + normal.y * y_off, pos.z)
         end
 
+        # Seat the Wave path on the module graphic before the slab is built.
+        # The slab back then lands on MODULE_GRAPHIC_Y0, so both ends meet
+        # the module graphics. The curve stays the same Wave bend.
+        def seated_link_path(angle)
+          path = link_graphic_path(angle)
+          return path if path.nil? || path.size < 2
+          target = MODULE_GRAPHIC_Y0_MM.mm - Geometry::GRAPHIC_FRONT_CLEARANCE_MM.mm
+          seat_graphic_path(path, target)
+        end
+
         # Move each path point onto the module graphic along that point's
         # normal. The left end stays on the left module. The right end lands
         # on the right module graphic, which follows the free-end normal.
@@ -1099,8 +1111,8 @@ module ISOframe
           [z0, z1]
         end
 
-        # Move the Wave slab onto the module graphic: back onto that plane,
-        # up onto the module graphic bottom. The ends already meet the modules.
+        # The bent slab is already built on the seated path. Only the height
+        # is set here, onto the module graphic bottom. The 19.7 mm lift is gone.
         def seat_link_graphic!(defn, height_mm, angle = 0.0)
           return unless defn
           group = defn.entities.grep(Sketchup::Group).find { |g| g.valid? && g.name.to_s == Geometry::GROUP_GRAPHIC }
@@ -1108,15 +1120,12 @@ module ISOframe
           bb = group.bounds
           return if bb.empty?
           z0, = module_graphic_z_mm(height_mm)
-          if angle.to_f.abs > 0.01
-            seat_along_normals!(group, angle)
-          else
+          if angle.to_f.abs <= 0.01
             dy = MODULE_GRAPHIC_Y0_MM.mm - bb.min.y
             group.transform!(Geom::Transformation.translation(Geom::Vector3d.new(0, dy, 0)))
           end
           dz = z0.mm - group.bounds.min.z
           group.transform!(Geom::Transformation.translation(Geom::Vector3d.new(0, 0, dz)))
-          lift_link_graphic!(group, height_mm)
         rescue StandardError => e
           puts "[ISOframe][Ripple] FlexiLink graphic seat failed: #{e.message}"
           nil
@@ -1168,13 +1177,6 @@ module ISOframe
             best = Geom::Vector3d.new(-aby / span, abx / span, 0)
           end
           best || Geom::Vector3d.new(0, 1, 0)
-        end
-
-        # Richard measured the placed FlexiLink 0.0197 m too low.
-        # Lift the sheet by that amount.
-        def lift_link_graphic!(inst, height_mm = nil)
-          return unless inst && inst.valid?
-          inst.transform!(Geom::Transformation.translation(Geom::Vector3d.new(0, 0, LINK_LIFT_MM.mm)))
         end
 
         # The flexed sheet keeps the FlexiLink drawing graphic. The Wave slab
@@ -1915,7 +1917,7 @@ module ISOframe
         end
 
         def link_definition_name(height_mm, angle)
-          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v264"
+          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v265"
         end
 
         def tag!(inst, kind, height_mm, width_mm)
