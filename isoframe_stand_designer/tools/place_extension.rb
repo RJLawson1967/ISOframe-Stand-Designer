@@ -51,8 +51,8 @@ module ISOframe
         def draw(view)
           return unless @anchor && @anchor.valid?
           open_pt = Geometry.world_continue_end(@anchor, @attach_side)
-          view.drawing_color = 'green'
-          view.draw_points([open_pt], 10, 2, 'green')
+          view.drawing_color = 'red'
+          view.draw_points([open_pt], 8, 2, 'red')
           right = Geometry.graphic_front_right_vector(@anchor)
           tip = open_pt.offset(right, Constants::GRAPHIC_BAY_MM.mm)
           view.line_stipple = '_'

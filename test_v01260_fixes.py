@@ -31,9 +31,9 @@ sheet = (BASE / "products/sheet_artwork.rb").read_text()
 constraints = (BASE / "constraints.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.270'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0270" in dialog, "dialog key keeps v0201")
-check('version = "0.1.270"' in pack, "the zip is version 0.1.260")
+check("EXTENSION_VERSION = '0.1.271'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0271" in dialog, "dialog key keeps v0201")
+check('version = "0.1.271"' in pack, "the zip is version 0.1.260")
 
 check(md5((models / "RIPPLE-SINGLE-SIDED-MODULE.skp").read_bytes()).hexdigest()
       == "41aacebb448dc85f86feb68075ffe0c2",

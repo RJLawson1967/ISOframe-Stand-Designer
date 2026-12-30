@@ -35,14 +35,14 @@ kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 main = (BASE / "main.rb").read_text()
 fabric = html.split('id="panel-fabric"')[1].split('id="panel-lumen"')[0]
 
-check("EXTENSION_VERSION = '0.1.270'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0270" in dialog, "dialog key keeps v0201")
-check('version = "0.1.270"' in pack, "the zip is version 0.1.243")
+check("EXTENSION_VERSION = '0.1.271'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0271" in dialog, "dialog key keeps v0201")
+check('version = "0.1.271"' in pack, "the zip is version 0.1.243")
 
 check("select_tool(PlaceExtensionTool.new)" in starter, "after the starter the tool switches to Place Extension")
-check("draw_points([@ip.position], 8, 2, 'blue')" in starter, "Place starter still uses the blue dot")
-check("draw_points([open_pt], 10, 2, 'green')" in extension and "line_stipple" in extension,
-      "Place Extension still uses the green dot and the dotted line")
+check("draw_points([@ip.position], 8, 2, 'red')" in starter, "Place starter uses the fabric artwork dot")
+check("draw_points([open_pt], 8, 2, 'red')" in extension and "line_stipple" in extension,
+      "Place Extension uses the fabric artwork dot and the dotted line")
 check("world_continue_end" in extension, "extensions still attach on the right free end")
 
 check("Place Lumen module" in html and "Place Lumen module" in menu, "the Lumen place button is renamed")

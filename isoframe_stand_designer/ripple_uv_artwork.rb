@@ -83,13 +83,17 @@ module ISOframe::StandDesigner
       hint = hints.first[:hint]
       uv_unique(hint)
       if Products::Ripple.link_instance?(inst)
-        # Straight, the FlexiLink graphic is the module front graphic, so the
-        # same GraphicHint rules paint it. A bent sheet no longer has that seed.
-        # The Wave bridge raises its own placement error, so catch that too.
-        begin
-          graphic_strip(hint, hints.first[:transform])
-        rescue StandardError
+        angle = Attributes.get(inst, Constants::KEY_FLEX, 0).to_f
+        # A bent sheet is no longer the straight GraphicHint. Paint it from
+        # the bent faces. Do not ask for a four-corner vertical face.
+        if angle.abs > 0.01
           link_graphic_strip(hint, hints.first[:transform])
+        else
+          begin
+            graphic_strip(hint, hints.first[:transform])
+          rescue StandardError
+            link_graphic_strip(hint, hints.first[:transform])
+          end
         end
       else
         graphic_strip(hint, hints.first[:transform])
@@ -135,14 +139,22 @@ module ISOframe::StandDesigner
     # A bent print face can drift a fraction off the straight quad. Keep the
     # stored picture on that face instead of dropping the whole strip.
     def bent_print_segment(face, tr)
-      segment(face, tr)
-    rescue PlacementError
+      return nil unless face && face.valid? && face.loops.size == 1
       points = face.outer_loop.vertices.map(&:position)
-      return nil unless points.size == 4 && face.loops.size == 1
-      a, b, c, d = points.sort_by { |p| p.z.to_f }
-      c, d = d, c if Math.hypot(a.x - d.x, a.y - d.y) < Math.hypot(a.x - c.x, a.y - c.y)
-      return nil unless (c.z - a.z) > EPS
-      Segment.new(face, a, b, c, d, tr, true)
+      return nil if points.size < 4
+      z0 = points.map { |p| p.z.to_f }.min
+      z1 = points.map { |p| p.z.to_f }.max
+      return nil unless (z1 - z0) > EPS
+      bottom = points.select { |p| (p.z.to_f - z0).abs <= 1.mm }
+      top = points.select { |p| (p.z.to_f - z1).abs <= 1.mm }
+      return nil if bottom.size < 2 || top.size < 2
+      a, b = bottom.minmax_by { |p| [p.x.to_f, p.y.to_f] }
+      top_a = top.min_by { |p| Math.hypot(p.x - a.x, p.y - a.y) }
+      top_b = top.min_by { |p| Math.hypot(p.x - b.x, p.y - b.y) }
+      return nil if top_a.equal?(top_b)
+      Segment.new(face, a, b, top_a, top_b, tr, true)
+    rescue StandardError
+      nil
     end
 
     def link_face_centre(seg)
@@ -192,8 +204,10 @@ module ISOframe::StandDesigner
     def link_graphic_strip(group, tr)
       faces = group.definition.entities.grep(Sketchup::Face)
       walls = faces.select { |f| f.normal.z.abs < 0.2 }.map { |f| bent_print_segment(f, tr) }.compact
-      caps, sides = walls.partition { |s| (s.a.distance(s.b).to_f * 25.4) <= 8.05 }
-      fail_with('Unrecognised FlexiLink end caps.') if sides.empty?
+      # Thin caps stay out of the picture. The end flats stay in, so they
+      # are painted with the same picture and do not read as blank stripes.
+      _caps, sides = walls.partition { |s| (s.a.distance(s.b).to_f * 25.4) <= 4.05 }
+      fail_with('No FlexiLink print faces.') if sides.empty?
       viewer = sides.select { |s| s.face.normal.transform(tr).y < 0 }
       # A bend turns some print faces away from local -Y. Keep the longer skin.
       viewer = sides if viewer.size < (sides.size / 2.0)
@@ -233,15 +247,54 @@ module ISOframe::StandDesigner
         'artwork_panel_h_mm' => height * 25.4,
         'ripple_art_side' => side.to_s
       })
+      hide_ripple_seams!(hint)
       strip.size
     end
 
     # Use the uploaded bridge pin. A bent face can reject those three points,
-    # so pin the same slice again from the face corners.
+    # so pin the same slice from the face corners.
     def pin_ripple_face!(seg, mat, u, r, v)
       uv_pin(seg.face, mat, seg.front, [[seg.a, u, 0], [seg.b, r, 0], [seg.top_a, u, v]])
     rescue StandardError
-      uv_pin(seg.face, mat, seg.front, [[seg.b, r, 0], [seg.a, u, 0], [seg.top_b, r, v]])
+      pin_bent_face!(seg, mat, u, r, v)
+    end
+
+    def pin_bent_face!(seg, mat, u, r, v)
+      face = seg.face
+      pts = face.outer_loop.vertices.map(&:position)
+      return if pts.size < 3
+      span = seg.a.distance(seg.b).to_f
+      span = 1.0e-6 if span < 1.0e-9
+      z0 = pts.map { |p| p.z.to_f }.min
+      z1 = pts.map { |p| p.z.to_f }.max
+      height = z1 - z0
+      height = 1.0e-6 if height < 1.0e-9
+      samples = pts.map do |point|
+        along = point.distance(seg.a).to_f / span
+        along = 0.0 if along < 0.0
+        along = 1.0 if along > 1.0
+        { point: point, u: u + (r - u) * along, v: (point.z.to_f - z0) / height }
+      end
+      pins = samples.first(3).flat_map { |sample| [sample[:point], Geom::Point3d.new(sample[:u], sample[:v], 0)] }
+      face.material = mat if seg.front
+      face.back_material = mat unless seg.front
+      face.position_material(mat, pins, seg.front)
+    rescue StandardError
+      nil
+    end
+
+    def hide_ripple_seams!(hint)
+      return unless hint && hint.valid?
+      ents = hint.respond_to?(:definition) && hint.definition ? hint.definition.entities : hint.entities
+      return unless ents
+      ents.grep(Sketchup::Edge).each do |edge|
+        next unless edge && edge.valid?
+        edge.soft = true
+        edge.hidden = true
+        edge.smooth = false
+      end
+    rescue StandardError
+      nil
     end
   end
 

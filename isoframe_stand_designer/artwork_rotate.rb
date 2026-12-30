@@ -14,6 +14,111 @@ module ISOframe
       KEY_UV_FRONT = 'artwork_rotate_uv_front'
       KEY_UV_BACK = 'artwork_rotate_uv_back'
 
+      KEY_REFLECT = 'artwork_reflected'
+
+      def reflect_selected!
+        return false unless License.require_active!
+        model = Sketchup.active_model
+        targets = highlighted_graphics(model)
+        if targets.empty?
+          UI.messagebox('Highlight a graphic, then Reflect artwork.')
+          return false
+        end
+        model.start_operation('Reflect artwork', true)
+        begin
+          turned = 0
+          seen = {}
+          targets.each do |inst|
+            hosts = expand_joined(inst).select { |host| host && host.valid? && !seen[host.entityID] }
+            hosts.each { |host| seen[host.entityID] = true }
+            turned += reflect_run!(hosts)
+          end
+          model.commit_operation
+          if turned <= 0
+            UI.messagebox('That graphic has no artwork to reflect.')
+            return false
+          end
+          Sketchup.status_text = "Reflect artwork: mirrored #{turned} #{turned == 1 ? 'graphic' : 'graphics'}."
+          true
+        rescue StandardError => e
+          model.abort_operation
+          UI.messagebox("Reflect artwork failed:\n#{e.message}")
+          false
+        end
+      end
+
+      def reflect_run!(hosts, remember = true)
+        hosts = Array(hosts).select { |host| host && host.valid? }
+        return 0 if hosts.empty?
+        hosts.each { |host| Artwork.unique_artwork_tree!(host) }
+        rows = run_rows(hosts)
+        return 0 if rows.empty?
+        painted = current_paint(rows)
+        return 0 if painted.empty?
+        bounds = bounds_from_paint(painted)
+        return 0 unless bounds
+        turned = 0
+        painted.each { |row| turned += 1 if reflect_painted!(row, bounds) }
+        return 0 if turned <= 0
+        if remember
+          hosts.each do |host|
+            flag = Attributes.get(host, KEY_REFLECT, '0').to_s == '1' ? '0' : '1'
+            Attributes.set(host, KEY_REFLECT, flag)
+          end
+        end
+        save_host_paint!(hosts, painted)
+        hosts.size
+      end
+
+      def reflect_painted!(row, bounds)
+        reflected = false
+        if row[:front] && row[:front_samples]
+          reflected = reflect_samples!(row[:face], true, row[:front_samples], bounds) || reflected
+        end
+        if row[:back] && row[:back_samples]
+          reflected = reflect_samples!(row[:face], false, row[:back_samples], bounds) || reflected
+        end
+        reflected
+      end
+
+      # Mirror the picture in the vertical plane. Left and right swap.
+      def reflect_samples!(face, front, samples, bounds = nil)
+        return false unless face.respond_to?(:position_material)
+        mat = side_material(face, front)
+        return false unless textured?(mat)
+        return false if samples.nil? || samples.size < 3
+        face.material = mat if front && face.material != mat
+        face.back_material = mat if !front && face.back_material != mat
+        us = samples.map { |sample| sample[:u] }
+        umin, umax = bounds ? [bounds[0], bounds[1]] : [us.min, us.max]
+        return false if (umax - umin).abs < 1.0e-9
+        samples.each { |sample| sample[:u] = umin + umax - sample[:u].to_f }
+        corners = pin_corners(samples)
+        return false unless corners
+        pins = corners.flat_map do |sample|
+          [sample[:point], Geom::Point3d.new(sample[:u], sample[:v], 0)]
+        end
+        soften = harden_edges(face)
+        begin
+          ok = face.position_material(mat, pins, front)
+        ensure
+          restore_edges(soften)
+        end
+        return false if ok == false
+        save_samples(face, front, samples)
+        true
+      rescue StandardError
+        false
+      end
+
+      def reapply_reflect!(inst)
+        return unless inst && inst.valid?
+        return unless Attributes.get(inst, KEY_REFLECT, '0').to_s == '1'
+        reflect_run!([inst], false)
+      rescue StandardError
+        nil
+      end
+
       def rotate_selected!
         return false unless License.require_active!
         model = Sketchup.active_model
@@ -952,6 +1057,7 @@ module ISOframe
       def reapply_after_rebuild!(inst)
         result = super
         ArtworkRotate.reapply_turns!(inst)
+        ArtworkRotate.reapply_reflect!(inst)
         result
       end
 

@@ -66,11 +66,11 @@ module ISOframe
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
         INSTANCE_DOUBLE = 'ISOframe Ripple Double'
-        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v270'
-        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v270'
-        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v270'
-        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v270'
-        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v270'
+        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v271'
+        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v271'
+        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v271'
+        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v271'
+        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v271'
         # Module GraphicHint in the exported drawing, SketchUp millimetres.
         # The FlexiLink sheet sits on this same plane.
         MODULE_GRAPHIC_Y0_MM = 186.462
@@ -2140,7 +2140,7 @@ module ISOframe
         end
 
         def link_definition_name(height_mm, angle)
-          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v270"
+          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v271"
         end
 
         def tag!(inst, kind, height_mm, width_mm)
@@ -3445,7 +3445,10 @@ module ISOframe
             end
           end
           # One picture across the flexed strip. Do not stamp the image on each face.
+          angle = Attributes.get(link, Constants::KEY_FLEX, 0).to_f
+          finish_flex_hint!(link.definition) if angle.abs > 0.01 && link.definition
           finish_run_graphic!(link)
+          ArtworkRotate.reapply_reflect!(link) if defined?(ArtworkRotate) && ArtworkRotate.respond_to?(:reapply_reflect!)
           painted
         rescue StandardError => e
           puts "[ISOframe][Ripple] artwork after flex failed: #{e.message}"
@@ -3955,6 +3958,11 @@ module ISOframe
             view.invalidate if view
           end
 
+          def draw(view)
+            return unless @ip && @ip.valid?
+            view.draw_points([@ip.position], 8, 2, 'red')
+          end
+
           def place_at(point)
             return unless License.require_active!
             return unless Floorspace.require_defined!
@@ -4071,6 +4079,11 @@ module ISOframe
             view.invalidate if view
           end
 
+          def draw(view)
+            return unless @ip && @ip.valid?
+            view.draw_points([@ip.position], 8, 2, 'red')
+          end
+
           def place_at(point)
             return unless License.require_active!
             return unless Floorspace.require_defined!
@@ -4140,6 +4153,11 @@ module ISOframe
 
           def onCancel(_reason, view)
             view.invalidate if view
+          end
+
+          def draw(view)
+            return unless @ip && @ip.valid?
+            view.draw_points([@ip.position], 8, 2, 'red')
           end
 
           def place_at(point)

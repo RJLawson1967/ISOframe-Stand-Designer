@@ -1521,7 +1521,7 @@ module ISOframe
 
             def draw(view)
               return unless @ip && @ip.valid?
-              view.draw_points([@ip.position], 8, 2, 'blue')
+              view.draw_points([@ip.position], 8, 2, 'red')
             end
 
             def getExtents

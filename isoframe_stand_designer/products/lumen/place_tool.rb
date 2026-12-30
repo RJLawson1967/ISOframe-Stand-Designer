@@ -55,16 +55,16 @@ module ISOframe
             if @anchor && @anchor.valid?
               view.drawing_color = 'green'
               tip = Lumen::Geometry.tip_world_for_end(@anchor, join_end_of(@anchor))
-              view.draw_points([tip], 10, 2, 'green')
+              view.draw_points([tip], 8, 2, 'red')
               view.line_stipple = '_'
               view.draw_line(tip, @ip.position)
             elsif @preview
               view.line_width = 2
               view.drawing_color = 'green'
               view.draw_polyline(@preview[:corners] + [@preview[:corners].first])
-              view.draw_points([@preview[:tip]], 10, 2, 'green')
+              view.draw_points([@preview[:tip]], 8, 2, 'red')
             else
-              view.draw_points([@ip.position], 8, 2, 'blue')
+              view.draw_points([@ip.position], 8, 2, 'red')
             end
           end
 
