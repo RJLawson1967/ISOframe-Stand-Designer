@@ -24,9 +24,9 @@ drawing = (BASE / "products/fabric/storage_drawing.rb").read_text()
 ripple = (BASE / "products/ripple.rb").read_text()
 skp = BASE / "models/Right-hand Storage Module.skp"
 
-check("EXTENSION_VERSION = '0.1.263'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0263" in dialog, "dialog key keeps v0201")
-check('version = "0.1.263"' in pack, "the zip is version 0.1.259")
+check("EXTENSION_VERSION = '0.1.264'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0264" in dialog, "dialog key keeps v0201")
+check('version = "0.1.264"' in pack, "the zip is version 0.1.259")
 check(hashlib.md5(skp.read_bytes()).hexdigest() == "b1ebce7a4620ae5b792df787997ed222",
       "the third right-hand storage drawing stays")
 
@@ -41,7 +41,8 @@ check("remove_stray_return_beams!" in drawing and "strip_middle_beam!" in drawin
       "a stray 37 mm beam in the 400 mm return is removed")
 check("rebuild_braces!" in drawing and "StorageBrace_" in drawing,
       "the 12.5 mm bracing beams stay")
-check("KIND_LEFT" not in drawing, "the left-hand storage module is not started here")
+check("mirror_left_hand!" in drawing and "KIND_LEFT" in drawing,
+      "the left-hand storage room is the reflected right-hand drawing")
 check("SKP_NAME = 'RIPPLE-SINGLE-SIDED-MODULE.skp'" in ripple, "the Ripple drawings stay")
 
 if fails:

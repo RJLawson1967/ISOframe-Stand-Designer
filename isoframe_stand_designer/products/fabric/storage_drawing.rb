@@ -34,20 +34,29 @@ module ISOframe
             false
           end
 
-          def start!
+          def start!(hand = :right)
             return false unless License.require_active!
-            choice = prompt_place!
+            choice = prompt_place!(hand)
             return false unless choice
             Sketchup.active_model.select_tool(PlaceTool.new(choice))
             true
           end
 
-          def prompt_place!
+          def left_hand?(choice)
+            choice && choice[:hand].to_s == 'left'
+          end
+
+          def room_title(choice)
+            left_hand?(choice) ? 'Left-hand storage room' : 'Right-hand storage room'
+          end
+
+          def prompt_place!(hand = :right)
+            title = hand.to_s == 'left' ? 'Left-hand storage room' : 'Right-hand storage room'
             hinge_in = UI.inputbox(
               ['Hinge'],
               ['Hinge left'],
               ['Hinge left|Hinge right'],
-              'Right-hand storage room — hinge'
+              "#{title} — hinge"
             )
             return nil unless hinge_in
             hinge = hinge_in[0].to_s.downcase.include?('right') ? 'right' : 'left'
@@ -56,14 +65,15 @@ module ISOframe
               ['Door window'],
               ['No window'],
               ['No window|Window'],
-              'Right-hand storage room — door window'
+              "#{title} — door window"
             )
             return nil unless window_in
             window = window_in[0].to_s.strip.casecmp('Window').zero?
 
-            size = prompt_size!('midi', FRONT_MM, DOOR_FACE_MM)
+            size = prompt_size!('midi', FRONT_MM, DOOR_FACE_MM, title)
             return nil unless size
             {
+              hand: hand.to_s == 'left' ? 'left' : 'right',
               hinge: hinge,
               window: window,
               height: size[0],
@@ -72,14 +82,14 @@ module ISOframe
             }
           end
 
-          def prompt_size!(height_key, front_mm, door_face_mm)
+          def prompt_size!(height_key, front_mm, door_face_mm, title = 'Right-hand storage room')
             labels = FrameSize::HEIGHT_CHOICES.map { |_, lab| lab }
             cur = FrameSize.label_for_height(height_key)
             input = UI.inputbox(
               ['Height', 'Front width (mm)', 'Door face (mm)'],
               [cur, front_mm.to_i, door_face_mm.to_i],
               [labels.join('|'), '', ''],
-              'Right-hand storage room'
+              title
             )
             return nil unless input
             hkey = FrameSize.height_key_from_label(input[0])
@@ -140,10 +150,10 @@ module ISOframe
             # The third drawing is already oriented. Place it as exported.
             tr = Geom::Transformation.translation(origin)
             seq = Place.next_seq(model)
-            defn = model.definitions.add("Right-hand storage room #{seq}")
+            defn = model.definitions.add("#{room_title(choice)} #{seq}")
             fill!(defn, model, choice)
             room = model.active_entities.add_instance(defn, tr)
-            room.name = 'Right-hand storage room'
+            room.name = room_title(choice)
             write_room_attrs!(room, choice, seq)
             Constraints.mark_floor_slide!(room)
             Constraints.snap_floor_sitting_to_floor!(room)
@@ -161,7 +171,7 @@ module ISOframe
             choice[:front] = front_mm.to_f
             choice[:door_face] = door_face_mm.to_f
             model = room.model
-            model.start_operation('Right-hand storage room size', true)
+            model.start_operation("#{room_title(choice)} size", true)
             begin
               room.make_unique if room.respond_to?(:make_unique)
               fill_room!(room, model, choice)
@@ -169,7 +179,7 @@ module ISOframe
               true
             rescue StandardError => e
               model.abort_operation
-              UI.messagebox("Right-hand storage room size failed:\n#{e.message}")
+              UI.messagebox("#{room_title(choice)} size failed:\n#{e.message}")
               false
             end
           end
@@ -177,14 +187,14 @@ module ISOframe
           def prompt_selected!(room)
             return false unless drawing?(room)
             choice = current_choice(room)
-            size = prompt_size!(choice[:height], choice[:front], choice[:door_face])
+            size = prompt_size!(choice[:height], choice[:front], choice[:door_face], room_title(choice))
             return false unless size
             window_now = choice[:window] ? 'Window' : 'No window'
             window_in = UI.inputbox(
               ['Door window'],
               [window_now],
               ['No window|Window'],
-              'Right-hand storage room'
+              room_title(choice)
             )
             return false unless window_in
             choice[:height] = size[0]
@@ -192,7 +202,7 @@ module ISOframe
             choice[:door_face] = size[2]
             choice[:window] = window_in[0].to_s.strip.casecmp('Window').zero?
             model = room.model
-            model.start_operation('Right-hand storage room size', true)
+            model.start_operation("#{room_title(choice)} size", true)
             begin
               room.make_unique if room.respond_to?(:make_unique)
               fill_room!(room, model, choice)
@@ -202,7 +212,7 @@ module ISOframe
               true
             rescue StandardError => e
               model.abort_operation
-              UI.messagebox("Right-hand storage room size failed:\n#{e.message}")
+              UI.messagebox("#{room_title(choice)} size failed:\n#{e.message}")
               false
             end
           end
@@ -256,14 +266,15 @@ module ISOframe
               window: Attributes.get(room, UniversalDoor::KEY_PORTHOLE, '0').to_s == '1',
               height: Attributes.get(room, ::ISOframe::StandDesigner::Constants::KEY_HEIGHT, 'midi').to_s,
               front: Attributes.get(room, ::ISOframe::StandDesigner::Constants::KEY_FABRIC_WIDTH_MM, FRONT_MM).to_f,
-              door_face: Attributes.get(room, LeftReturn::KEY_RETURN_RIGHT_MM, DOOR_FACE_MM).to_f
+              door_face: Attributes.get(room, LeftReturn::KEY_RETURN_RIGHT_MM, DOOR_FACE_MM).to_f,
+              hand: Attributes.get(room, StorageRoom::KEY_ROOM, LeftReturn::KIND_RIGHT).to_s == LeftReturn::KIND_LEFT ? 'left' : 'right'
             }
           end
 
           def write_room_attrs!(room, choice, seq)
             Attributes.set_many(room, {
               StorageRoom::KEY_HOST => '1',
-              StorageRoom::KEY_ROOM => LeftReturn::KIND_RIGHT,
+              StorageRoom::KEY_ROOM => left_hand?(choice) ? LeftReturn::KIND_LEFT : LeftReturn::KIND_RIGHT,
               KEY_DRAWING => '1',
               ::ISOframe::StandDesigner::Constants::KEY_HEIGHT => choice[:height].to_s,
               ::ISOframe::StandDesigner::Constants::KEY_FABRIC_WIDTH_MM => choice[:front].to_f,
@@ -275,7 +286,11 @@ module ISOframe
             ret = nested_named(room, 'ISOframe Right-hand Return')
             door = nested_named(room, UniversalDoor::INSTANCE_NAME)
             if ret && ret.valid?
-              LeftReturn.write_attrs!(ret, LeftReturn::KIND_RIGHT, choice[:height], choice[:front], LeftReturn::RETURN_START_MM, choice[:door_face])
+              if left_hand?(choice)
+                LeftReturn.write_attrs!(ret, LeftReturn::KIND_LEFT, choice[:height], choice[:front], choice[:door_face], choice[:door_face])
+              else
+                LeftReturn.write_attrs!(ret, LeftReturn::KIND_RIGHT, choice[:height], choice[:front], LeftReturn::RETURN_START_MM, choice[:door_face])
+              end
               Attributes.set(ret, StorageRoom::KEY_PARENT_PID, StorageRoom.pid_of(room))
               Attributes.set(room, StorageRoom::KEY_RETURN_PID, StorageRoom.pid_of(ret))
             end
@@ -283,7 +298,7 @@ module ISOframe
               Attributes.set(door, UniversalDoor::KEY_DOOR, '1')
               Attributes.set(door, UniversalDoor::KEY_HINGE, choice[:hinge].to_s)
               Attributes.set(door, UniversalDoor::KEY_PORTHOLE, choice[:window] ? '1' : '0')
-              Attributes.set(door, StorageRoom::KEY_ROOM, LeftReturn::KIND_RIGHT)
+              Attributes.set(door, StorageRoom::KEY_ROOM, left_hand?(choice) ? LeftReturn::KIND_LEFT : LeftReturn::KIND_RIGHT)
               Attributes.set(door, StorageRoom::KEY_PARENT_PID, StorageRoom.pid_of(room))
               Attributes.set(door, ::ISOframe::StandDesigner::Constants::KEY_HEIGHT, choice[:height].to_s)
               Attributes.set(room, StorageRoom::KEY_DOOR_PID, StorageRoom.pid_of(door))
@@ -318,6 +333,8 @@ module ISOframe
             copy_attrs!(door_src, door)
             ret.make_unique if ret.respond_to?(:make_unique)
             door.make_unique if door.respond_to?(:make_unique)
+            uniquify_tree!(ret)
+            uniquify_tree!(door)
             erase_hinges!(door)
             copy_outline!(defn, src)
             apply_front!(ret, choice[:front])
@@ -333,10 +350,57 @@ module ISOframe
             drop_extra_super_maxi_braces!(ret, door, choice[:height])
             apply_hinge!(door, choice[:hinge])
             fit_door_face_fabric!(ret, choice[:door_face], choice[:height])
+            keep_side_top_beam!(ret, choice[:height])
             cut_window!(ret, door) if choice[:window]
+            # Left-hand room is the finished right-hand module reflected
+            # across the green plane, so the door moves to the other side.
+            mirror_left_hand!(defn) if left_hand?(choice)
             draw_outline!(defn)
             show_outline!(defn)
             defn
+          end
+
+          def uniquify_tree!(inst)
+            return unless inst && inst.valid?
+            inst.make_unique if inst.respond_to?(:make_unique)
+            return unless inst.definition
+            inst.definition.entities.each do |ent|
+              next unless ent && ent.valid?
+              next unless ent.is_a?(Sketchup::ComponentInstance) || ent.is_a?(Sketchup::Group)
+              uniquify_tree!(ent) if ent.is_a?(Sketchup::ComponentInstance)
+            end
+          rescue StandardError
+            nil
+          end
+
+          # Green axis is Y. Reflecting across that plane swaps the door side
+          # and leaves the front wall where it was drawn.
+          def mirror_left_hand!(defn)
+            return unless defn
+            mirror = Geom::Transformation.scaling(ORIGIN, 1, -1, 1)
+            ents = defn.entities.to_a.select { |ent| ent && ent.valid? }
+            defn.entities.transform_entities(mirror, ents) unless ents.empty?
+            reverse_faces!(defn.entities)
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] left-hand storage mirror failed: #{e.message}"
+            nil
+          end
+
+          def reverse_faces!(entities, depth = 0)
+            return unless entities && depth <= 8
+            entities.grep(Sketchup::Face).each do |face|
+              face.reverse! if face && face.valid?
+            end
+            entities.each do |ent|
+              next unless ent && ent.valid?
+              if ent.is_a?(Sketchup::Group)
+                reverse_faces!(ent.entities, depth + 1)
+              elsif ent.is_a?(Sketchup::ComponentInstance) && ent.definition
+                reverse_faces!(ent.definition.entities, depth + 1)
+              end
+            end
+          rescue StandardError
+            nil
           end
 
           def copy_attrs!(src, dest)
@@ -350,6 +414,12 @@ module ISOframe
 
           def load_module!(model)
             @loaded_module = nil unless @loaded_module && @loaded_module.valid?
+            # A height change must start from the authored Midi drawing.
+            # A definition already stretched to Super Maxi makes Maxi drop
+            # the door-face graphic and the top beam beside the door.
+            if @loaded_module && !authored_drawing?(@loaded_module)
+              @loaded_module = nil
+            end
             return @loaded_module if @loaded_module
             root = nil
             begin
@@ -359,6 +429,9 @@ module ISOframe
               root = nil
             end
             raise "Could not load #{SKP_NAME}" unless root && root.valid?
+            if root && !authored_drawing?(resolved_module(root, model))
+              root = reload_authored_drawing!(model) || root
+            end
             # The loaded drawing can be the module itself, or a wrapper whose
             # inner definition was renamed on a later load.
             if module_definition?(root) && find_instance(root.entities, 'ISOframe Right-hand Return')
@@ -370,7 +443,45 @@ module ISOframe
             @loaded_module = found.definition if found && found.definition
             @loaded_module ||= find_loaded_module_definition(model)
             raise "No #{MODULE_NAME} in #{SKP_NAME}" unless @loaded_module && @loaded_module.valid?
+            @loaded_module = nil unless authored_drawing?(@loaded_module)
+            raise "No #{MODULE_NAME} in #{SKP_NAME}" unless @loaded_module && @loaded_module.valid?
             @loaded_module
+          end
+
+          def resolved_module(root, model)
+            return root if module_definition?(root) && find_instance(root.entities, 'ISOframe Right-hand Return')
+            found = find_module_instance(root)
+            found ||= find_loaded_module(model)
+            return found.definition if found && found.definition
+            find_loaded_module_definition(model)
+          rescue StandardError
+            root
+          end
+
+          def authored_drawing?(defn)
+            return false unless defn && defn.valid?
+            ret = find_named_child(defn.entities, 'ISOframe Right-hand Return')
+            return false unless ret
+            rail = named_child(ret, 'FabricRailTop') || named_child(ret, 'FabricRailTop_R')
+            return true unless rail && rail.respond_to?(:bounds)
+            rail.bounds.max.z.to_mm < (AUTHORED_TOP_MM + 20.0)
+          rescue StandardError
+            false
+          end
+
+          def reload_authored_drawing!(model)
+            require 'fileutils'
+            require 'tmpdir'
+            path = MeshImport.model_path!(SKP_NAME)
+            dir = File.join(Dir.tmpdir, 'isoframe-skp', 'storage-authored')
+            FileUtils.mkdir_p(dir)
+            dest = File.join(dir, "Right-hand-Storage-#{Time.now.to_i}-#{rand(100000)}.skp")
+            FileUtils.cp(path, dest)
+            root = model.definitions.load(dest)
+            resolved_module(root, model)
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] authored storage reload failed: #{e.message}"
+            nil
           end
 
           def module_definition?(defn)
@@ -764,13 +875,18 @@ module ISOframe
             return unless group && group.valid? && group.respond_to?(:entities)
             # Only a beam that sits wholly between the bottom beam and the top
             # beam. A partial erase of either 37 mm beam leaves a broken rail.
+            # The beam beside the door stays even when the height drops and
+            # that beam has not yet moved up to the new top.
             floor = C::POST_MM + 2.0
-            ceiling = top_mm.to_f - C::POST_MM - 2.0
+            rail_top = group.bounds.max.z.to_mm
+            ceiling = [top_mm.to_f, rail_top].max - C::POST_MM - 2.0
+            keep_above = rail_top - C::POST_MM - 2.0
             doomed = []
             group.entities.grep(Sketchup::Edge).each do |edge|
               next unless edge && edge.valid?
               zs = edge.vertices.map { |vertex| vertex.position.z.to_mm }
               next if zs.empty?
+              next if zs.max >= keep_above
               next unless zs.all? { |z| z > floor && z < ceiling }
               doomed << edge
             end
@@ -865,6 +981,7 @@ module ISOframe
             bb = group.bounds
             width = (bb.max.y - bb.min.y).to_mm
             height = (bb.max.z - bb.min.z).to_mm
+            # A height drop must not leave the door face without its graphic.
             return if width < 1.0 || height < 1.0
             y_factor = door_face_mm.to_f / width
             z_top = graphic_top_mm(height_key)
@@ -926,35 +1043,58 @@ module ISOframe
 
           # Keep the return top and bottom beams 37 mm, matching the rest of
           # the fabric system. Only the top beam moves with the fabric height.
+          # The beam beside the door is the highest beam in the rail, even
+          # when a previous height left it away from the authored Midi top.
           def fit_return_beams!(group, new_top_mm)
             return unless group && group.valid? && group.respond_to?(:entities)
             top_target = new_top_mm.to_f
             under_target = top_target - C::POST_MM
-            top_verts = []
-            under_verts = []
+            verts = []
             group.entities.grep(Sketchup::Edge).each do |edge|
               next unless edge && edge.valid?
               edge.vertices.each do |vertex|
                 next unless vertex && vertex.valid?
-                z_mm = vertex.position.z.to_mm
-                if (z_mm - AUTHORED_TOP_MM).abs < 1.0
-                  top_verts << vertex unless top_verts.include?(vertex)
-                elsif z_mm > 2000.0
-                  under_verts << vertex unless under_verts.include?(vertex)
-                end
+                verts << vertex unless verts.include?(vertex)
               end
             end
+            return if verts.empty?
+            current_top = verts.map { |vertex| vertex.position.z.to_mm }.max
+            top_verts = verts.select { |vertex| vertex.position.z.to_mm >= (current_top - 1.5) }
+            under_verts = verts.select do |vertex|
+              z_mm = vertex.position.z.to_mm
+              z_mm < (current_top - 1.5) && z_mm >= (current_top - C::POST_MM - 2.0)
+            end
             unless top_verts.empty?
-              delta = (top_target - AUTHORED_TOP_MM).mm
-              group.entities.transform_entities(Geom::Transformation.translation(Geom::Vector3d.new(0, 0, delta)), top_verts)
+              delta = (top_target - current_top).mm
+              group.entities.transform_entities(Geom::Transformation.translation(Geom::Vector3d.new(0, 0, delta)), top_verts) unless delta.abs < 0.05.mm
             end
             unless under_verts.empty?
-              sample = under_verts.first.position.z.to_mm
+              sample = under_verts.map { |vertex| vertex.position.z.to_mm }.max
               delta = (under_target - sample).mm
-              group.entities.transform_entities(Geom::Transformation.translation(Geom::Vector3d.new(0, 0, delta)), under_verts)
+              group.entities.transform_entities(Geom::Transformation.translation(Geom::Vector3d.new(0, 0, delta)), under_verts) unless delta.abs < 0.05.mm
             end
           rescue StandardError => e
             puts "[ISOframe][Fabric] storage return beams failed: #{e.message}"
+            nil
+          end
+
+          # After the height is set, the top beam on the door side of the
+          # return stays at that height and stays 37 mm thick.
+          def keep_side_top_beam!(ret, height_key)
+            return unless ret && ret.definition
+            top = graphic_top_mm(height_key)
+            rail = named_child(ret, 'FabricRailTop_R')
+            fit_return_beams!(rail, top) if rail
+            # Extension rails keep only the bottom beam. Their top is a
+            # separate 37 mm beam, so do not treat that bottom rail as the
+            # door-side top beam.
+            ret.definition.entities.grep(Sketchup::Group).each do |group|
+              next unless group && group.valid? && group.name.to_s.start_with?('StorageReturnTop_')
+              seat_top_beam!(group, top)
+            end
+            fit_return_beams!(rail, top) if rail && (rail.bounds.max.z.to_mm - top).abs > 2.0
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] storage side top beam failed: #{e.message}"
             nil
           end
 
@@ -1024,6 +1164,11 @@ module ISOframe
             doomed = []
             ents.each do |ent|
               next unless ent && ent.valid?
+              name = ent.respond_to?(:name) ? ent.name.to_s : ''
+              # Graphics, outlines, posts, and rails are not braces. Walking
+              # into a graphic group treated its long edges as braces and
+              # erased the Super Maxi sheet.
+              next if graphic_or_frame?(name)
               if ent.respond_to?(:definition) && ent.definition
                 drop_unlisted_braces!(ent.definition.entities, keep)
               elsif ent.is_a?(Sketchup::Group)
@@ -1037,10 +1182,22 @@ module ISOframe
             doomed.each { |ent| ent.erase! if ent.valid? }
           end
 
+          def graphic_or_frame?(name)
+            text = name.to_s
+            text.start_with?('FabricGraphic') || text.start_with?('FabricPost') ||
+              text.start_with?('FabricRail') || text.start_with?('StorageReturn') ||
+              text.start_with?('StorageDoor') || text == GROUP_OUTLINE
+          end
+
           def brace_piece?(ent)
             return false unless ent && ent.respond_to?(:bounds)
+            return false if ent.is_a?(Sketchup::Face) || ent.is_a?(Sketchup::Edge)
+            return false unless ent.is_a?(Sketchup::Group) || ent.is_a?(Sketchup::ComponentInstance)
             name = ent.respond_to?(:name) ? ent.name.to_s : ''
-            return true if name.start_with?('FabricBrace') || name.start_with?('StorageBrace_')
+            defn_name = ent.respond_to?(:definition) && ent.definition ? ent.definition.name.to_s : ''
+            label = name.empty? ? defn_name : name
+            return false if graphic_or_frame?(label)
+            return true if label.start_with?('FabricBrace') || label.start_with?('StorageBrace_')
             bb = ent.bounds
             spans = [
               (bb.max.x - bb.min.x).to_mm,
@@ -1217,24 +1374,26 @@ module ISOframe
 
             def update_status
               side = @choice[:hinge].to_s == 'right' ? 'hinge right' : 'hinge left'
+              title = StorageDrawing.room_title(@choice)
               Sketchup.status_text =
-                "Right-hand storage room: click floorspace to place, #{side}. Esc cancels."
+                "#{title}: click floorspace to place, #{side}. Esc cancels."
             end
 
             def place_at(point)
               return unless License.require_active!
               return unless Floorspace.require_defined!
               model = Sketchup.active_model
-              model.start_operation('Right-hand storage room', true)
+              title = StorageDrawing.room_title(@choice)
+              model.start_operation(title, true)
               begin
                 inst = StorageDrawing.place!(model, point, @choice)
                 model.selection.clear
                 model.selection.add(inst) if inst && inst.valid?
-                Sketchup.status_text = 'Right-hand storage room placed.'
+                Sketchup.status_text = "#{title} placed."
                 model.commit_operation
               rescue StandardError => e
                 model.abort_operation
-                UI.messagebox("Right-hand storage room failed:\n#{e.message}")
+                UI.messagebox("#{title} failed:\n#{e.message}")
               end
             end
           end

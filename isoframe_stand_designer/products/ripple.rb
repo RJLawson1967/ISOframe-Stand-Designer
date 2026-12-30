@@ -43,6 +43,8 @@ module ISOframe
         # The FlexiLink drawing is authored on the module graphic: bottom
         # 31.3 mm, top 2231.3 mm. The saved scene drops that panel 21.3 mm.
         LINK_GRAPHIC_BOT_MM = 31.3
+        # Richard measured the placed FlexiLink 0.0197 m below the module graphic.
+        LINK_LIFT_MM = 19.7
         LINK_DRAWING_MM = 2200.0
         AUTHORED_MM = 2200.0
         WIDTH_MM = 800.0
@@ -64,11 +66,11 @@ module ISOframe
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
         INSTANCE_DOUBLE = 'ISOframe Ripple Double'
-        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v263'
-        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v263'
-        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v263'
-        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v263'
-        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v263'
+        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v264'
+        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v264'
+        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v264'
+        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v264'
+        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v264'
         # Module GraphicHint in the exported drawing, SketchUp millimetres.
         # The FlexiLink sheet sits on this same plane.
         MODULE_GRAPHIC_Y0_MM = 186.462
@@ -787,7 +789,11 @@ module ISOframe
             front_biased: true,
             front_clearance_mm: Geometry::GRAPHIC_FRONT_CLEARANCE_MM
           )
-          seat_link_graphic!(defn, height_mm)
+          # The Wave bend stays. The sheet is seated along each station's own
+          # normal so the right-hand end meets the right module, the same way
+          # the left-hand end meets the left module.
+          seat_link_graphic!(defn, height_mm, angle)
+          paint_flex_from_drawing!(defn)
           finish_link_hint!(defn)
           defn
         rescue StandardError => e
@@ -808,6 +814,7 @@ module ISOframe
           raise 'Could not copy the FlexiLink drawing graphic.' unless copy
           copy.name = Geometry::GROUP_GRAPHIC
           scale_link_graphic_height!(copy, height_mm) unless seat
+          lift_link_graphic!(copy, height_mm)
           copy
         end
 
@@ -1094,18 +1101,119 @@ module ISOframe
 
         # Move the Wave slab onto the module graphic: back onto that plane,
         # up onto the module graphic bottom. The ends already meet the modules.
-        def seat_link_graphic!(defn, height_mm)
+        def seat_link_graphic!(defn, height_mm, angle = 0.0)
           return unless defn
           group = defn.entities.grep(Sketchup::Group).find { |g| g.valid? && g.name.to_s == Geometry::GROUP_GRAPHIC }
           return unless group
           bb = group.bounds
           return if bb.empty?
           z0, = module_graphic_z_mm(height_mm)
-          dy = MODULE_GRAPHIC_Y0_MM.mm - bb.min.y
-          dz = z0.mm - bb.min.z
-          group.transform!(Geom::Transformation.translation(Geom::Vector3d.new(0, dy, dz)))
+          if angle.to_f.abs > 0.01
+            seat_along_normals!(group, angle)
+          else
+            dy = MODULE_GRAPHIC_Y0_MM.mm - bb.min.y
+            group.transform!(Geom::Transformation.translation(Geom::Vector3d.new(0, dy, 0)))
+          end
+          dz = z0.mm - group.bounds.min.z
+          group.transform!(Geom::Transformation.translation(Geom::Vector3d.new(0, 0, dz)))
+          lift_link_graphic!(group, height_mm)
         rescue StandardError => e
           puts "[ISOframe][Ripple] FlexiLink graphic seat failed: #{e.message}"
+          nil
+        end
+
+        # A straight sheet can slide in local Y. A bent sheet cannot: that
+        # slide keeps the left end and pushes the right end behind the module.
+        # Each station takes the same step along its own left normal.
+        def seat_along_normals!(group, angle)
+          path = link_graphic_path(angle)
+          return if path.nil? || path.size < 2
+          back = path.first.y + Geometry::GRAPHIC_FRONT_CLEARANCE_MM.mm
+          shift = MODULE_GRAPHIC_Y0_MM.mm - back
+          return if shift.abs < 0.05.mm
+          verts = []
+          group.entities.grep(Sketchup::Edge).each do |edge|
+            next unless edge && edge.valid?
+            edge.vertices.each { |vertex| verts << vertex unless verts.include?(vertex) }
+          end
+          verts.each do |vertex|
+            next unless vertex && vertex.valid?
+            pt = vertex.position
+            normal = normal_on_path(path, pt)
+            vertex.position = Geom::Point3d.new(
+              pt.x + normal.x * shift,
+              pt.y + normal.y * shift,
+              pt.z
+            )
+          end
+        end
+
+        def normal_on_path(path, point)
+          best = nil
+          best_d = 1.0e12
+          path.each_cons(2) do |a, b|
+            abx = b.x - a.x
+            aby = b.y - a.y
+            len2 = (abx * abx) + (aby * aby)
+            next if len2 < 1.0e-12
+            t = (((point.x - a.x) * abx) + ((point.y - a.y) * aby)) / len2
+            t = 0.0 if t < 0.0
+            t = 1.0 if t > 1.0
+            qx = a.x + (abx * t)
+            qy = a.y + (aby * t)
+            dist = Math.hypot(point.x - qx, point.y - qy)
+            next if dist >= best_d
+            best_d = dist
+            span = Math.sqrt(len2)
+            best = Geom::Vector3d.new(-aby / span, abx / span, 0)
+          end
+          best || Geom::Vector3d.new(0, 1, 0)
+        end
+
+        # Richard measured the placed FlexiLink 0.0197 m too low.
+        # Lift the sheet by that amount.
+        def lift_link_graphic!(inst, height_mm = nil)
+          return unless inst && inst.valid?
+          inst.transform!(Geom::Transformation.translation(Geom::Vector3d.new(0, 0, LINK_LIFT_MM.mm)))
+        end
+
+        # The flexed sheet keeps the FlexiLink drawing graphic. The Wave slab
+        # is only the bend. Its faces take the drawing material.
+        def paint_flex_from_drawing!(defn)
+          return unless defn
+          hit = flexilink_graphic_hint(defn.model)
+          return unless hit && hit[:definition]
+          sample = drawing_graphic_material(hit[:definition])
+          sample ||= drawing_graphic_material(panel_definition(defn.model))
+          return unless sample
+          group = defn.entities.grep(Sketchup::Group).find { |item| item.valid? && item.name.to_s == Geometry::GROUP_GRAPHIC }
+          return unless group
+          group.material = nil if group.respond_to?(:material=)
+          group.entities.grep(Sketchup::Face).each do |face|
+            next unless face && face.valid?
+            face.material = sample
+            face.back_material = sample
+          end
+        rescue StandardError => e
+          puts "[ISOframe][Ripple] FlexiLink graphic paint failed: #{e.message}"
+          nil
+        end
+
+        def drawing_graphic_material(defn, depth = 0)
+          return nil unless defn && defn.respond_to?(:entities) && depth <= 6
+          defn.entities.grep(Sketchup::Face).each do |face|
+            next unless face && face.valid?
+            return face.material if face.material
+            return face.back_material if face.back_material
+          end
+          defn.entities.each do |ent|
+            next unless ent && ent.valid?
+            next unless ent.is_a?(Sketchup::ComponentInstance) || ent.is_a?(Sketchup::Group)
+            found = drawing_graphic_material(ent.definition, depth + 1)
+            return found if found
+          end
+          nil
+        rescue StandardError
           nil
         end
 
@@ -1807,7 +1915,7 @@ module ISOframe
         end
 
         def link_definition_name(height_mm, angle)
-          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v263"
+          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v264"
         end
 
         def tag!(inst, kind, height_mm, width_mm)

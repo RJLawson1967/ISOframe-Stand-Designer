@@ -23,19 +23,29 @@ module ISOframe
             g - C::GRAPHIC_TOP_ABOVE_POST_MM
           end
 
-          # Width = 900 + k×250. Never snap the 900 starter via (w/250).round
-          # (that turns 900 into 1000 because 900/250 = 3.6 → 4).
+          # Width = 900 mm starter, then the nearest extension made from
+          # 250, 500, 750, and 1000 mm pieces. Never snap the 900 starter
+          # via (w/250).round (that turns 900 into 1000 because 900/250 = 3.6 → 4).
           def snap_width_mm(raw_mm)
             w = raw_mm.to_f
             base = C::STARTER_WIDTH_MM
-            step = C::WIDTH_STEP_MM
             w = base if w < base
-            rem = w - base
-            steps = (rem / step).round
-            steps = 0 if steps < 0
-            snapped = base + (steps * step)
+            extra = nearest_extension_mm(w - base)
+            snapped = base + extra
             snapped = 50_000.0 if snapped > 50_000.0
             snapped.to_f
+          end
+
+          # Nearest total that can be built from 250, 500, 750, and 1000 mm.
+          # Those pieces are all multiples of 250, so the nearest pack is the
+          # nearest 250 mm step.
+          def nearest_extension_mm(extra_mm)
+            extra = extra_mm.to_f
+            return 0.0 if extra <= 0.0
+            step = C::WIDTH_STEP_MM
+            steps = (extra / step).round
+            steps = 0 if steps < 0
+            (steps * step).to_f
           end
 
           def snap_height_key(raw_mm)
