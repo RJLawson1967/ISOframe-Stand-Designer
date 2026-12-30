@@ -74,7 +74,7 @@ module ISOframe
             def draw(view)
               return unless @anchor && @anchor.valid?
               pt = GEO.world_continue_end(@anchor, @attach_side)
-              view.draw_points([pt], 10, 2, 'green')
+              view.draw_points([pt], 8, 2, 'red')
             end
 
             def getExtents

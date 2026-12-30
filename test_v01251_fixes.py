@@ -22,9 +22,9 @@ sheet = (BASE / "products/sheet_artwork.rb").read_text()
 storage = (BASE / "products/fabric/storage_room.rb").read_text()
 ripple = (BASE / "products/ripple.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.270'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0270" in dialog, "dialog key keeps v0201")
-check('version = "0.1.270"' in pack, "the zip is version 0.1.251")
+check("EXTENSION_VERSION = '0.1.271'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0271" in dialog, "dialog key keeps v0201")
+check('version = "0.1.271"' in pack, "the zip is version 0.1.251")
 
 check("rh_wall_axes_for_graphic(outward, graphic)" in storage and "door continues straight" in storage,
       "storage rooms stay created the v0.1.245 way")

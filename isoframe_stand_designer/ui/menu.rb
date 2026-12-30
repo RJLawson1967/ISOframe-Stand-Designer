@@ -53,6 +53,7 @@ module ISOframe
         wave.add_item('Add Artwork…') { Products::Wave.run_artwork! }
         wave.add_item('Clear Artwork') { Products::Wave.run_clear_artwork! }
         wave.add_item('Rotate artwork') { ArtworkRotate.rotate_selected! }
+        wave.add_item('Reflect artwork') { ArtworkRotate.reflect_selected! }
         wave.add_item('Add Light Left') { Products::Wave.run_light_left! }
         wave.add_item('Add Light Right') { Products::Wave.run_light_right! }
         wave.add_separator
@@ -102,6 +103,7 @@ module ISOframe
         fabric.add_item('Rear artwork') { Products::Fabric.run_artwork_rear! }
         fabric.add_item('Clear Artwork') { Products::Fabric.run_clear_artwork! }
         fabric.add_item('Rotate artwork') { ArtworkRotate.rotate_selected! }
+        fabric.add_item('Reflect artwork') { ArtworkRotate.reflect_selected! }
         fabric.add_item('Rear Graphic') { Products::Fabric.run_rear_graphic! }
         fabric.add_separator
         install_fabric_counter_menu!(fabric)
@@ -117,6 +119,7 @@ module ISOframe
         lumen.add_item('Artwork Rear') { Products::Lumen.run_artwork_rear! }
         lumen.add_item('Clear Artwork') { Products::Lumen.run_clear_artwork! }
         lumen.add_item('Rotate artwork') { ArtworkRotate.rotate_selected! }
+        lumen.add_item('Reflect artwork') { ArtworkRotate.reflect_selected! }
       end
 
       # Counter ▸ Small / Medium / Large. Shelf and door are asked after.
@@ -150,6 +153,7 @@ module ISOframe
         ripple.add_item('Rear artwork') { Products::Ripple.run_artwork_rear! }
         ripple.add_item('Clear Artwork') { Products::Ripple.run_clear_artwork! }
         ripple.add_item('Rotate artwork') { ArtworkRotate.rotate_selected! }
+        ripple.add_item('Reflect artwork') { ArtworkRotate.reflect_selected! }
       end
 
       def install_isobar_submenu!(menu)
