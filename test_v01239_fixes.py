@@ -31,9 +31,9 @@ kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 main = (BASE / "main.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.269'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0269" in dialog, "dialog key keeps v0201")
-check('version = "0.1.269"' in pack, "the zip is version 0.1.243")
+check("EXTENSION_VERSION = '0.1.270'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0270" in dialog, "dialog key keeps v0201")
+check('version = "0.1.270"' in pack, "the zip is version 0.1.243")
 
 check(".return-icon.lh .rt-leg { right: 1px; }" in html, "the left-hand return icon matches the left-hand return")
 check(".return-icon.rh .rt-leg { left: 1px; }" in html, "the right-hand return icon matches the right-hand return")

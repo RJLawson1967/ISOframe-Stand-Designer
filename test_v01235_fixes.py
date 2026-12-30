@@ -29,9 +29,9 @@ chains = (BASE / "products/lumen/chains.rb").read_text()
 ripple = (BASE / "products/ripple.rb").read_text()
 shelf = (BASE / "products/fabric/shelf.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.269'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0269" in dialog, "dialog key keeps v0201")
-check('version = "0.1.269"' in pack, "the zip is version 0.1.243")
+check("EXTENSION_VERSION = '0.1.270'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0270" in dialog, "dialog key keeps v0201")
+check('version = "0.1.270"' in pack, "the zip is version 0.1.243")
 
 check("def current_paint" in rotate and "def assign_continuous_samples!" in rotate,
       "a joined run is rotated from one picture")
