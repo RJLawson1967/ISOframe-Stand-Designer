@@ -85,9 +85,10 @@ module ISOframe::StandDesigner
       if Products::Ripple.link_instance?(inst)
         # Straight, the FlexiLink graphic is the module front graphic, so the
         # same GraphicHint rules paint it. A bent sheet no longer has that seed.
+        # The Wave bridge raises its own placement error, so catch that too.
         begin
           graphic_strip(hint, hints.first[:transform])
-        rescue PlacementError
+        rescue StandardError
           link_graphic_strip(hint, hints.first[:transform])
         end
       else
@@ -218,7 +219,7 @@ module ISOframe::StandDesigner
         offset += seg.length
         r = lo + (hi - lo) * offset / total
         v = seg.start_point.distance(seg.top_a.transform(seg.transform)).to_f / height
-        uv_pin(seg.face, mat, seg.front, [[seg.a, u, 0], [seg.b, r, 0], [seg.top_a, u, v]])
+        pin_ripple_face!(seg, mat, u, r, v)
       end
       ripple = Products::Ripple
       A.set_many(inst, {
@@ -233,6 +234,14 @@ module ISOframe::StandDesigner
         'ripple_art_side' => side.to_s
       })
       strip.size
+    end
+
+    # Use the uploaded bridge pin. A bent face can reject those three points,
+    # so pin the same slice again from the face corners.
+    def pin_ripple_face!(seg, mat, u, r, v)
+      uv_pin(seg.face, mat, seg.front, [[seg.a, u, 0], [seg.b, r, 0], [seg.top_a, u, v]])
+    rescue StandardError
+      uv_pin(seg.face, mat, seg.front, [[seg.b, r, 0], [seg.a, u, 0], [seg.top_b, r, v]])
     end
   end
 

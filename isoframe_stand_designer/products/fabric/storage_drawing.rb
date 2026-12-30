@@ -25,6 +25,7 @@ module ISOframe
           DOOR_MM = 1000.0
           AUTHORED_TOP_MM = 2275.0
           DOOR_TOP_MM = 2000.0
+          DOOR_OUTLINE_LIFT_MM = 10.0
           OUTLINE_PROUD_MM = 1.0
 
           def drawing?(room)
@@ -611,6 +612,9 @@ module ISOframe
               y1 = 1403.35.mm
               z_bot = 10.mm
             end
+            # Move the door outline 10 mm up and shorten it by 10 mm.
+            # The top stays at 2000 mm. The door itself is not moved.
+            z_bot = z_bot + DOOR_OUTLINE_LIFT_MM.mm
             z_door = DOOR_TOP_MM.mm
             z_top = nil
             graphic = named_child(ret, LeftReturn::GROUP_GRAPHIC_RETURN_RIGHT) if ret

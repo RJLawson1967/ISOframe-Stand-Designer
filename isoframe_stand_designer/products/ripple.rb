@@ -66,11 +66,11 @@ module ISOframe
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
         INSTANCE_DOUBLE = 'ISOframe Ripple Double'
-        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v269'
-        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v269'
-        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v269'
-        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v269'
-        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v269'
+        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v270'
+        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v270'
+        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v270'
+        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v270'
+        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v270'
         # Module GraphicHint in the exported drawing, SketchUp millimetres.
         # The FlexiLink sheet sits on this same plane.
         MODULE_GRAPHIC_Y0_MM = 186.462
@@ -1212,6 +1212,30 @@ module ISOframe
             end
             Geometry.soften_longitudinal_seams!(group.entities) if Geometry.respond_to?(:soften_longitudinal_seams!)
             hide_flex_end_caps!(group)
+            # Smoothed edges on the end flats shade the ends. Keep those
+            # edges hard. The end flats stay visible, so the strips stay closed.
+            unsmooth_flex_end_edges!(group)
+          end
+        rescue StandardError
+          nil
+        end
+
+        def unsmooth_flex_end_edges!(group)
+          return unless group && group.valid?
+          group.entities.grep(Sketchup::Face).each do |face|
+            next unless face && face.valid?
+            next if face.normal.z.abs >= 0.45
+            plan_len = face.edges.map do |edge|
+              next 0.0 unless edge && edge.valid?
+              a = edge.start.position
+              b = edge.end.position
+              Math.hypot(a.x - b.x, a.y - b.y)
+            end.max.to_f
+            next unless plan_len > 4.mm && plan_len <= 25.mm
+            face.edges.each do |edge|
+              next unless edge && edge.valid?
+              edge.smooth = false if edge.respond_to?(:smooth=)
+            end
           end
         rescue StandardError
           nil
@@ -2116,7 +2140,7 @@ module ISOframe
         end
 
         def link_definition_name(height_mm, angle)
-          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v269"
+          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v270"
         end
 
         def tag!(inst, kind, height_mm, width_mm)
@@ -3416,6 +3440,7 @@ module ISOframe
               side = Attributes.get(link, 'ripple_art_side', 'front').to_s
               side = 'front' if side.empty?
               mat = Artwork.uv_material(link.model, path)
+              # Rebuild the stored picture across the flexed panel.
               painted = Artwork.ripple_kit_draw!(link, mat, lo.to_f, hi.to_f, path, side).to_i
             end
           end
