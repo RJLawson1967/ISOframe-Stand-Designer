@@ -224,6 +224,7 @@ module ISOframe
             Constraints.snap_floor_sitting_to_floor!(room)
             # Floor slide softens every edge. Show the door and header lines again.
             show_outline!(room.definition)
+            Geometry.sync_joins_for_wall_height!(room) if defined?(Geometry)
           end
 
           # World pose of the nested return. A join can bake the room transform
@@ -329,6 +330,7 @@ module ISOframe
             rebuild_braces!(ret, choice[:front], choice[:door_face], choice[:height])
             remove_thin_poles!(ret)
             remove_narrow_return_beams!(ret, choice[:height])
+            drop_extra_super_maxi_braces!(ret, door, choice[:height])
             apply_hinge!(door, choice[:hinge])
             fit_door_face_fabric!(ret, choice[:door_face], choice[:height])
             cut_window!(ret, door) if choice[:window]
@@ -1001,6 +1003,55 @@ module ISOframe
           rescue StandardError => e
             puts "[ISOframe][Fabric] storage braces failed: #{e.message}"
             nil
+          end
+
+          # Super Maxi keeps the 900 mm brace and the 2100 mm brace.
+          # An extra brace sitting just below the upper brace is removed.
+          def drop_extra_super_maxi_braces!(ret, door, height_key)
+            return unless height_key.to_s == 'super_maxi'
+            keep = Geometry.brace_z_list('super_maxi')
+            [ret, door].each do |host|
+              next unless host && host.definition
+              drop_unlisted_braces!(host.definition.entities, keep)
+            end
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] Super Maxi extra brace failed: #{e.message}"
+            nil
+          end
+
+          def drop_unlisted_braces!(ents, keep)
+            return unless ents
+            doomed = []
+            ents.each do |ent|
+              next unless ent && ent.valid?
+              if ent.respond_to?(:definition) && ent.definition
+                drop_unlisted_braces!(ent.definition.entities, keep)
+              elsif ent.is_a?(Sketchup::Group)
+                drop_unlisted_braces!(ent.entities, keep)
+              end
+              next unless brace_piece?(ent)
+              z = ((ent.bounds.min.z + ent.bounds.max.z) / 2.0).to_mm
+              listed = keep.any? { |want| (z - want.to_f).abs <= 8.0 }
+              doomed << ent unless listed
+            end
+            doomed.each { |ent| ent.erase! if ent.valid? }
+          end
+
+          def brace_piece?(ent)
+            return false unless ent && ent.respond_to?(:bounds)
+            name = ent.respond_to?(:name) ? ent.name.to_s : ''
+            return true if name.start_with?('FabricBrace') || name.start_with?('StorageBrace_')
+            bb = ent.bounds
+            spans = [
+              (bb.max.x - bb.min.x).to_mm,
+              (bb.max.y - bb.min.y).to_mm,
+              (bb.max.z - bb.min.z).to_mm
+            ].sort
+            spans[0] <= (C::BRACE_DIAMETER_MM + 1.5) &&
+              spans[1] <= (C::BRACE_DIAMETER_MM + 1.5) &&
+              spans[2] >= 200.0
+          rescue StandardError
+            false
           end
 
           # A beam in the 400 mm return that is thinner than a brace.

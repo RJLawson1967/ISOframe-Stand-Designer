@@ -64,11 +64,11 @@ module ISOframe
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
         INSTANCE_DOUBLE = 'ISOframe Ripple Double'
-        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v262'
-        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v262'
-        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v262'
-        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v262'
-        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v262'
+        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v263'
+        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v263'
+        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v263'
+        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v263'
+        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v263'
         # Module GraphicHint in the exported drawing, SketchUp millimetres.
         # The FlexiLink sheet sits on this same plane.
         MODULE_GRAPHIC_Y0_MM = 186.462
@@ -758,10 +758,40 @@ module ISOframe
 
         def rebuild_link!(defn, angle, height_mm)
           defn.entities.clear! if defn.entities.size > 0
-          # The FlexiLink graphic is Richard's Wave-style drawing.
-          # Straight, it is that graphic. Bent, it follows the Wave arc.
-          copy_flexilink_drawing!(defn, height_mm)
-          flex_copied_graphic!(defn, angle) if angle.to_f.abs > 0.01
+          # Straight, the FlexiLink keeps Richard's drawing, with the current
+          # shading and surface. Bent, it uses the earlier Wave flex that kept
+          # both ends on the modules. Wave face_path is not changed.
+          if angle.to_f.abs > 0.01
+            flex_link_slab!(defn, angle, height_mm)
+          else
+            copy_flexilink_drawing!(defn, height_mm)
+          end
+          defn
+        end
+
+        # The flex that stayed joined on both ends. The sheet follows the
+        # Wave path, including the right-hand join, and sits on the module
+        # graphic plane. The faces stay the plain FlexiLink surface.
+        def flex_link_slab!(defn, angle, height_mm)
+          path = link_graphic_path(angle)
+          return defn if path.nil? || path.size < 2
+          z0, z1 = module_graphic_z_mm(height_mm)
+          Geometry.add_continuous_slab_along!(
+            defn.entities,
+            path,
+            z_bot: z0.mm,
+            z_top: z1.mm,
+            thickness_mm: Geometry::GRAPHIC_THICKNESS_MM,
+            name: Geometry::GROUP_GRAPHIC,
+            color: Sketchup::Color.new(*PLAIN_GRAPHIC_RGB),
+            front_biased: true,
+            front_clearance_mm: Geometry::GRAPHIC_FRONT_CLEARANCE_MM
+          )
+          seat_link_graphic!(defn, height_mm)
+          finish_link_hint!(defn)
+          defn
+        rescue StandardError => e
+          puts "[ISOframe][Ripple] FlexiLink flex failed: #{e.message}"
           defn
         end
 
@@ -1777,7 +1807,7 @@ module ISOframe
         end
 
         def link_definition_name(height_mm, angle)
-          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v262"
+          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v263"
         end
 
         def tag!(inst, kind, height_mm, width_mm)

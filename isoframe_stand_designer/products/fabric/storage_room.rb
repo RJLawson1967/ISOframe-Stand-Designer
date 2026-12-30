@@ -193,6 +193,7 @@ module ISOframe
               choice[:height] = height
               room.make_unique if room.respond_to?(:make_unique)
               StorageDrawing.fill_room!(room, room.model, choice)
+              Geometry.sync_joins_for_wall_height!(room) if defined?(Geometry)
               return true
             end
             ret = nested_return(room)
@@ -215,6 +216,7 @@ module ISOframe
             )
             Attributes.set(room, ::ISOframe::StandDesigner::Constants::KEY_HEIGHT, height)
             follow_return!(ret)
+            Geometry.sync_joins_for_wall_height!(room) if defined?(Geometry)
             true
           end
 
@@ -700,18 +702,24 @@ module ISOframe
           end
 
           # A wall that slid to stay joined carries any storage room on it.
-          def follow_wall_shift!(wall, dx, dy)
+          def follow_wall_shift!(wall, dx, dy, seen = nil)
             return unless wall && wall.valid?
             return if dx.to_f.abs < 0.05.mm && dy.to_f.abs < 0.05.mm
+            seen ||= {}
             snaps = snapshot_wall_joins(wall)
             shift = Geom::Transformation.translation(Geom::Vector3d.new(dx, dy, 0))
             snaps.each do |snap|
               room = snap[:room]
               next unless room && room.valid? && room?(room)
+              next if seen[room.entityID]
+              seen[room.entityID] = true
+              # Find the far wall while it still meets the room.
+              far = walls_joined_to_room(room)
               room.transform!(shift)
               bake_parent!(room)
               join = snap[:join]
               join.transform!(shift) if join && join.valid?
+              follow_walls_beyond!(room, wall, dx, dy, seen, far)
             end
           rescue StandardError => e
             puts "[ISOframe][Fabric] storage wall shift failed: #{e.message}"
@@ -730,6 +738,8 @@ module ISOframe
               next unless frame && frame[:tip] && snap[:wall_tip]
               dx = frame[:tip].x - snap[:wall_tip].x
               dy = frame[:tip].y - snap[:wall_tip].y
+              # Find the far wall while it still meets the room.
+              far = walls_joined_to_room(room)
               if dx.abs > 0.05.mm || dy.abs > 0.05.mm
                 room.transform!(
                   Geom::Transformation.translation(Geom::Vector3d.new(dx, dy, 0))
@@ -743,17 +753,80 @@ module ISOframe
               end
               follow_return!(ret)
               join = snap[:join]
-              next unless join && join.valid?
-              if dx.abs > 0.05.mm || dy.abs > 0.05.mm
+              if join && join.valid? && (dx.abs > 0.05.mm || dy.abs > 0.05.mm)
                 join.transform!(
                   Geom::Transformation.translation(Geom::Vector3d.new(dx, dy, 0))
                 )
+                Constraints.snap_floor_sitting_to_floor!(join)
               end
-              Constraints.snap_floor_sitting_to_floor!(join)
+              follow_walls_beyond!(room, wall, dx, dy, nil, far)
             end
           rescue StandardError => e
             puts "[ISOframe][Fabric] storage room follow failed: #{e.message}"
             nil
+          end
+
+          # A wall joined on the other side of the storage room stays joined,
+          # even when that slide leaves the floorspace.
+          def follow_walls_beyond!(room, source, dx, dy, seen = nil, walls = nil)
+            return unless room && room.valid? && room?(room)
+            return if dx.to_f.abs < 0.05.mm && dy.to_f.abs < 0.05.mm
+            seen ||= {}
+            seen[room.entityID] = true
+            seen[source.entityID] = true if source && source.valid?
+            source_id = source && source.valid? ? source.entityID : nil
+            Array(walls || walls_joined_to_room(room)).each do |other|
+              next unless other && other.valid?
+              next if other.entityID == source_id
+              next if seen[other.entityID]
+              old_tips = {
+                left: Geometry.join_member_tip_world(other, :left),
+                right: Geometry.join_member_tip_world(other, :right)
+              }
+              other.transform!(
+                Geom::Transformation.translation(Geom::Vector3d.new(dx, dy, 0))
+              )
+              Constraints.snap_floor_sitting_to_floor!(other)
+              seen[other.entityID] = true
+              Geometry.follow_connected_walls!(other, old_tips)
+              follow_wall_shift!(other, dx, dy, seen)
+            end
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] storage far wall follow failed: #{e.message}"
+            nil
+          end
+
+          def walls_joined_to_room(room)
+            return [] unless room && room.valid? && room.model
+            pid = pid_of(room)
+            found = []
+            room.model.active_entities.grep(Sketchup::ComponentInstance).each do |ent|
+              next unless ent && ent.valid?
+              type = Attributes.get(ent, ::ISOframe::StandDesigner::Constants::KEY_TYPE).to_s
+              next unless type == ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_JOIN
+              a_pid = Attributes.get(ent, C::KEY_JOIN_WALL_A_PID, '').to_s
+              b_pid = Attributes.get(ent, C::KEY_JOIN_WALL_B_PID, '').to_s
+              next unless a_pid == pid || b_pid == pid
+              Geometry.partner_walls_for_join(ent, room).each do |partner|
+                next unless partner && partner.valid? && !room?(partner)
+                found << partner unless found.any? { |wall| wall.entityID == partner.entityID }
+              end
+            end
+            if found.empty?
+              limit = (C::POST_MM * 1.6).mm
+              tips = %i[left right].map { |ending| viewer_end_geometry(room, ending)[0] }.compact
+              room.model.active_entities.grep(Sketchup::ComponentInstance).each do |wall|
+                next unless wall && wall.valid? && !room?(wall)
+                type = Attributes.get(wall, ::ISOframe::StandDesigner::Constants::KEY_TYPE).to_s
+                next unless type == ::ISOframe::StandDesigner::Constants::TYPE_FABRIC_WALL
+                wall_tips = [Geometry.viewer_left_tip_world(wall), Geometry.viewer_right_tip_world(wall)]
+                next unless tips.any? { |tip| wall_tips.any? { |other| Geometry.plan_distance(tip, other) <= limit } }
+                found << wall
+              end
+            end
+            found
+          rescue StandardError
+            []
           end
 
           def join_near(wall, room, tip)

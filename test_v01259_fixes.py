@@ -27,9 +27,9 @@ drawing = (BASE / "products/fabric/storage_drawing.rb").read_text()
 sheet = (BASE / "products/sheet_artwork.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.262'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0262" in dialog, "dialog key keeps v0201")
-check('version = "0.1.262"' in pack, "the zip is version 0.1.259")
+check("EXTENSION_VERSION = '0.1.263'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0263" in dialog, "dialog key keeps v0201")
+check('version = "0.1.263"' in pack, "the zip is version 0.1.259")
 
 check(md5((models / "RIPPLE-SINGLE-SIDED-MODULE.skp").read_bytes()).hexdigest()
       == "41aacebb448dc85f86feb68075ffe0c2",
@@ -49,8 +49,8 @@ check("paint_drawing_roll!" in sheet and "def paint_ceiling!" in sheet,
       "locked storage and ceiling artwork stay")
 
 rebuild = ripple.split("def rebuild_link!")[1].split("def place_link_drawing!")[0]
-check("copy_flexilink_drawing!" in rebuild and "flex_copied_graphic!" in rebuild,
-      "FlexiLink graphic is the module front graphic")
+check("copy_flexilink_drawing!" in rebuild and "flex_link_slab!" in rebuild,
+      "a straight FlexiLink keeps the drawing and a bent FlexiLink flexes")
 check("MODULE_GRAPHIC_Y0_MM = 186.462" in ripple and "MODULE_GRAPHIC_Z0_MM = 29.69" in ripple,
       "FlexiLink uses the module graphic plane and bottom")
 path = ripple.split("def link_graphic_path")[1].split("def module_graphic_z_mm")[0]

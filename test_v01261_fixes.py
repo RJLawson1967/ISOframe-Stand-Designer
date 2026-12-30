@@ -28,9 +28,9 @@ geometry = (BASE / "geometry.rb").read_text()
 sheet = (BASE / "products/sheet_artwork.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.262'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0262" in dialog, "dialog key keeps v0201")
-check('version = "0.1.262"' in pack, "the zip is version 0.1.261")
+check("EXTENSION_VERSION = '0.1.263'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0263" in dialog, "dialog key keeps v0201")
+check('version = "0.1.263"' in pack, "the zip is version 0.1.261")
 
 check(md5((models / "RIPPLE-SINGLE-SIDED-MODULE.skp").read_bytes()).hexdigest()
       == "41aacebb448dc85f86feb68075ffe0c2",
@@ -57,15 +57,15 @@ check("def face_uv_axes" in rotate and "zspan < xspan && zspan < yspan" in rotat
       "a flat ceiling face turns from its two plan axes")
 check("lumen_module?" in rotate, "Lumen wall rotate stays on the Lumen host rule")
 
-flex = ripple.split("def flex_copied_graphic!")[1].split("def split_graphic_stations!")[0]
-check("split_graphic_stations!" in flex and "ARC_SEGMENTS" in flex,
-      "a bent FlexiLink is split to Wave facet density before the bend")
-check("def seat_graphic_path" in ripple and "seat_graphic_path(path, y0)" in ripple,
-      "the bent graphic is seated along each path normal")
+flex = ripple.split("def flex_link_slab!")[1].split("def copy_flexilink_drawing!")[0]
+check("add_continuous_slab_along!" in flex and "link_graphic_path" in flex,
+      "a bent FlexiLink uses the earlier Wave slab flex")
+check("seat_link_graphic!" in flex,
+      "the bent graphic is seated on the module graphic plane")
 check("flat_segs = 4" in geometry and "ARC_SEGMENTS = 24" in geometry,
       "Wave bend rules stay")
-check("copy_flexilink_drawing!" in ripple.split("def rebuild_link!")[1].split("def copy_flexilink_drawing!")[0],
-      "FlexiLink still copies the module front graphic")
+check("copy_flexilink_drawing!" in ripple.split("def rebuild_link!")[1].split("def flex_link_slab!")[0],
+      "a straight FlexiLink still copies the drawing graphic")
 check(bridge == kit_bridge, "the plugin bridge matches the drop-in kit bridge")
 check("paint_drawing_roll!" in sheet and "def paint_ceiling!" in sheet,
       "locked storage and ceiling artwork stay")

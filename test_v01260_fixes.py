@@ -30,9 +30,9 @@ sheet = (BASE / "products/sheet_artwork.rb").read_text()
 constraints = (BASE / "constraints.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.262'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0262" in dialog, "dialog key keeps v0201")
-check('version = "0.1.262"' in pack, "the zip is version 0.1.260")
+check("EXTENSION_VERSION = '0.1.263'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0263" in dialog, "dialog key keeps v0201")
+check('version = "0.1.263"' in pack, "the zip is version 0.1.260")
 
 check(md5((models / "RIPPLE-SINGLE-SIDED-MODULE.skp").read_bytes()).hexdigest()
       == "41aacebb448dc85f86feb68075ffe0c2",
@@ -45,9 +45,10 @@ check(md5((models / "Right-hand Storage Module.skp").read_bytes()).hexdigest()
       "the right-hand storage drawing stays")
 
 rebuild = ripple.split("def rebuild_link!")[1].split("def copy_flexilink_drawing!")[0]
-check("copy_flexilink_drawing!" in rebuild and "add_continuous_slab_along!" not in rebuild,
-      "FlexiLink copies the module front graphic")
-check("bend_graphic_group!" in ripple and "link_graphic_path" in ripple,
+check("copy_flexilink_drawing!" in rebuild and "flex_link_slab!" in rebuild,
+      "a straight FlexiLink keeps the drawing surface")
+check("add_continuous_slab_along!" in ripple.split("def flex_link_slab!")[1].split("def copy_flexilink_drawing!")[0]
+      and "link_graphic_path" in ripple,
       "a bent FlexiLink follows the Wave path")
 check("flat_segs = 4" in geometry, "Wave bend rules stay")
 check("finish_link_hint!" not in ripple.split("def finish_link_graphic!")[1].split("def clear_link_group_material!")[0],

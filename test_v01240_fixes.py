@@ -34,9 +34,9 @@ kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 main = (BASE / "main.rb").read_text()
 fabric = html.split('id="panel-fabric"')[1].split('id="panel-lumen"')[0]
 
-check("EXTENSION_VERSION = '0.1.262'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0262" in dialog, "dialog key keeps v0201")
-check('version = "0.1.262"' in pack, "the zip is version 0.1.243")
+check("EXTENSION_VERSION = '0.1.263'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0263" in dialog, "dialog key keeps v0201")
+check('version = "0.1.263"' in pack, "the zip is version 0.1.243")
 
 check("select_tool(PlaceExtensionTool.new)" in starter, "after the starter the tool switches to Place Extension")
 check("draw_points([@ip.position], 8, 2, 'blue')" in starter, "Place starter still uses the blue dot")
@@ -55,7 +55,7 @@ check("schedule_frame_size" not in place, "place does not ask the size again aft
 
 check("icon-trial" not in fabric and "fabric-place-icon" not in fabric,
       "the Fabric tab has no icon buttons")
-check("Place starter module" in fabric and "Left-hand return" in fabric,
+check("Place fabric frame" in fabric and "Left-hand return" in fabric,
       "the Fabric text buttons stay")
 check("The shelf jumps to the bay" not in fabric, "the floating shelf help text is gone")
 check("1000 mm tall, 500 mm deep" not in fabric and "Only that side is painted" not in fabric,

@@ -28,14 +28,14 @@ main = (BASE / "main.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.262'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0262" in dialog, "dialog key keeps v0201")
-check('version = "0.1.262"' in pack, "the zip is version 0.1.248")
+check("EXTENSION_VERSION = '0.1.263'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0263" in dialog, "dialog key keeps v0201")
+check('version = "0.1.263"' in pack, "the zip is version 0.1.248")
 
 check("hide_graphic_end_caps!" in ripple, "Ripple hides the thin graphic ends at a join")
 check("Geometry.face_path" in ripple and "HALF_POST_MM" in ripple,
       "FlexiLink path uses the Wave 18.5 mm end flats")
-check("v262" in ripple, "Ripple definitions are rebuilt for this join finish")
+check("v263" in ripple, "Ripple definitions are rebuilt for this join finish")
 check("flat_segs = 4" in geometry and "HALF_POST_MM" in geometry,
       "the Wave module bend itself is unchanged")
 check("sheet_shift_y_mm" in ripple and "SHEET_TOWARD_FRONT_MM = 1.6" in ripple,
