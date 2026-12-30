@@ -651,28 +651,62 @@ module ISOframe::StandDesigner
       Segment.new(face, a, b, c, d, tr, true)
     end
 
+    def link_face_centre(seg)
+      Geom::Point3d.new(
+        (seg.start_point.x + seg.end_point.x) * 0.5,
+        (seg.start_point.y + seg.end_point.y) * 0.5,
+        (seg.start_point.z + seg.end_point.z) * 0.5
+      )
+    end
+
+    # Order the bent print faces along the sheet so one picture runs end to end.
+    def order_link_strip(sides)
+      return sides if sides.size < 2
+      centres = sides.map { |seg| link_face_centre(seg) }
+      best = [0, 1]
+      best_d = -1.0
+      centres.each_index do |i|
+        ((i + 1)...centres.size).each do |j|
+          d = centres[i].distance(centres[j]).to_f
+          if d > best_d
+            best_d = d
+            best = [i, j]
+          end
+        end
+      end
+      origin = centres[best[0]]
+      axis = centres[best[1]] - centres[best[0]]
+      axis = Geom::Vector3d.new(1, 0, 0) if axis.length < 1.0e-9
+      ordered = sides.sort_by do |seg|
+        centre = link_face_centre(seg)
+        (centre.x - origin.x) * axis.x + (centre.y - origin.y) * axis.y
+      end
+      ordered.each_with_index.map do |seg, index|
+        nxt = ordered[index + 1]
+        prev = ordered[index - 1] if index > 0
+        target = nxt ? link_face_centre(nxt) : link_face_centre(prev)
+        start_d = seg.start_point.distance(target)
+        end_d = seg.end_point.distance(target)
+        if nxt
+          end_d > start_d ? reverse_segment(seg) : seg
+        else
+          start_d > end_d ? reverse_segment(seg) : seg
+        end
+      end
+    end
+
     def link_graphic_strip(group, tr)
       faces = group.definition.entities.grep(Sketchup::Face)
       walls = faces.select { |f| f.normal.z.abs < 0.2 }.map { |f| bent_print_segment(f, tr) }.compact
       caps, sides = walls.partition { |s| (s.a.distance(s.b).to_f * 25.4) <= 8.05 }
       fail_with('Unrecognised FlexiLink end caps.') if sides.empty?
       viewer = sides.select { |s| s.face.normal.transform(tr).y < 0 }
-      viewer = sides if viewer.empty?
-      start = viewer.min_by { |s| [s.start_point.x, s.end_point.x].min }
-      point = start.a
-      strip = []
-      left = viewer.dup
-      until left.empty?
-        hits = left.select { |s| close?(s.a, point) || close?(s.b, point) }
-        break if hits.empty?
-        seg = hits.first
-        seg = reverse_segment(seg) unless close?(seg.a, point)
+      # A bend turns some print faces away from local -Y. Keep the longer skin.
+      viewer = sides if viewer.size < (sides.size / 2.0)
+      strip = order_link_strip(viewer)
+      strip.each do |seg|
         outward = seg.face.normal.transform(tr)
         seg.front = outward.y < 0 || (outward.y.abs < 0.2 && seg.face.normal.y < 0)
-        strip << seg
-        left.delete(seg)
-        left.delete(hits.first)
-        point = seg.b
       end
       fail_with('No FlexiLink print faces.') if strip.empty?
       strip

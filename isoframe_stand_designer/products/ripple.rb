@@ -66,11 +66,11 @@ module ISOframe
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
         INSTANCE_DOUBLE = 'ISOframe Ripple Double'
-        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v267'
-        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v267'
-        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v267'
-        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v267'
-        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v267'
+        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v268'
+        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v268'
+        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v268'
+        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v268'
+        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v268'
         # Module GraphicHint in the exported drawing, SketchUp millimetres.
         # The FlexiLink sheet sits on this same plane.
         MODULE_GRAPHIC_Y0_MM = 186.462
@@ -806,8 +806,10 @@ module ISOframe
           copy_flexilink_drawing!(defn, height_mm)
           flex_copied_graphic!(defn, angle)
           finish_link_hint!(defn)
-          # Finish hides only the thin caps. Keep the 18.5 mm end flats solid.
+          # Finish hides thin caps. A flexed 18.5 mm end flat can measure short
+          # in plan and must be shown again. The straight drawing is not changed.
           group = defn.entities.grep(Sketchup::Group).find { |item| item && item.valid? && item.name.to_s == Geometry::GROUP_GRAPHIC }
+          reveal_flex_graphic_ends!(group) if group
           solid_flex_graphic_ends!(group) if group
           defn
         rescue StandardError => e
@@ -990,6 +992,7 @@ module ISOframe
           # The straight drawing stays as copied. A flexed graphic must not
           # leave the 18.5 mm end flats see-through.
           close_flex_graphic_ends!(group, angle)
+          fill_flex_graphic_ends!(group, angle)
           solid_flex_graphic_ends!(group)
           group
         end
@@ -1085,44 +1088,138 @@ module ISOframe
           nil
         end
 
+        def flex_graphic_vertices(group)
+          verts = []
+          group.entities.grep(Sketchup::Edge).each do |edge|
+            next unless edge && edge.valid?
+            edge.vertices.each { |vertex| verts << vertex unless verts.include?(vertex) }
+          end
+          verts
+        end
+
+        def flex_path_span(group, path)
+          verts = flex_graphic_vertices(group)
+          return nil if verts.empty?
+          alongs = verts.map do |vertex|
+            _dist, along, total = nearest_on_path(vertex.position, path)
+            [along, total]
+          end
+          total = alongs.map(&:last).max.to_f
+          [alongs.map(&:first).min.to_f, alongs.map(&:first).max.to_f, total]
+        end
+
         # If a flexed graphic stops short of either arc end, pull that end
         # out to the arc. The 800 mm arc and the module poses stay put.
         def close_flex_graphic_ends!(group, angle)
           return unless group && group.valid?
           path = link_graphic_path(angle)
           return if path.nil? || path.size < 2
-          verts = []
-          group.entities.grep(Sketchup::Edge).each do |edge|
-            next unless edge && edge.valid?
-            edge.vertices.each { |vertex| verts << vertex unless verts.include?(vertex) }
-          end
-          return if verts.empty?
-          [[path[0], path[1]], [path[-1], path[-2]]].each do |end_pt, inner|
-            tangent = Geom::Vector3d.new(end_pt.x - inner.x, end_pt.y - inner.y, 0)
-            next if tangent.length < 1.0e-9
-            tangent.length = 1
-            best = nil
-            verts.each do |vertex|
-              next unless vertex && vertex.valid?
-              pt = vertex.position
-              along = (pt.x - end_pt.x) * tangent.x + (pt.y - end_pt.y) * tangent.y
-              best = along if best.nil? || along > best
+          span = flex_path_span(group, path)
+          return unless span
+          lo, hi, total = span
+          return if total < 1.mm
+          verts = flex_graphic_vertices(group)
+          if lo > 1.mm && lo <= 25.mm
+            movers = verts.select do |vertex|
+              _dist, along, = nearest_on_path(vertex.position, path)
+              (along - lo).abs <= 1.mm
             end
-            next if best.nil?
-            gap = -best
-            next unless gap > 1.mm && gap <= 25.mm
+            tangent = Geom::Vector3d.new(path[0].x - path[1].x, path[0].y - path[1].y, 0)
+            if tangent.length > 1.0e-9 && !movers.empty?
+              tangent.length = lo
+              group.entities.transform_entities(Geom::Transformation.translation(tangent), movers)
+            end
+          end
+          span = flex_path_span(group, path)
+          return unless span
+          _lo, hi, total = span
+          gap = total - hi
+          if gap > 1.mm && gap <= 25.mm
             movers = verts.select do |vertex|
               next false unless vertex && vertex.valid?
-              pt = vertex.position
-              along = (pt.x - end_pt.x) * tangent.x + (pt.y - end_pt.y) * tangent.y
-              (along - best).abs <= 1.mm
+              _dist, along, = nearest_on_path(vertex.position, path)
+              (along - hi).abs <= 1.mm
             end
-            next if movers.empty?
-            shift = Geom::Transformation.translation(Geom::Vector3d.new(tangent.x * gap, tangent.y * gap, 0))
-            group.entities.transform_entities(shift, movers)
+            tangent = Geom::Vector3d.new(path[-1].x - path[-2].x, path[-1].y - path[-2].y, 0)
+            if tangent.length > 1.0e-9 && !movers.empty?
+              tangent.length = gap
+              group.entities.transform_entities(Geom::Transformation.translation(tangent), movers)
+            end
           end
         rescue StandardError => e
           puts "[ISOframe][Ripple] FlexiLink end close failed: #{e.message}"
+          nil
+        end
+
+        # If an end is still open after the close, add a solid strip out to
+        # the arc end. Straight graphics do not use this.
+        def fill_flex_graphic_ends!(group, angle)
+          return unless group && group.valid?
+          path = link_graphic_path(angle)
+          return if path.nil? || path.size < 2
+          span = flex_path_span(group, path)
+          return unless span
+          lo, hi, total = span
+          bb = group.bounds
+          return if bb.empty?
+          z0 = bb.min.z
+          z1 = bb.max.z
+          # The copied graphic is 3 mm thick. The bent bounds are wider than that.
+          thick = (MODULE_GRAPHIC_Y1_MM - MODULE_GRAPHIC_Y0_MM).mm
+          thick = 3.mm if thick < 1.mm
+          sample = nil
+          group.entities.grep(Sketchup::Face).each do |face|
+            sample ||= face.material || face.back_material if face && face.valid?
+          end
+          [[lo, path[0], path[1]], [total - hi, path[-1], path[-2]]].each do |gap, end_pt, inner|
+            next unless gap > 1.mm && gap <= 25.mm
+            tangent = Geom::Vector3d.new(end_pt.x - inner.x, end_pt.y - inner.y, 0)
+            next if tangent.length < 1.0e-9
+            tangent.length = 1
+            normal = Geometry.left_normal(tangent)
+            normal.length = 1
+            outer = end_pt
+            inner_pt = Geom::Point3d.new(end_pt.x - tangent.x * gap, end_pt.y - tangent.y * gap, 0)
+            half = thick * 0.5
+            [-half, half].each do |side|
+              p0 = Geom::Point3d.new(inner_pt.x + normal.x * side, inner_pt.y + normal.y * side, z0)
+              p1 = Geom::Point3d.new(outer.x + normal.x * side, outer.y + normal.y * side, z0)
+              face = group.entities.add_face(
+                p0,
+                p1,
+                Geom::Point3d.new(p1.x, p1.y, z1),
+                Geom::Point3d.new(p0.x, p0.y, z1)
+              )
+              next unless face
+              face.material = sample if sample
+              face.back_material = sample if sample
+            end
+          end
+        rescue StandardError => e
+          puts "[ISOframe][Ripple] FlexiLink end fill failed: #{e.message}"
+          nil
+        end
+
+        # A bent end flat can look shorter than 8 mm in plan and get hidden
+        # with the thin caps. Show those full-height end faces again.
+        def reveal_flex_graphic_ends!(group)
+          return unless group && group.valid?
+          bb = group.bounds
+          return if bb.empty?
+          height = bb.max.z - bb.min.z
+          cap_area = 6.mm * [height, 1.mm].max
+          group.entities.grep(Sketchup::Face).each do |face|
+            next unless face && face.valid?
+            next if face.normal.z.abs >= 0.45
+            next unless face.area.to_f > cap_area
+            face.hidden = false if face.respond_to?(:hidden=)
+            face.edges.each do |edge|
+              next unless edge && edge.valid?
+              edge.hidden = false if edge.respond_to?(:hidden=)
+            end
+          end
+        rescue StandardError => e
+          puts "[ISOframe][Ripple] FlexiLink end reveal failed: #{e.message}"
           nil
         end
 
@@ -2046,7 +2143,7 @@ module ISOframe
         end
 
         def link_definition_name(height_mm, angle)
-          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v267"
+          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v268"
         end
 
         def tag!(inst, kind, height_mm, width_mm)
@@ -3349,65 +3446,13 @@ module ISOframe
               painted = Artwork.ripple_kit_draw!(link, mat, lo.to_f, hi.to_f, path, side).to_i
             end
           end
-          painted = paint_flex_art_faces!(link, path, lo, hi) if painted.to_i <= 0
-          # Repaint only this sheet. Reapplying the whole run can move this
-          # slice onto the other FlexiLink.
+          # One picture across the flexed strip. Do not stamp the image on each face.
           finish_run_graphic!(link)
           painted
         rescue StandardError => e
           puts "[ISOframe][Ripple] artwork after flex failed: #{e.message}"
-          begin
-            path = Attributes.get(link, KEY_ART).to_s
-            lo = Attributes.get(link, 'artwork_u0', 0).to_f
-            hi = Attributes.get(link, 'artwork_u1', 1).to_f
-            paint_flex_art_faces!(link, path, lo, hi) if !path.empty? && File.file?(path)
-          rescue StandardError
-            nil
-          end
           finish_run_graphic!(link)
           nil
-        end
-
-        # If the kit cannot read the bent GraphicHint, pin the stored picture
-        # onto the flexed print faces so the artwork stays on the panel.
-        def paint_flex_art_faces!(link, path, lo, hi)
-          return 0 unless link && link.valid? && path && File.file?(path)
-          return 0 unless defined?(Artwork) && Artwork.respond_to?(:uv_material)
-          hint = link.definition.entities.grep(Sketchup::Group).find { |item| item && item.valid? && item.name.to_s == Geometry::GROUP_GRAPHIC }
-          hint ||= link.definition.entities.grep(Sketchup::ComponentInstance).find { |item| item && item.valid? && item.name.to_s == Geometry::GROUP_GRAPHIC }
-          return 0 unless hint
-          ents = hint.respond_to?(:definition) && hint.definition ? hint.definition.entities : hint.entities
-          faces = ents.grep(Sketchup::Face).select { |face| face && face.valid? && face.normal.z.abs < 0.45 }
-          return 0 if faces.empty?
-          mat = Artwork.uv_material(link.model, path)
-          angle = Attributes.get(link, Constants::KEY_FLEX, 0).to_f
-          path_pts = link_graphic_path(angle)
-          z0 = faces.flat_map { |face| face.vertices.map { |vertex| vertex.position.z } }.min
-          z1 = faces.flat_map { |face| face.vertices.map { |vertex| vertex.position.z } }.max
-          height = z1 - z0
-          height = 1.mm if height < 1.mm
-          painted = 0
-          faces.each do |face|
-            next if face.edges.map { |edge| Math.hypot(edge.start.position.x - edge.end.position.x, edge.start.position.y - edge.end.position.y) }.max.to_f <= 8.mm
-            pins = []
-            face.outer_loop.vertices.each do |vertex|
-              local = vertex.position
-              _dist, along, total = nearest_on_path(local, path_pts)
-              total = 1.mm if total < 1.mm
-              u = lo.to_f + (hi.to_f - lo.to_f) * (along / total)
-              v = (local.z - z0) / height
-              pins << local << Geom::Point3d.new(u, v, 0)
-            end
-            next if pins.size < 6
-            face.material = mat
-            face.back_material = mat
-            face.position_material(mat, pins, true) if face.respond_to?(:position_material)
-            painted += 1
-          end
-          painted
-        rescue StandardError => e
-          puts "[ISOframe][Ripple] flexed artwork paint failed: #{e.message}"
-          0
         end
 
         def art_strip(link)
