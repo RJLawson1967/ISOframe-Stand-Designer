@@ -66,11 +66,11 @@ module ISOframe
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
         INSTANCE_DOUBLE = 'ISOframe Ripple Double'
-        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v266'
-        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v266'
-        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v266'
-        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v266'
-        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v266'
+        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v267'
+        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v267'
+        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v267'
+        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v267'
+        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v267'
         # Module GraphicHint in the exported drawing, SketchUp millimetres.
         # The FlexiLink sheet sits on this same plane.
         MODULE_GRAPHIC_Y0_MM = 186.462
@@ -806,6 +806,9 @@ module ISOframe
           copy_flexilink_drawing!(defn, height_mm)
           flex_copied_graphic!(defn, angle)
           finish_link_hint!(defn)
+          # Finish hides only the thin caps. Keep the 18.5 mm end flats solid.
+          group = defn.entities.grep(Sketchup::Group).find { |item| item && item.valid? && item.name.to_s == Geometry::GROUP_GRAPHIC }
+          solid_flex_graphic_ends!(group) if group
           defn
         rescue StandardError => e
           puts "[ISOframe][Ripple] FlexiLink graphic redraw failed: #{e.message}"
@@ -984,6 +987,10 @@ module ISOframe
           # Split it along its length so the bend has Wave facet density.
           split_graphic_stations!(group, Geometry::ARC_SEGMENTS)
           bend_graphic_group!(group, angle)
+          # The straight drawing stays as copied. A flexed graphic must not
+          # leave the 18.5 mm end flats see-through.
+          close_flex_graphic_ends!(group, angle)
+          solid_flex_graphic_ends!(group)
           group
         end
 
@@ -1075,6 +1082,86 @@ module ISOframe
           end
         rescue StandardError => e
           puts "[ISOframe][Ripple] FlexiLink graphic bend failed: #{e.message}"
+          nil
+        end
+
+        # If a flexed graphic stops short of either arc end, pull that end
+        # out to the arc. The 800 mm arc and the module poses stay put.
+        def close_flex_graphic_ends!(group, angle)
+          return unless group && group.valid?
+          path = link_graphic_path(angle)
+          return if path.nil? || path.size < 2
+          verts = []
+          group.entities.grep(Sketchup::Edge).each do |edge|
+            next unless edge && edge.valid?
+            edge.vertices.each { |vertex| verts << vertex unless verts.include?(vertex) }
+          end
+          return if verts.empty?
+          [[path[0], path[1]], [path[-1], path[-2]]].each do |end_pt, inner|
+            tangent = Geom::Vector3d.new(end_pt.x - inner.x, end_pt.y - inner.y, 0)
+            next if tangent.length < 1.0e-9
+            tangent.length = 1
+            best = nil
+            verts.each do |vertex|
+              next unless vertex && vertex.valid?
+              pt = vertex.position
+              along = (pt.x - end_pt.x) * tangent.x + (pt.y - end_pt.y) * tangent.y
+              best = along if best.nil? || along > best
+            end
+            next if best.nil?
+            gap = -best
+            next unless gap > 1.mm && gap <= 25.mm
+            movers = verts.select do |vertex|
+              next false unless vertex && vertex.valid?
+              pt = vertex.position
+              along = (pt.x - end_pt.x) * tangent.x + (pt.y - end_pt.y) * tangent.y
+              (along - best).abs <= 1.mm
+            end
+            next if movers.empty?
+            shift = Geom::Transformation.translation(Geom::Vector3d.new(tangent.x * gap, tangent.y * gap, 0))
+            group.entities.transform_entities(shift, movers)
+          end
+        rescue StandardError => e
+          puts "[ISOframe][Ripple] FlexiLink end close failed: #{e.message}"
+          nil
+        end
+
+        # Keep the flexed end flats visible and painted. Thin end caps stay hidden.
+        # The 18.5 mm flats sit at each end of the 800 mm graphic.
+        def solid_flex_graphic_ends!(group)
+          return unless group && group.valid?
+          sample = nil
+          group.entities.grep(Sketchup::Face).each do |face|
+            next unless face && face.valid?
+            sample ||= face.material || face.back_material
+          end
+          bb = group.bounds
+          group.entities.grep(Sketchup::Face).each do |face|
+            next unless face && face.valid?
+            next if face.normal.z.abs >= 0.45
+            plan_len = face.edges.map do |edge|
+              next 0.0 unless edge && edge.valid?
+              a = edge.start.position
+              b = edge.end.position
+              Math.hypot(a.x - b.x, a.y - b.y)
+            end.max.to_f
+            next unless plan_len > 8.mm
+            face.hidden = false if face.respond_to?(:hidden=)
+            face.edges.each do |edge|
+              next unless edge && edge.valid?
+              edge.hidden = false if edge.respond_to?(:hidden=)
+            end
+            next unless sample
+            centre = face.bounds.center
+            near_end = !bb.empty? && ((centre.x - bb.min.x) <= 20.mm || (bb.max.x - centre.x) <= 20.mm)
+            end_flat = plan_len <= 25.mm
+            if face.material.nil? || near_end || end_flat
+              face.material = sample
+              face.back_material = sample
+            end
+          end
+        rescue StandardError => e
+          puts "[ISOframe][Ripple] FlexiLink end solid failed: #{e.message}"
           nil
         end
 
@@ -1959,7 +2046,7 @@ module ISOframe
         end
 
         def link_definition_name(height_mm, angle)
-          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v266"
+          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v267"
         end
 
         def tag!(inst, kind, height_mm, width_mm)
@@ -3204,6 +3291,33 @@ module ISOframe
           Attributes.set(link, KEY_ART, path)
           Attributes.set(link, Constants::KEY_ARTWORK_PATH, path)
           # Keep this link's own slice. Do not copy another panel's slice.
+          store_link_art_slice!(link)
+          lo = Attributes.get(link, 'artwork_u0', nil)
+          hi = Attributes.get(link, 'artwork_u1', nil)
+          if lo.nil? || hi.nil? || hi.to_f <= lo.to_f
+            index, count = art_strip(link)
+            Attributes.set(link, 'artwork_u0', index.to_f / count.to_f)
+            Attributes.set(link, 'artwork_u1', (index + 1).to_f / count.to_f)
+          end
+        rescue StandardError
+          nil
+        end
+
+        # The flex rebuild replaces GraphicHint and wipes the material.
+        # The picture path and UV slice stay on the module attribute dictionary.
+        def store_link_art_slice!(link)
+          return unless link && link.valid?
+          path = Attributes.get(link, KEY_ART).to_s
+          path = Attributes.get(link, Constants::KEY_ARTWORK_PATH).to_s if path.empty?
+          unless path.empty?
+            Attributes.set(link, KEY_ART, path)
+            Attributes.set(link, Constants::KEY_ARTWORK_PATH, path)
+          end
+          %w[artwork_u0 artwork_u1 artwork_v0 artwork_v1 artwork_panel_h_mm ripple_art_side artwork_mat_name].each do |key|
+            value = Attributes.get(link, key, nil)
+            next if value.nil?
+            Attributes.set(link, key, value)
+          end
         rescue StandardError
           nil
         end
@@ -3218,9 +3332,16 @@ module ISOframe
             return
           end
           painted = 0
+          lo = Attributes.get(link, 'artwork_u0', nil)
+          hi = Attributes.get(link, 'artwork_u1', nil)
           if defined?(Artwork) && Artwork.respond_to?(:ripple_kit_draw!) && Artwork.respond_to?(:uv_material)
-            lo = Attributes.get(link, 'artwork_u0', nil)
-            hi = Attributes.get(link, 'artwork_u1', nil)
+            if lo.nil? || hi.nil? || hi.to_f <= lo.to_f
+              index, count = art_strip(link)
+              lo = index.to_f / count.to_f
+              hi = (index + 1).to_f / count.to_f
+              Attributes.set(link, 'artwork_u0', lo)
+              Attributes.set(link, 'artwork_u1', hi)
+            end
             if !lo.nil? && !hi.nil? && hi.to_f > lo.to_f
               side = Attributes.get(link, 'ripple_art_side', 'front').to_s
               side = 'front' if side.empty?
@@ -3228,13 +3349,65 @@ module ISOframe
               painted = Artwork.ripple_kit_draw!(link, mat, lo.to_f, hi.to_f, path, side).to_i
             end
           end
+          painted = paint_flex_art_faces!(link, path, lo, hi) if painted.to_i <= 0
           # Repaint only this sheet. Reapplying the whole run can move this
           # slice onto the other FlexiLink.
           finish_run_graphic!(link)
+          painted
         rescue StandardError => e
           puts "[ISOframe][Ripple] artwork after flex failed: #{e.message}"
+          begin
+            path = Attributes.get(link, KEY_ART).to_s
+            lo = Attributes.get(link, 'artwork_u0', 0).to_f
+            hi = Attributes.get(link, 'artwork_u1', 1).to_f
+            paint_flex_art_faces!(link, path, lo, hi) if !path.empty? && File.file?(path)
+          rescue StandardError
+            nil
+          end
           finish_run_graphic!(link)
           nil
+        end
+
+        # If the kit cannot read the bent GraphicHint, pin the stored picture
+        # onto the flexed print faces so the artwork stays on the panel.
+        def paint_flex_art_faces!(link, path, lo, hi)
+          return 0 unless link && link.valid? && path && File.file?(path)
+          return 0 unless defined?(Artwork) && Artwork.respond_to?(:uv_material)
+          hint = link.definition.entities.grep(Sketchup::Group).find { |item| item && item.valid? && item.name.to_s == Geometry::GROUP_GRAPHIC }
+          hint ||= link.definition.entities.grep(Sketchup::ComponentInstance).find { |item| item && item.valid? && item.name.to_s == Geometry::GROUP_GRAPHIC }
+          return 0 unless hint
+          ents = hint.respond_to?(:definition) && hint.definition ? hint.definition.entities : hint.entities
+          faces = ents.grep(Sketchup::Face).select { |face| face && face.valid? && face.normal.z.abs < 0.45 }
+          return 0 if faces.empty?
+          mat = Artwork.uv_material(link.model, path)
+          angle = Attributes.get(link, Constants::KEY_FLEX, 0).to_f
+          path_pts = link_graphic_path(angle)
+          z0 = faces.flat_map { |face| face.vertices.map { |vertex| vertex.position.z } }.min
+          z1 = faces.flat_map { |face| face.vertices.map { |vertex| vertex.position.z } }.max
+          height = z1 - z0
+          height = 1.mm if height < 1.mm
+          painted = 0
+          faces.each do |face|
+            next if face.edges.map { |edge| Math.hypot(edge.start.position.x - edge.end.position.x, edge.start.position.y - edge.end.position.y) }.max.to_f <= 8.mm
+            pins = []
+            face.outer_loop.vertices.each do |vertex|
+              local = vertex.position
+              _dist, along, total = nearest_on_path(local, path_pts)
+              total = 1.mm if total < 1.mm
+              u = lo.to_f + (hi.to_f - lo.to_f) * (along / total)
+              v = (local.z - z0) / height
+              pins << local << Geom::Point3d.new(u, v, 0)
+            end
+            next if pins.size < 6
+            face.material = mat
+            face.back_material = mat
+            face.position_material(mat, pins, true) if face.respond_to?(:position_material)
+            painted += 1
+          end
+          painted
+        rescue StandardError => e
+          puts "[ISOframe][Ripple] flexed artwork paint failed: #{e.message}"
+          0
         end
 
         def art_strip(link)

@@ -638,9 +638,22 @@ module ISOframe::StandDesigner
 
     # Bent FlexiLink. The print face is the module side, the face that
     # starts on the viewer side of the copied module graphic.
+    # A bent print face can drift a fraction off the straight quad. Keep the
+    # stored picture on that face instead of dropping the whole strip.
+    def bent_print_segment(face, tr)
+      segment(face, tr)
+    rescue PlacementError
+      points = face.outer_loop.vertices.map(&:position)
+      return nil unless points.size == 4 && face.loops.size == 1
+      a, b, c, d = points.sort_by { |p| p.z.to_f }
+      c, d = d, c if Math.hypot(a.x - d.x, a.y - d.y) < Math.hypot(a.x - c.x, a.y - c.y)
+      return nil unless (c.z - a.z) > EPS
+      Segment.new(face, a, b, c, d, tr, true)
+    end
+
     def link_graphic_strip(group, tr)
       faces = group.definition.entities.grep(Sketchup::Face)
-      walls = faces.select { |f| f.normal.z.abs < 1e-6 }.map { |f| segment(f, tr) }
+      walls = faces.select { |f| f.normal.z.abs < 0.2 }.map { |f| bent_print_segment(f, tr) }.compact
       caps, sides = walls.partition { |s| (s.a.distance(s.b).to_f * 25.4) <= 8.05 }
       fail_with('Unrecognised FlexiLink end caps.') if sides.empty?
       viewer = sides.select { |s| s.face.normal.transform(tr).y < 0 }
