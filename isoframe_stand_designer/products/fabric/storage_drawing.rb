@@ -348,13 +348,22 @@ module ISOframe
             remove_thin_poles!(ret)
             remove_narrow_return_beams!(ret, choice[:height])
             drop_extra_super_maxi_braces!(ret, door, choice[:height])
+            drop_listed_height_braces!(ret, door, choice[:height])
             apply_hinge!(door, choice[:hinge])
             fit_door_face_fabric!(ret, choice[:door_face], choice[:height])
             keep_side_top_beam!(ret, choice[:height])
+            restore_bottom_beams!(ret)
             cut_window!(ret, door) if choice[:window]
             # Left-hand room is the finished right-hand module reflected
             # across the green plane, so the door moves to the other side.
             mirror_left_hand!(defn) if left_hand?(choice)
+            if left_hand?(choice)
+              ret = find_instance(defn.entities, 'ISOframe Right-hand Return')
+              door = find_instance(defn.entities, UniversalDoor::INSTANCE_NAME)
+              drop_listed_height_braces!(ret, door, choice[:height])
+              restore_bottom_beams!(ret)
+              fit_door_face_fabric!(ret, choice[:door_face], choice[:height]) if ret
+            end
             draw_outline!(defn)
             show_outline!(defn)
             defn
@@ -363,11 +372,16 @@ module ISOframe
           def uniquify_tree!(inst)
             return unless inst && inst.valid?
             inst.make_unique if inst.respond_to?(:make_unique)
-            return unless inst.definition
-            inst.definition.entities.each do |ent|
+            ents = if inst.respond_to?(:definition) && inst.definition
+                     inst.definition.entities
+                   elsif inst.respond_to?(:entities)
+                     inst.entities
+                   end
+            return unless ents
+            ents.each do |ent|
               next unless ent && ent.valid?
               next unless ent.is_a?(Sketchup::ComponentInstance) || ent.is_a?(Sketchup::Group)
-              uniquify_tree!(ent) if ent.is_a?(Sketchup::ComponentInstance)
+              uniquify_tree!(ent)
             end
           rescue StandardError
             nil
@@ -375,15 +389,20 @@ module ISOframe
 
           # Green axis is Y. Reflecting across that plane swaps the door side
           # and leaves the front wall where it was drawn.
+          # Mirror each placed piece. Baking a negative scale into every face
+          # and then reversing those faces raised a SketchUp Internal Error
+          # and left the left-hand graphic off the frame.
           def mirror_left_hand!(defn)
             return unless defn
             mirror = Geom::Transformation.scaling(ORIGIN, 1, -1, 1)
-            ents = defn.entities.to_a.select { |ent| ent && ent.valid? }
-            defn.entities.transform_entities(mirror, ents) unless ents.empty?
-            reverse_faces!(defn.entities)
+            defn.entities.to_a.each do |ent|
+              next unless ent && ent.valid?
+              next unless ent.is_a?(Sketchup::ComponentInstance) || ent.is_a?(Sketchup::Group)
+              ent.transformation = mirror * ent.transformation
+            end
           rescue StandardError => e
             puts "[ISOframe][Fabric] left-hand storage mirror failed: #{e.message}"
-            nil
+            raise
           end
 
           def reverse_faces!(entities, depth = 0)
@@ -887,6 +906,8 @@ module ISOframe
               zs = edge.vertices.map { |vertex| vertex.position.z.to_mm }
               next if zs.empty?
               next if zs.max >= keep_above
+              # A bottom-beam edge stays, even when one end sits a little high.
+              next if zs.min <= floor
               next unless zs.all? { |z| z > floor && z < ceiling }
               doomed << edge
             end
@@ -1165,21 +1186,37 @@ module ISOframe
             ents.each do |ent|
               next unless ent && ent.valid?
               name = ent.respond_to?(:name) ? ent.name.to_s : ''
-              # Graphics, outlines, posts, and rails are not braces. Walking
-              # into a graphic group treated its long edges as braces and
-              # erased the Super Maxi sheet.
-              next if graphic_or_frame?(name)
+              # Graphics, outlines, and posts are not braces. Walking into a
+              # graphic group treated its long edges as braces and erased the
+              # Super Maxi sheet. Rails are walked, because a fine leftover
+              # brace can sit inside the rail, but the rail itself stays.
+              rail = name.start_with?('FabricRail') || name.start_with?('StorageReturnRail_')
+              next if graphic_or_frame?(name) && !rail
               if ent.respond_to?(:definition) && ent.definition
                 drop_unlisted_braces!(ent.definition.entities, keep)
               elsif ent.is_a?(Sketchup::Group)
                 drop_unlisted_braces!(ent.entities, keep)
               end
-              next unless brace_piece?(ent)
+              next if rail
+              next unless brace_piece?(ent) || fine_brace_piece?(ent)
               z = ((ent.bounds.min.z + ent.bounds.max.z) / 2.0).to_mm
               listed = keep.any? { |want| (z - want.to_f).abs <= 8.0 }
               doomed << ent unless listed
             end
             doomed.each { |ent| ent.erase! if ent.valid? }
+          end
+
+          # Every storage height keeps only the braces listed for that height.
+          # A fine leftover just above the middle beam is removed on both hands.
+          def drop_listed_height_braces!(ret, door, height_key)
+            keep = Geometry.brace_z_list(height_key)
+            [ret, door].each do |host|
+              next unless host && host.definition
+              drop_unlisted_braces!(host.definition.entities, keep)
+            end
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] storage brace cleanup failed: #{e.message}"
+            nil
           end
 
           def graphic_or_frame?(name)
@@ -1207,6 +1244,27 @@ module ISOframe
             spans[0] <= (C::BRACE_DIAMETER_MM + 1.5) &&
               spans[1] <= (C::BRACE_DIAMETER_MM + 1.5) &&
               spans[2] >= 200.0
+          rescue StandardError
+            false
+          end
+
+          # A leftover thinner than a brace, including the fine centre-pole
+          # piece that shows in the 400 mm return.
+          def fine_brace_piece?(ent)
+            return false unless ent && ent.respond_to?(:bounds)
+            return false if ent.is_a?(Sketchup::Face) || ent.is_a?(Sketchup::Edge)
+            return false unless ent.is_a?(Sketchup::Group) || ent.is_a?(Sketchup::ComponentInstance)
+            name = ent.respond_to?(:name) ? ent.name.to_s : ''
+            return false if graphic_or_frame?(name)
+            bb = ent.bounds
+            spans = [
+              (bb.max.x - bb.min.x).to_mm,
+              (bb.max.y - bb.min.y).to_mm,
+              (bb.max.z - bb.min.z).to_mm
+            ].sort
+            spans[0] < (C::BRACE_DIAMETER_MM - 0.4) &&
+              spans[1] <= (C::BRACE_DIAMETER_MM + 1.5) &&
+              spans[2] >= 80.0
           rescue StandardError
             false
           end
@@ -1296,6 +1354,104 @@ module ISOframe
           rescue StandardError => e
             puts "[ISOframe][Fabric] storage thin pole cleanup failed: #{e.message}"
             nil
+          end
+
+          # The 400 mm return and each extension keep a full 37 mm bottom beam.
+          # A partial beam is replaced. This runs on both hands.
+          def restore_bottom_beams!(ret)
+            return unless ret && ret.definition
+            rails = []
+            rail = named_child(ret, 'FabricRailTop_R')
+            rails << rail if rail
+            ret.definition.entities.grep(Sketchup::Group).each do |group|
+              next unless group && group.valid?
+              rails << group if group.name.to_s.start_with?('StorageReturnRail_')
+            end
+            rails.each do |group|
+              strip_rail_leftovers!(group) if group.name.to_s.start_with?('StorageReturnRail_')
+              restore_rail_bottom!(group)
+            end
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] storage bottom beam repair failed: #{e.message}"
+            nil
+          end
+
+          # An extension rail keeps only the bottom beam. A fine leftover
+          # above that beam is removed.
+          def strip_rail_leftovers!(rail)
+            return unless rail && rail.valid? && rail.respond_to?(:entities)
+            zs = []
+            rail.entities.grep(Sketchup::Edge).each do |edge|
+              next unless edge && edge.valid?
+              edge.vertices.each { |vertex| zs << vertex.position.z.to_mm if vertex && vertex.valid? }
+            end
+            return if zs.empty?
+            floor = zs.min + C::POST_MM + 2.0
+            doomed = []
+            rail.entities.grep(Sketchup::Edge).each do |edge|
+              next unless edge && edge.valid?
+              next unless edge.vertices.all? { |vertex| vertex.position.z.to_mm > floor }
+              doomed << edge
+            end
+            rail.entities.erase_entities(doomed) unless doomed.empty?
+          rescue StandardError
+            nil
+          end
+
+          def restore_rail_bottom!(rail)
+            return unless rail && rail.valid? && rail.respond_to?(:entities)
+            pts = []
+            rail.entities.grep(Sketchup::Edge).each do |edge|
+              next unless edge && edge.valid?
+              edge.vertices.each { |vertex| pts << vertex.position if vertex && vertex.valid? }
+            end
+            return if pts.empty?
+            xs = pts.map { |pt| pt.x.to_mm }
+            ys = pts.map { |pt| pt.y.to_mm }
+            zs = pts.map { |pt| pt.z.to_mm }
+            x0, x1 = xs.min, xs.max
+            y0, y1 = ys.min, ys.max
+            z0 = zs.min
+            along_y = (y1 - y0) >= (x1 - x0)
+            span = along_y ? (y1 - y0) : (x1 - x0)
+            return if span < 80.0
+            band = pts.select { |pt| pt.z.to_mm <= (z0 + C::POST_MM + 2.0) }
+            covered = bottom_coverage(band, along_y, along_y ? y0 : x0, span)
+            return if covered >= 0.92
+            doomed = []
+            rail.entities.grep(Sketchup::Edge).each do |edge|
+              next unless edge && edge.valid?
+              next unless edge.vertices.all? { |vertex| vertex.position.z.to_mm <= (z0 + C::POST_MM + 2.0) }
+              doomed << edge
+            end
+            rail.entities.erase_entities(doomed) unless doomed.empty?
+            z_bot = z0.mm
+            z_top = (z0 + C::POST_MM).mm
+            if along_y
+              pmin = Geom::Point3d.new(x0.mm, y0.mm, z_bot)
+              pmax = Geom::Point3d.new(x1.mm, y1.mm, z_top)
+            else
+              pmin = Geom::Point3d.new(x0.mm, y0.mm, z_bot)
+              pmax = Geom::Point3d.new(x1.mm, y1.mm, z_top)
+            end
+            Geometry.add_box!(rail.entities, pmin, pmax, Sketchup::Color.new(*C::POST_RGB), 'StorageBottomBeam')
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] storage rail bottom repair failed: #{e.message}"
+            nil
+          end
+
+          def bottom_coverage(points, along_y, start_mm, span_mm)
+            return 0.0 if points.nil? || points.empty? || span_mm <= 0.0
+            bins = 20
+            hit = Array.new(bins, false)
+            points.each do |pt|
+              along = along_y ? pt.y.to_mm : pt.x.to_mm
+              index = (((along - start_mm) / span_mm) * bins).floor
+              index = 0 if index < 0
+              index = bins - 1 if index >= bins
+              hit[index] = true
+            end
+            hit.count(true).to_f / bins
           end
 
           def stretch_top!(group, old_top_mm, new_top_mm)
