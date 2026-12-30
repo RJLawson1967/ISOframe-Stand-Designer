@@ -4287,7 +4287,7 @@ check(SA.fabric_picture_uv(0.0, 1.0) == [0.0, 1.0] && SA.fabric_picture_uv(1.0, 
       'A7 the top of the Fabric picture is at the top of the wall')
 check(SA.fabric_picture_uv(0.0, 0.0) != [0.0, 1.0],
       'A7 a portrait picture is not turned 90 degrees')
-bridge_src = File.read(File.join(base, 'uv_artwork_bridge.rb'))
+bridge_src = File.read(File.join(base, 'wave_uv_bridge.rb'))
 check(bridge_src.include?('def apply_lumen_span!') && bridge_src.include?('uv_pin_samples') && bridge_src.include?('mat = uv_material(ordered.first.model, path)'),
       'A7 Lumen maps the joined face with the Wave continuous UV method')
 check(!bridge_src.include?('uv_colour_material') && !bridge_src.include?('mat.color = Sketchup::Color.new(255, 255, 255)'),
@@ -4927,8 +4927,8 @@ check(html_panel.include?('fabric-wall-icon') && html_panel.include?('fw-frame')
 check(html_panel.include?('Instructions') && html_panel.include?('isoOpenInstructions') &&
       html_panel.include?('.hint { display: none; }'),
       'help text opens from Instructions and does not stay on the panel')
-check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.268'"),
-      'version is 0.1.268')
+check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.269'"),
+      'version is 0.1.269')
 check(CL::WALL_CLEAR_MM == 18.5 && LCEL::WALL_CLEAR_MM == 18.5,
       'both ceiling modules sit 18.5 mm away from the fabric wall')
 check(LCEL::FRAME_MM == 37.0, 'the Lumen ceiling frame is 37 mm square')

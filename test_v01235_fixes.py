@@ -20,6 +20,7 @@ dialog = (BASE / "ui/dialog.rb").read_text()
 pack = (ROOT / "pack_release_zip.py").read_text()
 rotate = (BASE / "artwork_rotate.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
+wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 main = (BASE / "main.rb").read_text()
@@ -28,9 +29,9 @@ chains = (BASE / "products/lumen/chains.rb").read_text()
 ripple = (BASE / "products/ripple.rb").read_text()
 shelf = (BASE / "products/fabric/shelf.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.268'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0268" in dialog, "dialog key keeps v0201")
-check('version = "0.1.268"' in pack, "the zip is version 0.1.243")
+check("EXTENSION_VERSION = '0.1.269'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0269" in dialog, "dialog key keeps v0201")
+check('version = "0.1.269"' in pack, "the zip is version 0.1.243")
 
 check("def current_paint" in rotate and "def assign_continuous_samples!" in rotate,
       "a joined run is rotated from one picture")
@@ -46,7 +47,7 @@ check("run_artwork_rotate" in dialog and "ArtworkRotate.rotate_selected!" in dia
 
 check("def isolate_counter!" in ripple and "def isolate_link_sheet!" in ripple,
       "separate counter artwork and the flex sheet stay")
-check("def ripple_wrap_from_rear!" in bridge, "the case and tube join stays at the rear centre")
+check("def ripple_wrap_from_rear!" in wave_bridge, "the case and tube join stays at the rear centre")
 check("products/fabric/shelf" in main and "BEAM_GAP_MM = 200.0" in shelf,
       "fabric floating shelves stay")
 check("def reapply_join_artwork!" in geometry and "reapply_join_artwork!" in chains,
@@ -56,7 +57,7 @@ check(kit_main.strip() == "require File.join(EXTENSION_DIR, 'uv_artwork_bridge.r
       "the kit main.rb stays the 57-byte loader")
 check(main.count("require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')") == 1,
       "the plugin loads the bridge once")
-check("mat.color" not in bridge, "the artwork bridge leaves the material colour alone after the texture loads")
+check("mat.color" not in wave_bridge, "the artwork wave_bridge leaves the material colour alone after the texture loads")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")

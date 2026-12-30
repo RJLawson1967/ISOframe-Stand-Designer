@@ -26,14 +26,15 @@ join = (BASE / "products/fabric/join_tool.rb").read_text()
 place = (BASE / "products/fabric/place_tool.rb").read_text()
 shelf = (BASE / "products/fabric/shelf.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
+wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 main = (BASE / "main.rb").read_text()
 wave_ext = (BASE / "tools/place_extension.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.268'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0268" in dialog, "dialog key keeps v0201")
-check('version = "0.1.268"' in pack, "the zip is version 0.1.243")
+check("EXTENSION_VERSION = '0.1.269'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0269" in dialog, "dialog key keeps v0201")
+check('version = "0.1.269"' in pack, "the zip is version 0.1.243")
 
 check("copy_module_sheet!" not in ripple and "link_graphic_path" in ripple.split("def rebuild_link!")[1].split("def orient_sheet_faces!")[0],
       "a FlexiLink rebuild follows the Wave bend path")
@@ -55,7 +56,7 @@ check("static_frame[:tip].x + static_frame[:outward].x * half" in room,
 check("world_continue_end" in wave_ext, "Wave Place Extension still uses the right free end")
 
 check("BEAM_LIFT_MM = 110.0" in shelf, "the shelf beams stay 110 mm higher")
-check("mat.color" not in bridge, "the artwork bridge leaves the material colour alone")
+check("mat.color" not in wave_bridge, "the artwork wave_bridge leaves the material colour alone")
 check(bridge == kit_bridge, "the plugin bridge matches the kit already in the plugin")
 check(kit_main.strip() == "require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')",
       "the kit main.rb stays the 57-byte loader")

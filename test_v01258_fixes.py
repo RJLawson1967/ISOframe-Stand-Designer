@@ -21,14 +21,15 @@ dialog = (BASE / "ui/dialog.rb").read_text()
 pack = (ROOT / "pack_release_zip.py").read_text()
 ripple = (BASE / "products/ripple.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
+wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 geometry = (BASE / "geometry.rb").read_text()
 sheet = (BASE / "products/sheet_artwork.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.268'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0268" in dialog, "dialog key keeps v0201")
-check('version = "0.1.268"' in pack, "the zip is version 0.1.259")
+check("EXTENSION_VERSION = '0.1.269'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0269" in dialog, "dialog key keeps v0201")
+check('version = "0.1.269"' in pack, "the zip is version 0.1.259")
 
 single = models / "RIPPLE-SINGLE-SIDED-MODULE.skp"
 double = models / "RIPPLE-DOUBLE-SIDED-MODULE.skp"
@@ -55,7 +56,7 @@ check("DOUBLE_FLEX_JOIN_MSG" in ripple and "cannot join flexible modules" in rip
 check("apply_double_height!" in ripple, "double-sided modules stay rigid and can change height")
 
 check(bridge == kit_bridge, "the plugin bridge matches the drop-in kit bridge")
-check("def ripple_kit_strip" in bridge and "graphic_strip(hint" in bridge,
+check("def ripple_kit_strip" in wave_bridge and "graphic_strip(hint" in wave_bridge,
       "Ripple artwork uses the Wave GraphicHint rules")
 check("ripple_kit_draw!" in ripple, "FlexiLink artwork is reapplied with the Wave kit after a flex")
 check("paint_drawing_roll!" in sheet, "locked storage artwork stays")

@@ -25,12 +25,13 @@ ripple = (BASE / "products/ripple.rb").read_text()
 geometry = (BASE / "geometry.rb").read_text()
 constants = (BASE / "products/fabric/constants.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
+wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.268'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0268" in dialog, "dialog key keeps v0201")
-check('version = "0.1.268"' in pack, "the zip is version 0.1.267")
+check("EXTENSION_VERSION = '0.1.269'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0269" in dialog, "dialog key keeps v0201")
+check('version = "0.1.269"' in pack, "the zip is version 0.1.267")
 
 check(md5((models / "ISOFRAME-RIPPLE-FLEXILINK-wave-Style.skp").read_bytes()).hexdigest()
       == "0cbd6cd489042112a6167220045b96b6",
@@ -40,7 +41,7 @@ arc = ripple.split("def graphic_arc_point")[1].split("def straight_on_end")[0]
 check("WIDTH_MM.mm / theta" in arc, "the locked 800 mm arc stays")
 end = ripple.split("def sheet_end_local")[1].split("def graphic_arc_point")[0]
 check("graphic_arc_point" in end, "the locked 509.29 mm end positions stay")
-check("close_flex_graphic_ends!" in ripple and "solid_flex_graphic_ends!" in ripple,
+check("close_flex_graphic_ends!" in ripple and "fill_flex_graphic_ends!" in ripple,
       "a flexed graphic closes the see-through end bands")
 straight = ripple.split("def rebuild_link!")[1].split("def flex_link_graphic!")[0]
 check("copy_flexilink_drawing!" in straight and "close_flex_graphic_ends!" not in straight,
@@ -53,9 +54,9 @@ check("restore_link_art!(link)" in ripple.split("def apply_link_flex!")[1].split
       "artwork is reapplied after the flex rebuild")
 check("ripple_kit_draw!" in ripple.split("def restore_link_art!")[1].split("def art_strip")[0],
       "a flexed Ripple panel is painted again from the stored UV slice")
-check("bent_print_segment" in bridge.split("def link_graphic_strip")[1].split("def ripple_kit_draw!")[0],
+check("bent_print_segment" in wave_bridge.split("def link_graphic_strip")[1].split("def ripple_kit_draw!")[0],
       "a flexed GraphicHint can be painted again")
-check("solid_flex_graphic_ends!" in ripple.split("def flex_link_graphic!")[1].split("def graphic_faces?")[0],
+check("fill_flex_graphic_ends!" in ripple.split("def flex_copied_graphic!")[1].split("def split_graphic_stations!")[0],
       "the flexed end flats stay solid after the graphic finish")
 check(bridge == kit_bridge, "the plugin bridge matches the drop-in kit bridge")
 
@@ -63,7 +64,7 @@ check("lift_link_graphic!" not in ripple, "the FlexiLink graphic height stays")
 check("flat_segs = 4" in geometry and "ARC_SEGMENTS = 24" in geometry, "Wave bend rules stay")
 check("GRAPHIC_THICKNESS_MM = 2.0" in constants, "fabric graphics stay 2 mm")
 check(">Place Extension</button>" in html and "Place Extension" in menu, "Place Extension stays")
-check("v268" in ripple, "FlexiLink definitions rebuild for this finish")
+check("v269" in ripple, "FlexiLink definitions rebuild for this finish")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")

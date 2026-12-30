@@ -27,12 +27,13 @@ pack = (ROOT / "pack_release_zip.py").read_text()
 main = (BASE / "main.rb").read_text()
 join = (BASE / "counter_artwork_join.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
+wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.268'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0268" in dialog, "dialog key keeps v0201")
-check('version = "0.1.268"' in pack, "the zip is version 0.1.248")
+check("EXTENSION_VERSION = '0.1.269'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0269" in dialog, "dialog key keeps v0201")
+check('version = "0.1.269"' in pack, "the zip is version 0.1.248")
 
 check("counter_artwork_join.rb" in main, "the rear join helper loads with the plugin")
 startup = main.split("unless file_loaded?(__FILE__)")[1]
@@ -44,12 +45,12 @@ check("def prepare_rail" in join and "start_open_at_rear_centre" in join,
       "an open shelf wrap starts at the centre of the rear opening")
 check("rear_centre_point" in join and "start_at_rear_centre" in join,
       "a closed wrap still starts at the centre of the rear")
-check("def ripple_wrap_from_rear!" in bridge, "the Ripple case and tube join stays at the rear centre")
+check("def ripple_wrap_from_rear!" in wave_bridge, "the Ripple case and tube join stays at the rear centre")
 check(bridge == kit_bridge, "the plugin bridge matches the drop-in kit bridge")
 check(kit_main.strip() == "require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')",
       "the kit main.rb stays the 57-byte loader")
 check("18.5 / 25.4" in bridge and "22.5 / 25.4" in bridge, "Wave print origin stays")
-check("def uv_span" in bridge and "def graphic_strip" in bridge, "Wave curved artwork stays")
+check("def uv_span" in wave_bridge and "def graphic_strip" in wave_bridge, "Wave curved artwork stays")
 
 try:
     from openskp import SkpFile

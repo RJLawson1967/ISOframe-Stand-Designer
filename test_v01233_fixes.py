@@ -27,6 +27,7 @@ ripple = (BASE / "products/ripple.rb").read_text()
 geometry = (BASE / "products/lumen/geometry.rb").read_text()
 chains = (BASE / "products/lumen/chains.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
+wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 counter = (BASE / "products/fabric/counter.rb").read_text()
@@ -35,22 +36,22 @@ wave = (BASE / "products/wave.rb").read_text()
 tables = (BASE / "tables.rb").read_text()
 bridges = (BASE / "products/lumen/bridges.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.268'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0268" in dialog, "dialog key keeps v0201")
-check('version = "0.1.268"' in pack, "the zip is version 0.1.233")
+check("EXTENSION_VERSION = '0.1.269'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0269" in dialog, "dialog key keeps v0201")
+check('version = "0.1.269"' in pack, "the zip is version 0.1.233")
 
-check("mat.color" not in bridge, "the artwork bridge leaves the material colour alone after the texture loads")
+check("mat.color" not in wave_bridge, "the artwork wave_bridge leaves the material colour alone after the texture loads")
 check("def remember_link_art!" in ripple and "restore_link_art!(link)" in ripple,
       "a flexed FlexiLink keeps the stored picture and draws it again")
 check(ripple.count("Ripple.restore_link_art!(@link)") >= 2,
       "the picture is drawn again after the flex rebuild finishes")
 check("def reapply_join_artwork!" in geometry and "reapply_join_artwork!" in chains,
       "Lumen artwork is drawn again after a join change")
-check("def apply_ripple_wrap!" in bridge and "Artwork.apply_ripple_wrap!" in ripple,
+check("def apply_ripple_wrap!" in wave_bridge and "Artwork.apply_ripple_wrap!" in ripple,
       "case and tube counters use the continuous UV kit")
 check("map_wrap_faces_like_wall!" not in ripple.split("def apply_wrap!", 1)[1].split("def wrap_faces", 1)[0],
       "case and tube artwork is no longer painted one facet at a time")
-check("uv_material(piece.model, path)" in bridge, "counter artwork loads the picture the same way Wave does")
+check("uv_material(piece.model, path)" in wave_bridge, "counter artwork loads the picture the same way Wave does")
 
 check(md5(BASE / "models/500mm counter without shelf.skp") == "4ab5a0373d9010305e5e83a6d832d8c5",
       "the working 500 mm counter without a shelf stays")
@@ -84,7 +85,7 @@ check(md5(BASE / "models/Keyboard_Extension_Module_Grey.skp") == "a13ba80cf90a4a
       "the keyboard drawing stays Richard's v2 file")
 check("PLACE_CLOSER_MM = 19.5" in tables and "PLACE_LEFT_MM = 19.6" in tables,
       "keyboard position offsets stay locked")
-check("v268" in ripple and "WIDTH_MM" in ripple, "the FlexiLink sheet size stays")
+check("v269" in ripple and "WIDTH_MM" in ripple, "the FlexiLink sheet size stays")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")

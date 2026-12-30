@@ -25,13 +25,14 @@ storage = (BASE / "products/fabric/storage_room.rb").read_text()
 join_tool = (BASE / "products/fabric/join_tool.rb").read_text()
 sheet = (BASE / "products/sheet_artwork.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
+wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 geometry = (BASE / "geometry.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.268'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0268" in dialog, "dialog key keeps v0201")
-check('version = "0.1.268"' in pack, "the zip is version 0.1.248")
+check("EXTENSION_VERSION = '0.1.269'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0269" in dialog, "dialog key keeps v0201")
+check('version = "0.1.269"' in pack, "the zip is version 0.1.248")
 
 check("require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')" in main,
       "main.rb still loads the UV artwork bridge")
@@ -40,7 +41,7 @@ check(kit_main.strip() == "require File.join(EXTENSION_DIR, 'uv_artwork_bridge.r
       "the kit main.rb stays the 57-byte loader")
 check("flat_segs = 4" in geometry and "HALF_POST_MM" in geometry,
       "the Wave module bend itself is unchanged")
-check("def ripple_wrap_from_rear!" in bridge, "the Ripple case and tube join stays at the rear centre")
+check("def ripple_wrap_from_rear!" in wave_bridge, "the Ripple case and tube join stays at the rear centre")
 
 check("def rectangular?" in join and "return 0 unless rectangular?(counter)" in join,
       "the rear join helper only recentres rectangular counters")

@@ -30,6 +30,7 @@ shelf = (BASE / "products/fabric/shelf.rb").read_text()
 ripple = (BASE / "products/ripple.rb").read_text()
 rotate = (BASE / "artwork_rotate.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
+wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 flood = (BASE / "products/fabric/floodlight.rb").read_text()
@@ -37,9 +38,9 @@ const = (BASE / "products/fabric/constants.rb").read_text()
 lumen = (BASE / "products/lumen/geometry.rb").read_text()
 chains = (BASE / "products/lumen/chains.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.268'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0268" in dialog, "dialog key keeps v0201")
-check('version = "0.1.268"' in pack, "the zip is version 0.1.243")
+check("EXTENSION_VERSION = '0.1.269'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0269" in dialog, "dialog key keeps v0201")
+check('version = "0.1.269"' in pack, "the zip is version 0.1.243")
 
 check("Left-hand storage room" in html and "run_fabric_left_storage_room" in html,
       "the Fabric panel places a left-hand storage room")
@@ -78,7 +79,7 @@ check("def match_module_sheet!" in ripple and "restore_link_art!(link)" in rippl
 check("def repeated_picture?" in rotate, "rotate still rebuilds one picture")
 check("def reapply_join_artwork!" in lumen and "reapply_join_artwork!" in chains,
       "Lumen artwork after a join change stays")
-check("mat.color" not in bridge, "the artwork bridge leaves the material colour alone")
+check("mat.color" not in wave_bridge, "the artwork wave_bridge leaves the material colour alone")
 check(bridge == kit_bridge, "the plugin bridge matches the kit already in the plugin")
 check(kit_main.strip() == "require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')",
       "the kit main.rb stays the 57-byte loader")

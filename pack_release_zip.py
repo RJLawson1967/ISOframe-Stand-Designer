@@ -100,7 +100,7 @@ def md5_file(path: str) -> str:
 
 def main() -> int:
     lean = "--full" not in sys.argv
-    version = "0.1.268"
+    version = "0.1.269"
     suffix = "" if lean else "-full"
     zip_name = f"isoframe-sketchup-plugins-v{version}{suffix}.zip"
     out_path = os.path.join(STORE_DOCS, zip_name)
@@ -185,6 +185,8 @@ def main() -> int:
         "isoframe_stand_designer/products/lumen/join_tool.rb",
         "isoframe_stand_designer/products/lumen/bridges.rb",
         "isoframe_stand_designer/uv_artwork_bridge.rb",
+        "isoframe_stand_designer/wave_uv_bridge.rb",
+        "isoframe_stand_designer/ripple_uv_artwork.rb",
         "isoframe_stand_designer/uv_artwork_kit/main.rb",
         "isoframe_stand_designer/uv_artwork_kit/uv_artwork_bridge.rb",
         "isoframe_stand_designer/products/wave/join.rb",

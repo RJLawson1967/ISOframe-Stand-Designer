@@ -28,17 +28,18 @@ flood = (BASE / "products/fabric/floodlight.rb").read_text()
 counter = (BASE / "products/fabric/counter.rb").read_text()
 fabric = (BASE / "products/fabric.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
+wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 main = (BASE / "main.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.268'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0268" in dialog, "dialog key keeps v0201")
-check('version = "0.1.268"' in pack, "the zip is version 0.1.244")
+check("EXTENSION_VERSION = '0.1.269'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0269" in dialog, "dialog key keeps v0201")
+check('version = "0.1.269"' in pack, "the zip is version 0.1.244")
 
 check("Geometry.face_path" in ripple and "HALF_POST_MM" in ripple,
       "FlexiLink path uses the Wave 18.5 mm end flats")
-check("v268" in ripple, "a new FlexiLink sheet is not a cached older sheet")
+check("v269" in ripple, "a new FlexiLink sheet is not a cached older sheet")
 check("flat_segs = 4" in geometry and "HALF_POST_MM" in geometry,
       "the Wave module bend itself is unchanged")
 check("restore_link_art!(link)" in ripple, "FlexiLink artwork stays on the flexed sheet")
@@ -81,7 +82,7 @@ check("LeftReturn.host_transform" in storage, "sliding across the storage bend t
 check("ceiling_module?" in flood and "ceiling_upright" in flood,
       "a floodlight can sit on the ceiling vertical panel")
 
-check("mat.color" not in bridge, "the artwork bridge leaves the material colour alone")
+check("mat.color" not in wave_bridge, "the artwork wave_bridge leaves the material colour alone")
 check(bridge == kit_bridge, "the plugin bridge matches the kit already in the plugin")
 check(kit_main.strip() == "require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')",
       "the kit main.rb stays the 57-byte loader")

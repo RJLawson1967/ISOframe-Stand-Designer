@@ -28,14 +28,15 @@ fabric = (BASE / "products/fabric/geometry.rb").read_text()
 constants = (BASE / "products/fabric/constants.rb").read_text()
 rotate = (BASE / "artwork_rotate.rb").read_text()
 bridge = (BASE / "uv_artwork_bridge.rb").read_text()
+wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 sheet = (BASE / "products/sheet_artwork.rb").read_text()
 constraints = (BASE / "constraints.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.268'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0268" in dialog, "dialog key keeps v0201")
-check('version = "0.1.268"' in pack, "the zip is version 0.1.265")
+check("EXTENSION_VERSION = '0.1.269'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0269" in dialog, "dialog key keeps v0201")
+check('version = "0.1.269"' in pack, "the zip is version 0.1.265")
 
 check(md5((models / "RIPPLE-SINGLE-SIDED-MODULE.skp").read_bytes()).hexdigest()
       == "41aacebb448dc85f86feb68075ffe0c2",
@@ -61,7 +62,7 @@ check("lift_link_graphic!" not in ripple and "LINK_LIFT_MM" not in ripple,
       "the FlexiLink graphic is lowered by the earlier 19.7 mm lift")
 check("flat_segs = 4" in geometry and "ARC_SEGMENTS = 24" in geometry,
       "Wave bend rules stay")
-check("v268" in ripple, "FlexiLink definitions rebuild for this seat")
+check("v269" in ripple, "FlexiLink definitions rebuild for this seat")
 
 check("restore_bottom_beams!" in drawing and "restore_rail_bottom!" in drawing,
       "a partial storage bottom beam is repaired")
