@@ -33,9 +33,9 @@ sheet = (BASE / "products/sheet_artwork.rb").read_text()
 constraints = (BASE / "constraints.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.265'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0265" in dialog, "dialog key keeps v0201")
-check('version = "0.1.265"' in pack, "the zip is version 0.1.265")
+check("EXTENSION_VERSION = '0.1.266'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0266" in dialog, "dialog key keeps v0201")
+check('version = "0.1.266"' in pack, "the zip is version 0.1.265")
 
 check(md5((models / "RIPPLE-SINGLE-SIDED-MODULE.skp").read_bytes()).hexdigest()
       == "41aacebb448dc85f86feb68075ffe0c2",
@@ -51,7 +51,7 @@ check(md5((models / "ISOFRAME-RIPPLE-FLEXILINK-wave-Style.skp").read_bytes()).he
       "the FlexiLink drawing stays")
 
 flex = ripple.split("def flex_link_slab!")[1].split("def copy_flexilink_drawing!")[0]
-check("seated_link_path" in flex and "add_continuous_slab_along!" in flex,
+check("link_graphic_path" in flex and "add_continuous_slab_along!" in flex,
       "a bent FlexiLink is built on the path seated to the module graphic")
 check("MODULE_GRAPHIC_Y0_MM" in ripple.split("def seated_link_path")[1].split("def seat_graphic_path")[0],
       "both FlexiLink ends meet the module graphic plane")
@@ -61,7 +61,7 @@ check("lift_link_graphic!" not in ripple and "LINK_LIFT_MM" not in ripple,
       "the FlexiLink graphic is lowered by the earlier 19.7 mm lift")
 check("flat_segs = 4" in geometry and "ARC_SEGMENTS = 24" in geometry,
       "Wave bend rules stay")
-check("v265" in ripple, "FlexiLink definitions rebuild for this seat")
+check("v266" in ripple, "FlexiLink definitions rebuild for this seat")
 
 check("restore_bottom_beams!" in drawing and "restore_rail_bottom!" in drawing,
       "a partial storage bottom beam is repaired")

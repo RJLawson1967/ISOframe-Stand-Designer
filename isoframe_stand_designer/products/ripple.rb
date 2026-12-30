@@ -66,11 +66,11 @@ module ISOframe
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
         INSTANCE_DOUBLE = 'ISOframe Ripple Double'
-        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v265'
-        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v265'
-        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v265'
-        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v265'
-        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v265'
+        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v266'
+        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v266'
+        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v266'
+        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v266'
+        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v266'
         # Module GraphicHint in the exported drawing, SketchUp millimetres.
         # The FlexiLink sheet sits on this same plane.
         MODULE_GRAPHIC_Y0_MM = 186.462
@@ -457,21 +457,49 @@ module ISOframe
           [level, level, level]
         end
 
-        # Wave joining: the next module origin sits one half-post back from
-        # the free post, so a straight link still meets at 800 mm and a bent
-        # link carries the right-hand module with the Wave free end.
+        # The FlexiLink graphic is an 800 mm arc. Straight, the free module
+        # origin stays 800 mm along the link. Bent, that module sits so its
+        # graphic meets the arc end. At ±180 the graphic faces are 509.29 mm
+        # apart and the joins line up on the red axis.
         def sheet_end_local(angle)
-          free = Geometry.end_post_center_local(angle)
-          t1 = Geometry.rotate_xy(Geom::Vector3d.new(1, 0, 0), angle.to_f)
+          ang = angle.to_f
+          t1 = Geometry.rotate_xy(Geom::Vector3d.new(1, 0, 0), ang)
           t1.length = 1
           n1 = Geometry.left_normal(t1)
           n1.length = 1
-          join = Geometry.offset_point(free, t1, -Constants::HALF_POST_MM.mm)
+          if ang.abs < 0.01
+            origin = Geom::Point3d.new(WIDTH_MM.mm, 0, 0)
+          else
+            finish = graphic_arc_point(ang, WIDTH_MM)
+            yg = MODULE_GRAPHIC_Y0_MM.mm
+            origin = Geom::Point3d.new(
+              finish.x - n1.x * yg,
+              finish.y - n1.y * yg,
+              0
+            )
+          end
           Geom::Transformation.new(
             t1,
             n1,
             Geom::Vector3d.new(0, 0, 1),
-            join
+            origin
+          )
+        end
+
+        # Point on the 800 mm graphic arc. Positive flex bends toward the
+        # back. At 180 degrees the arc ends 509.29 mm from the start plane.
+        def graphic_arc_point(angle, dist_mm)
+          yg = MODULE_GRAPHIC_Y0_MM.mm
+          dist = dist_mm.to_f.mm
+          ang = angle.to_f
+          return Geom::Point3d.new(dist, yg, 0) if ang.abs < 0.01
+          theta = ang * Math::PI / 180.0
+          radius = WIDTH_MM.mm / theta
+          phi = dist / radius
+          Geom::Point3d.new(
+            radius * Math.sin(phi),
+            yg + radius * (1.0 - Math.cos(phi)),
+            0
           )
         end
 
@@ -771,14 +799,41 @@ module ISOframe
           defn
         end
 
+        # Each flex redraws the FlexiLink drawing onto the bent panel. The
+        # flat drawing stays the graphic, including its height. A slab is
+        # used only when that redraw leaves no faces.
+        def flex_link_graphic!(defn, angle, height_mm)
+          copy_flexilink_drawing!(defn, height_mm)
+          flex_copied_graphic!(defn, angle)
+          finish_link_hint!(defn)
+          defn
+        rescue StandardError => e
+          puts "[ISOframe][Ripple] FlexiLink graphic redraw failed: #{e.message}"
+          defn
+        end
+
+        def graphic_faces?(defn)
+          return false unless defn
+          group = defn.entities.grep(Sketchup::Group).find { |item| item && item.valid? && item.name.to_s == Geometry::GROUP_GRAPHIC }
+          group ||= defn.entities.grep(Sketchup::ComponentInstance).find { |item| item && item.valid? && item.name.to_s == Geometry::GROUP_GRAPHIC }
+          return false unless group
+          ents = group.respond_to?(:definition) && group.definition ? group.definition.entities : group.entities
+          ents.grep(Sketchup::Face).any? { |face| face && face.valid? && !face.hidden? }
+        rescue StandardError
+          false
+        end
+
         # The flex that stayed joined on both ends. The sheet follows the
-        # Wave path, including the right-hand join, and sits on the module
-        # graphic plane. The faces stay the plain FlexiLink surface.
+        # 800 mm graphic arc and sits on the module graphic plane.
         def flex_link_slab!(defn, angle, height_mm)
-          # Build the Wave slab on the path already seated to the module
-          # graphic. Both ends then meet the module graphics. The bend stays
-          # the Wave arc, offset onto that same plane.
-          path = seated_link_path(angle)
+          # Redraw the drawing graphic onto the bent panel first. The slab
+          # below is only the fallback when that redraw leaves no faces.
+          flex_link_graphic!(defn, angle, height_mm)
+          return defn if graphic_faces?(defn)
+          defn.entities.clear! if defn.entities.size > 0
+          # Build the slab on the 800 mm graphic arc. Both ends meet the
+          # module graphics. The bend stays that arc.
+          path = link_graphic_path(angle)
           return defn if path.nil? || path.size < 2
           z0, z1 = module_graphic_z_mm(height_mm)
           Geometry.add_continuous_slab_along!(
@@ -789,12 +844,10 @@ module ISOframe
             thickness_mm: Geometry::GRAPHIC_THICKNESS_MM,
             name: Geometry::GROUP_GRAPHIC,
             color: Sketchup::Color.new(*PLAIN_GRAPHIC_RGB),
-            front_biased: true,
-            front_clearance_mm: Geometry::GRAPHIC_FRONT_CLEARANCE_MM
+            front_biased: false,
+            front_clearance_mm: 0.0
           )
-          # The Wave bend stays. The sheet is seated along each station's own
-          # normal so the right-hand end meets the right module, the same way
-          # the left-hand end meets the left module.
+          # The arc is already on the module graphic. Only the height is set.
           seat_link_graphic!(defn, height_mm, angle)
           paint_flex_from_drawing!(defn)
           finish_link_hint!(defn)
@@ -1001,10 +1054,9 @@ module ISOframe
           @bend_x0 = bb.min.x
           @bend_span = bb.max.x - bb.min.x
           @bend_span = WIDTH_MM.mm if @bend_span < 1.mm
-          # Seat the Wave path on the module graphic plane. A straight shift
-          # in link Y keeps the left end on the module and pulls the right
-          # end off the join once the sheet is bent.
-          path = seat_graphic_path(path, y0)
+          # The arc already sits on the module graphic. Seat only if the
+          # copied drawing is on a slightly different Y.
+          path = seat_graphic_path(path, y0) if (path.first.y - y0).abs > 0.2.mm
           lengths = [0.0]
           path.each_cons(2) { |a, b| lengths << (lengths.last + Math.hypot(b.x - a.x, b.y - a.y)) }
           total = lengths.last
@@ -1083,24 +1135,14 @@ module ISOframe
           end
         end
 
-        # Wave path without the 18.5 mm flats. The ends stay on the modules,
-        # and the bend stays the Wave arc.
+        # 800 mm graphic arc. The ends meet the module graphics. Wave
+        # face_path stays the Wave bend and is not changed.
         def link_graphic_path(angle)
-          hinge = Geometry.hinge_center_local
-          free = Geometry.end_post_center_local(angle)
-          pts = Geometry.face_path(hinge, free, angle, Constants::HALF_POST_MM.mm)
-          flat = 4
-          return pts if pts.nil? || pts.size < (flat * 2 + 2)
-          core = pts[flat..-(flat + 1)]
-          return pts if core.nil? || core.size < 2
-          t1 = Geometry.rotate_xy(Geom::Vector3d.new(1, 0, 0), angle.to_f)
-          t1.length = 1
-          n1 = Geometry.left_normal(t1)
-          n1.length = 1
-          # Left module ends on the link origin. Right module starts on the Wave join.
-          start = Geom::Point3d.new(0, core.first.y, 0)
-          finish = Geometry.offset_point(sheet_end_local(angle).origin, n1, Constants::HALF_POST_MM.mm)
-          [start] + core + [finish]
+          segs = Geometry::ARC_SEGMENTS
+          pts = (0..segs).map { |i| graphic_arc_point(angle, WIDTH_MM * i / segs.to_f) }
+          finish = sheet_end_local(angle)
+          pts[-1] = graphic_arc_point(angle, WIDTH_MM) if finish
+          pts
         end
 
         def module_graphic_z_mm(height_mm)
@@ -1917,7 +1959,7 @@ module ISOframe
         end
 
         def link_definition_name(height_mm, angle)
-          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v265"
+          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v266"
         end
 
         def tag!(inst, kind, height_mm, width_mm)
