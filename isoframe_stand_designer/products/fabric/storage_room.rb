@@ -28,10 +28,10 @@ module ISOframe
             return false unless License.require_active!
             kind = LeftReturn.normalize_kind(kind)
             kind = LeftReturn::KIND_LEFT if kind == LeftReturn::KIND_BOTH
-            # The right-hand room is Richard's drawing, placed as one entity.
-            # The left-hand room stays the earlier return-and-door room.
-            if kind == LeftReturn::KIND_RIGHT && defined?(StorageDrawing)
-              return StorageDrawing.start!
+            # Both storage rooms are Richard's drawing, placed as one entity.
+            # The left-hand room is that drawing reflected across the green plane.
+            if defined?(StorageDrawing)
+              return StorageDrawing.start!(kind == LeftReturn::KIND_RIGHT ? :right : :left)
             end
             hinge = prompt_hinge!(kind)
             return false unless hinge
@@ -451,7 +451,7 @@ module ISOframe
             # storage module. The door sits on that face, and its inner end
             # is not the join end.
             if defined?(StorageDrawing) && StorageDrawing.drawing?(room)
-              return module_right_free_end(room)
+              return drawing_door_free_end(room)
             end
             door = nested_door(room)
             ret = nested_return(room)
@@ -473,11 +473,34 @@ module ISOframe
             [nil, nil, nil]
           end
 
+          # The door end is the free end nearer the door. A left-hand room is
+          # the right-hand drawing reflected across the green plane, so that
+          # end moves to the other side.
+          def drawing_door_free_end(room)
+            door = nested_door(room)
+            right = module_right_free_end(room)
+            left = module_left_free_end(room)
+            return right unless door && door.valid? && left[0] && right[0]
+            centre = door.bounds.center
+            left[0].distance(centre) < right[0].distance(centre) ? left : right
+          rescue StandardError
+            module_right_free_end(room)
+          end
+
           # Free end of the right-hand side of the whole storage module.
           def module_right_free_end(room)
             ret = nested_return(room)
             return [nil, nil, nil] unless ret
             free_end(ret, LeftReturn::RUN_RIGHT)
+          rescue StandardError
+            [nil, nil, nil]
+          end
+
+          # Free end of the left-hand side of the whole storage module.
+          def module_left_free_end(room)
+            ret = nested_return(room)
+            return [nil, nil, nil] unless ret
+            free_end(ret, LeftReturn::RUN_LEFT)
           rescue StandardError
             [nil, nil, nil]
           end

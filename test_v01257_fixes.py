@@ -25,9 +25,9 @@ room = (BASE / "products/fabric/storage_room.rb").read_text()
 ripple = (BASE / "products/ripple.rb").read_text()
 skp = BASE / "models/Right-hand Storage Module.skp"
 
-check("EXTENSION_VERSION = '0.1.263'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0263" in dialog, "dialog key keeps v0201")
-check('version = "0.1.263"' in pack, "the zip is version 0.1.259")
+check("EXTENSION_VERSION = '0.1.264'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0264" in dialog, "dialog key keeps v0201")
+check('version = "0.1.264"' in pack, "the zip is version 0.1.259")
 check(hashlib.md5(skp.read_bytes()).hexdigest() == "b1ebce7a4620ae5b792df787997ed222",
       "the third right-hand storage drawing stays")
 
@@ -58,7 +58,8 @@ check("module_definition?" in drawing and "find_loaded_module_definition" in dra
 check('start_with?("#{MODULE_NAME}#")' in drawing,
       "a renamed storage module is still recognised")
 
-check("KIND_LEFT" not in drawing, "the left-hand storage module is not started here")
+check("mirror_left_hand!" in drawing and "KIND_LEFT" in drawing,
+      "the left-hand storage room is the reflected right-hand drawing")
 check("SKP_NAME = 'RIPPLE-SINGLE-SIDED-MODULE.skp'" in ripple, "the Ripple drawings stay")
 check("OUTLINE_PROUD_MM = 1.0" in drawing, "door lines stay 1 mm off the surface")
 check("rebuild_braces!" in drawing and "StorageBrace_" in drawing,

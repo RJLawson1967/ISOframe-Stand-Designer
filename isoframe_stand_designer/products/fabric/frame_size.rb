@@ -216,7 +216,12 @@ module ISOframe
               UI.messagebox("Unknown height: #{input[0]}")
               return false
             end
-            width = Fabric::Geometry.snap_width_mm(input[1].to_f)
+            typed = input[1].to_f
+            width = Fabric::Geometry.snap_width_mm(typed)
+            if (typed - width).abs >= 0.5
+              pack = Fabric::Geometry.decompose_width_mm(width).map { |piece| piece.to_i }.join(' + ')
+              UI.messagebox("Width #{typed.round} mm is nearest #{width.round} mm: #{pack} mm.")
+            end
             apply!(wall, height_key, width)
           end
 
