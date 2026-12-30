@@ -34,9 +34,9 @@ sheet = (BASE / "products/sheet_artwork.rb").read_text()
 constraints = (BASE / "constraints.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.271'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0271" in dialog, "dialog key keeps v0201")
-check('version = "0.1.271"' in pack, "the zip is version 0.1.265")
+check("EXTENSION_VERSION = '0.1.272'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0272" in dialog, "dialog key keeps v0201")
+check('version = "0.1.272"' in pack, "the zip is version 0.1.265")
 
 check(md5((models / "RIPPLE-SINGLE-SIDED-MODULE.skp").read_bytes()).hexdigest()
       == "41aacebb448dc85f86feb68075ffe0c2",
@@ -62,7 +62,7 @@ check("lift_link_graphic!" not in ripple and "LINK_LIFT_MM" not in ripple,
       "the FlexiLink graphic is lowered by the earlier 19.7 mm lift")
 check("flat_segs = 4" in geometry and "ARC_SEGMENTS = 24" in geometry,
       "Wave bend rules stay")
-check("v271" in ripple, "FlexiLink definitions rebuild for this seat")
+check("v272" in ripple, "FlexiLink definitions rebuild for this seat")
 
 check("restore_bottom_beams!" in drawing and "restore_rail_bottom!" in drawing,
       "a partial storage bottom beam is repaired")

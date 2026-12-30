@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.271 rebuilds flexed Ripple artwork and lifts the storage door outline."""
+"""v0.1.272 rebuilds flexed Ripple artwork and lifts the storage door outline."""
 from hashlib import md5
 from pathlib import Path
 
@@ -27,9 +27,9 @@ bridge_path = BASE / "uv_artwork_bridge.rb"
 ripple_art = (BASE / "ripple_uv_artwork.rb").read_text()
 wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.271'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0271" in dialog, "dialog key keeps v0201")
-check('version = "0.1.271"' in pack, "the zip is version 0.1.271")
+check("EXTENSION_VERSION = '0.1.272'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0272" in dialog, "dialog key keeps v0201")
+check('version = "0.1.272"' in pack, "the zip is version 0.1.272")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
       "the plugin still ships Richard's uploaded UV bridge")
 startup = main.split("unless file_loaded?")[1]
@@ -71,7 +71,7 @@ check("z_door = DOOR_TOP_MM.mm" in span and "DOOR_TOP_MM = 2000.0" in drawing,
       "the door outline top stays at 2000 mm")
 check("draw_outline!(defn)" in drawing and "mirror_left_hand!" in drawing,
       "left and right storage rooms both draw that outline")
-check("v271" in ripple, "FlexiLink definitions rebuild for this finish")
+check("v272" in ripple, "FlexiLink definitions rebuild for this finish")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")

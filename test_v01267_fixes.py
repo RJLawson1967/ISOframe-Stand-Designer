@@ -29,9 +29,9 @@ wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.271'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0271" in dialog, "dialog key keeps v0201")
-check('version = "0.1.271"' in pack, "the zip is version 0.1.267")
+check("EXTENSION_VERSION = '0.1.272'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0272" in dialog, "dialog key keeps v0201")
+check('version = "0.1.272"' in pack, "the zip is version 0.1.267")
 
 check(md5((models / "ISOFRAME-RIPPLE-FLEXILINK-wave-Style.skp").read_bytes()).hexdigest()
       == "0cbd6cd489042112a6167220045b96b6",
@@ -64,7 +64,7 @@ check("lift_link_graphic!" not in ripple, "the FlexiLink graphic height stays")
 check("flat_segs = 4" in geometry and "ARC_SEGMENTS = 24" in geometry, "Wave bend rules stay")
 check("GRAPHIC_THICKNESS_MM = 2.0" in constants, "fabric graphics stay 2 mm")
 check(">Place Extension</button>" in html and "Place Extension" in menu, "Place Extension stays")
-check("v271" in ripple, "FlexiLink definitions rebuild for this finish")
+check("v272" in ripple, "FlexiLink definitions rebuild for this finish")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")

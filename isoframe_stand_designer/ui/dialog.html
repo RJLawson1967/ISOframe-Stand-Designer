@@ -532,10 +532,12 @@
     <button type="button" class="action" onclick="isoRun('run_wave_product_join')">Join to Lumen / Fabric</button>
     <button type="button" class="action" onclick="isoRun('run_flex')">Flex…</button>
     <button type="button" class="action" onclick="isoRun('run_height')">Height…</button>
-    <button type="button" class="action" onclick="isoRun('run_artwork')">Add Artwork…</button>
-    <button type="button" class="action" onclick="isoRun('run_wave_art_clear')">Clear Artwork</button>
-    <button type="button" class="action" onclick="isoRun('run_artwork_rotate')">Rotate artwork</button>
-    <button type="button" class="action" onclick="isoRun('run_artwork_reflect')">Reflect artwork</button>
+    <div class="art-row">
+      <button type="button" class="action" onclick="isoRun('run_artwork')">Add Artwork…</button>
+      <button type="button" class="action" onclick="isoRun('run_wave_art_clear')">Clear Artwork</button>
+      <button type="button" class="action" onclick="isoRun('run_artwork_rotate')">Rotate artwork</button>
+      <button type="button" class="action" onclick="isoRun('run_artwork_reflect')">Reflect artwork</button>
+    </div>
     <div class="row">
       <button type="button" class="action" onclick="isoRun('run_light_left')">Add Light Left</button>
       <button type="button" class="action" onclick="isoRun('run_light_right')">Add Light Right</button>
@@ -671,13 +673,13 @@
     <button type="button" class="action" onclick="isoRun('run_lumen_frame_size')">Height / Width…</button>
     <button type="button" class="action" onclick="isoRun('run_lumen_join')">Join…</button>
     <button type="button" class="action" onclick="isoRun('run_lumen_feet')">Feet…</button>
-    <div class="row">
+    <div class="art-row">
       <button type="button" class="action" onclick="isoRun('run_lumen_art_front')">Artwork Front</button>
       <button type="button" class="action" onclick="isoRun('run_lumen_art_rear')">Artwork Rear</button>
+      <button type="button" class="action" onclick="isoRun('run_lumen_art_clear')">Clear Artwork</button>
+      <button type="button" class="action" onclick="isoRun('run_artwork_rotate')">Rotate artwork</button>
+      <button type="button" class="action" onclick="isoRun('run_artwork_reflect')">Reflect artwork</button>
     </div>
-    <button type="button" class="action" onclick="isoRun('run_lumen_art_clear')">Clear Artwork</button>
-    <button type="button" class="action" onclick="isoRun('run_artwork_rotate')">Rotate artwork</button>
-    <button type="button" class="action" onclick="isoRun('run_artwork_reflect')">Reflect artwork</button>
     <p class="hint">
       Floorspace first, then Place Midi 800 and click the floor. Height / Width
       opens immediately, including when the module snaps to a neighbour. Cancel
@@ -729,11 +731,13 @@
     <button type="button" class="action" onclick="isoRun('run_ripple_screen')">Media Screen</button>
     <button type="button" class="action" onclick="isoRun('run_ripple_case')">Case to Counter</button>
     <button type="button" class="action" onclick="isoRun('run_ripple_tube')">Tube to Counter</button>
-    <button type="button" class="action" onclick="isoRun('run_ripple_artwork')">Apply Artwork</button>
-    <button type="button" class="action" onclick="isoRun('run_ripple_art_rear')">Rear artwork</button>
-    <button type="button" class="action" onclick="isoRun('run_ripple_art_clear')">Clear Artwork</button>
-    <button type="button" class="action" onclick="isoRun('run_artwork_rotate')">Rotate artwork</button>
-    <button type="button" class="action" onclick="isoRun('run_artwork_reflect')">Reflect artwork</button>
+    <div class="art-row">
+      <button type="button" class="action" onclick="isoRun('run_ripple_artwork')">Apply Artwork</button>
+      <button type="button" class="action" onclick="isoRun('run_ripple_art_rear')">Rear artwork</button>
+      <button type="button" class="action" onclick="isoRun('run_ripple_art_clear')">Clear Artwork</button>
+      <button type="button" class="action" onclick="isoRun('run_artwork_rotate')">Rotate artwork</button>
+      <button type="button" class="action" onclick="isoRun('run_artwork_reflect')">Reflect artwork</button>
+    </div>
     <p class="hint">
       Place asks 2.0 m or 2.2 m only for the first module. Every later Place uses that height and does not ask. Height changes it. The first panel goes where you click. Each later click adds the next panel on the free right end of the previous one. It does not drop at the pointer.
       Select those two and Insert FlexiLink. Flex Link bends that upright sheet: L or R fixes the hinge,

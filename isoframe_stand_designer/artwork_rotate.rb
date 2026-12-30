@@ -55,6 +55,9 @@ module ISOframe
         return 0 if rows.empty?
         painted = current_paint(rows)
         return 0 if painted.empty?
+        # One placement, one picture. A Ripple run is not mirrored panel by
+        # panel, and a storage door is not mirrored apart from its return.
+        assign_reflect_picture!(hosts, painted)
         bounds = bounds_from_paint(painted)
         return 0 unless bounds
         turned = 0
@@ -303,6 +306,8 @@ module ISOframe
           members = Products::Ripple.artwork_assembly(inst)
           return members unless members.nil? || members.empty?
         end
+        room = storage_reflect_host(inst)
+        return [room] if room
         [inst]
       rescue StandardError
         [inst]
@@ -455,6 +460,108 @@ module ISOframe
 
       def sample_u_max(samples)
         samples.map { |sample| sample[:u].to_f }.max
+      end
+
+      def storage_reflect_host(inst)
+        return nil unless defined?(Products::Fabric::StorageRoom)
+        return inst if Products::Fabric::StorageRoom.room?(inst)
+        Products::Fabric::StorageRoom.parent_of(inst)
+      rescue StandardError
+        nil
+      end
+
+      # Mirror the placement as one picture. Ripple uses the joined run.
+      # A storage room uses the door face and the return together.
+      def assign_reflect_picture!(hosts, painted)
+        return if painted.nil? || painted.size < 2
+        if hosts.any? { |host| storage_reflect_host(host) }
+          assign_unfolded_span!(painted)
+        elsif hosts.size > 1
+          assign_run_span!(painted)
+        end
+      rescue StandardError
+        nil
+      end
+
+      def assign_unfolded_span!(painted)
+        panels = painted.group_by { |row| face_owner_key(row[:face]) }.values
+        ordered = order_unfolded_panels(panels)
+        return if ordered.size < 2
+        lengths = ordered.map { |rows| panel_length(rows) }
+        total = lengths.sum
+        return if total < 1.0e-6
+        at = 0.0
+        ordered.each_with_index do |rows, index|
+          lo = at / total
+          at += lengths[index]
+          hi = at / total
+          rows.each do |row|
+            mapped = span_face(row, lo, hi)
+            row[:front_samples] = mapped if row[:front]
+            row[:back_samples] = mapped if row[:back]
+          end
+        end
+      end
+
+      def face_owner_key(face)
+        owner = face.respond_to?(:parent) ? face.parent : nil
+        owner ? owner.object_id : face.object_id
+      end
+
+      def order_unfolded_panels(panels)
+        remaining = panels.dup
+        ordered = [remaining.shift]
+        until remaining.empty?
+          last = panel_ends(ordered.last)
+          nearest = remaining.min_by do |rows|
+            ends = panel_ends(rows)
+            [last[0].distance(ends[0]), last[0].distance(ends[1]), last[1].distance(ends[0]), last[1].distance(ends[1])].min
+          end
+          remaining.delete(nearest)
+          ordered << nearest
+        end
+        ordered
+      rescue StandardError
+        panels
+      end
+
+      def panel_points(rows)
+        rows.flat_map { |row| face_points(row[:face]).map { |point| world_point(row[:tr], point) } }
+      end
+
+      def panel_ends(rows)
+        pts = panel_points(rows)
+        zs = pts.map { |point| point.z.to_f }
+        mid = (zs.min + zs.max) * 0.5
+        level = pts.select { |point| (point.z.to_f - mid).abs <= (zs.max - zs.min) * 0.25 + 1.mm }
+        level = pts if level.size < 2
+        a, b = level.minmax_by { |point| [point.x.to_f, point.y.to_f] }
+        [a, b]
+      end
+
+      def panel_length(rows)
+        a, b = panel_ends(rows)
+        Math.hypot(a.x - b.x, a.y - b.y).to_f
+      end
+
+      def span_face(row, lo, hi)
+        points = face_points(row[:face])
+        world = points.map { |point| world_point(row[:tr], point) }
+        a, b = panel_ends([row])
+        span = Math.hypot(a.x - b.x, a.y - b.y).to_f
+        span = 1.0 if span < 1.0e-6
+        zs = world.map { |point| point.z.to_f }
+        z0 = zs.min
+        tall = zs.max - z0
+        tall = 1.0 if tall < 1.0e-6
+        axis = Geom::Vector3d.new(b.x - a.x, b.y - a.y, 0)
+        points.each_with_index.map do |point, index|
+          placed = world[index]
+          along = ((placed.x - a.x) * axis.x + (placed.y - a.y) * axis.y) / (span * span)
+          along = 0.0 if along < 0.0
+          along = 1.0 if along > 1.0
+          { point: point, u: lo + along * (hi - lo), v: (placed.z.to_f - z0) / tall }
+        end
       end
 
       def assign_continuous_samples!(painted)
