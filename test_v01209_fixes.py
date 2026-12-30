@@ -27,8 +27,8 @@ ceil = (BASE / "products/fabric/ceiling.rb").read_text()
 lumen_ceil = (BASE / "products/fabric/lumen_ceiling.rb").read_text()
 wave = (BASE / "geometry.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.267'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0267" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.268'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0268" in dialog, "dialog key keeps v0201")
 check("GRAPHIC_THICKNESS_MM = 2.0" in const, "fabric graphic thickness is 2 mm")
 check("GRAPHIC_THICKNESS_MM = 3.0" in wave, "Wave graphic thickness stays 3 mm")
 check(">Left-hand return</button>" in html and ">Right-hand return</button>" in html and ">Left and right hand return</button>" in html,
