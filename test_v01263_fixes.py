@@ -34,9 +34,9 @@ sheet = (BASE / "products/sheet_artwork.rb").read_text()
 constraints = (BASE / "constraints.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.265'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0265" in dialog, "dialog key keeps v0201")
-check('version = "0.1.265"' in pack, "the zip is version 0.1.263")
+check("EXTENSION_VERSION = '0.1.266'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0266" in dialog, "dialog key keeps v0201")
+check('version = "0.1.266"' in pack, "the zip is version 0.1.263")
 
 check(md5((models / "RIPPLE-SINGLE-SIDED-MODULE.skp").read_bytes()).hexdigest()
       == "41aacebb448dc85f86feb68075ffe0c2",
@@ -55,13 +55,13 @@ rebuild = ripple.split("def rebuild_link!")[1].split("def flex_link_slab!")[0]
 check("copy_flexilink_drawing!" in rebuild and "flex_link_slab!" in ripple.split("def rebuild_link!")[1].split("def copy_flexilink_drawing!")[0],
       "a straight FlexiLink keeps the drawing and a bent FlexiLink flexes")
 flex = ripple.split("def flex_link_slab!")[1].split("def copy_flexilink_drawing!")[0]
-check("add_continuous_slab_along!" in flex and "seated_link_path" in flex,
+check("add_continuous_slab_along!" in flex and "link_graphic_path" in flex,
       "a bent FlexiLink uses the earlier Wave flex")
 check("seat_link_graphic!" in flex and "PLAIN_GRAPHIC_RGB" in flex,
       "the bent FlexiLink keeps the plain surface and sits on the module plane")
 check("split_graphic_stations!" not in ripple.split("def rebuild_link!")[1].split("def copy_flexilink_drawing!")[0],
       "a bent FlexiLink is not split into station lines")
-check("v265" in ripple, "FlexiLink definitions rebuild for this flex")
+check("v266" in ripple, "FlexiLink definitions rebuild for this flex")
 check("flat_segs = 4" in geometry and "ARC_SEGMENTS = 24" in geometry,
       "Wave bend rules stay")
 

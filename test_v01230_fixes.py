@@ -33,9 +33,9 @@ kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 tables = (BASE / "tables.rb").read_text()
 uploaded = Path("/cursor/stores/self/uploads/uv_artwork_bridge.rb")
 
-check("EXTENSION_VERSION = '0.1.265'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0265" in dialog, "dialog key keeps v0201")
-check('version = "0.1.265"' in pack, "the zip is version 0.1.232")
+check("EXTENSION_VERSION = '0.1.266'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0266" in dialog, "dialog key keeps v0201")
+check('version = "0.1.266"' in pack, "the zip is version 0.1.232")
 
 check("apply_lumen_span!" in bridge and "lumen_unique!" in bridge,
       "the first Lumen placement uniques every module, then spans one picture")

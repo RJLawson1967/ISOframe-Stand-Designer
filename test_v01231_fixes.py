@@ -34,9 +34,9 @@ tables = (BASE / "tables.rb").read_text()
 uploaded = Path("/cursor/stores/self/uploads/uv_artwork_bridge.rb")
 uploaded_main = Path("/cursor/stores/self/uploads/main.rb")
 
-check("EXTENSION_VERSION = '0.1.265'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0265" in dialog, "dialog key keeps v0201")
-check('version = "0.1.265"' in pack, "the zip is version 0.1.232")
+check("EXTENSION_VERSION = '0.1.266'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0266" in dialog, "dialog key keeps v0201")
+check('version = "0.1.266"' in pack, "the zip is version 0.1.232")
 
 check(uploaded.is_file() and "def uv_pin" in uploaded.read_text() and "def uv_span" in uploaded.read_text(),
       "the uploaded kit is the continuous UV basis")

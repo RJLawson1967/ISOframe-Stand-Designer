@@ -26,9 +26,9 @@ geometry = (BASE / "geometry.rb").read_text()
 sheet = (BASE / "products/sheet_artwork.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.265'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0265" in dialog, "dialog key keeps v0201")
-check('version = "0.1.265"' in pack, "the zip is version 0.1.259")
+check("EXTENSION_VERSION = '0.1.266'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0266" in dialog, "dialog key keeps v0201")
+check('version = "0.1.266"' in pack, "the zip is version 0.1.259")
 
 single = models / "RIPPLE-SINGLE-SIDED-MODULE.skp"
 double = models / "RIPPLE-DOUBLE-SIDED-MODULE.skp"
@@ -46,8 +46,8 @@ check("copy_flexilink_drawing!" in rebuild and "Geometry::GROUP_GRAPHIC" in rebu
       "FlexiLink flex rebuilds the module front GraphicHint")
 check("Geometry.face_path" in ripple and "flat_segs = 4" in geometry,
       "FlexiLink flex uses the Wave path and the Wave arc")
-check("end_post_center_local" in ripple.split("def sheet_end_local")[1].split("def straight_on_end")[0],
-      "FlexiLink joining follows the Wave free end")
+check("graphic_arc_point" in ripple.split("def sheet_end_local")[1].split("def straight_on_end")[0],
+      "FlexiLink joining follows the 800 mm graphic arc")
 check("run_flex!" in ripple and "FlexTool" in ripple,
       "only a FlexiLink is flexed")
 check("DOUBLE_FLEX_JOIN_MSG" in ripple and "cannot join flexible modules" in ripple,
