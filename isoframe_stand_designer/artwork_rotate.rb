@@ -470,12 +470,16 @@ module ISOframe
         nil
       end
 
-      # Mirror the placement as one picture. Ripple uses the joined run.
-      # A storage room uses the door face and the return together.
+      # Mirror the placement as one picture. A Wave run keeps the slices the
+      # kit painted, so Reflect does not stamp the whole picture on each panel.
+      # Ripple uses the joined run. A storage room uses the door face and the
+      # return together.
       def assign_reflect_picture!(hosts, painted)
         return if painted.nil? || painted.size < 2
         if hosts.any? { |host| storage_reflect_host(host) }
           assign_unfolded_span!(painted)
+        elsif hosts.all? { |host| wave_host?(host) }
+          assign_wave_samples!(painted)
         elsif hosts.size > 1
           assign_run_span!(painted)
         end

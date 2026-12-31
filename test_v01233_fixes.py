@@ -36,9 +36,9 @@ wave = (BASE / "products/wave.rb").read_text()
 tables = (BASE / "tables.rb").read_text()
 bridges = (BASE / "products/lumen/bridges.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.272'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0272" in dialog, "dialog key keeps v0201")
-check('version = "0.1.272"' in pack, "the zip is version 0.1.233")
+check("EXTENSION_VERSION = '0.1.273'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0273" in dialog, "dialog key keeps v0201")
+check('version = "0.1.273"' in pack, "the zip is version 0.1.233")
 
 check("mat.color" not in wave_bridge, "the artwork wave_bridge leaves the material colour alone after the texture loads")
 check("def remember_link_art!" in ripple and "restore_link_art!(link)" in ripple,
@@ -85,7 +85,7 @@ check(md5(BASE / "models/Keyboard_Extension_Module_Grey.skp") == "a13ba80cf90a4a
       "the keyboard drawing stays Richard's v2 file")
 check("PLACE_CLOSER_MM = 19.5" in tables and "PLACE_LEFT_MM = 19.6" in tables,
       "keyboard position offsets stay locked")
-check("v272" in ripple and "WIDTH_MM" in ripple, "the FlexiLink sheet size stays")
+check("v273" in ripple and "WIDTH_MM" in ripple, "the FlexiLink sheet size stays")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")

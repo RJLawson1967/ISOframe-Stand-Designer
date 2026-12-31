@@ -35,9 +35,9 @@ sheet = (BASE / "products/sheet_artwork.rb").read_text()
 constraints = (BASE / "constraints.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.272'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0272" in dialog, "dialog key keeps v0201")
-check('version = "0.1.272"' in pack, "the zip is version 0.1.263")
+check("EXTENSION_VERSION = '0.1.273'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0273" in dialog, "dialog key keeps v0201")
+check('version = "0.1.273"' in pack, "the zip is version 0.1.263")
 
 check(md5((models / "RIPPLE-SINGLE-SIDED-MODULE.skp").read_bytes()).hexdigest()
       == "41aacebb448dc85f86feb68075ffe0c2",
@@ -62,7 +62,7 @@ check("seat_link_graphic!" in flex and "PLAIN_GRAPHIC_RGB" in flex,
       "the bent FlexiLink keeps the plain surface and sits on the module plane")
 check("split_graphic_stations!" not in ripple.split("def rebuild_link!")[1].split("def copy_flexilink_drawing!")[0],
       "a bent FlexiLink is not split into station lines")
-check("v272" in ripple, "FlexiLink definitions rebuild for this flex")
+check("v273" in ripple, "FlexiLink definitions rebuild for this flex")
 check("flat_segs = 4" in geometry and "ARC_SEGMENTS = 24" in geometry,
       "Wave bend rules stay")
 
