@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.277 drops ripple_uv_artwork.rb, reorders Fabric, and reflects a Wave run as one picture."""
+"""v0.1.278 drops ripple_uv_artwork.rb, reorders Fabric, and reflects a Wave run as one picture."""
 from hashlib import md5
 from pathlib import Path
 
@@ -27,9 +27,9 @@ wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 rotate = (BASE / "artwork_rotate.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.277'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0277" in dialog, "dialog key keeps v0201")
-check('version = "0.1.277"' in pack, "the zip is version 0.1.277")
+check("EXTENSION_VERSION = '0.1.278'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0278" in dialog, "dialog key keeps v0201")
+check('version = "0.1.278"' in pack, "the zip is version 0.1.278")
 check(not (BASE / "ripple_uv_artwork.rb").exists(), "ripple_uv_artwork.rb is removed")
 check("ripple_uv_artwork" not in main and "ripple_uv_artwork" not in pack,
       "nothing loads or packs ripple_uv_artwork.rb")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.277 ships Richard's uploaded UV bridge and paints one Ripple picture."""
+"""v0.1.278 ships Richard's uploaded UV bridge and paints one Ripple picture."""
 from hashlib import md5
 from pathlib import Path
 
@@ -32,9 +32,9 @@ wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 models = BASE / "models"
 uploaded = Path("/cursor/stores/bc-3ae81b15-724f-450e-96bc-6cb720e54955/internal/uv_artwork_bridge.rb")
 
-check("EXTENSION_VERSION = '0.1.277'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0277" in dialog, "dialog key keeps v0201")
-check('version = "0.1.277"' in pack, "the zip is version 0.1.277")
+check("EXTENSION_VERSION = '0.1.278'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0278" in dialog, "dialog key keeps v0201")
+check('version = "0.1.278"' in pack, "the zip is version 0.1.278")
 check(main.count("require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')") == 1,
       "the UV bridge loads once")
 startup = main.split("unless file_loaded?")[1]
@@ -80,7 +80,7 @@ check("lift_link_graphic!" not in ripple, "the FlexiLink graphic height stays")
 check("flat_segs = 4" in geometry and "ARC_SEGMENTS = 24" in geometry, "Wave bend rules stay")
 check("GRAPHIC_THICKNESS_MM = 2.0" in constants, "fabric graphics stay 2 mm")
 check(">Place Extension</button>" in html and "Place Extension" in menu, "Place Extension stays")
-check("v277" in ripple, "FlexiLink definitions rebuild for this finish")
+check("v278" in ripple, "FlexiLink definitions rebuild for this finish")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")

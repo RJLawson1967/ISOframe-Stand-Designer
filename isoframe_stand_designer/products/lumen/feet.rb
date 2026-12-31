@@ -441,6 +441,9 @@ module ISOframe
             begin
               walls.each { |w| set_user_code!(w, code) }
               refresh_all!(model)
+              # The foot change swaps the module onto a plain definition.
+              # Put the stored picture back, the same way a join does.
+              Geometry.reapply_join_artwork!(model) if Geometry.respond_to?(:reapply_join_artwork!)
               label = choice_for_code(code)[1]
               Sketchup.status_text =
                 "Lumen Feet → #{label} (#{walls.size} module#{walls.size == 1 ? '' : 's'}); " \

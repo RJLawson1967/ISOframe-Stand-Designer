@@ -66,11 +66,11 @@ module ISOframe
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
         INSTANCE_DOUBLE = 'ISOframe Ripple Double'
-        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v277'
-        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v277'
-        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v277'
-        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v277'
-        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v277'
+        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v278'
+        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v278'
+        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v278'
+        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v278'
+        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v278'
         # Module GraphicHint in the exported drawing, SketchUp millimetres.
         # The FlexiLink sheet sits on this same plane.
         MODULE_GRAPHIC_Y0_MM = 186.462
@@ -535,6 +535,53 @@ module ISOframe
         rescue StandardError => e
           UI.messagebox("Ripple double-sided place failed:\n#{e.message}")
           false
+        end
+
+        def install_erase_observer!(model)
+          return unless model
+          @erase_observers ||= {}
+          return if @erase_observers[model.object_id]
+          obs = FittingEraseObserver.new
+          model.entities.add_observer(obs)
+          @erase_observers[model.object_id] = obs
+        rescue StandardError
+          nil
+        end
+
+        # Screens and spotlights are separate instances. When their module is
+        # deleted, they have no host left and must go with it.
+        def erase_orphan_fittings!(model)
+          return unless model && model.respond_to?(:active_entities)
+          live = {}
+          model.active_entities.grep(Sketchup::ComponentInstance).each do |ent|
+            next unless ent && ent.valid?
+            next unless panel_instance?(ent) || double_instance?(ent)
+            live[pid_of(ent)] = true
+          end
+          model.active_entities.grep(Sketchup::ComponentInstance).each do |ent|
+            next unless ent && ent.valid?
+            host = Attributes.get(ent, KEY_HOST).to_s
+            next if host.empty?
+            kind = Attributes.get(ent, KEY_ACC).to_s
+            next unless [ACC_SPOT, ACC_SCREEN].include?(kind)
+            next if live[host]
+            ent.erase!
+          end
+        rescue StandardError
+          nil
+        end
+
+        class FittingEraseObserver < Sketchup::EntitiesObserver
+          def onElementRemoved(entities, _entity_id)
+            return if @sweeping
+            @sweeping = true
+            model = entities.respond_to?(:model) ? entities.model : Sketchup.active_model
+            Ripple.erase_orphan_fittings!(model)
+          rescue StandardError
+            nil
+          ensure
+            @sweeping = false
+          end
         end
 
         def run_height!
@@ -2225,7 +2272,7 @@ module ISOframe
         end
 
         def link_definition_name(height_mm, angle)
-          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v277"
+          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v278"
         end
 
         def tag!(inst, kind, height_mm, width_mm)
@@ -4180,9 +4227,17 @@ module ISOframe
                 panels = Ripple.double_panels(model)
                 anchor = panels.max_by { |panel| Ripple.pid_of(panel).to_i } unless panels.empty?
               end
-              height = Ripple.chosen_height || Ripple::AUTHORED_MM
-              if anchor && anchor.valid?
-                height = Ripple.accept_height(Attributes.get(anchor, Constants::KEY_HEIGHT)) || height
+              remembered = Ripple.remembered_height(model)
+              if remembered
+                height = remembered
+                ask = false
+              elsif anchor && anchor.valid?
+                height = Ripple.accept_height(Attributes.get(anchor, Constants::KEY_HEIGHT)) || Ripple::AUTHORED_MM
+                Ripple.remember_height!(height, model)
+                ask = false
+              else
+                height = Ripple::AUTHORED_MM
+                ask = true
               end
               defn = Ripple.double_definition(model, height)
               raise 'Could not prepare the double-sided Ripple module.' unless Ripple.live?(defn)
@@ -4202,10 +4257,44 @@ module ISOframe
               model.selection.clear
               model.selection.add(inst)
               model.commit_operation
+              schedule_height_ask(inst) if ask
               Sketchup.status_text = place_status
             rescue StandardError => e
               model.abort_operation
               UI.messagebox("Place Ripple double-sided failed:\n#{e.message}")
+            end
+          end
+
+          def schedule_height_ask(inst)
+            opener = proc { ask_height(inst) }
+            if defined?(UI) && UI.respond_to?(:start_timer)
+              UI.start_timer(0.0, false, &opener)
+            else
+              opener.call
+            end
+          rescue StandardError => e
+            UI.messagebox("Ripple Height failed:\n#{e.message}") if defined?(UI)
+          end
+
+          # Same dialog as a single-sided module. Cancel keeps 2.2 m.
+          # A different answer swaps this module onto the 2.0 m file.
+          def ask_height(inst)
+            picked = Ripple.prompt_height(Ripple::AUTHORED_MM)
+            if picked.nil?
+              Ripple.remember_height!(Ripple::AUTHORED_MM, inst && inst.valid? ? inst.model : nil)
+              return
+            end
+            Ripple.remember_height!(picked, inst && inst.valid? ? inst.model : nil)
+            return if (picked - Ripple::AUTHORED_MM).abs < 1.0
+            return unless inst && inst.valid?
+            model = inst.model
+            model.start_operation('Ripple Height', true)
+            begin
+              Ripple.apply_double_height!(inst, picked)
+              model.commit_operation
+            rescue StandardError => e
+              model.abort_operation
+              UI.messagebox("Ripple Height failed:\n#{e.message}")
             end
           end
         end

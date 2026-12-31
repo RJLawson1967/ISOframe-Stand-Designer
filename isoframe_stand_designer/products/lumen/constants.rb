@@ -95,7 +95,7 @@ module ISOframe
           GRAPHIC_RGB = BACKLIT_RGB # plain, ready to be painted (artwork replaces the material)
 
           # ---- Names / attribute keys (shared ISOframe dictionary) ----
-          DEFN_VERSION = 'v130'
+          DEFN_VERSION = 'v278'
           DEFN_PREFIX = "ISOframe Lumen Module #{DEFN_VERSION}"
           DEFN_FOOT = "ISOframe Lumen Foot #{DEFN_VERSION}"
           JOIN_DEFN_PREFIX = "ISOframe Lumen Join Post #{DEFN_VERSION}"
