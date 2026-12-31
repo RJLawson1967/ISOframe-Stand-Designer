@@ -114,7 +114,7 @@ module ISOframe
         lumen.add_item('Place Lumen module') { Products::Lumen.run_place_midi! }
         lumen.add_item('Height / Width…') { Products::Lumen.run_frame_size! }
         lumen.add_item('Join…') { Products::Lumen.run_join! }
-        lumen.add_item('Feet…') { Products::Lumen.run_feet! }
+        lumen.add_item('Base supports') { Products::Lumen.run_feet! }
         lumen.add_item('Apply artwork front') { Products::Lumen.run_artwork_front! }
         lumen.add_item('Apply artwork rear') { Products::Lumen.run_artwork_rear! }
         lumen.add_item('Clear Artwork') { Products::Lumen.run_clear_artwork! }

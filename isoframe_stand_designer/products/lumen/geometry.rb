@@ -696,8 +696,9 @@ module ISOframe
             end
           end
 
-          # Thin sheet just outside the frame face. Separate named group so it can
-          # be painted later (front: +Y face, rear: -Y face).
+          # Same flat Wave graphic face, stretched across the Lumen panel.
+          # The group names stay, so artwork and joins still find the sheet.
+          # Front grows toward +Y. Rear grows toward -Y. No flex.
           def add_graphic!(ents, w, z0, z1, side)
             inset = C::GRAPHIC_INSET_MM
             x0 = inset
@@ -705,19 +706,24 @@ module ISOframe
             zb = z0 + inset
             zt = z1 - inset
             return if x1 <= x0 || zt <= zb
-            near = C::HALF_DEPTH_MM + C::GRAPHIC_CLEARANCE_MM
-            far = near + C::GRAPHIC_THICKNESS_MM
-            ya, yb, name = if side == :front
-                             [near, far, C::GROUP_GRAPHIC_FRONT]
-                           else
-                             [-far, -near, C::GROUP_GRAPHIC_REAR]
-                           end
-            add_box!(
+            front = side != :rear
+            y = (front ? C::HALF_DEPTH_MM : -C::HALF_DEPTH_MM).mm
+            path = if front
+                     [Geom::Point3d.new(x0.mm, y, 0), Geom::Point3d.new(x1.mm, y, 0)]
+                   else
+                     [Geom::Point3d.new(x1.mm, y, 0), Geom::Point3d.new(x0.mm, y, 0)]
+                   end
+            name = front ? C::GROUP_GRAPHIC_FRONT : C::GROUP_GRAPHIC_REAR
+            ::ISOframe::StandDesigner::Geometry.add_continuous_slab_along!(
               ents,
-              Geom::Point3d.new(x0.mm, ya.mm, zb.mm),
-              Geom::Point3d.new(x1.mm, yb.mm, zt.mm),
-              Sketchup::Color.new(*C::GRAPHIC_RGB),
-              name
+              path,
+              z_bot: zb.mm,
+              z_top: zt.mm,
+              thickness_mm: C::GRAPHIC_THICKNESS_MM,
+              name: name,
+              color: Sketchup::Color.new(*C::GRAPHIC_RGB),
+              front_biased: true,
+              front_clearance_mm: C::GRAPHIC_CLEARANCE_MM
             )
           end
 

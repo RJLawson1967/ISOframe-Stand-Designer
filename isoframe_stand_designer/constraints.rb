@@ -63,6 +63,7 @@ module ISOframe
         snap_all_floor_sitting!(model)
         Tables.install_erase_observer!(model) if defined?(Tables)
         Screens.install_erase_observer!(model) if defined?(Screens)
+        Products::Ripple.install_erase_observer!(model) if defined?(Products::Ripple) && Products::Ripple.respond_to?(:install_erase_observer!)
       rescue StandardError => e
         puts "[ISOframe] Constraints.attach! failed: #{e.message}"
       end
