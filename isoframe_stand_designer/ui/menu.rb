@@ -50,7 +50,7 @@ module ISOframe
         wave.add_item('Join to Lumen / Fabric') { Products::Wave.run_product_join! }
         wave.add_item('Flex…') { Products::Wave.run_flex! }
         wave.add_item('Height…') { Products::Wave.run_height! }
-        wave.add_item('Add Artwork…') { Products::Wave.run_artwork! }
+        wave.add_item('Apply artwork') { Products::Wave.run_artwork! }
         wave.add_item('Clear Artwork') { Products::Wave.run_clear_artwork! }
         wave.add_item('Rotate artwork') { ArtworkRotate.rotate_selected! }
         wave.add_item('Reflect artwork') { ArtworkRotate.reflect_selected! }
@@ -99,8 +99,8 @@ module ISOframe
         fabric.add_item('Screen Holder Post Mount') { Products::Fabric.run_screen_post! }
         fabric.add_item('Ceiling') { Products::Fabric.run_ceiling_screen! }
         fabric.add_separator
-        fabric.add_item('Place artwork') { Products::Fabric.run_artwork! }
-        fabric.add_item('Rear artwork') { Products::Fabric.run_artwork_rear! }
+        fabric.add_item('Apply artwork') { Products::Fabric.run_artwork! }
+        fabric.add_item('Apply rear artwork') { Products::Fabric.run_artwork_rear! }
         fabric.add_item('Clear Artwork') { Products::Fabric.run_clear_artwork! }
         fabric.add_item('Rotate artwork') { ArtworkRotate.rotate_selected! }
         fabric.add_item('Reflect artwork') { ArtworkRotate.reflect_selected! }
@@ -115,8 +115,8 @@ module ISOframe
         lumen.add_item('Height / Width…') { Products::Lumen.run_frame_size! }
         lumen.add_item('Join…') { Products::Lumen.run_join! }
         lumen.add_item('Feet…') { Products::Lumen.run_feet! }
-        lumen.add_item('Artwork Front') { Products::Lumen.run_artwork_front! }
-        lumen.add_item('Artwork Rear') { Products::Lumen.run_artwork_rear! }
+        lumen.add_item('Apply artwork front') { Products::Lumen.run_artwork_front! }
+        lumen.add_item('Apply artwork rear') { Products::Lumen.run_artwork_rear! }
         lumen.add_item('Clear Artwork') { Products::Lumen.run_clear_artwork! }
         lumen.add_item('Rotate artwork') { ArtworkRotate.rotate_selected! }
         lumen.add_item('Reflect artwork') { ArtworkRotate.reflect_selected! }
@@ -149,8 +149,8 @@ module ISOframe
         ripple.add_item('Media Screen') { Products::Ripple.run_screen! }
         ripple.add_item('Case to Counter') { Products::Ripple.run_case! }
         ripple.add_item('Tube to Counter') { Products::Ripple.run_tube! }
-        ripple.add_item('Apply Artwork') { Products::Ripple.run_artwork! }
-        ripple.add_item('Rear artwork') { Products::Ripple.run_artwork_rear! }
+        ripple.add_item('Apply artwork') { Products::Ripple.run_artwork! }
+        ripple.add_item('Apply rear artwork') { Products::Ripple.run_artwork_rear! }
         ripple.add_item('Clear Artwork') { Products::Ripple.run_clear_artwork! }
         ripple.add_item('Rotate artwork') { ArtworkRotate.rotate_selected! }
         ripple.add_item('Reflect artwork') { ArtworkRotate.reflect_selected! }

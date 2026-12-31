@@ -33,9 +33,9 @@ sheet = (BASE / "products/sheet_artwork.rb").read_text()
 constraints = (BASE / "constraints.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.275'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0275" in dialog, "dialog key keeps v0201")
-check('version = "0.1.275"' in pack, "the zip is version 0.1.263")
+check("EXTENSION_VERSION = '0.1.276'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0276" in dialog, "dialog key keeps v0201")
+check('version = "0.1.276"' in pack, "the zip is version 0.1.263")
 
 check(md5((models / "RIPPLE-SINGLE-SIDED-MODULE.skp").read_bytes()).hexdigest()
       == "41aacebb448dc85f86feb68075ffe0c2",
@@ -97,8 +97,8 @@ check(fabric.index("Place fabric frame") < fabric.index("Left-hand return")
       < fabric.index("Join…") < fabric.index("Height / Width…")
       < fabric.index("Left-hand storage room") < fabric.index("Floating shelf")
       < fabric.index("Floodlight") < fabric.index("Mid Single")
-      < fabric.index("Place artwork") < fabric.index("Clear artwork")
-      < fabric.index("Rotate artwork") < fabric.index(">Rear artwork</button>")
+      < fabric.index("Apply artwork") < fabric.index("Clear artwork")
+      < fabric.index("Rotate artwork") < fabric.index(">Apply rear artwork</button>")
       < fabric.index("Rear Graphic"),
       "returns stay in order, Join sits under the wall buttons, and Rear Graphic sits with Rear artwork")
 check("<h2>Counters</h2>" in fabric, "Counter is renamed Counters")

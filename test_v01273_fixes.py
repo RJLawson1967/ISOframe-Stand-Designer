@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.275 drops ripple_uv_artwork.rb, reorders Fabric, and reflects a Wave run as one picture."""
+"""v0.1.276 drops ripple_uv_artwork.rb, reorders Fabric, and reflects a Wave run as one picture."""
 from hashlib import md5
 from pathlib import Path
 
@@ -27,9 +27,9 @@ wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 rotate = (BASE / "artwork_rotate.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.275'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0275" in dialog, "dialog key keeps v0201")
-check('version = "0.1.275"' in pack, "the zip is version 0.1.275")
+check("EXTENSION_VERSION = '0.1.276'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0276" in dialog, "dialog key keeps v0201")
+check('version = "0.1.276"' in pack, "the zip is version 0.1.276")
 check(not (BASE / "ripple_uv_artwork.rb").exists(), "ripple_uv_artwork.rb is removed")
 check("ripple_uv_artwork" not in main and "ripple_uv_artwork" not in pack,
       "nothing loads or packs ripple_uv_artwork.rb")
@@ -78,7 +78,7 @@ order = [
     "Media screens",
     "Post mount",
     "Artwork",
-    "Place artwork",
+    "Apply artwork",
     "Rear Graphic",
     "Counters",
 ]
@@ -98,10 +98,10 @@ check("run_fabric_place" in fabric and "run_fabric_artwork" in fabric and "run_f
 wave = html.split('id="panel-wave"')[1].split('id="panel-fabric"')[0]
 lumen = html.split('id="panel-lumen"')[1].split('id="panel-ripple"')[0]
 ripple_html = html.split('id="panel-ripple"')[1]
-check("<h2>Artwork</h2>" in wave and "Place artwork" in wave and "Reflect artwork" in wave,
+check("<h2>Artwork</h2>" in wave and "Apply artwork" in wave and "Reflect artwork" in wave,
       "Wave artwork buttons sit in the Artwork box")
-check("Artwork Front" in lumen, "Lumen artwork buttons stay")
-check("Apply Artwork" in ripple_html, "Ripple artwork buttons stay")
+check("Apply artwork front" in lumen, "Lumen artwork buttons stay")
+check("Apply artwork" in ripple_html, "Ripple artwork buttons stay")
 check("fabric-rule" not in wave and "fabric-rule" not in lumen and "fabric-rule" not in ripple_html,
       "Wave, Lumen, and Ripple layouts stay")
 

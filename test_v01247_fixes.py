@@ -30,9 +30,9 @@ kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 geometry = (BASE / "geometry.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.275'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0275" in dialog, "dialog key keeps v0201")
-check('version = "0.1.275"' in pack, "the zip is version 0.1.248")
+check("EXTENSION_VERSION = '0.1.276'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0276" in dialog, "dialog key keeps v0201")
+check('version = "0.1.276"' in pack, "the zip is version 0.1.248")
 
 check("require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')" in main,
       "main.rb still loads the UV artwork bridge")
@@ -70,17 +70,17 @@ check("paint_storage_print!" in sheet and "400 mm" in sheet,
       "storage artwork runs across the door, the 400 mm side, and the 900 mm return")
 
 check("def ceiling_clicked_graphic" in sheet and "def paint_ceiling_panel!" in sheet,
-      "Place artwork paints the ceiling graphic face that was clicked")
+      "Apply artwork paints the ceiling graphic face that was clicked")
 check("Read the clicked graphic before make_unique" in sheet,
       "the ceiling click is read before the module is made unique")
 check("return :panel if names.include?(panel_name)" in sheet,
       "a click on the ceiling panel is not treated as the upright front")
 check("The inside of the ceiling module is placed with Rear graphic artwork." not in sheet,
-      "Place artwork no longer refuses the ceiling panel")
+      "Apply artwork no longer refuses the ceiling panel")
 check("paint_flat_face!(item, mat)" in sheet,
       "the clicked ceiling panel is painted as a flat graphic")
-check("Place artwork paints the graphic face that is clicked" in html,
-      "the dialog says Place artwork paints the clicked ceiling graphic")
+check("Apply artwork paints the graphic face that is clicked" in html,
+      "the dialog says Apply artwork paints the clicked ceiling graphic")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")
