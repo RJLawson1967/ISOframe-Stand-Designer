@@ -25,8 +25,8 @@ flood = (BASE / "products/fabric/floodlight.rb").read_text()
 const = (BASE / "products/fabric/constants.rb").read_text()
 geo = (BASE / "products/fabric/geometry.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.279'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0279" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.280'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0280" in dialog, "dialog key keeps v0201")
 check(">Universal Door</button>" in html and ">Universal Door with Window</button>" not in html,
       "the door button is named Universal Door")
 check("Place universal door module" not in html,

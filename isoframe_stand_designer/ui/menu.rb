@@ -119,7 +119,8 @@ module ISOframe
         lumen.add_item('Apply artwork rear') { Products::Lumen.run_artwork_rear! }
         lumen.add_item('Clear Artwork') { Products::Lumen.run_clear_artwork! }
         lumen.add_item('Rotate artwork') { ArtworkRotate.rotate_selected! }
-        lumen.add_item('Reflect artwork') { ArtworkRotate.reflect_selected! }
+        lumen.add_item('Reflect front artwork') { ArtworkRotate.reflect_selected!(:front) }
+        lumen.add_item('Reflect rear artwork') { ArtworkRotate.reflect_selected!(:rear) }
       end
 
       # Counter ▸ Small / Medium / Large. Shelf and door are asked after.

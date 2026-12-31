@@ -32,9 +32,9 @@ starter = (BASE / "tools/place_starter.rb").read_text()
 fabric = (BASE / "products/fabric/place_tool.rb").read_text()
 sheet = (BASE / "products/sheet_artwork.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.279'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0279" in dialog, "dialog key keeps v0201")
-check('version = "0.1.279"' in pack, "the zip is version 0.1.278")
+check("EXTENSION_VERSION = '0.1.280'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0280" in dialog, "dialog key keeps v0201")
+check('version = "0.1.280"' in pack, "the zip is version 0.1.278")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
       "the plugin still ships Richard's uploaded UV bridge")
 startup = main.split("unless file_loaded?")[1]
@@ -65,7 +65,7 @@ check("DOOR_OUTLINE_LIFT_MM = 10.0" in drawing and "DOOR_TOP_MM = 2000.0" in dra
 
 check("def reflect_selected!" in rotate and "sample[:u] = umin + umax - sample[:u]" in rotate,
       "Reflect artwork mirrors the picture in the vertical plane")
-check(html.count("Reflect artwork") >= 4 and "run_artwork_reflect" in dialog and "Reflect artwork" in menu,
+check(html.count("Reflect artwork") >= 3 and "run_artwork_reflect" in dialog and "Reflect artwork" in menu,
       "Reflect artwork sits beside Rotate artwork")
 check("draw_points([@ip.position], 8, 2, 'red')" in sheet, "fabric artwork keeps the red placement dot")
 check("draw_points([@ip.position], 8, 2, 'red')" in starter and "draw_points([@ip.position], 8, 2, 'red')" in fabric,

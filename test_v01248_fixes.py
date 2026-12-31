@@ -27,9 +27,9 @@ kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 geometry = (BASE / "geometry.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.279'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0279" in dialog, "dialog key keeps v0201")
-check('version = "0.1.279"' in pack, "the zip is version 0.1.248")
+check("EXTENSION_VERSION = '0.1.280'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0280" in dialog, "dialog key keeps v0201")
+check('version = "0.1.280"' in pack, "the zip is version 0.1.248")
 
 check("require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')" in main,
       "main.rb still loads the UV artwork bridge")
