@@ -26,8 +26,8 @@ door = (BASE / "products/fabric/universal_door.rb").read_text()
 flood = (BASE / "products/fabric/floodlight.rb").read_text()
 const = (BASE / "products/fabric/constants.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.273'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0273" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.274'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0274" in dialog, "dialog key keeps v0201")
 check("Rear graphic artwork" in html and "run_fabric_art_rear" in html,
       "Rear graphic artwork is back on the panel")
 check("Clear artwork" in html, "Clear artwork stays")
@@ -51,11 +51,12 @@ check("PORTHOLE_DIAMETER_MM = 250.0" in door and "add_upper_fixed_frame!" in doo
 hardware = door.split("def add_hardware!")[1].split("def graphic_outer_y")[0]
 check("universal_door_leaf.obj" not in door and "place_handle!" in hardware and "place_hinge!" not in hardware,
       "the door uses the counter handle and has no hinges")
-check("Universal Door with Window" in html and "run_fabric_door_window" in html and "run_fabric_door_window" in dialog,
-      "Universal Door with Window sits with Universal Door")
+check(">Universal Door</button>" in html and "Universal Door with Window" not in html,
+      "Universal Door is the only door button")
 check("UniversalDoor.start!(false)" in fabric and "UniversalDoor.start!(true)" in fabric,
-      "Universal Door has no hole and Universal Door with Window cuts the hole")
-check("['Porthole']" not in door, "the porthole is chosen by the button, not a yes or no prompt")
+      "Universal Door asks for the window and the menu can still cut the hole")
+check("['Door window']" in door and "No window|Window" in door,
+      "placing a universal door asks for the window")
 check("DROP_MM = 65.9" in flood, "fabric floodlight placement stays locked")
 check("GRAPHIC_THICKNESS_MM = 2.0" in const, "fabric graphic thickness stays 2 mm")
 check("18.5 mm left" in geo, "the external-corner overlay stays")

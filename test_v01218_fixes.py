@@ -25,18 +25,16 @@ flood = (BASE / "products/fabric/floodlight.rb").read_text()
 const = (BASE / "products/fabric/constants.rb").read_text()
 geo = (BASE / "products/fabric/geometry.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.273'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0273" in dialog, "dialog key keeps v0201")
-check(">Universal Door</button>" in html and ">Universal Door with Window</button>" in html,
-      "the buttons are named Universal Door and Universal Door with Window")
-check("Place universal door module" not in html and "Door window" not in html,
+check("EXTENSION_VERSION = '0.1.274'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0274" in dialog, "dialog key keeps v0201")
+check(">Universal Door</button>" in html and ">Universal Door with Window</button>" not in html,
+      "the door button is named Universal Door")
+check("Place universal door module" not in html,
       "the old door button names are gone")
-check('class="row compact"' in html and html.find("Universal Door") < html.find("Universal Door with Window"),
-      "both door buttons stay on the same row")
 check("fabric.add_item('Universal Door')" in menu and "fabric.add_item('Universal Door with Window')" in menu,
-      "the Fabric menu uses the same door names")
-check("UniversalDoor.start!(false)" in fabric and "UniversalDoor.start!(true)" in fabric,
-      "Universal Door has no hole and Universal Door with Window cuts the hole")
+      "the Fabric menu keeps the window door item")
+check("UniversalDoor.start!(false)" in fabric and "['Door window']" in door,
+      "Universal Door asks for the window when it is placed")
 check("add_even_holed_sheet!" in door and "cut_porthole!" not in door and "pushpull" not in door,
       "the window door is built from even faces around the hole")
 check("PORTHOLE_DIAMETER_MM = 250.0" in door, "the hole stays 250 mm")

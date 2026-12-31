@@ -55,9 +55,14 @@ module ISOframe
         return 0 if rows.empty?
         painted = current_paint(rows)
         return 0 if painted.empty?
-        # One placement, one picture. A Ripple run is not mirrored panel by
-        # panel, and a storage door is not mirrored apart from its return.
-        assign_reflect_picture!(hosts, painted)
+        # A second press starts from the picture already showing, so the
+        # mirror flips back. The first press builds one picture, then mirrors it.
+        showing_reflected = hosts.all? { |host| Attributes.get(host, KEY_REFLECT, '0').to_s == '1' }
+        if remember && showing_reflected
+          attach_host_samples!(painted) if host_paint_ready?(painted)
+        else
+          assign_reflect_picture!(hosts, painted)
+        end
         bounds = bounds_from_paint(painted)
         return 0 unless bounds
         turned = 0
@@ -117,7 +122,41 @@ module ISOframe
       def reapply_reflect!(inst)
         return unless inst && inst.valid?
         return unless Attributes.get(inst, KEY_REFLECT, '0').to_s == '1'
+        if wave_host?(inst)
+          reapply_wave_reflect!(inst)
+          return
+        end
         reflect_run!([inst], false)
+      rescue StandardError
+        nil
+      end
+
+      # Flex redraws the placed slices. Put the reflected picture back across
+      # the whole Wave run, using the run bounds rather than one panel.
+      def reapply_wave_reflect!(inst)
+        hosts = expand_joined(inst).select { |host| host && host.valid? }
+        hosts = [inst] if hosts.empty?
+        rows = run_rows([inst])
+        return if rows.empty?
+        painted = current_paint(rows)
+        return if painted.empty?
+        turns = Attributes.get(inst, KEY_TURNS, '0').to_i % 4
+        assign_wave_samples!(painted) if turns <= 0
+        bounds = wave_run_u_bounds(hosts) || bounds_from_paint(painted)
+        return unless bounds
+        painted.each { |row| reflect_painted!(row, bounds) }
+        save_host_paint!([inst], painted)
+      rescue StandardError
+        nil
+      end
+
+      def wave_run_u_bounds(hosts)
+        windows = Array(hosts).map { |host| slice_window(host) }.compact
+        return nil if windows.empty?
+        lo = windows.map(&:first).min
+        hi = windows.map(&:last).max
+        return nil if (hi - lo).abs < 1.0e-9
+        [lo, hi]
       rescue StandardError
         nil
       end
@@ -368,7 +407,8 @@ module ISOframe
         # A later click must start from the turn already showing. The placed
         # slice is the unturned picture, so it is not used again here.
         turned = painted.any? { |row| Attributes.get(row[:host], KEY_TURNS, '0').to_i % 4 > 0 }
-        if turned && host_paint_ready?(painted)
+        reflected = painted.any? { |row| Attributes.get(row[:host], KEY_REFLECT, '0').to_s == '1' }
+        if (turned || reflected) && host_paint_ready?(painted)
           attach_host_samples!(painted)
           return painted
         end

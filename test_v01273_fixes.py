@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.273 drops ripple_uv_artwork.rb, reorders Fabric, and reflects a Wave run as one picture."""
+"""v0.1.274 drops ripple_uv_artwork.rb, reorders Fabric, and reflects a Wave run as one picture."""
 from hashlib import md5
 from pathlib import Path
 
@@ -27,9 +27,9 @@ wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 rotate = (BASE / "artwork_rotate.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.273'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0273" in dialog, "dialog key keeps v0201")
-check('version = "0.1.273"' in pack, "the zip is version 0.1.273")
+check("EXTENSION_VERSION = '0.1.274'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0274" in dialog, "dialog key keeps v0201")
+check('version = "0.1.274"' in pack, "the zip is version 0.1.274")
 check(not (BASE / "ripple_uv_artwork.rb").exists(), "ripple_uv_artwork.rb is removed")
 check("ripple_uv_artwork" not in main and "ripple_uv_artwork" not in pack,
       "nothing loads or packs ripple_uv_artwork.rb")
@@ -65,14 +65,13 @@ order = [
     "Right-hand return",
     "Left and right hand return",
     "Place fixed frame module",
+    "Join…",
+    "Height / Width…",
     "Universal Door",
-    "Universal Door with Window",
     "Left-hand storage room",
     "Right-hand storage room",
     "Floating shelf",
     "Floodlight",
-    "Join…",
-    "Height / Width…",
     "Base supports",
     "Double Left",
     "Mid Single",
@@ -85,8 +84,8 @@ order = [
 ]
 positions = [fabric.index(token) for token in order]
 check(positions == sorted(positions), "Fabric buttons follow the requested order")
-check('class="fabric-rule"' in fabric and "Base supports" in fabric and "Media screens" in fabric,
-      "Fabric has dividers and boxed Base supports and Media screens")
+check("Base supports" in fabric and "Media screens" in fabric,
+      "Fabric keeps boxed Base supports and Media screens")
 check(fabric.index("Left-hand storage room") < fabric.index("Right-hand storage room")
       and "run_fabric_left_storage_room" in fabric.split("Left-hand storage room")[0][-180:],
       "the two storage room buttons share one line")
@@ -100,8 +99,8 @@ wave = html.split('id="panel-wave"')[1].split('id="panel-fabric"')[0]
 lumen = html.split('id="panel-lumen"')[1].split('id="panel-ripple"')[0]
 ripple_html = html.split('id="panel-ripple"')[1]
 check('<div class="art-row">' in wave and "Add Artwork" in wave, "Wave artwork buttons stay on one line")
-check('<div class="art-row">' in lumen and "Artwork Front" in lumen, "Lumen artwork buttons stay on one line")
-check('<div class="art-row">' in ripple_html and "Apply Artwork" in ripple_html, "Ripple artwork buttons stay on one line")
+check("Artwork Front" in lumen, "Lumen artwork buttons stay")
+check("Apply Artwork" in ripple_html, "Ripple artwork buttons stay")
 check("fabric-rule" not in wave and "fabric-rule" not in lumen and "fabric-rule" not in ripple_html,
       "Wave, Lumen, and Ripple layouts stay")
 

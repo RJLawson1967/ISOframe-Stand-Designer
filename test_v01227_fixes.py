@@ -39,9 +39,9 @@ pack = (ROOT / "pack_release_zip.py").read_text()
 tables = (BASE / "tables.rb").read_text()
 lumen = (BASE / "products/lumen.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.273'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0273" in dialog, "dialog key keeps v0201")
-check('version = "0.1.273"' in pack, "the zip is version 0.1.232")
+check("EXTENSION_VERSION = '0.1.274'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0274" in dialog, "dialog key keeps v0201")
+check('version = "0.1.274"' in pack, "the zip is version 0.1.232")
 
 check("def clear_from_wave_panel!" in artwork, "Wave Clear Artwork has a table and counter path")
 check("clear_from_wave_panel!" in wave, "the Wave panel Clear Artwork uses that path")

@@ -103,7 +103,7 @@
       width: 100%;
       box-sizing: border-box;
     }
-    .counter h2 { font-size: 12px; margin: 0 0 6px; }
+    .counter h2 { font-size: 12px; margin: 0 0 6px; text-align: center; }
     .counter .row { margin: 0 0 6px; }
     .counter .row button.action { font-size: 11px; padding: 6px 4px; }
     .counter button.action.sel { background: #dfeaff; border-color: #7a9ee0; font-weight: 600; }
@@ -559,21 +559,27 @@
       <button type="button" class="action" onclick="isoRun('run_artwork_rotate')">Rotate artwork</button>
       <button type="button" class="action" onclick="isoRun('run_artwork_reflect')">Reflect artwork</button>
     </div>
-    <div class="row">
-      <button type="button" class="action" onclick="isoRun('run_light_left')">Add Light Left</button>
-      <button type="button" class="action" onclick="isoRun('run_light_right')">Add Light Right</button>
+    <div class="counter">
+      <h2>Spotlight</h2>
+      <div class="row">
+        <button type="button" class="action" onclick="isoRun('run_light_left')">Add Light Left</button>
+        <button type="button" class="action" onclick="isoRun('run_light_right')">Add Light Right</button>
+      </div>
     </div>
-    <div class="row compact">
-      <button type="button" class="action" onclick="isoRun('run_table_keyboard')">Keyboard</button>
-      <button type="button" class="action" onclick="isoRun('run_table_semi_circular')">Semi</button>
-      <button type="button" class="action" onclick="isoRun('run_table_square')">Square</button>
-    </div>
-    <div class="row compact">
-      <button type="button" class="action" onclick="isoRun('run_counter_oval')">Oval</button>
-      <button type="button" class="action" onclick="isoRun('run_counter_kidney')">Kidney</button>
-      <button type="button" class="action" onclick="isoRun('run_counter_large_circular')">Lg Circ</button>
-      <button type="button" class="action" onclick="isoRun('run_counter_large_rectangular')">Lg Rect</button>
-      <button type="button" class="action" onclick="isoRun('run_counter_small_rectangular')">Sm Rect</button>
+    <div class="counter">
+      <h2>Counters</h2>
+      <div class="row compact">
+        <button type="button" class="action" onclick="isoRun('run_table_keyboard')">Keyboard</button>
+        <button type="button" class="action" onclick="isoRun('run_table_semi_circular')">Semi</button>
+        <button type="button" class="action" onclick="isoRun('run_table_square')">Square</button>
+      </div>
+      <div class="row compact">
+        <button type="button" class="action" onclick="isoRun('run_counter_oval')">Oval</button>
+        <button type="button" class="action" onclick="isoRun('run_counter_kidney')">Kidney</button>
+        <button type="button" class="action" onclick="isoRun('run_counter_large_circular')">Lg Circ</button>
+        <button type="button" class="action" onclick="isoRun('run_counter_large_rectangular')">Lg Rect</button>
+        <button type="button" class="action" onclick="isoRun('run_counter_small_rectangular')">Sm Rect</button>
+      </div>
     </div>
     <div class="row">
       <button type="button" class="action" onclick="isoRun('run_screen_small')">Media Screen Small</button>
@@ -607,33 +613,37 @@
   </div>
 
   <div id="panel-fabric" class="panel" role="tabpanel">
-    <button type="button" class="action" onclick="isoRun('run_fabric_place')">Place fabric frame</button>
-    <div class="row compact">
-      <button type="button" class="action" title="Left-hand return module" onclick="isoRun('run_fabric_left_return')">Left-hand return</button>
-      <button type="button" class="action" title="Right-hand return module" onclick="isoRun('run_fabric_right_return')">Right-hand return</button>
-      <button type="button" class="action" title="Left and right return module" onclick="isoRun('run_fabric_both_return')">Left and right hand return</button>
+    <div class="counter">
+      <h2>Place fabric walls</h2>
+      <button type="button" class="action" onclick="isoRun('run_fabric_place')">Place fabric frame</button>
+      <div class="row compact">
+        <button type="button" class="action" title="Left-hand return module" onclick="isoRun('run_fabric_left_return')">Left-hand return</button>
+        <button type="button" class="action" title="Right-hand return module" onclick="isoRun('run_fabric_right_return')">Right-hand return</button>
+        <button type="button" class="action" title="Left and right return module" onclick="isoRun('run_fabric_both_return')">Left and right hand return</button>
+      </div>
+      <button type="button" class="action" onclick="isoRun('run_fabric_fixed_frame')">Place fixed frame module</button>
     </div>
-    <button type="button" class="action" onclick="isoRun('run_fabric_fixed_frame')">Place fixed frame module</button>
-    <div class="row compact">
-      <button type="button" class="action" title="Universal Door" onclick="isoRun('run_fabric_universal_door')">Universal Door</button>
-      <button type="button" class="action" title="Universal Door with Window" onclick="isoRun('run_fabric_door_window')">Universal Door with Window</button>
-    </div>
-    <div class="row compact">
-      <button type="button" class="action" onclick="isoRun('run_fabric_left_storage_room')">Left-hand storage room</button>
-      <button type="button" class="action" onclick="isoRun('run_fabric_right_storage_room')">Right-hand storage room</button>
-    </div>
-    <div class="row compact">
-      <button type="button" class="action" onclick="isoRun('run_fabric_ceiling')">Place ceiling module</button>
-      <button type="button" class="action" onclick="isoRun('run_fabric_lumen_ceiling')">Lumen ceiling module</button>
-    </div>
-    <button type="button" class="action" onclick="isoRun('run_fabric_shelf')">Floating shelf</button>
-    <button type="button" class="action" onclick="isoRun('run_fabric_floodlight')">Floodlight</button>
-    <hr class="fabric-rule" />
     <div class="row compact">
       <button type="button" class="action" onclick="isoRun('run_fabric_join')">Join…</button>
       <button type="button" class="action" onclick="isoRun('run_fabric_frame_size')">Height / Width…</button>
     </div>
-    <hr class="fabric-rule" />
+    <div class="counter">
+      <h2>Additional modules</h2>
+      <button type="button" class="action" title="Universal Door" onclick="isoRun('run_fabric_universal_door')">Universal Door</button>
+      <div class="row compact">
+        <button type="button" class="action" onclick="isoRun('run_fabric_left_storage_room')">Left-hand storage room</button>
+        <button type="button" class="action" onclick="isoRun('run_fabric_right_storage_room')">Right-hand storage room</button>
+      </div>
+      <div class="row compact">
+        <button type="button" class="action" onclick="isoRun('run_fabric_ceiling')">Place ceiling module</button>
+        <button type="button" class="action" onclick="isoRun('run_fabric_lumen_ceiling')">Lumen ceiling module</button>
+      </div>
+    </div>
+    <div class="counter">
+      <h2>Accessories</h2>
+      <button type="button" class="action" onclick="isoRun('run_fabric_shelf')">Floating shelf</button>
+      <button type="button" class="action" onclick="isoRun('run_fabric_floodlight')">Floodlight</button>
+    </div>
     <div class="counter">
       <h2>Base supports</h2>
       <div class="row">
@@ -658,17 +668,18 @@
         <button type="button" class="action" onclick="isoRun('run_fabric_ceiling_screen')">Ceiling</button>
       </div>
     </div>
-    <div class="fabric-rule titled">Artwork</div>
     <div class="counter">
       <h2>Artwork</h2>
       <div class="art-row">
         <button type="button" class="action" onclick="isoRun('run_fabric_artwork')">Place artwork</button>
-        <button type="button" class="action" onclick="isoRun('run_fabric_art_rear')">Rear artwork</button>
         <button type="button" class="action" onclick="isoRun('run_fabric_art_clear')">Clear artwork</button>
         <button type="button" class="action" onclick="isoRun('run_artwork_rotate')">Rotate artwork</button>
         <button type="button" class="action" onclick="isoRun('run_artwork_reflect')">Reflect artwork</button>
       </div>
-      <button type="button" class="action" onclick="isoRun('run_fabric_rear_graphic')">Rear Graphic</button>
+      <div class="row compact">
+        <button type="button" class="action" onclick="isoRun('run_fabric_art_rear')">Rear artwork</button>
+        <button type="button" class="action" onclick="isoRun('run_fabric_rear_graphic')">Rear Graphic</button>
+      </div>
     </div>
     <div class="counter" id="fabric-counter">
       <h2>Counters</h2>
@@ -691,7 +702,7 @@
       connector: Square post (37mm) or Quadrant profile (37mm legs). Fabric
       External joins two standard fabric walls at an outside corner. The graphics
       stay on the outside and meet at the corner. It is not available for a
-      fixed frame, or when a wall has graphics on both sides. Universal door module: 1000 mm wide and standalone. The lower frame is 1000 mm by 2000 mm with a normal fabric covering, a counter-door handle, and two counter-door hinges. Universal Door places that door with no hole. Universal Door with Window places the same door with a 250 mm hole in the graphic. Place does not ask about the window. After the door is on the floor, Height / Width offers Window or No window so the hole can be added or left. Above the door is a 1000 mm fixed frame whose top follows Midi, Maxi, Super-Maxi, or Ultra-Maxi. Choose hinge left or hinge right. It stays this width. Left-hand storage room: the right-hand storage room reflected along the green plane. Right-hand storage room: a right-hand return with the door on the free end of its 400 mm return. Choose hinge left or hinge right. The door and the return are one component. After place, Height / Width changes the 900 mm wall and the 400 mm wall the same way as that return, and the door stays on the free end. Height / Width can also put the existing door window in the storage room door. A fabric wall joins a storage room with a straight connection or an internal 90 only. Fabric covers posts, rails, and 12.5 mm
+      fixed frame, or when a wall has graphics on both sides. Universal door module: 1000 mm wide and standalone. The lower frame is 1000 mm by 2000 mm with a normal fabric covering, a counter-door handle, and two counter-door hinges. Universal Door asks Window or No window, the same way a storage room does. After the door is on the floor, Height / Width still offers Window or No window so the hole can be added or left. Above the door is a 1000 mm fixed frame whose top follows Midi, Maxi, Super-Maxi, or Ultra-Maxi. Choose hinge left or hinge right. It stays this width. Left-hand storage room: the right-hand storage room reflected along the green plane. Right-hand storage room: a right-hand return with the door on the free end of its 400 mm return. Choose hinge left or hinge right. The door and the return are one component. After place, Height / Width changes the 900 mm wall and the 400 mm wall the same way as that return, and the door stays on the free end. Height / Width can also put the existing door window in the storage room door. A fabric wall joins a storage room with a straight connection or an internal 90 only. Fabric covers posts, rails, and 12.5 mm
       braces. The fabric is the same size as the metal framework. Rear Graphic: select a Fabric wall to add a back-face sheet the
       same size as the front, or select a wall that already has one to remove it
       (front and joins unchanged). Place artwork: choose the picture, then click the fabric module.
@@ -709,12 +720,17 @@
     <button type="button" class="action" onclick="isoRun('run_lumen_frame_size')">Height / Width…</button>
     <button type="button" class="action" onclick="isoRun('run_lumen_join')">Join…</button>
     <button type="button" class="action" onclick="isoRun('run_lumen_feet')">Feet…</button>
-    <div class="art-row">
-      <button type="button" class="action" onclick="isoRun('run_lumen_art_front')">Artwork Front</button>
-      <button type="button" class="action" onclick="isoRun('run_lumen_art_rear')">Artwork Rear</button>
-      <button type="button" class="action" onclick="isoRun('run_lumen_art_clear')">Clear Artwork</button>
-      <button type="button" class="action" onclick="isoRun('run_artwork_rotate')">Rotate artwork</button>
-      <button type="button" class="action" onclick="isoRun('run_artwork_reflect')">Reflect artwork</button>
+    <div class="counter">
+      <h2>Artwork</h2>
+      <div class="art-row">
+        <button type="button" class="action" onclick="isoRun('run_lumen_art_front')">Artwork Front</button>
+        <button type="button" class="action" onclick="isoRun('run_lumen_art_rear')">Artwork Rear</button>
+        <button type="button" class="action" onclick="isoRun('run_lumen_art_clear')">Clear Artwork</button>
+      </div>
+      <div class="art-row">
+        <button type="button" class="action" onclick="isoRun('run_artwork_rotate')">Rotate artwork</button>
+        <button type="button" class="action" onclick="isoRun('run_artwork_reflect')">Reflect artwork</button>
+      </div>
     </div>
     <p class="hint">
       Floorspace first, then Place Midi 800 and click the floor. Height / Width
@@ -765,14 +781,24 @@
     <button type="button" class="action" onclick="isoRun('run_ripple_rear')">Rear Graphic</button>
     <button type="button" class="action" onclick="isoRun('run_ripple_spotlight')">Spotlight</button>
     <button type="button" class="action" onclick="isoRun('run_ripple_screen')">Media Screen</button>
-    <button type="button" class="action" onclick="isoRun('run_ripple_case')">Case to Counter</button>
-    <button type="button" class="action" onclick="isoRun('run_ripple_tube')">Tube to Counter</button>
-    <div class="art-row">
-      <button type="button" class="action" onclick="isoRun('run_ripple_artwork')">Apply Artwork</button>
-      <button type="button" class="action" onclick="isoRun('run_ripple_art_rear')">Rear artwork</button>
-      <button type="button" class="action" onclick="isoRun('run_ripple_art_clear')">Clear Artwork</button>
-      <button type="button" class="action" onclick="isoRun('run_artwork_rotate')">Rotate artwork</button>
-      <button type="button" class="action" onclick="isoRun('run_artwork_reflect')">Reflect artwork</button>
+    <div class="counter">
+      <h2>Counters</h2>
+      <div class="row compact">
+        <button type="button" class="action" onclick="isoRun('run_ripple_case')">Case to Counter</button>
+        <button type="button" class="action" onclick="isoRun('run_ripple_tube')">Tube to Counter</button>
+      </div>
+    </div>
+    <div class="counter">
+      <h2>Artwork</h2>
+      <div class="art-row">
+        <button type="button" class="action" onclick="isoRun('run_ripple_artwork')">Apply Artwork</button>
+        <button type="button" class="action" onclick="isoRun('run_ripple_art_rear')">Rear artwork</button>
+        <button type="button" class="action" onclick="isoRun('run_ripple_art_clear')">Clear Artwork</button>
+      </div>
+      <div class="art-row">
+        <button type="button" class="action" onclick="isoRun('run_artwork_rotate')">Rotate artwork</button>
+        <button type="button" class="action" onclick="isoRun('run_artwork_reflect')">Reflect artwork</button>
+      </div>
     </div>
     <p class="hint">
       Place asks 2.0 m or 2.2 m only for the first module. Every later Place uses that height and does not ask. Height changes it. The first panel goes where you click. Each later click adds the next panel on the free right end of the previous one. It does not drop at the pointer.

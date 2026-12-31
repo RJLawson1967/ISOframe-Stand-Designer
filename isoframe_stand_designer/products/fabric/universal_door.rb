@@ -86,7 +86,18 @@ module ISOframe
             )
             return nil unless hinge_in
             hinge = hinge_in[0].to_s.downcase.include?('right') ? 'right' : 'left'
-            [height_key, hinge, porthole ? true : false]
+            window = porthole ? true : false
+            unless porthole
+              window_in = UI.inputbox(
+                ['Door window'],
+                ['No window'],
+                ['No window|Window'],
+                'Universal Door — door window'
+              )
+              return nil unless window_in
+              window = window_in[0].to_s.strip.casecmp('Window').zero?
+            end
+            [height_key, hinge, window]
           end
 
           def start!(porthole = false)
