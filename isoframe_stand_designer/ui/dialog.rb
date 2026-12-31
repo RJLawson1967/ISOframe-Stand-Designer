@@ -79,7 +79,7 @@ module ISOframe
       def build_dialog
         dlg = UI::HtmlDialog.new(
           dialog_title: 'ISOframe Stand Designer',
-          preferences_key: 'ISOframeStandDesignerDialog_v0201_v0276',
+          preferences_key: 'ISOframeStandDesignerDialog_v0201_v0277',
           scrollable: true,
           resizable: true,
           width: 248,
@@ -208,8 +208,14 @@ module ISOframe
         bind.call('run_ripple_link') { Products::Ripple.run_link! }
         bind.call('run_ripple_flex') { Products::Ripple.run_flex! }
         bind.call('run_ripple_rear') { Products::Ripple.run_rear! }
-        bind.call('run_ripple_spotlight') { Products::Ripple.run_spotlight! }
-        bind.call('run_ripple_screen') { Products::Ripple.run_screen! }
+        bind.call('run_ripple_spotlight') { Products::Ripple.run_spotlight_front! }
+        bind.call('run_ripple_screen') { Products::Ripple.run_screen_front! }
+        bind.call('run_ripple_spotlight_front') { Products::Ripple.run_spotlight_front! }
+        bind.call('run_ripple_spotlight_rear') { Products::Ripple.run_spotlight_rear! }
+        bind.call('run_ripple_screen_front') { Products::Ripple.run_screen_front! }
+        bind.call('run_ripple_screen_rear') { Products::Ripple.run_screen_rear! }
+        bind.call('run_ripple_reflect_front') { ArtworkRotate.reflect_selected!(:front) }
+        bind.call('run_ripple_reflect_rear') { ArtworkRotate.reflect_selected!(:rear) }
         # Fabric counter accessory (v0.1.125): options come from the panel.
         bind.call('run_fabric_counter') { |_ctx, payload| Products::Fabric.run_counter!(payload) }
         bind.call('run_fabric_counter_art') { Products::Fabric.run_counter_artwork! }

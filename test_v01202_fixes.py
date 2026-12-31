@@ -16,7 +16,7 @@ def check(cond, msg):
 
 
 reg = (ROOT / "isoframe_stand_designer.rb").read_text()
-check("EXTENSION_VERSION = '0.1.276'" in reg, "version")
+check("EXTENSION_VERSION = '0.1.277'" in reg, "version")
 
 ceil = (BASE / "products/fabric/ceiling.rb").read_text()
 html = (BASE / "ui/dialog.html").read_text()
@@ -42,7 +42,7 @@ check("Ceiling.sync_wall!" in frame, "ceiling height follows the back wall")
 check("'midi' => 2270.0" in consts and "'ultra_maxi' => 3470.0" in consts,
       "fabric heights stay Midi, Maxi, Super-Maxi, Ultra-Maxi")
 check("data-tab=\"isobar\"" not in html, "v0.1.201 ISObar tab stays hidden")
-check("Place fixed frame module" in html, "v0.1.201 fixed frame button stays")
+check("Fixed frame module" in html, "v0.1.201 fixed frame button stays")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")

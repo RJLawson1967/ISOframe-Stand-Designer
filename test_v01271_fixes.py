@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.276 keeps Ripple artwork through flex and adds Reflect artwork."""
+"""v0.1.277 keeps Ripple artwork through flex and adds Reflect artwork."""
 from hashlib import md5
 from pathlib import Path
 
@@ -32,9 +32,9 @@ starter = (BASE / "tools/place_starter.rb").read_text()
 fabric = (BASE / "products/fabric/place_tool.rb").read_text()
 sheet = (BASE / "products/sheet_artwork.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.276'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0276" in dialog, "dialog key keeps v0201")
-check('version = "0.1.276"' in pack, "the zip is version 0.1.276")
+check("EXTENSION_VERSION = '0.1.277'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0277" in dialog, "dialog key keeps v0201")
+check('version = "0.1.277"' in pack, "the zip is version 0.1.277")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
       "the plugin still ships Richard's uploaded UV bridge")
 startup = main.split("unless file_loaded?")[1]
@@ -65,13 +65,13 @@ check("DOOR_OUTLINE_LIFT_MM = 10.0" in drawing and "DOOR_TOP_MM = 2000.0" in dra
 
 check("def reflect_selected!" in rotate and "sample[:u] = umin + umax - sample[:u]" in rotate,
       "Reflect artwork mirrors the picture in the vertical plane")
-check(html.count("Reflect artwork") >= 5 and "run_artwork_reflect" in dialog and "Reflect artwork" in menu,
+check(html.count("Reflect artwork") >= 4 and "run_artwork_reflect" in dialog and "Reflect artwork" in menu,
       "Reflect artwork sits beside Rotate artwork")
 check("draw_points([@ip.position], 8, 2, 'red')" in sheet, "fabric artwork keeps the red placement dot")
 check("draw_points([@ip.position], 8, 2, 'red')" in starter and "draw_points([@ip.position], 8, 2, 'red')" in fabric,
       "Wave and fabric placement use that same dot")
 check("draw_points([@ip.position], 8, 2, 'red')" in ripple, "Ripple placement uses that same dot")
-check("v276" in ripple, "FlexiLink definitions rebuild for this finish")
+check("v277" in ripple, "FlexiLink definitions rebuild for this finish")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")

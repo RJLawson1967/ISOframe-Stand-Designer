@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.276 reflects Fabric, Lumen, and Ripple as one picture and keeps wraps smooth."""
+"""v0.1.277 reflects Fabric, Lumen, and Ripple as one picture and keeps wraps smooth."""
 from hashlib import md5
 from pathlib import Path
 
@@ -29,14 +29,14 @@ tables = (BASE / "tables.rb").read_text()
 wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.276'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0276" in dialog, "dialog key keeps v0201")
-check('version = "0.1.276"' in pack, "the zip is version 0.1.276")
+check("EXTENSION_VERSION = '0.1.277'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0277" in dialog, "dialog key keeps v0201")
+check('version = "0.1.277"' in pack, "the zip is version 0.1.277")
 check(not (BASE / "ripple_uv_artwork.rb").exists() and "ripple_uv_artwork" not in main,
       "ripple_uv_artwork.rb stays removed")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
       "the uploaded UV bridge is unchanged")
-check("v276" in ripple, "Ripple definitions rebuild for this finish")
+check("v277" in ripple, "Ripple definitions rebuild for this finish")
 
 wave = html.split('id="panel-wave"')[1].split('id="panel-fabric"')[0]
 check("External 90 degree corner" in wave, "Wave names the external corner")

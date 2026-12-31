@@ -73,13 +73,13 @@ module ISOframe
 
       def install_fabric_submenu!(menu)
         fabric = menu.add_submenu(Products.label_for('fabric'))
-        fabric.add_item('Place fabric frame') { Products::Fabric.run_place_midi! }
+        fabric.add_item('Fabric frame') { Products::Fabric.run_place_midi! }
         fabric.add_item('Left-hand return') { Products::Fabric.run_place_left_return! }
         fabric.add_item('Right-hand return') { Products::Fabric.run_place_right_return! }
         fabric.add_item('Left and right hand return') { Products::Fabric.run_place_both_return! }
         fabric.add_item('Join…') { Products::Fabric.run_join! }
         fabric.add_item('Height / Width…') { Products::Fabric.run_frame_size! }
-        fabric.add_item('Place fixed frame module') { Products::Fabric.run_place_fixed_frame! }
+        fabric.add_item('Fixed frame module') { Products::Fabric.run_place_fixed_frame! }
         fabric.add_item('Universal Door') { Products::Fabric.run_place_universal_door! }
         fabric.add_item('Universal Door with Window') { Products::Fabric.run_place_door_window! }
         fabric.add_item('Left-hand storage room') { Products::Fabric.run_place_left_storage_room! }
@@ -145,15 +145,18 @@ module ISOframe
         ripple.add_item('Insert FlexiLink') { Products::Ripple.run_link! }
         ripple.add_item('Flex Link') { Products::Ripple.run_flex! }
         ripple.add_item('Rear Graphic') { Products::Ripple.run_rear! }
-        ripple.add_item('Spotlight') { Products::Ripple.run_spotlight! }
-        ripple.add_item('Media Screen') { Products::Ripple.run_screen! }
+        ripple.add_item('Apply spotlight front') { Products::Ripple.run_spotlight_front! }
+        ripple.add_item('Apply spotlight rear') { Products::Ripple.run_spotlight_rear! }
+        ripple.add_item('Media screen front') { Products::Ripple.run_screen_front! }
+        ripple.add_item('Media screen rear') { Products::Ripple.run_screen_rear! }
         ripple.add_item('Case to Counter') { Products::Ripple.run_case! }
         ripple.add_item('Tube to Counter') { Products::Ripple.run_tube! }
         ripple.add_item('Apply artwork') { Products::Ripple.run_artwork! }
         ripple.add_item('Apply rear artwork') { Products::Ripple.run_artwork_rear! }
         ripple.add_item('Clear Artwork') { Products::Ripple.run_clear_artwork! }
         ripple.add_item('Rotate artwork') { ArtworkRotate.rotate_selected! }
-        ripple.add_item('Reflect artwork') { ArtworkRotate.reflect_selected! }
+        ripple.add_item('Reflect front artwork') { ArtworkRotate.reflect_selected!(:front) }
+        ripple.add_item('Reflect rear artwork') { ArtworkRotate.reflect_selected!(:rear) }
       end
 
       def install_isobar_submenu!(menu)

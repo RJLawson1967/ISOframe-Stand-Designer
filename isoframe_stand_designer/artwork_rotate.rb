@@ -20,7 +20,7 @@ module ISOframe
       KEY_SIDE_UV_FRONT = 'artwork_reflect_side_uv_front'
       KEY_SIDE_UV_REAR = 'artwork_reflect_side_uv_rear'
 
-      def reflect_selected!
+      def reflect_selected!(forced_side = nil)
         return false unless License.require_active!
         model = Sketchup.active_model
         targets = highlighted_graphics(model)
@@ -35,7 +35,7 @@ module ISOframe
           targets.each do |inst|
             hosts = expand_joined(inst).select { |host| host && host.valid? && !seen[host.entityID] }
             hosts.each { |host| seen[host.entityID] = true }
-            side = reflect_side_choice(model, hosts)
+            side = forced_side || reflect_side_choice(model, hosts)
             if side == :cancel
               model.abort_operation
               return false
@@ -63,7 +63,7 @@ module ISOframe
         side = nil if hosts.all? { |host| wave_host?(host) }
         hosts.each { |host| Artwork.unique_artwork_tree!(host) }
         rows = run_rows(hosts)
-        rows = rows.select { |row| face_graphic_side(row[:face]) == side } if side
+        rows = rows.select { |row| row_graphic_side(row) == side } if side
         return 0 if rows.empty?
         painted = current_paint(rows)
         return 0 if painted.empty?
@@ -84,7 +84,7 @@ module ISOframe
           keep_wrap_picture!(painted)
         else
           world_reflect_rows!(hosts, painted)
-          assign_reflect_picture!(hosts, painted)
+          assign_reflect_picture!(hosts, painted, side)
         end
         bounds = bounds_from_paint(painted)
         return 0 unless bounds
@@ -432,11 +432,50 @@ module ISOframe
       def run_rows(hosts)
         rows = []
         Array(hosts).each do |host|
-          artwork_faces_with_transform(host).each do |face, tr|
-            rows << { face: face, tr: tr, host: host }
+          artwork_side_faces(host).each do |face, tr, side|
+            rows << { face: face, tr: tr, host: host, side: side }
           end
         end
         rows
+      end
+
+      # A face inside a definition cannot walk back to its instance. The rear
+      # group is named while the tree is walked down, the same way Ripple paint
+      # finds the rear GraphicHint.
+      def artwork_side_faces(inst, tr = nil, depth = 0, rear = false)
+        return [] if inst.nil? || depth > 16
+        tr ||= Geom::Transformation.new
+        rear = true if container_rear?(inst)
+        ents = if inst.is_a?(Sketchup::Group)
+                 inst.entities
+               elsif inst.respond_to?(:definition) && inst.definition
+                 inst.definition.entities
+               end
+        return [] unless ents
+        found = []
+        ents.each do |ent|
+          next unless ent && ent.valid?
+          if ent.is_a?(Sketchup::Face)
+            found << [ent, tr, rear ? :rear : :front] if artwork_face?(ent)
+          elsif ent.is_a?(Sketchup::Group) || ent.is_a?(Sketchup::ComponentInstance)
+            found.concat(artwork_side_faces(ent, tr * ent.transformation, depth + 1, rear))
+          end
+        end
+        found
+      rescue StandardError
+        []
+      end
+
+      def container_rear?(ent)
+        return false unless ent
+        label = +''
+        label << ent.name.to_s if ent.respond_to?(:name)
+        if ent.respond_to?(:definition) && ent.definition
+          label << ' ' << ent.definition.name.to_s
+        end
+        label =~ /rear/i
+      rescue StandardError
+        false
       end
 
       # Read the picture that is on the faces now. A joined run stays one
@@ -552,27 +591,21 @@ module ISOframe
 
       # Front and rear are separate pictures. A rear graphic group is named
       # with Rear. Everything else on the module is the front picture.
+      # The open edit path is the only way up from a selected face.
       def face_graphic_side(face)
-        node = face
-        16.times do
-          break unless node
-          label = +''
-          label << node.name.to_s if node.respond_to?(:name)
-          if node.respond_to?(:definition) && node.definition
-            label << ' ' << node.definition.name.to_s
-          end
-          return :rear if label =~ /rear/i
-          owner = node.respond_to?(:parent) ? node.parent : nil
-          node = if owner.respond_to?(:parent) && !owner.is_a?(Sketchup::ComponentInstance) &&
-                    !owner.is_a?(Sketchup::Group)
-                   owner.parent
-                 else
-                   owner
-                 end
+        model = face.model if face.respond_to?(:model)
+        path = model.respond_to?(:active_path) ? model.active_path : nil
+        Array(path).each do |ent|
+          return :rear if container_rear?(ent)
         end
         :front
       rescue StandardError
         :front
+      end
+
+      def row_graphic_side(row)
+        return row[:side] if row && row[:side]
+        face_graphic_side(row[:face])
       end
 
       def side_reflect_key(side)
@@ -594,7 +627,7 @@ module ISOframe
         run_rows(hosts).each do |row|
           face = row[:face]
           next unless textured?(side_material(face, true)) || textured?(side_material(face, false))
-          sides << face_graphic_side(face)
+          sides << row_graphic_side(row)
         end
         sides.uniq
       rescue StandardError
@@ -685,12 +718,20 @@ module ISOframe
       # kit painted, so Reflect does not stamp the whole picture on each panel.
       # Ripple uses the joined run. A storage room uses the door face and the
       # return together.
-      def assign_reflect_picture!(hosts, painted)
-        return if painted.nil? || painted.size < 2
+      def assign_reflect_picture!(hosts, painted, side = nil)
+        return if painted.nil? || painted.empty?
         if hosts.any? { |host| storage_reflect_host(host) }
+          return if painted.size < 2
           assign_unfolded_span!(painted)
         elsif hosts.all? { |host| wave_host?(host) }
+          return if painted.size < 2
           assign_wave_samples!(painted)
+        elsif hosts.all? { |host| ripple_host?(host) }
+          # Front and rear both rebuild from the joined run slices. A full
+          # picture on each panel is what split the front into four images.
+          assign_ripple_slices!(hosts, painted)
+        elsif painted.size < 2
+          return
         elsif hosts.size > 1 && hosts.all? { |host| slice_window(host) }
           hosts.each do |host|
             assign_host_slice!(painted.select { |row| row[:host].equal?(host) || row[:host] == host }, host)
@@ -729,6 +770,55 @@ module ISOframe
         fabric_artwork_host?(ent)
       rescue StandardError
         false
+      end
+
+      def ripple_host?(host)
+        %w[panel link double].include?(Attributes.get(host, 'ripple_kind').to_s)
+      rescue StandardError
+        false
+      end
+
+      # One picture across the joined Ripple run. Each module keeps the slice
+      # the kit painted, measured in the model so front and rear match.
+      def assign_ripple_slices!(hosts, painted)
+        axis = hosts.first.transformation.xaxis
+        hosts.each do |host|
+          rows = painted.select { |row| row[:host].equal?(host) || row[:host] == host }
+          next if rows.empty?
+          window = slice_window(host) || [0.0, 1.0]
+          assign_ripple_host_slice!(rows, axis, window[0], window[1])
+        end
+      rescue StandardError
+        nil
+      end
+
+      def assign_ripple_host_slice!(rows, axis, u0, u1)
+        placed = []
+        rows.each do |row|
+          face_points(row[:face]).each { |point| placed << world_point(row[:tr], point) }
+        end
+        return if placed.size < 3
+        coords = placed.map { |point| point.x.to_f * axis.x + point.y.to_f * axis.y + point.z.to_f * axis.z }
+        lo = coords.min
+        hi = coords.max
+        return if (hi - lo).abs < 1.0e-9
+        zs = placed.map { |point| point.z.to_f }
+        z0 = zs.min
+        z1 = zs.max
+        return if (z1 - z0).abs < 1.0e-9
+        rows.each do |row|
+          mapped = face_points(row[:face]).map do |point|
+            world = world_point(row[:tr], point)
+            along = world.x.to_f * axis.x + world.y.to_f * axis.y + world.z.to_f * axis.z
+            {
+              point: point,
+              u: u0 + ((along - lo) / (hi - lo)) * (u1 - u0),
+              v: (world.z.to_f - z0) / (z1 - z0)
+            }
+          end
+          row[:front_samples] = mapped if row[:front]
+          row[:back_samples] = mapped if row[:back]
+        end
       end
 
       def slice_window(host)
