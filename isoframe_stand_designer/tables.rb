@@ -2925,6 +2925,11 @@ module ISOframe
         beam_like_dims?(dx, dy, dz)
       end
 
+      # SketchUp appends #1, #2 after make_unique. The wrap is still Graphic Wrap.
+      def keyboard_graphic_wrap_name?(name)
+        name.to_s.sub(/#\d+\z/, '').strip =~ /\Agraphic\s*wrap\z/i
+      end
+
       # Richard's v2 keyboard drawing keeps the paint surface as a nested
       # component named Graphic Wrap. Do not load a separate wrap SKP.
       def find_keyboard_graphic_wrap_with_transform(entities, depth, tr)
@@ -2935,7 +2940,7 @@ module ISOframe
           iname = e.name.to_s
           dname = def_name_of(e)
           local = tr * e.transformation
-          if iname =~ /\Agraphic\s*wrap\z/i || dname =~ /\Agraphic\s*wrap\z/i
+          if keyboard_graphic_wrap_name?(iname) || keyboard_graphic_wrap_name?(dname)
             return [e, local]
           end
           child_ents = e.is_a?(Sketchup::Group) ? e.entities : e.definition.entities

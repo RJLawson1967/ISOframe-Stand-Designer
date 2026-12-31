@@ -66,11 +66,11 @@ module ISOframe
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
         INSTANCE_DOUBLE = 'ISOframe Ripple Double'
-        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v274'
-        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v274'
-        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v274'
-        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v274'
-        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v274'
+        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v275'
+        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v275'
+        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v275'
+        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v275'
+        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v275'
         # Module GraphicHint in the exported drawing, SketchUp millimetres.
         # The FlexiLink sheet sits on this same plane.
         MODULE_GRAPHIC_Y0_MM = 186.462
@@ -2140,7 +2140,7 @@ module ISOframe
         end
 
         def link_definition_name(height_mm, angle)
-          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v274"
+          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v275"
         end
 
         def tag!(inst, kind, height_mm, width_mm)

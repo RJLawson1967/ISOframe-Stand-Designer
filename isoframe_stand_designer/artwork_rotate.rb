@@ -60,13 +60,17 @@ module ISOframe
         showing_reflected = hosts.all? { |host| Attributes.get(host, KEY_REFLECT, '0').to_s == '1' }
         if remember && showing_reflected
           attach_host_samples!(painted) if host_paint_ready?(painted)
+        elsif wrap_hosts?(hosts)
+          keep_wrap_picture!(painted)
         else
+          world_reflect_rows!(hosts, painted)
           assign_reflect_picture!(hosts, painted)
         end
         bounds = bounds_from_paint(painted)
         return 0 unless bounds
         turned = 0
         painted.each { |row| turned += 1 if reflect_painted!(row, bounds) }
+        soften_wrap_edges!(painted) if wrap_hosts?(hosts)
         return 0 if turned <= 0
         if remember
           hosts.each do |host|
@@ -347,6 +351,8 @@ module ISOframe
         end
         room = storage_reflect_host(inst)
         return [room] if room
+        fabric = fabric_placement(inst)
+        return fabric unless fabric.nil? || fabric.empty?
         [inst]
       rescue StandardError
         [inst]
@@ -520,8 +526,114 @@ module ISOframe
           assign_unfolded_span!(painted)
         elsif hosts.all? { |host| wave_host?(host) }
           assign_wave_samples!(painted)
+        elsif hosts.size > 1 && hosts.all? { |host| slice_window(host) }
+          hosts.each do |host|
+            assign_host_slice!(painted.select { |row| row[:host].equal?(host) || row[:host] == host }, host)
+          end
         elsif hosts.size > 1
           assign_run_span!(painted)
+        end
+      rescue StandardError
+        nil
+      end
+
+      # Fabric Place artwork keeps one picture across the panels clicked.
+      # Those panels share the sheet material written for that placement.
+      def fabric_placement(inst)
+        return nil unless fabric_sheet_host?(inst)
+        mat = Attributes.get(inst, 'sheet_mat_name', '').to_s
+        return [inst] if mat.empty?
+        side = Attributes.get(inst, 'sheet_side', 'front').to_s
+        found = []
+        Artwork.each_model_instance(inst.model) do |other|
+          next unless fabric_sheet_host?(other)
+          next unless Attributes.get(other, 'sheet_mat_name', '').to_s == mat
+          next unless Attributes.get(other, 'sheet_side', 'front').to_s == side
+          found << other
+        end
+        found = [inst] if found.empty?
+        found.sort_by { |host| Attributes.get(host, 'sheet_u0', '0').to_f }
+      rescue StandardError
+        [inst]
+      end
+
+      def fabric_sheet_host?(ent)
+        return false unless ent && ent.valid?
+        type = Attributes.get(ent, Constants::KEY_TYPE).to_s
+        return true if type == Constants::TYPE_FABRIC_WALL
+        fabric_artwork_host?(ent)
+      rescue StandardError
+        false
+      end
+
+      def slice_window(host)
+        u0 = Attributes.get(host, 'artwork_u0', nil)
+        u1 = Attributes.get(host, 'artwork_u1', nil)
+        if u0.nil? || u1.nil? || u0.to_s.empty? || u1.to_s.empty?
+          u0 = Attributes.get(host, 'sheet_u0', nil)
+          u1 = Attributes.get(host, 'sheet_u1', nil)
+        end
+        return nil if u0.nil? || u1.nil?
+        u0 = u0.to_f
+        u1 = u1.to_f
+        return nil if (u1 - u0).abs < 1.0e-9
+        [u0, u1]
+      end
+
+      def wrap_hosts?(hosts)
+        Array(hosts).any? { |host| wrap_host?(host) }
+      end
+
+      def wrap_host?(host)
+        return true if defined?(Tables) && Tables.table_instance?(host)
+        Artwork.counter_artwork_target?(host)
+      rescue StandardError
+        false
+      end
+
+      # Keep the wrap UVs already on the table or counter. A flat span
+      # turns the curved picture into facets.
+      def keep_wrap_picture!(painted)
+        return if painted.all? { |row| usable_samples?(row[:front_samples] || row[:back_samples]) } &&
+                  !repeated_picture?(painted)
+        if host_paint_ready?(painted)
+          attach_host_samples!(painted)
+          return
+        end
+        painted.each { |row| attach_helper_samples!(row) }
+      rescue StandardError
+        nil
+      end
+
+      def world_reflect_rows!(hosts, painted)
+        return if hosts.all? { |host| wave_host?(host) }
+        return if hosts.any? { |host| storage_reflect_host(host) }
+        painted.each do |row|
+          host = row[:host]
+          next unless host && host.respond_to?(:transformation)
+          row[:tr] = host.transformation * (row[:tr] || Geom::Transformation.new)
+        end
+      rescue StandardError
+        nil
+      end
+
+      def soften_wrap_edges!(painted)
+        faces = painted.map { |row| row[:face] }.compact
+        Artwork.soften_smooth_graphic_front_edges!(faces) if Artwork.respond_to?(:soften_smooth_graphic_front_edges!)
+      rescue StandardError
+        nil
+      end
+
+      def remember_wrap_paint!(inst)
+        return unless inst && inst.valid? && wrap_host?(inst)
+        rows = run_rows([inst])
+        painted = current_paint(rows)
+        return if painted.empty?
+        painted.each { |row| attach_helper_samples!(row) }
+        save_host_paint!([inst], painted)
+        painted.each do |row|
+          save_samples(row[:face], true, row[:front_samples]) if row[:front]
+          save_samples(row[:face], false, row[:back_samples]) if row[:back]
         end
       rescue StandardError
         nil
@@ -684,15 +796,7 @@ module ISOframe
         row[:back_samples] = mapped if row[:back]
       end
 
-      def slice_window(host)
-        u0 = Attributes.get(host, 'artwork_u0', nil)
-        u1 = Attributes.get(host, 'artwork_u1', nil)
-        return nil if u0.nil? || u1.nil?
-        u0 = u0.to_f
-        u1 = u1.to_f
-        return nil if (u1 - u0).abs < 1.0e-9
-        [u0, u1]
-      end
+      # slice_window is defined with the Reflect placement rules.
 
       def assign_host_slice!(rows, host)
         window = slice_window(host)
@@ -1214,7 +1318,20 @@ module ISOframe
 
       def reapply_table_instance!(table_inst)
         result = super
+        ArtworkRotate.remember_wrap_paint!(table_inst)
         ArtworkRotate.reapply_turns!(table_inst)
+        result
+      end
+
+      def map_table_instance!(table_inst, image_path)
+        result = super
+        ArtworkRotate.remember_wrap_paint!(table_inst)
+        result
+      end
+
+      def map_counter_instance!(counter_inst, image_path)
+        result = super
+        ArtworkRotate.remember_wrap_paint!(counter_inst)
         result
       end
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.274 keeps Ripple artwork through flex and adds Reflect artwork."""
+"""v0.1.275 keeps Ripple artwork through flex and adds Reflect artwork."""
 from hashlib import md5
 from pathlib import Path
 
@@ -32,9 +32,9 @@ starter = (BASE / "tools/place_starter.rb").read_text()
 fabric = (BASE / "products/fabric/place_tool.rb").read_text()
 sheet = (BASE / "products/sheet_artwork.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.274'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0274" in dialog, "dialog key keeps v0201")
-check('version = "0.1.274"' in pack, "the zip is version 0.1.274")
+check("EXTENSION_VERSION = '0.1.275'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0275" in dialog, "dialog key keeps v0201")
+check('version = "0.1.275"' in pack, "the zip is version 0.1.275")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
       "the plugin still ships Richard's uploaded UV bridge")
 startup = main.split("unless file_loaded?")[1]
@@ -71,7 +71,7 @@ check("draw_points([@ip.position], 8, 2, 'red')" in sheet, "fabric artwork keeps
 check("draw_points([@ip.position], 8, 2, 'red')" in starter and "draw_points([@ip.position], 8, 2, 'red')" in fabric,
       "Wave and fabric placement use that same dot")
 check("draw_points([@ip.position], 8, 2, 'red')" in ripple, "Ripple placement uses that same dot")
-check("v274" in ripple, "FlexiLink definitions rebuild for this finish")
+check("v275" in ripple, "FlexiLink definitions rebuild for this finish")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")

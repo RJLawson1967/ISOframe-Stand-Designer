@@ -549,15 +549,18 @@
     <button type="button" class="action" onclick="isoRun('run_starter')">Place Starter</button>
     <button type="button" class="action" onclick="isoRun('run_extension')">Place Extension</button>
     <button type="button" class="action" onclick="isoRun('run_oval_shelving')">Oval Shelving</button>
-    <button type="button" class="action" onclick="isoRun('run_wave_external')">External 90°</button>
+    <button type="button" class="action" onclick="isoRun('run_wave_external')">External 90 degree corner</button>
     <button type="button" class="action" onclick="isoRun('run_wave_product_join')">Join to Lumen / Fabric</button>
     <button type="button" class="action" onclick="isoRun('run_flex')">Flex…</button>
     <button type="button" class="action" onclick="isoRun('run_height')">Height…</button>
-    <div class="art-row">
-      <button type="button" class="action" onclick="isoRun('run_artwork')">Add Artwork…</button>
-      <button type="button" class="action" onclick="isoRun('run_wave_art_clear')">Clear Artwork</button>
-      <button type="button" class="action" onclick="isoRun('run_artwork_rotate')">Rotate artwork</button>
-      <button type="button" class="action" onclick="isoRun('run_artwork_reflect')">Reflect artwork</button>
+    <div class="counter">
+      <h2>Artwork</h2>
+      <div class="art-row">
+        <button type="button" class="action" onclick="isoRun('run_artwork')">Place artwork</button>
+        <button type="button" class="action" onclick="isoRun('run_wave_art_clear')">Clear artwork</button>
+        <button type="button" class="action" onclick="isoRun('run_artwork_rotate')">Rotate artwork</button>
+        <button type="button" class="action" onclick="isoRun('run_artwork_reflect')">Reflect artwork</button>
+      </div>
     </div>
     <div class="counter">
       <h2>Spotlight</h2>
@@ -581,9 +584,12 @@
         <button type="button" class="action" onclick="isoRun('run_counter_small_rectangular')">Sm Rect</button>
       </div>
     </div>
-    <div class="row">
-      <button type="button" class="action" onclick="isoRun('run_screen_small')">Media Screen Small</button>
-      <button type="button" class="action" onclick="isoRun('run_screen_large')">Media Screen Large</button>
+    <div class="counter">
+      <h2>Media screens</h2>
+      <div class="row">
+        <button type="button" class="action" onclick="isoRun('run_screen_small')">Media Screen Small</button>
+        <button type="button" class="action" onclick="isoRun('run_screen_large')">Media Screen Large</button>
+      </div>
     </div>
     <p class="hint">
       Floorspace first. Place Starter asks Mini, Midi, or Maxi, then you click
@@ -599,8 +605,8 @@
       already in the line stay put. A Lumen corner that is already Internal 90
       is not a free end; the new module goes to an outer end. Lumen: 18.5 mm
       strip, graphics in one plane. Fabric: Straight, Internal 90, or External 90.
-      Add Artwork paints the blue-frame selection (wall, table, or counter
-      wrap). Clear Artwork clears a highlighted table, and it clears artwork
+      Place artwork paints the blue-frame selection (wall, table, or counter
+      wrap). Clear artwork clears a highlighted table, and it clears artwork
       from every table attachment and counter: keyboard, circular,
       semi-circular, and square. Rotate artwork turns the highlighted
       artwork 90 degrees clockwise. Click it again until the picture is upright.
