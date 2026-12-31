@@ -27,9 +27,9 @@ wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 rotate = (BASE / "artwork_rotate.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.278'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0278" in dialog, "dialog key keeps v0201")
-check('version = "0.1.278"' in pack, "the zip is version 0.1.278")
+check("EXTENSION_VERSION = '0.1.279'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0279" in dialog, "dialog key keeps v0201")
+check('version = "0.1.279"' in pack, "the zip is version 0.1.278")
 check(not (BASE / "ripple_uv_artwork.rb").exists(), "ripple_uv_artwork.rb is removed")
 check("ripple_uv_artwork" not in main and "ripple_uv_artwork" not in pack,
       "nothing loads or packs ripple_uv_artwork.rb")
@@ -60,10 +60,10 @@ check("flat_segs = 4" in geometry and "ARC_SEGMENTS = 24" in geometry, "Wave ben
 
 fabric = html.split('id="panel-fabric"')[1].split('id="panel-lumen"')[0]
 order = [
-    "Fabric frame",
-    "Left-hand return",
-    "Right-hand return",
-    "Left and right hand return",
+    "Fabric wall",
+    "LH return module",
+    "RH return module",
+    "L and RH return module",
     "Fixed frame module",
     "Join…",
     "Height / Width…",

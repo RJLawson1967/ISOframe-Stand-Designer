@@ -32,9 +32,9 @@ kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 sheet = (BASE / "products/sheet_artwork.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.278'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0278" in dialog, "dialog key keeps v0201")
-check('version = "0.1.278"' in pack, "the zip is version 0.1.266")
+check("EXTENSION_VERSION = '0.1.279'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0279" in dialog, "dialog key keeps v0201")
+check('version = "0.1.279"' in pack, "the zip is version 0.1.266")
 
 check(md5((models / "RIPPLE-SINGLE-SIDED-MODULE.skp").read_bytes()).hexdigest()
       == "41aacebb448dc85f86feb68075ffe0c2",

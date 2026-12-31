@@ -620,12 +620,12 @@
 
   <div id="panel-fabric" class="panel" role="tabpanel">
     <div class="counter">
-      <h2>Place fabric walls</h2>
-      <button type="button" class="action" onclick="isoRun('run_fabric_place')">Fabric frame</button>
+      <h2>Place</h2>
+      <button type="button" class="action" onclick="isoRun('run_fabric_place')">Fabric wall</button>
       <div class="row compact">
-        <button type="button" class="action" title="Left-hand return module" onclick="isoRun('run_fabric_left_return')">Left-hand return</button>
-        <button type="button" class="action" title="Right-hand return module" onclick="isoRun('run_fabric_right_return')">Right-hand return</button>
-        <button type="button" class="action" title="Left and right return module" onclick="isoRun('run_fabric_both_return')">Left and right hand return</button>
+        <button type="button" class="action" title="Left-hand return module" onclick="isoRun('run_fabric_left_return')">LH return module</button>
+        <button type="button" class="action" title="Right-hand return module" onclick="isoRun('run_fabric_right_return')">RH return module</button>
+        <button type="button" class="action" title="Left and right return module" onclick="isoRun('run_fabric_both_return')">L and RH return module</button>
       </div>
       <button type="button" class="action" onclick="isoRun('run_fabric_fixed_frame')">Fixed frame module</button>
     </div>
@@ -776,15 +776,20 @@
     </p>
   </div>
   <div id="panel-ripple" class="panel" role="tabpanel">
-    <div class="row compact">
-      <button type="button" class="action" onclick="isoRun('run_ripple_place')">Place single sided module</button>
-      <button type="button" class="action" onclick="isoRun('run_ripple_double')">Place double-sided module</button>
+    <div class="counter">
+      <h2>Place</h2>
+      <div class="row compact">
+        <button type="button" class="action" onclick="isoRun('run_ripple_place')">Single sided module</button>
+        <button type="button" class="action" onclick="isoRun('run_ripple_double')">Double sided module</button>
+      </div>
     </div>
     <button type="button" class="action" onclick="isoRun('run_ripple_height')">Height</button>
     <button type="button" class="action" onclick="isoRun('run_ripple_straight')">Straight Join</button>
-    <button type="button" class="action" onclick="isoRun('run_ripple_link')">Insert FlexiLink</button>
-    <button type="button" class="action" onclick="isoRun('run_ripple_flex')">Flex Link</button>
-    <button type="button" class="action" onclick="isoRun('run_ripple_rear')">Rear Graphic</button>
+    <div class="counter">
+      <h2>Flexi link</h2>
+      <button type="button" class="action" onclick="isoRun('run_ripple_link')">Insert FlexiLink</button>
+      <button type="button" class="action" onclick="isoRun('run_ripple_flex')">Flex Link</button>
+    </div>
     <div class="row compact">
       <button type="button" class="action" onclick="isoRun('run_ripple_spotlight_front')">Apply spotlight front</button>
       <button type="button" class="action" onclick="isoRun('run_ripple_spotlight_rear')">Apply spotlight rear</button>
@@ -819,8 +824,7 @@
       Place asks 2.0 m or 2.2 m only for the first module. Every later Place uses that height and does not ask. Height changes it. The first panel goes where you click. Each later click adds the next panel on the free right end of the previous one. It does not drop at the pointer.
       Select those two and Insert FlexiLink. Flex Link bends that upright sheet: L or R fixes the hinge,
       drag or type the angle. Spotlight and Media Screen go on a module, on the graphic, never on a FlexiLink.
-      Rear Graphic is only for a straight run of frames joined to each other.
-      Place double-sided module asks 2.0 m or 2.2 m the same way, and uses the exported double-sided file. Those modules click together in a straight line and cannot use the flex ceiling graphic. Apply artwork paints one picture across the front of that wall. Apply rear artwork paints one picture across the back.
+      Double sided module asks 2.0 m or 2.2 m the same way, and uses the exported double-sided file. Those modules click together in a straight line and cannot use the flex ceiling graphic. Apply artwork paints one picture across the front of that wall. Apply rear artwork paints one picture across the back.
     </p>
   </div>
   <div id="panel-isobar" class="panel" role="tabpanel" hidden>

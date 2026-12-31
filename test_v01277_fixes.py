@@ -30,9 +30,9 @@ constants = (BASE / "products/fabric/constants.rb").read_text()
 views = (BASE / "dimensioned_views.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.278'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0278" in dialog, "dialog key keeps v0201")
-check('version = "0.1.278"' in pack, "the zip is version 0.1.278")
+check("EXTENSION_VERSION = '0.1.279'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0279" in dialog, "dialog key keeps v0201")
+check('version = "0.1.279"' in pack, "the zip is version 0.1.278")
 check(not (BASE / "ripple_uv_artwork.rb").exists() and "ripple_uv_artwork" not in main,
       "ripple_uv_artwork.rb stays removed")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
@@ -67,9 +67,9 @@ check("def apply_spotlight_side!" in ripple and "turn_fitting!" in ripple and "M
 check("fitting_for(panel, ACC_SPOT)" in ripple.split("def apply_spotlight_side!")[1].split("def toggle_screen_side!")[0],
       "a double-sided module keeps one spotlight")
 
-check(">Fabric frame</button>" in fabric and ">Fixed frame module</button>" in fabric,
+check(">Fabric wall</button>" in fabric and ">Fixed frame module</button>" in fabric,
       "Fabric frame buttons drop the word Place")
-check("<h2>Place fabric walls</h2>" in fabric, "the Fabric section title stays")
+check("<h2>Place</h2>" in fabric, "the Fabric section title stays")
 check("Place fabric frame" not in fabric and "Place fixed frame module" not in fabric,
       "the old Fabric place labels are gone")
 

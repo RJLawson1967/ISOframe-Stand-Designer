@@ -25,14 +25,14 @@ pack = (ROOT / "pack_release_zip.py").read_text()
 skp = BASE / "models/RIPPLE-DOUBLE-SIDED-MODULE.skp"
 store = Path("/cursor/stores/self/uploads/RIPPLE-DOUBLE-SIDED-MODULE with wave style graphic.skp")
 
-check("EXTENSION_VERSION = '0.1.278'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0278" in dialog, "dialog key keeps v0201")
-check(">Place single sided module</button>" in html and ">Place double-sided module</button>" in html,
-      "Place stays labelled Place, and Place double-sided module is beside it")
-check('class="row compact"' in html and html.find(">Place single sided module</button>") < html.find("Place double-sided module"),
-      "the halved Place button shares a row with Place double-sided module")
+check("EXTENSION_VERSION = '0.1.279'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0279" in dialog, "dialog key keeps v0201")
+check(">Single sided module</button>" in html and ">Double sided module</button>" in html,
+      "Place stays labelled Place, and Double sided module is beside it")
+check('class="row compact"' in html and html.find(">Single sided module</button>") < html.find("Double sided module"),
+      "the halved Place button shares a row with Double sided module")
 check("run_ripple_double" in html and "run_ripple_double" in dialog, "the panel places a double-sided module")
-check("ripple.add_item('Place double-sided module')" in menu, "the Ripple menu places a double-sided module")
+check("ripple.add_item('Double sided module')" in menu, "the Ripple menu places a double-sided module")
 check(">Apply rear artwork</button>" in html and "run_ripple_art_rear" in dialog and "ripple.add_item('Apply rear artwork')" in menu,
       "Apply rear artwork places the back graphic")
 check("DOUBLE_SKP = 'RIPPLE-DOUBLE-SIDED-MODULE.skp'" in ripple, "the double-sided module uses Richard's file")
@@ -58,7 +58,7 @@ check("when 'ripple_double'" in scanner and "Double-sided module" in scanner,
       "the parts list counts double-sided modules")
 check(skp.is_file() and store.is_file() and skp.read_bytes() == store.read_bytes(),
       "the shipped SKP is Richard's file, unchanged")
-check("RIPPLE-DOUBLE-SIDED-MODULE.skp" in pack and 'version = "0.1.278"' in pack,
+check("RIPPLE-DOUBLE-SIDED-MODULE.skp" in pack and 'version = "0.1.279"' in pack,
       "the lean zip includes the double-sided SKP")
 check("Universal Door" in html and "Rear graphic artwork" in html, "door buttons and fabric rear artwork stay")
 check("DROP_MM = 65.9" in (BASE / "products/fabric/floodlight.rb").read_text(),
