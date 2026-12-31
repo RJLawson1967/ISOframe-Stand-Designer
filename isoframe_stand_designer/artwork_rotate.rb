@@ -15,6 +15,10 @@ module ISOframe
       KEY_UV_BACK = 'artwork_rotate_uv_back'
 
       KEY_REFLECT = 'artwork_reflected'
+      KEY_REFLECT_FRONT = 'artwork_reflected_front'
+      KEY_REFLECT_REAR = 'artwork_reflected_rear'
+      KEY_SIDE_UV_FRONT = 'artwork_reflect_side_uv_front'
+      KEY_SIDE_UV_REAR = 'artwork_reflect_side_uv_rear'
 
       def reflect_selected!
         return false unless License.require_active!
@@ -31,7 +35,12 @@ module ISOframe
           targets.each do |inst|
             hosts = expand_joined(inst).select { |host| host && host.valid? && !seen[host.entityID] }
             hosts.each { |host| seen[host.entityID] = true }
-            turned += reflect_run!(hosts)
+            side = reflect_side_choice(model, hosts)
+            if side == :cancel
+              model.abort_operation
+              return false
+            end
+            turned += reflect_run!(hosts, true, side)
           end
           model.commit_operation
           if turned <= 0
@@ -47,19 +56,30 @@ module ISOframe
         end
       end
 
-      def reflect_run!(hosts, remember = true)
+      def reflect_run!(hosts, remember = true, side = nil)
         hosts = Array(hosts).select { |host| host && host.valid? }
         return 0 if hosts.empty?
+        # Wave Reflect stays on the locked path: one flag, both painted sides.
+        side = nil if hosts.all? { |host| wave_host?(host) }
         hosts.each { |host| Artwork.unique_artwork_tree!(host) }
         rows = run_rows(hosts)
+        rows = rows.select { |row| face_graphic_side(row[:face]) == side } if side
         return 0 if rows.empty?
         painted = current_paint(rows)
         return 0 if painted.empty?
         # A second press starts from the picture already showing, so the
         # mirror flips back. The first press builds one picture, then mirrors it.
-        showing_reflected = hosts.all? { |host| Attributes.get(host, KEY_REFLECT, '0').to_s == '1' }
+        showing_reflected = if side
+                              hosts.all? { |host| side_reflected?(host, side) }
+                            else
+                              hosts.all? { |host| Attributes.get(host, KEY_REFLECT, '0').to_s == '1' }
+                            end
         if remember && showing_reflected
-          attach_host_samples!(painted) if host_paint_ready?(painted)
+          if side
+            attach_side_samples!(painted, side) if side_paint_ready?(painted, side)
+          else
+            attach_host_samples!(painted) if host_paint_ready?(painted)
+          end
         elsif wrap_hosts?(hosts)
           keep_wrap_picture!(painted)
         else
@@ -74,11 +94,20 @@ module ISOframe
         return 0 if turned <= 0
         if remember
           hosts.each do |host|
-            flag = Attributes.get(host, KEY_REFLECT, '0').to_s == '1' ? '0' : '1'
-            Attributes.set(host, KEY_REFLECT, flag)
+            if side
+              flag = side_reflected?(host, side) ? '0' : '1'
+              Attributes.set(host, side_reflect_key(side), flag)
+            else
+              flag = Attributes.get(host, KEY_REFLECT, '0').to_s == '1' ? '0' : '1'
+              Attributes.set(host, KEY_REFLECT, flag)
+            end
           end
         end
-        save_host_paint!(hosts, painted)
+        if side
+          save_side_paint!(hosts, painted, side)
+        else
+          save_host_paint!(hosts, painted)
+        end
         hosts.size
       end
 
@@ -125,11 +154,19 @@ module ISOframe
 
       def reapply_reflect!(inst)
         return unless inst && inst.valid?
-        return unless Attributes.get(inst, KEY_REFLECT, '0').to_s == '1'
         if wave_host?(inst)
+          return unless Attributes.get(inst, KEY_REFLECT, '0').to_s == '1'
           reapply_wave_reflect!(inst)
           return
         end
+        restored = false
+        %i[front rear].each do |side|
+          next unless side_reflected?(inst, side)
+          reflect_run!([inst], false, side)
+          restored = true
+        end
+        return if restored
+        return unless Attributes.get(inst, KEY_REFLECT, '0').to_s == '1'
         reflect_run!([inst], false)
       rescue StandardError
         nil
@@ -344,7 +381,12 @@ module ISOframe
           return Products::SheetArtwork.expand_lumen_run(inst.model, [inst])
         end
         kind = Attributes.get(inst, 'ripple_kind').to_s
-        if %w[panel link double].include?(kind) && defined?(Products::Ripple) &&
+        if kind == 'double' && defined?(Products::Ripple) &&
+           Products::Ripple.respond_to?(:double_wallpaper_members)
+          members = Products::Ripple.double_wallpaper_members([inst])
+          return members unless members.nil? || members.empty?
+        end
+        if %w[panel link].include?(kind) && defined?(Products::Ripple) &&
            Products::Ripple.respond_to?(:artwork_assembly)
           members = Products::Ripple.artwork_assembly(inst)
           return members unless members.nil? || members.empty?
@@ -506,6 +548,129 @@ module ISOframe
 
       def sample_u_max(samples)
         samples.map { |sample| sample[:u].to_f }.max
+      end
+
+      # Front and rear are separate pictures. A rear graphic group is named
+      # with Rear. Everything else on the module is the front picture.
+      def face_graphic_side(face)
+        node = face
+        16.times do
+          break unless node
+          label = +''
+          label << node.name.to_s if node.respond_to?(:name)
+          if node.respond_to?(:definition) && node.definition
+            label << ' ' << node.definition.name.to_s
+          end
+          return :rear if label =~ /rear/i
+          owner = node.respond_to?(:parent) ? node.parent : nil
+          node = if owner.respond_to?(:parent) && !owner.is_a?(Sketchup::ComponentInstance) &&
+                    !owner.is_a?(Sketchup::Group)
+                   owner.parent
+                 else
+                   owner
+                 end
+        end
+        :front
+      rescue StandardError
+        :front
+      end
+
+      def side_reflect_key(side)
+        side == :rear ? KEY_REFLECT_REAR : KEY_REFLECT_FRONT
+      end
+
+      def side_uv_key(side)
+        side == :rear ? KEY_SIDE_UV_REAR : KEY_SIDE_UV_FRONT
+      end
+
+      def side_reflected?(host, side)
+        Attributes.get(host, side_reflect_key(side), '0').to_s == '1'
+      rescue StandardError
+        false
+      end
+
+      def painted_sides(hosts)
+        sides = []
+        run_rows(hosts).each do |row|
+          face = row[:face]
+          next unless textured?(side_material(face, true)) || textured?(side_material(face, false))
+          sides << face_graphic_side(face)
+        end
+        sides.uniq
+      rescue StandardError
+        []
+      end
+
+      def selected_graphic_side(model)
+        return nil unless model && model.respond_to?(:selection)
+        sides = []
+        model.selection.each do |ent|
+          next unless ent && ent.valid?
+          if ent.is_a?(Sketchup::Face)
+            sides << face_graphic_side(ent)
+          elsif ent.respond_to?(:name) && ent.name.to_s =~ /rear/i
+            sides << :rear
+          end
+        end
+        path = model.respond_to?(:active_path) ? model.active_path : nil
+        Array(path).each do |ent|
+          next unless ent && ent.respond_to?(:name)
+          sides << :rear if ent.name.to_s =~ /rear/i
+        end
+        sides.uniq!
+        return sides.first if sides.size == 1
+        nil
+      rescue StandardError
+        nil
+      end
+
+      # Wave keeps its locked Reflect. Other products flip one side at a time.
+      def reflect_side_choice(model, hosts)
+        return nil if hosts.all? { |host| wave_host?(host) }
+        return nil if wrap_hosts?(hosts)
+        picked = selected_graphic_side(model)
+        return picked if picked
+        sides = painted_sides(hosts)
+        return sides.first if sides.size <= 1
+        answer = UI.inputbox(['Side'], ['Front'], ['Front|Rear'], 'Reflect artwork')
+        return :cancel if answer.nil?
+        answer[0].to_s.downcase.start_with?('r') ? :rear : :front
+      rescue StandardError
+        :front
+      end
+
+      def save_side_paint!(hosts, painted, side)
+        Array(hosts).each do |host|
+          rows = painted.select { |row| row[:host].equal?(host) || row[:host] == host }
+          text = rows.map do |row|
+            encode_samples(row[:front_samples] || row[:back_samples])
+          end.join('|')
+          Attributes.set(host, side_uv_key(side), text)
+        end
+      rescue StandardError
+        nil
+      end
+
+      def side_paint_ready?(painted, side)
+        painted.group_by { |row| row[:host] }.all? do |host, rows|
+          parts = Attributes.get(host, side_uv_key(side), '').to_s.split('|', -1)
+          rows.each_with_index.all? do |row, i|
+            usable_samples?(decode_samples(row[:face], parts[i]))
+          end
+        end
+      rescue StandardError
+        false
+      end
+
+      def attach_side_samples!(painted, side)
+        painted.group_by { |row| row[:host] }.each do |host, rows|
+          parts = Attributes.get(host, side_uv_key(side), '').to_s.split('|', -1)
+          rows.each_with_index do |row, i|
+            samples = decode_samples(row[:face], parts[i])
+            row[:front_samples] = samples if row[:front]
+            row[:back_samples] = samples if row[:back]
+          end
+        end
       end
 
       def storage_reflect_host(inst)

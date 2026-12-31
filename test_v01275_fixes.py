@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.275 reflects Fabric, Lumen, and Ripple as one picture and keeps wraps smooth."""
+"""v0.1.276 reflects Fabric, Lumen, and Ripple as one picture and keeps wraps smooth."""
 from hashlib import md5
 from pathlib import Path
 
@@ -29,24 +29,24 @@ tables = (BASE / "tables.rb").read_text()
 wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.275'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0275" in dialog, "dialog key keeps v0201")
-check('version = "0.1.275"' in pack, "the zip is version 0.1.275")
+check("EXTENSION_VERSION = '0.1.276'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0276" in dialog, "dialog key keeps v0201")
+check('version = "0.1.276"' in pack, "the zip is version 0.1.276")
 check(not (BASE / "ripple_uv_artwork.rb").exists() and "ripple_uv_artwork" not in main,
       "ripple_uv_artwork.rb stays removed")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
       "the uploaded UV bridge is unchanged")
-check("v275" in ripple, "Ripple definitions rebuild for this finish")
+check("v276" in ripple, "Ripple definitions rebuild for this finish")
 
 wave = html.split('id="panel-wave"')[1].split('id="panel-fabric"')[0]
 check("External 90 degree corner" in wave, "Wave names the external corner")
 check("<h2>Artwork</h2>" in wave and "<h2>Media screens</h2>" in wave,
       "Wave has Artwork and Media screens boxes")
 art = wave.split("<h2>Artwork</h2>")[1].split("<h2>Spotlight</h2>")[0]
-check(art.index("Place artwork") < art.index("Clear artwork") < art.index("Rotate artwork")
+check(art.index("Apply artwork") < art.index("Clear artwork") < art.index("Rotate artwork")
       < art.index("Reflect artwork"),
       "Wave artwork buttons sit in the Artwork box")
-check("Add Artwork" not in wave and ">Place artwork</button>" in wave,
+check("Add Artwork" not in wave and ">Apply artwork</button>" in wave,
       "Wave no longer says Add Artwork")
 screens = wave.split("<h2>Media screens</h2>")[1]
 check("Media Screen Small" in screens and "Media Screen Large" in screens,

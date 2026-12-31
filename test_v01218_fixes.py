@@ -25,8 +25,8 @@ flood = (BASE / "products/fabric/floodlight.rb").read_text()
 const = (BASE / "products/fabric/constants.rb").read_text()
 geo = (BASE / "products/fabric/geometry.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.275'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0275" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.276'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0276" in dialog, "dialog key keeps v0201")
 check(">Universal Door</button>" in html and ">Universal Door with Window</button>" not in html,
       "the door button is named Universal Door")
 check("Place universal door module" not in html,
@@ -48,7 +48,7 @@ check("Rear graphic artwork" in html and "run_fabric_art_rear" in html and "run_
       "Rear graphic artwork is back")
 check("SheetArtwork.start_fabric!(:rear)" in fabric,
       "Rear graphic artwork lets him click the rear sheet")
-check("Place artwork" in html and "Clear artwork" in html, "Place artwork and Clear artwork stay")
+check("Apply artwork" in html and "Clear artwork" in html, "Apply artwork and Clear artwork stay")
 check("isoFitPanel" in html and "body.offsetHeight" in html, "panel resize stays")
 check("DROP_MM = 65.9" in flood, "fabric floodlight placement stays locked")
 check("GRAPHIC_THICKNESS_MM = 2.0" in const, "fabric graphic thickness stays 2 mm")

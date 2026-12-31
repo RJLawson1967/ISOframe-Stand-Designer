@@ -35,9 +35,9 @@ kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 main = (BASE / "main.rb").read_text()
 fabric = html.split('id="panel-fabric"')[1].split('id="panel-lumen"')[0]
 
-check("EXTENSION_VERSION = '0.1.275'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0275" in dialog, "dialog key keeps v0201")
-check('version = "0.1.275"' in pack, "the zip is version 0.1.243")
+check("EXTENSION_VERSION = '0.1.276'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0276" in dialog, "dialog key keeps v0201")
+check('version = "0.1.276"' in pack, "the zip is version 0.1.243")
 
 check("select_tool(PlaceExtensionTool.new)" in starter, "after the starter the tool switches to Place Extension")
 check("draw_points([@ip.position], 8, 2, 'red')" in starter, "Place starter uses the fabric artwork dot")
@@ -61,12 +61,12 @@ check("Place fabric frame" in fabric and "Left-hand return" in fabric,
 check("The shelf jumps to the bay" not in fabric, "the floating shelf help text is gone")
 check("1000 mm tall, 500 mm deep" not in fabric and "Only that side is painted" not in fabric,
       "the counter section has no help text")
-check(fabric.count("Apply artwork") == 1 and "run_fabric_counter_art" in fabric,
+check(">Apply artwork</button>" in fabric.split('id="fabric-counter"')[1] and "run_fabric_counter_art" in fabric,
       "the counter has one Apply artwork button")
 check("def run_artwork_face!" in counter, "Apply artwork paints the face that is clicked")
 check("height: 42px" in html and fabric.count('class="action" onclick="isoRun(\'run_fabric_artwork\')"') == 1,
       "the fabric artwork buttons share one height")
-check(">Place artwork</button>" in fabric and ">Rear artwork</button>" in fabric
+check(">Apply artwork</button>" in fabric and ">Apply rear artwork</button>" in fabric
       and ">Clear artwork</button>" in fabric and ">Rotate artwork</button>" in fabric,
       "Place, Rear, Clear, and Rotate artwork are text buttons")
 

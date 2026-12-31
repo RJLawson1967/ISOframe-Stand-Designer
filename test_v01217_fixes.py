@@ -26,16 +26,16 @@ door = (BASE / "products/fabric/universal_door.rb").read_text()
 flood = (BASE / "products/fabric/floodlight.rb").read_text()
 const = (BASE / "products/fabric/constants.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.275'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0275" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.276'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0276" in dialog, "dialog key keeps v0201")
 check("Rear graphic artwork" in html and "run_fabric_art_rear" in html,
       "Rear graphic artwork is back on the panel")
 check("Clear artwork" in html, "Clear artwork stays")
-check("Place artwork" in html and "click the fabric module" in html,
-      "Place artwork lets him click the fabric module")
-check("Rear artwork" in menu, "the Fabric menu has Rear artwork")
+check("Apply artwork" in html and "click the fabric module" in html,
+      "Apply artwork lets him click the fabric module")
+check("Apply rear artwork" in menu, "the Fabric menu has Apply rear artwork")
 check("SheetArtwork.start_fabric!(:front)" in fabric,
-      "Place artwork lets him click the fabric module")
+      "Apply artwork lets him click the fabric module")
 check("SheetArtwork.start_fabric!(:rear)" in fabric,
       "Rear graphic artwork lets him click the back sheet")
 check("fabric_external_connected_walls" in geo and "sync_fabric_external_height!" in frame,

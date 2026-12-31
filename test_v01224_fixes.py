@@ -35,9 +35,9 @@ bridge = (BASE / "uv_artwork_bridge.rb").read_text()
 wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.275'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0275" in dialog, "dialog key keeps v0201")
-check('version = "0.1.275"' in pack, "the zip is version 0.1.226")
+check("EXTENSION_VERSION = '0.1.276'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0276" in dialog, "dialog key keeps v0201")
+check('version = "0.1.276"' in pack, "the zip is version 0.1.226")
 
 check((BASE / "uv_artwork_bridge.rb").is_file(), "uv_artwork_bridge.rb sits beside artwork.rb")
 check((BASE / "artwork.rb").is_file(), "artwork.rb stays")
@@ -79,7 +79,7 @@ check("['Internal 90°', 'Straight 180°']" in bridges, "Lumen to Fabric offers 
 check("expand_lumen_run" in sheet and "order_lumen_chain" in sheet,
       "Lumen artwork expands a joined run and walks it as one wall")
 check("expand_lumen_run(model, walls) if product.to_sym == :lumen" in sheet,
-      "Artwork Front and Rear paint the whole joined Lumen wall")
+      "Apply artwork front and rear paint the whole joined Lumen wall")
 
 check("External 90° and" in html and "Fabric External are not Lumen joins" in html,
       "the Lumen instructions say External 90 and Fabric External are not Lumen joins")
