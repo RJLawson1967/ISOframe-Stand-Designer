@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.274 drops ripple_uv_artwork.rb, reorders Fabric, and reflects a Wave run as one picture."""
+"""v0.1.275 drops ripple_uv_artwork.rb, reorders Fabric, and reflects a Wave run as one picture."""
 from hashlib import md5
 from pathlib import Path
 
@@ -27,9 +27,9 @@ wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 rotate = (BASE / "artwork_rotate.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.274'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0274" in dialog, "dialog key keeps v0201")
-check('version = "0.1.274"' in pack, "the zip is version 0.1.274")
+check("EXTENSION_VERSION = '0.1.275'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0275" in dialog, "dialog key keeps v0201")
+check('version = "0.1.275"' in pack, "the zip is version 0.1.275")
 check(not (BASE / "ripple_uv_artwork.rb").exists(), "ripple_uv_artwork.rb is removed")
 check("ripple_uv_artwork" not in main and "ripple_uv_artwork" not in pack,
       "nothing loads or packs ripple_uv_artwork.rb")
@@ -39,8 +39,8 @@ check("require File.join(EXTENSION_DIR, 'wave_uv_bridge.rb')" in main,
       "the Wave bridge stays loaded")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
       "the uploaded UV bridge is unchanged")
-check(md5((BASE / "wave_uv_bridge.rb").read_bytes()).hexdigest() == "324c11e3e5508ddfca6c1fe3808e4187",
-      "wave_uv_bridge.rb is unchanged")
+check("find_keyboard_graphic_wrap_with_transform" in wave_bridge and "Keyboard Graphic Wrap missing." in wave_bridge,
+      "keyboard artwork still paints the nested Graphic Wrap")
 check("def apply_ripple_artwork!" in wave_bridge and "def ripple_kit_draw!" in wave_bridge,
       "Ripple artwork falls back to the methods already on Artwork")
 reflect_assign = rotate.split("def assign_reflect_picture!")[1].split("def assign_unfolded_span!")[0]
@@ -98,7 +98,8 @@ check("run_fabric_place" in fabric and "run_fabric_artwork" in fabric and "run_f
 wave = html.split('id="panel-wave"')[1].split('id="panel-fabric"')[0]
 lumen = html.split('id="panel-lumen"')[1].split('id="panel-ripple"')[0]
 ripple_html = html.split('id="panel-ripple"')[1]
-check('<div class="art-row">' in wave and "Add Artwork" in wave, "Wave artwork buttons stay on one line")
+check("<h2>Artwork</h2>" in wave and "Place artwork" in wave and "Reflect artwork" in wave,
+      "Wave artwork buttons sit in the Artwork box")
 check("Artwork Front" in lumen, "Lumen artwork buttons stay")
 check("Apply Artwork" in ripple_html, "Ripple artwork buttons stay")
 check("fabric-rule" not in wave and "fabric-rule" not in lumen and "fabric-rule" not in ripple_html,

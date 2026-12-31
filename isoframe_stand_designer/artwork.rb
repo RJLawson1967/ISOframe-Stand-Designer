@@ -132,10 +132,7 @@ module ISOframe
             raise 'No oval wrap faces found to paint (vertical body only; top left plain).'
           end
           model.commit_operation
-          msg = "Counter artwork applied (#{painted} wrap face#{painted == 1 ? '' : 's'}; " \
-                'full wraparound). Countertop left unpainted.'
-          Sketchup.status_text = msg
-          UI.messagebox(msg)
+          Sketchup.status_text = 'Counter artwork applied.'
           true
         rescue StandardError => e
           model.abort_operation
@@ -379,18 +376,7 @@ module ISOframe
             raise 'No graphic wrap faces found to paint.'
           end
           model.commit_operation
-          rep = @last_table_paint_report || {}
-          tex_sz = rep[:texture_size]
-          tex_s = if tex_sz.is_a?(Array) && tex_sz.size >= 2
-                    format('%.1f×%.1f mm', tex_sz[0].to_f * 25.4, tex_sz[1].to_f * 25.4)
-                  else
-                    tex_sz.inspect
-                  end
-          msg = "Table artwork applied (#{painted} face#{painted == 1 ? '' : 's'}; " \
-                "textured=#{rep[:textured] || '?'}; material=#{rep[:material] || '?'}; " \
-                "texture size=#{tex_s}). Wall wallpaper is unchanged."
-          Sketchup.status_text = msg
-          UI.messagebox(msg)
+          Sketchup.status_text = 'Table artwork applied.'
           true
         rescue StandardError => e
           model.abort_operation

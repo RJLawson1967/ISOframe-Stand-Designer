@@ -28,9 +28,9 @@ kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 pack = (ROOT / "pack_release_zip.py").read_text()
 geo = (BASE / "geometry.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.274'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0274" in dialog, "dialog key keeps v0201")
-check('version = "0.1.274"' in pack, "the zip is version 0.1.226")
+check("EXTENSION_VERSION = '0.1.275'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0275" in dialog, "dialog key keeps v0201")
+check('version = "0.1.275"' in pack, "the zip is version 0.1.226")
 
 check(not (BASE / "models/Keyboard_table_graphic_wrap.skp").exists(),
       "Keyboard_table_graphic_wrap.skp is deleted from the build")

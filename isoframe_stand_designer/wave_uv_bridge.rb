@@ -333,6 +333,32 @@ module ISOframe::StandDesigner
       [(p.x.to_f*10000).round,(p.y.to_f*10000).round]
     end
 
+    # Counter wrap after Clear. The body is still there; take the upright
+    # faces the first paint used, including a wrap nested under a renamed group.
+    def uv_counter_wrap_mesh(node,tr,rows,depth=0)
+      return if node.nil? || depth > 16
+      ents = if node.is_a?(Sketchup::Group)
+               node.entities
+             elsif node.respond_to?(:definition) && node.definition
+               node.definition.entities
+             end
+      return unless ents
+      ents.each do |e|
+        next unless e && e.valid?
+        if container?(e)
+          next if "#{e.name} #{e.definition.name}" =~ /bracket|beam|support|shelf panel|table ?top/i
+          uv_counter_wrap_mesh(e,tr*e.transformation,rows,depth+1)
+        elsif e.is_a?(Sketchup::Face)
+          pts = e.outer_loop.vertices.map(&:position)
+          world = pts.map { |p| p.transform(tr) }
+          z,h = world.map { |p| p.z.to_f }.minmax
+          next unless (h-z) > 400.mm
+          next unless world.all? { |p| [h-p.z,p.z-z].min < 2.mm }
+          rows << [e,pts,world,tr,z,h]
+        end
+      end
+    end
+
     def uv_rails(rows)
       edges = {}
       rows.each do |_,_,ps,_,z,_|
@@ -397,8 +423,19 @@ module ISOframe::StandDesigner
       else
         uv_mesh(target,transform,table,rows)
       end
+      # Clear leaves the wrap in place. If the strict height pass misses it,
+      # collect the same upright wrap faces and paint those.
+      if !table && rows.empty?
+        uv_counter_wrap_mesh(target,transform,rows)
+      end
       rails = rows.group_by { |r| [r[4],r[5]].map { |x| (x*254).round } }.values.flat_map { |band| uv_rails(band) }
       rail = rails.max_by { |r| uv_length(r) }
+      if !table && !(rail && uv_length(rail) > 400.mm)
+        rows.clear
+        uv_counter_wrap_mesh(target,transform,rows)
+        rails = rows.group_by { |r| [r[4],r[5]].map { |x| (x*254).round } }.values.flat_map { |band| uv_rails(band) }
+        rail = rails.max_by { |r| uv_length(r) }
+      end
       fail_with('No continuous upright wrap found.') unless rail && uv_length(rail) > 400.mm
       closed = uv_key(rail.first)==uv_key(rail.last)
       if closed

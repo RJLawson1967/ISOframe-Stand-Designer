@@ -73,11 +73,10 @@ def main() -> None:
     cft = artwork.split("def count_faces_with_texture", 1)[1].split("\n      def ", 1)[0]
     assert_("m.texture" in cft, "checks material.texture")
 
-    # Dialog reports texture size + material name
+    # Table artwork no longer reports a face count.
     att = artwork.split("def apply_to_table!", 1)[1].split("\n      def ", 1)[0]
-    assert_("texture size=" in att, "dialog texture size")
-    assert_("material=" in att, "dialog material name")
-    assert_("textured=" in att, "dialog textured count")
+    assert_("texture size=" not in att, "no table face-count message")
+    assert_("Wall wallpaper is unchanged" not in att, "no wallpaper note")
 
     # make_unique nested
     assert_("def make_unique_wrap_tree!" in tables, "make_unique wrap tree")
