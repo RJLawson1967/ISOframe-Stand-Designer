@@ -28,9 +28,9 @@ drawing = (BASE / "products/fabric/storage_drawing.rb").read_text()
 sheet = (BASE / "products/sheet_artwork.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.273'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0273" in dialog, "dialog key keeps v0201")
-check('version = "0.1.273"' in pack, "the zip is version 0.1.259")
+check("EXTENSION_VERSION = '0.1.274'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0274" in dialog, "dialog key keeps v0201")
+check('version = "0.1.274"' in pack, "the zip is version 0.1.259")
 
 check(md5((models / "RIPPLE-SINGLE-SIDED-MODULE.skp").read_bytes()).hexdigest()
       == "41aacebb448dc85f86feb68075ffe0c2",
