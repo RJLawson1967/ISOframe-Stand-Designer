@@ -33,9 +33,9 @@ sheet = (BASE / "products/sheet_artwork.rb").read_text()
 constraints = (BASE / "constraints.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.272'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0272" in dialog, "dialog key keeps v0201")
-check('version = "0.1.272"' in pack, "the zip is version 0.1.263")
+check("EXTENSION_VERSION = '0.1.273'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0273" in dialog, "dialog key keeps v0201")
+check('version = "0.1.273"' in pack, "the zip is version 0.1.263")
 
 check(md5((models / "RIPPLE-SINGLE-SIDED-MODULE.skp").read_bytes()).hexdigest()
       == "41aacebb448dc85f86feb68075ffe0c2",
@@ -93,13 +93,13 @@ fabric = html.split('id="panel-fabric"')[1].split('id="panel-lumen"')[0]
 check(">Place fabric frame</button>" in fabric, "Place fabric wall is Place fabric frame")
 check(fabric.index("Place fabric frame") < fabric.index("Left-hand return")
       < fabric.index("Right-hand return") < fabric.index("Left and right hand return")
-      < fabric.index("Join…") < fabric.index("Height / Width…"),
-      "returns, Join, and Height Width follow the starter")
-check(fabric.index("Mid Single") < fabric.index("Floating shelf")
-      < fabric.index("Floodlight") < fabric.index("Place artwork")
+      < fabric.index("Place fixed frame module")
+      < fabric.index("Left-hand storage room") < fabric.index("Floating shelf")
+      < fabric.index("Floodlight") < fabric.index("Join…") < fabric.index("Height / Width…")
+      < fabric.index("Mid Single") < fabric.index("Place artwork")
       < fabric.index(">Rear artwork</button>") < fabric.index("Clear artwork")
       < fabric.index("Rotate artwork") < fabric.index("Rear Graphic"),
-      "shelf and floodlight sit above artwork, and Rear Graphic sits below")
+      "returns stay in order, shelf and floodlight sit above Join, and Rear Graphic sits below artwork")
 check("<h2>Counters</h2>" in fabric, "Counter is renamed Counters")
 check("Place fabric frame" in menu and "Left-hand return" in menu and "<h2>Counters</h2>" not in menu,
       "the Fabric menu uses the new starter and return names")

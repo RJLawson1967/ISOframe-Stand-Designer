@@ -32,9 +32,9 @@ kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 sheet = (BASE / "products/sheet_artwork.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.272'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0272" in dialog, "dialog key keeps v0201")
-check('version = "0.1.272"' in pack, "the zip is version 0.1.266")
+check("EXTENSION_VERSION = '0.1.273'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0273" in dialog, "dialog key keeps v0201")
+check('version = "0.1.273"' in pack, "the zip is version 0.1.266")
 
 check(md5((models / "RIPPLE-SINGLE-SIDED-MODULE.skp").read_bytes()).hexdigest()
       == "41aacebb448dc85f86feb68075ffe0c2",
@@ -66,7 +66,7 @@ arc = ripple.split("def graphic_arc_point")[1].split("def straight_on_end")[0]
 check("WIDTH_MM.mm / theta" in arc, "the graphic arc length stays 800 mm")
 check("flat_segs = 4" in geometry and "ARC_SEGMENTS = 24" in geometry,
       "Wave bend rules stay")
-check("v272" in ripple, "FlexiLink definitions rebuild for this arc")
+check("v273" in ripple, "FlexiLink definitions rebuild for this arc")
 
 # 800 mm arc: at 180 degrees the graphic faces are 1600/pi mm apart.
 check(abs((1600.0 / math.pi) - 509.2958) < 0.001, "180 degree graphic faces are 509.29 mm apart")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.272 keeps Ripple artwork through flex and adds Reflect artwork."""
+"""v0.1.273 keeps Ripple artwork through flex and adds Reflect artwork."""
 from hashlib import md5
 from pathlib import Path
 
@@ -26,16 +26,15 @@ ripple = (BASE / "products/ripple.rb").read_text()
 geometry = (BASE / "geometry.rb").read_text()
 drawing = (BASE / "products/fabric/storage_drawing.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
-ripple_art = (BASE / "ripple_uv_artwork.rb").read_text()
 wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 rotate = (BASE / "artwork_rotate.rb").read_text()
 starter = (BASE / "tools/place_starter.rb").read_text()
 fabric = (BASE / "products/fabric/place_tool.rb").read_text()
 sheet = (BASE / "products/sheet_artwork.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.272'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0272" in dialog, "dialog key keeps v0201")
-check('version = "0.1.272"' in pack, "the zip is version 0.1.272")
+check("EXTENSION_VERSION = '0.1.273'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0273" in dialog, "dialog key keeps v0201")
+check('version = "0.1.273"' in pack, "the zip is version 0.1.273")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
       "the plugin still ships Richard's uploaded UV bridge")
 startup = main.split("unless file_loaded?")[1]
@@ -45,14 +44,10 @@ check(startup.index("load_files!") < startup.index("require File.join(EXTENSION_
 check("def apply_to_wall!" in wave_bridge and "keyboard\\s*lip" in wave_bridge,
       "Wave artwork behaviour stays")
 
-strip = ripple_art.split("def ripple_kit_strip")[1].split("def ripple_run_strip")[0]
-check("KEY_FLEX" in strip and "link_graphic_strip" in strip,
-      "a flexed panel is painted from the bent faces")
-bent = ripple_art.split("def bent_print_segment")[1].split("def link_face_centre")[0]
-check("segment(face" not in bent, "a bent face is not asked for a four-corner vertical face")
-check("uv_pin(seg.face" in ripple_art and "pin_bent_face!" in ripple_art,
-      "Ripple artwork pins with the uploaded bridge")
-check("<= 4.05" in ripple_art, "end flats stay in the painted strip")
+check(not (BASE / "ripple_uv_artwork.rb").exists() and "ripple_uv_artwork" not in main,
+      "ripple_uv_artwork.rb is not loaded")
+check("def apply_ripple_artwork!" in wave_bridge and "def ripple_kit_draw!" in wave_bridge,
+      "Ripple artwork falls back to the methods already on Artwork")
 restore = ripple.split("def restore_link_art!")[1].split("def art_strip")[0]
 check("ripple_kit_draw!" in restore and "finish_flex_hint!" in restore,
       "every flex rebuilds the picture and hides the seams")
@@ -76,7 +71,7 @@ check("draw_points([@ip.position], 8, 2, 'red')" in sheet, "fabric artwork keeps
 check("draw_points([@ip.position], 8, 2, 'red')" in starter and "draw_points([@ip.position], 8, 2, 'red')" in fabric,
       "Wave and fabric placement use that same dot")
 check("draw_points([@ip.position], 8, 2, 'red')" in ripple, "Ripple placement uses that same dot")
-check("v272" in ripple, "FlexiLink definitions rebuild for this finish")
+check("v273" in ripple, "FlexiLink definitions rebuild for this finish")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")

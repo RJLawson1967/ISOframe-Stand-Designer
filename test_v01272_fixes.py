@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.272 reflects a placement as one picture and lines up artwork buttons."""
+"""v0.1.273 reflects a placement as one picture and lines up artwork buttons."""
 from hashlib import md5
 from pathlib import Path
 
@@ -26,9 +26,9 @@ drawing = (BASE / "products/fabric/storage_drawing.rb").read_text()
 rotate = (BASE / "artwork_rotate.rb").read_text()
 bridge = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.272'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0272" in dialog, "dialog key keeps v0201")
-check('version = "0.1.272"' in pack, "the zip is version 0.1.272")
+check("EXTENSION_VERSION = '0.1.273'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0273" in dialog, "dialog key keeps v0201")
+check('version = "0.1.273"' in pack, "the zip is version 0.1.273")
 check(md5(bridge.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
       "the uploaded UV bridge is unchanged")
 

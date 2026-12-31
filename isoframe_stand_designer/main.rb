@@ -94,7 +94,6 @@ module ISOframe
       load_files!
       require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')
       require File.join(EXTENSION_DIR, 'wave_uv_bridge.rb')
-      require File.join(EXTENSION_DIR, 'ripple_uv_artwork.rb')
       require File.join(EXTENSION_DIR, 'counter_artwork_join.rb')
       require File.join(EXTENSION_DIR, 'artwork_rotate.rb')
       AppMenu.install!

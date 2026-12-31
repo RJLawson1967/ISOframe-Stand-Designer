@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.272 rebuilds flexed Ripple artwork and lifts the storage door outline."""
+"""v0.1.273 rebuilds flexed Ripple artwork and lifts the storage door outline."""
 from hashlib import md5
 from pathlib import Path
 
@@ -24,12 +24,11 @@ ripple = (BASE / "products/ripple.rb").read_text()
 geometry = (BASE / "geometry.rb").read_text()
 drawing = (BASE / "products/fabric/storage_drawing.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
-ripple_art = (BASE / "ripple_uv_artwork.rb").read_text()
 wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.272'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0272" in dialog, "dialog key keeps v0201")
-check('version = "0.1.272"' in pack, "the zip is version 0.1.272")
+check("EXTENSION_VERSION = '0.1.273'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0273" in dialog, "dialog key keeps v0201")
+check('version = "0.1.273"' in pack, "the zip is version 0.1.273")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
       "the plugin still ships Richard's uploaded UV bridge")
 startup = main.split("unless file_loaded?")[1]
@@ -41,11 +40,10 @@ check("artwork" in main.split("def self.load_files!")[1].split("unless file_load
 check("def apply_to_wall!" in wave_bridge and "keyboard\\s*lip" in wave_bridge,
       "Wave artwork behaviour stays")
 
-strip = ripple_art.split("def ripple_kit_strip")[1].split("def ripple_run_strip")[0]
-check("rescue StandardError" in strip and "link_graphic_strip" in strip,
-      "a flexed panel falls back to the bent strip when the straight GraphicHint rules fail")
-check("pin_ripple_face!" in ripple_art and "uv_pin(seg.face" in ripple_art,
-      "Ripple artwork still pins with the uploaded bridge")
+check(not (BASE / "ripple_uv_artwork.rb").exists() and "ripple_uv_artwork" not in main,
+      "ripple_uv_artwork.rb is not loaded")
+check("def apply_ripple_artwork!" in wave_bridge and "def ripple_kit_draw!" in wave_bridge,
+      "Ripple artwork falls back to the methods already on Artwork")
 restore = ripple.split("def restore_link_art!")[1].split("def art_strip")[0]
 check("ripple_kit_draw!" in restore, "artwork is rebuilt across the flexed panel")
 check("apply_link_flex!" in ripple and "restore_link_art!(link)" in ripple.split("def apply_link_flex!")[1].split("def pin_sheet_end!")[0],
@@ -71,7 +69,7 @@ check("z_door = DOOR_TOP_MM.mm" in span and "DOOR_TOP_MM = 2000.0" in drawing,
       "the door outline top stays at 2000 mm")
 check("draw_outline!(defn)" in drawing and "mirror_left_hand!" in drawing,
       "left and right storage rooms both draw that outline")
-check("v272" in ripple, "FlexiLink definitions rebuild for this finish")
+check("v273" in ripple, "FlexiLink definitions rebuild for this finish")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")
