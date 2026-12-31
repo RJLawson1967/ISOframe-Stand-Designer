@@ -658,6 +658,8 @@ module ISOframe
       end
 
       # Wave keeps its locked Reflect. Other products flip one side at a time.
+      # Lumen uses Reflect front artwork and Reflect rear artwork, so it never
+      # asks which side.
       def reflect_side_choice(model, hosts)
         return nil if hosts.all? { |host| wave_host?(host) }
         return nil if wrap_hosts?(hosts)
@@ -665,6 +667,7 @@ module ISOframe
         return picked if picked
         sides = painted_sides(hosts)
         return sides.first if sides.size <= 1
+        return :front if hosts.all? { |host| lumen_host?(host) }
         answer = UI.inputbox(['Side'], ['Front'], ['Front|Rear'], 'Reflect artwork')
         return :cancel if answer.nil?
         answer[0].to_s.downcase.start_with?('r') ? :rear : :front
@@ -730,6 +733,10 @@ module ISOframe
           # Front and rear both rebuild from the joined run slices. A full
           # picture on each panel is what split the front into four images.
           assign_ripple_slices!(hosts, painted)
+        elsif hosts.all? { |host| lumen_host?(host) }
+          # A joined Lumen run is one picture. Rebuild the same slices the
+          # paint used, including viewer-right, then mirror that one picture.
+          assign_lumen_slices!(hosts, painted)
         elsif painted.size < 2
           return
         elsif hosts.size > 1 && hosts.all? { |host| slice_window(host) }
@@ -776,6 +783,76 @@ module ISOframe
         %w[panel link double].include?(Attributes.get(host, 'ripple_kind').to_s)
       rescue StandardError
         false
+      end
+
+      def lumen_host?(host)
+        defined?(Products::Lumen::Geometry) && Products::Lumen::Geometry.lumen_module?(host)
+      rescue StandardError
+        false
+      end
+
+      # One picture across the joined Lumen run. Each module keeps the slice
+      # the paint wrote. Local X is not viewer-right on a placed Lumen module,
+      # so the rebuild uses the same u_at mapping as Apply artwork.
+      def assign_lumen_slices!(hosts, painted)
+        windows = lumen_slice_windows(hosts)
+        hosts.each do |host|
+          rows = painted.select { |row| row[:host].equal?(host) || row[:host] == host }
+          next if rows.empty?
+          window = windows[host] || slice_window(host) || [0.0, 1.0]
+          assign_lumen_host_slice!(rows, host, window[0], window[1])
+        end
+      rescue StandardError
+        nil
+      end
+
+      def lumen_slice_windows(hosts)
+        windows = {}
+        list = Array(hosts).select { |host| host && host.valid? }
+        if list.all? { |host| slice_window(host) }
+          list.each { |host| windows[host] = slice_window(host) }
+          return windows
+        end
+        ordered = list
+        if defined?(Products::SheetArtwork)
+          ordered = Products::SheetArtwork.order_walls(list)
+          ordered = Artwork.lumen_picture_order(ordered) if defined?(Artwork) && Artwork.respond_to?(:lumen_picture_order)
+          widths = ordered.map { |host| Products::SheetArtwork.width_mm(host).to_f }
+          spans = Products::SheetArtwork.u_windows(widths)
+          ordered.zip(spans).each { |host, span| windows[host] = span }
+        end
+        windows
+      rescue StandardError
+        {}
+      end
+
+      def assign_lumen_host_slice!(rows, host, u0, u1)
+        sheet = defined?(Products::SheetArtwork) ? Products::SheetArtwork : nil
+        positive = sheet ? sheet.viewer_right_is_positive_x?(host) : true
+        pts = rows.flat_map { |row| face_points(row[:face]) }
+        return if pts.size < 3
+        xs = pts.map { |point| point.x.to_f }
+        zs = pts.map { |point| point.z.to_f }
+        x0, x1 = xs.min, xs.max
+        z0, z1 = zs.min, zs.max
+        return if (x1 - x0).abs < 1.0e-9 || (z1 - z0).abs < 1.0e-9
+        rows.each do |row|
+          mapped = face_points(row[:face]).map do |point|
+            across = if sheet
+                       sheet.u_at(point.x.to_f, x0, x1, 0.0, 1.0, positive)
+                     else
+                       t = (point.x.to_f - x0) / (x1 - x0)
+                       positive ? t : 1.0 - t
+                     end
+            {
+              point: point,
+              u: u0 + across * (u1 - u0),
+              v: (point.z.to_f - z0) / (z1 - z0)
+            }
+          end
+          row[:front_samples] = mapped if row[:front]
+          row[:back_samples] = mapped if row[:back]
+        end
       end
 
       # One picture across the joined Ripple run. Each module keeps the slice

@@ -26,9 +26,9 @@ drawing = (BASE / "products/fabric/storage_drawing.rb").read_text()
 rotate = (BASE / "artwork_rotate.rb").read_text()
 bridge = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.279'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0279" in dialog, "dialog key keeps v0201")
-check('version = "0.1.279"' in pack, "the zip is version 0.1.278")
+check("EXTENSION_VERSION = '0.1.280'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0280" in dialog, "dialog key keeps v0201")
+check('version = "0.1.280"' in pack, "the zip is version 0.1.278")
 check(md5(bridge.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
       "the uploaded UV bridge is unchanged")
 
@@ -45,7 +45,7 @@ lumen = html.split('id="panel-lumen"')[1].split('id="panel-ripple"')[0]
 ripple_html = html.split('id="panel-ripple"')[1]
 for name, panel, buttons in (
     ("Wave", wave, ("run_artwork", "run_wave_art_clear", "run_artwork_rotate", "run_artwork_reflect")),
-    ("Lumen", lumen, ("run_lumen_art_front", "run_lumen_art_rear", "run_lumen_art_clear", "run_artwork_rotate", "run_artwork_reflect")),
+    ("Lumen", lumen, ("run_lumen_art_front", "run_lumen_art_rear", "run_lumen_art_clear", "run_artwork_rotate", "run_lumen_reflect_front", "run_lumen_reflect_rear")),
     ("Ripple", ripple_html, ("run_ripple_artwork", "run_ripple_art_rear", "run_ripple_art_clear", "run_artwork_rotate", "run_ripple_reflect_front", "run_ripple_reflect_rear")),
 ):
     positions = [panel.index(token) for token in buttons]

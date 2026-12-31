@@ -33,9 +33,9 @@ uploaded = Path("/cursor/stores/self/uploads/uv_artwork_bridge (2).rb")
 if not uploaded.is_file():
     uploaded = Path("/cursor/stores/bc-3ae81b15-724f-450e-96bc-6cb720e54955/internal/uv_artwork_bridge.rb")
 
-check("EXTENSION_VERSION = '0.1.279'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0279" in dialog, "dialog key keeps v0201")
-check('version = "0.1.279"' in pack, "the zip is version 0.1.278")
+check("EXTENSION_VERSION = '0.1.280'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0280" in dialog, "dialog key keeps v0201")
+check('version = "0.1.280"' in pack, "the zip is version 0.1.278")
 check(main.count("require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')") == 1,
       "the UV bridge loads once")
 startup = main.split("unless file_loaded?")[1]
