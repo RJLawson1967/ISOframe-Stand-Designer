@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.276 regroups the panel boxes and lets Reflect flip back."""
+"""v0.1.277 regroups the panel boxes and lets Reflect flip back."""
 from hashlib import md5
 from pathlib import Path
 
@@ -27,9 +27,9 @@ rotate = (BASE / "artwork_rotate.rb").read_text()
 door = (BASE / "products/fabric/universal_door.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.276'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0276" in dialog, "dialog key keeps v0201")
-check('version = "0.1.276"' in pack, "the zip is version 0.1.276")
+check("EXTENSION_VERSION = '0.1.277'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0277" in dialog, "dialog key keeps v0201")
+check('version = "0.1.277"' in pack, "the zip is version 0.1.277")
 check(not (BASE / "ripple_uv_artwork.rb").exists() and "ripple_uv_artwork" not in main,
       "ripple_uv_artwork.rb stays removed")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",

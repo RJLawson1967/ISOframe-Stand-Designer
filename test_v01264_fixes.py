@@ -35,9 +35,9 @@ sheet = (BASE / "products/sheet_artwork.rb").read_text()
 constraints = (BASE / "constraints.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.276'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0276" in dialog, "dialog key keeps v0201")
-check('version = "0.1.276"' in pack, "the zip is version 0.1.264")
+check("EXTENSION_VERSION = '0.1.277'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0277" in dialog, "dialog key keeps v0201")
+check('version = "0.1.277"' in pack, "the zip is version 0.1.264")
 
 check(md5((models / "RIPPLE-SINGLE-SIDED-MODULE.skp").read_bytes()).hexdigest()
       == "41aacebb448dc85f86feb68075ffe0c2",
@@ -65,7 +65,7 @@ check("lift_link_graphic!" not in ripple,
       "the FlexiLink graphic stays on the module graphic height")
 check("flex_copied_graphic!" in ripple and "split_graphic_stations!" in ripple,
       "a bent FlexiLink redraws the drawing graphic")
-check("v276" in ripple, "FlexiLink definitions rebuild for this join")
+check("v277" in ripple, "FlexiLink definitions rebuild for this join")
 check("flat_segs = 4" in geometry and "ARC_SEGMENTS = 24" in geometry,
       "Wave bend rules stay")
 
@@ -101,10 +101,10 @@ check("EXTENSION_WIDTHS_MM" in fabric.split("def decompose_width_mm")[1].split("
       "the extension pack uses 1000, 750, 500, and 250 mm")
 check("decompose_width_mm" in frame, "Height / Width names the starter and the extension pack")
 check("STARTER_WIDTH_MM" in (BASE / "products/fabric/place_tool.rb").read_text(),
-      "Place fabric frame still starts at 900 mm")
+      "Fabric frame still starts at 900 mm")
 
-check(">Place fabric frame</button>" in html and "Place fabric frame" in menu,
-      "Place fabric frame stays")
+check(">Fabric frame</button>" in html and "Fabric frame" in menu,
+      "Fabric frame stays")
 check(">Place Extension</button>" in html and "Place Extension" in menu,
       "Place Extension stays")
 check("OUTLINE_PROUD_MM = 1.0" in drawing and "def show_outline!" in drawing,

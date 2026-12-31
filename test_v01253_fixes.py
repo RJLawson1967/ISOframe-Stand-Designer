@@ -25,9 +25,9 @@ ripple = (BASE / "products/ripple.rb").read_text()
 wave = (BASE / "artwork.rb").read_text()
 skp = BASE / "models/Right-hand Storage Module.skp"
 
-check("EXTENSION_VERSION = '0.1.276'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0276" in dialog, "dialog key keeps v0201")
-check('version = "0.1.276"' in pack, "the zip is version 0.1.253")
+check("EXTENSION_VERSION = '0.1.277'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0277" in dialog, "dialog key keeps v0201")
+check('version = "0.1.277"' in pack, "the zip is version 0.1.253")
 check(hashlib.md5(skp.read_bytes()).hexdigest() == "b1ebce7a4620ae5b792df787997ed222",
       "the third right-hand storage drawing stays")
 

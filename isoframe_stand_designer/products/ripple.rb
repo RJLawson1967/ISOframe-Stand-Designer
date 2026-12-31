@@ -66,11 +66,11 @@ module ISOframe
         INSTANCE_PANEL = 'ISOframe Ripple'
         INSTANCE_LINK = 'ISOframe Ripple Link'
         INSTANCE_DOUBLE = 'ISOframe Ripple Double'
-        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v276'
-        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v276'
-        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v276'
-        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v276'
-        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v276'
+        PANEL_DEF_NAME = 'ISOframe Ripple Module 2200 v277'
+        MINI_DEF_NAME = 'ISOframe Ripple Module 2000 v277'
+        DOUBLE_DEF_NAME = 'ISOframe Ripple Double v277'
+        DOUBLE_MINI_DEF_NAME = 'ISOframe Ripple Double 2000 v277'
+        DOUBLE_SOURCE_NAME = 'ISOframe Ripple Double Source v277'
         # Module GraphicHint in the exported drawing, SketchUp millimetres.
         # The FlexiLink sheet sits on this same plane.
         MODULE_GRAPHIC_Y0_MM = 186.462
@@ -160,6 +160,7 @@ module ISOframe
         SCREEN_DEF_NAME = 'ISOframe Ripple Media Screen'
         KEY_HOST = 'ripple_host_pid'
         KEY_ACC = 'ripple_acc'
+        KEY_SIDE = 'ripple_acc_side'
         ACC_SPOT = 'spot'
         ACC_SCREEN = 'screen'
         LINK_ONLY_MSG = 'That goes on a Ripple module, not on a FlexiLink.'
@@ -686,32 +687,52 @@ module ISOframe
         end
 
         def run_spotlight!
-          toggle_fitting!(ACC_SPOT, 'Spotlight')
+          run_spotlight_front!
         end
 
         def run_screen!
-          toggle_fitting!(ACC_SCREEN, 'Media Screen')
+          run_screen_front!
         end
 
-        def toggle_fitting!(kind, label)
+        def run_spotlight_front!
+          place_fitting_side!(ACC_SPOT, 'Apply spotlight front', 'front')
+        end
+
+        def run_spotlight_rear!
+          place_fitting_side!(ACC_SPOT, 'Apply spotlight rear', 'rear')
+        end
+
+        def run_screen_front!
+          place_fitting_side!(ACC_SCREEN, 'Media screen front', 'front')
+        end
+
+        def run_screen_rear!
+          place_fitting_side!(ACC_SCREEN, 'Media screen rear', 'rear')
+        end
+
+        def place_fitting_side!(kind, label, side)
           return false unless License.require_active!
-          if selected(LINK).any? && selected(PANEL).empty?
+          if selected(LINK).any? && fitting_hosts.empty?
             UI.messagebox(LINK_ONLY_MSG)
             return false
           end
-          panels = selected(PANEL)
+          panels = fitting_hosts
           if panels.empty?
             UI.messagebox("Select a Ripple module, then #{label}.")
+            return false
+          end
+          if side.to_s == 'rear' && panels.any? { |panel| !double_instance?(panel) }
+            UI.messagebox('A single-sided Ripple module has no rear.')
             return false
           end
           model = panels.first.model
           model.start_operation("Ripple #{label}", true)
           begin
             panels.each do |panel|
-              if fitting_on?(panel, kind)
-                remove_fitting!(panel, kind)
+              if kind.to_s == ACC_SPOT
+                apply_spotlight_side!(panel, side)
               else
-                add_fitting!(panel, kind)
+                toggle_screen_side!(panel, side)
               end
             end
             model.commit_operation
@@ -721,6 +742,41 @@ module ISOframe
             UI.messagebox("Ripple #{label} failed:\n#{e.message}")
             false
           end
+        end
+
+        def fitting_hosts
+          selected(PANEL) + selected(DOUBLE)
+        end
+
+        # A double-sided module holds one spotlight. The other side turns it.
+        def apply_spotlight_side!(panel, side)
+          spot = fitting_for(panel, ACC_SPOT)
+          unless spot
+            add_fitting!(panel, ACC_SPOT, side)
+            return
+          end
+          current = fitting_side(spot)
+          if current == side.to_s
+            spot.erase! if spot.valid?
+          else
+            turn_fitting!(panel, spot, side)
+          end
+        end
+
+        def toggle_screen_side!(panel, side)
+          screen = fitting_for(panel, ACC_SCREEN, side)
+          if screen
+            screen.erase! if screen.valid?
+          else
+            add_fitting!(panel, ACC_SCREEN, side)
+          end
+        end
+
+        def fitting_side(ent)
+          side = Attributes.get(ent, KEY_SIDE, 'front').to_s
+          side.empty? ? 'front' : side
+        rescue StandardError
+          'front'
         end
 
         def selected(kind)
@@ -1991,13 +2047,15 @@ module ISOframe
           !fitting_for(panel, kind).nil?
         end
 
-        def fitting_for(panel, kind)
+        def fitting_for(panel, kind, side = nil)
           return nil unless panel && panel.valid?
           pid = pid_of(panel)
           panel.model.active_entities.grep(Sketchup::ComponentInstance).find do |ent|
-            ent.valid? &&
-              Attributes.get(ent, KEY_HOST).to_s == pid &&
-              Attributes.get(ent, KEY_ACC).to_s == kind.to_s
+            next false unless ent.valid?
+            next false unless Attributes.get(ent, KEY_HOST).to_s == pid
+            next false unless Attributes.get(ent, KEY_ACC).to_s == kind.to_s
+            next true if side.nil?
+            fitting_side(ent) == side.to_s
           end
         end
 
@@ -2006,15 +2064,17 @@ module ISOframe
           ent.erase! if ent && ent.valid?
         end
 
-        def add_fitting!(panel, kind)
+        def add_fitting!(panel, kind, side = 'front')
           defn = kind.to_s == ACC_SCREEN ? screen_definition(panel.model) : spotlight_definition(panel.model)
           raise "Could not prepare the #{kind}." unless live?(defn)
           height = Attributes.get(panel, Constants::KEY_HEIGHT, AUTHORED_MM).to_f
           local = kind.to_s == ACC_SCREEN ? screen_local : spotlight_local(height)
+          local = side_local(panel, local, side)
           inst = panel.model.active_entities.add_instance(defn, panel.transformation * local)
           inst.name = kind.to_s == ACC_SCREEN ? 'ISOframe Ripple Media Screen' : 'ISOframe Ripple Spotlight'
           Attributes.set(inst, KEY_HOST, pid_of(panel))
           Attributes.set(inst, KEY_ACC, kind.to_s)
+          Attributes.set(inst, KEY_SIDE, side.to_s)
           Attributes.set(inst, Constants::KEY_RANGE, PRODUCT_ID)
           inst
         end
@@ -2022,12 +2082,37 @@ module ISOframe
         def reposition_fittings!(panel)
           return unless panel && panel.valid?
           height = Attributes.get(panel, Constants::KEY_HEIGHT, AUTHORED_MM).to_f
-          [ACC_SPOT, ACC_SCREEN].each do |kind|
-            ent = fitting_for(panel, kind)
-            next unless ent && ent.valid?
+          panel.model.active_entities.grep(Sketchup::ComponentInstance).each do |ent|
+            next unless ent.valid?
+            next unless Attributes.get(ent, KEY_HOST).to_s == pid_of(panel)
+            kind = Attributes.get(ent, KEY_ACC).to_s
+            next unless [ACC_SPOT, ACC_SCREEN].include?(kind)
             local = kind == ACC_SCREEN ? screen_local : spotlight_local(height)
+            local = side_local(panel, local, fitting_side(ent))
             ent.transformation = panel.transformation * local
           end
+        end
+
+        # Rear sits on the other side of the module. A 180 degree turn from
+        # above faces the fitting the other way.
+        def side_local(panel, local, side)
+          return local unless side.to_s == 'rear'
+          turn_local(panel) * local
+        end
+
+        def turn_local(panel)
+          bb = panel.definition.bounds
+          centre = Geom::Point3d.new((bb.min.x + bb.max.x) / 2.0, (bb.min.y + bb.max.y) / 2.0, 0)
+          Geom::Transformation.rotation(centre, Geom::Vector3d.new(0, 0, 1), Math::PI)
+        end
+
+        def turn_fitting!(panel, ent, side)
+          return unless ent && ent.valid?
+          centre = panel.bounds.center
+          pivot = Geom::Point3d.new(centre.x, centre.y, ent.transformation.origin.z)
+          rot = Geom::Transformation.rotation(pivot, Geom::Vector3d.new(0, 0, 1), Math::PI)
+          ent.transformation = rot * ent.transformation
+          Attributes.set(ent, KEY_SIDE, side.to_s)
         end
 
         def screen_local
@@ -2140,7 +2225,7 @@ module ISOframe
         end
 
         def link_definition_name(height_mm, angle)
-          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v276"
+          "ISOframe Ripple Link #{height_mm.to_i} a#{angle.to_f.round} v277"
         end
 
         def tag!(inst, kind, height_mm, width_mm)

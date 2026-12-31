@@ -621,13 +621,13 @@
   <div id="panel-fabric" class="panel" role="tabpanel">
     <div class="counter">
       <h2>Place fabric walls</h2>
-      <button type="button" class="action" onclick="isoRun('run_fabric_place')">Place fabric frame</button>
+      <button type="button" class="action" onclick="isoRun('run_fabric_place')">Fabric frame</button>
       <div class="row compact">
         <button type="button" class="action" title="Left-hand return module" onclick="isoRun('run_fabric_left_return')">Left-hand return</button>
         <button type="button" class="action" title="Right-hand return module" onclick="isoRun('run_fabric_right_return')">Right-hand return</button>
         <button type="button" class="action" title="Left and right return module" onclick="isoRun('run_fabric_both_return')">Left and right hand return</button>
       </div>
-      <button type="button" class="action" onclick="isoRun('run_fabric_fixed_frame')">Place fixed frame module</button>
+      <button type="button" class="action" onclick="isoRun('run_fabric_fixed_frame')">Fixed frame module</button>
     </div>
     <div class="row compact">
       <button type="button" class="action" onclick="isoRun('run_fabric_join')">Join…</button>
@@ -785,8 +785,14 @@
     <button type="button" class="action" onclick="isoRun('run_ripple_link')">Insert FlexiLink</button>
     <button type="button" class="action" onclick="isoRun('run_ripple_flex')">Flex Link</button>
     <button type="button" class="action" onclick="isoRun('run_ripple_rear')">Rear Graphic</button>
-    <button type="button" class="action" onclick="isoRun('run_ripple_spotlight')">Spotlight</button>
-    <button type="button" class="action" onclick="isoRun('run_ripple_screen')">Media Screen</button>
+    <div class="row compact">
+      <button type="button" class="action" onclick="isoRun('run_ripple_spotlight_front')">Apply spotlight front</button>
+      <button type="button" class="action" onclick="isoRun('run_ripple_spotlight_rear')">Apply spotlight rear</button>
+    </div>
+    <div class="row compact">
+      <button type="button" class="action" onclick="isoRun('run_ripple_screen_front')">Media screen front</button>
+      <button type="button" class="action" onclick="isoRun('run_ripple_screen_rear')">Media screen rear</button>
+    </div>
     <div class="counter">
       <h2>Counters</h2>
       <div class="row compact">
@@ -803,7 +809,10 @@
       </div>
       <div class="art-row">
         <button type="button" class="action" onclick="isoRun('run_artwork_rotate')">Rotate artwork</button>
-        <button type="button" class="action" onclick="isoRun('run_artwork_reflect')">Reflect artwork</button>
+      </div>
+      <div class="art-row">
+        <button type="button" class="action" onclick="isoRun('run_ripple_reflect_front')">Reflect front artwork</button>
+        <button type="button" class="action" onclick="isoRun('run_ripple_reflect_rear')">Reflect rear artwork</button>
       </div>
     </div>
     <p class="hint">

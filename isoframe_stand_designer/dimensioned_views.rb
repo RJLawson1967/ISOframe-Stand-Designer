@@ -20,6 +20,7 @@ module ISOframe
           UI.messagebox('Place the stand first, then Dimensioned views.')
           return false
         end
+        add_dimensions!(model, box)
         save_scenes!(model, box)
         dir = model.path.to_s.empty? ? '' : File.dirname(model.path.to_s)
         base = model.path.to_s.empty? ? 'ISOframe-stand' : File.basename(model.path.to_s, '.*')
@@ -31,7 +32,8 @@ module ISOframe
           "Dimensioned views saved.\n" \
           "Width #{fmt(box[:width])} mm\n" \
           "Depth #{fmt(box[:depth])} mm\n" \
-          "Height #{fmt(box[:height])} mm\n\n#{path}"
+          "Height #{fmt(box[:height])} mm\n" \
+          "Floor area #{fmt(box[:width] * box[:depth])} mm²\n\n#{path}"
         )
         true
       rescue StandardError => e
@@ -93,6 +95,57 @@ module ISOframe
         nil
       end
 
+      # SketchUp dimensions on the stand, so Plan, Front, and Side show the sizes.
+      def add_dimensions!(model, box)
+        return unless model && model.respond_to?(:active_entities)
+        clear_dimensions!(model)
+        ents = model.active_entities
+        gap = 200.mm
+        z = box[:minz]
+        mark_dimension!(ents.add_dimension_linear(
+          Geom::Point3d.new(box[:minx], box[:miny], z),
+          Geom::Point3d.new(box[:maxx], box[:miny], z),
+          Geom::Vector3d.new(0, -gap, 0)
+        ))
+        mark_dimension!(ents.add_dimension_linear(
+          Geom::Point3d.new(box[:maxx], box[:miny], z),
+          Geom::Point3d.new(box[:maxx], box[:maxy], z),
+          Geom::Vector3d.new(gap, 0, 0)
+        ))
+        mark_dimension!(ents.add_dimension_linear(
+          Geom::Point3d.new(box[:minx], box[:miny], box[:minz]),
+          Geom::Point3d.new(box[:minx], box[:miny], box[:maxz]),
+          Geom::Vector3d.new(-gap, 0, 0)
+        ))
+        area = box[:width].to_f * box[:depth].to_f
+        text = ents.add_text(
+          "Floor area #{fmt(area)} mm²",
+          Geom::Point3d.new((box[:minx] + box[:maxx]) / 2.0, (box[:miny] + box[:maxy]) / 2.0, z)
+        )
+        mark_dimension!(text)
+      rescue StandardError
+        nil
+      end
+
+      def clear_dimensions!(model)
+        model.active_entities.to_a.each do |ent|
+          next unless ent && ent.valid?
+          named = ent.respond_to?(:name) && ent.name.to_s == 'ISOframe dimension'
+          next unless named || Attributes.get(ent, 'isoframe_dimension', '').to_s == '1'
+          ent.erase! if ent.respond_to?(:erase!)
+        end
+      rescue StandardError
+        nil
+      end
+
+      def mark_dimension!(ent)
+        return unless ent && ent.valid?
+        ent.name = 'ISOframe dimension' if ent.respond_to?(:name=)
+        Attributes.set(ent, 'isoframe_dimension', '1')
+      rescue StandardError
+        nil
+      end
+
       def save_scenes!(model, box)
         view = model.active_view
         return unless view
@@ -124,7 +177,8 @@ module ISOframe
         lines << "BT /F1 11 Tf 40 778 Td (Overall width #{fmt(box[:width])} mm) Tj ET"
         lines << "BT /F1 11 Tf 40 762 Td (Overall depth #{fmt(box[:depth])} mm) Tj ET"
         lines << "BT /F1 11 Tf 40 746 Td (Overall height #{fmt(box[:height])} mm) Tj ET"
-        lines << 'BT /F1 9 Tf 40 728 Td (The 10 mm floorspace is not included.) Tj ET'
+        lines << "BT /F1 11 Tf 40 730 Td (Floor area #{fmt(box[:width] * box[:depth])} mm2) Tj ET"
+        lines << 'BT /F1 9 Tf 40 712 Td (The 10 mm floorspace is not included.) Tj ET'
         lines << view_block('Plan', 40, 520, box[:width], box[:depth], "#{fmt(box[:width])} mm", "#{fmt(box[:depth])} mm")
         lines << view_block('Front', 40, 300, box[:width], box[:height], "#{fmt(box[:width])} mm", "#{fmt(box[:height])} mm")
         lines << view_block('Side', 40, 80, box[:depth], box[:height], "#{fmt(box[:depth])} mm", "#{fmt(box[:height])} mm")
