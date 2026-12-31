@@ -73,10 +73,10 @@ module ISOframe
 
       def install_fabric_submenu!(menu)
         fabric = menu.add_submenu(Products.label_for('fabric'))
-        fabric.add_item('Fabric frame') { Products::Fabric.run_place_midi! }
-        fabric.add_item('Left-hand return') { Products::Fabric.run_place_left_return! }
-        fabric.add_item('Right-hand return') { Products::Fabric.run_place_right_return! }
-        fabric.add_item('Left and right hand return') { Products::Fabric.run_place_both_return! }
+        fabric.add_item('Fabric wall') { Products::Fabric.run_place_midi! }
+        fabric.add_item('LH return module') { Products::Fabric.run_place_left_return! }
+        fabric.add_item('RH return module') { Products::Fabric.run_place_right_return! }
+        fabric.add_item('L and RH return module') { Products::Fabric.run_place_both_return! }
         fabric.add_item('Join…') { Products::Fabric.run_join! }
         fabric.add_item('Height / Width…') { Products::Fabric.run_frame_size! }
         fabric.add_item('Fixed frame module') { Products::Fabric.run_place_fixed_frame! }
@@ -138,13 +138,12 @@ module ISOframe
 
       def install_ripple_submenu!(menu)
         ripple = menu.add_submenu(Products.label_for('ripple'))
-        ripple.add_item('Place single sided module') { Products::Ripple.run_place! }
-        ripple.add_item('Place double-sided module') { Products::Ripple.run_double! }
+        ripple.add_item('Single sided module') { Products::Ripple.run_place! }
+        ripple.add_item('Double sided module') { Products::Ripple.run_double! }
         ripple.add_item('Height') { Products::Ripple.run_height! }
         ripple.add_item('Straight Join') { Products::Ripple.run_straight! }
         ripple.add_item('Insert FlexiLink') { Products::Ripple.run_link! }
         ripple.add_item('Flex Link') { Products::Ripple.run_flex! }
-        ripple.add_item('Rear Graphic') { Products::Ripple.run_rear! }
         ripple.add_item('Apply spotlight front') { Products::Ripple.run_spotlight_front! }
         ripple.add_item('Apply spotlight rear') { Products::Ripple.run_spotlight_rear! }
         ripple.add_item('Media screen front') { Products::Ripple.run_screen_front! }

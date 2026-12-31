@@ -27,9 +27,9 @@ rotate = (BASE / "artwork_rotate.rb").read_text()
 door = (BASE / "products/fabric/universal_door.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.278'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0278" in dialog, "dialog key keeps v0201")
-check('version = "0.1.278"' in pack, "the zip is version 0.1.278")
+check("EXTENSION_VERSION = '0.1.279'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0279" in dialog, "dialog key keeps v0201")
+check('version = "0.1.279"' in pack, "the zip is version 0.1.278")
 check(not (BASE / "ripple_uv_artwork.rb").exists() and "ripple_uv_artwork" not in main,
       "ripple_uv_artwork.rb stays removed")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
@@ -43,9 +43,9 @@ fabric = html.split('id="panel-fabric"')[1].split('id="panel-lumen"')[0]
 check("fabric-rule titled" not in fabric, "the Artwork divider is gone")
 check(">Universal Door with Window</button>" not in fabric, "the window door button is gone")
 check("['Door window']" in door and "No window|Window" in door, "placing a universal door asks for the window")
-for title in ("Place fabric walls", "Additional modules", "Accessories", "Base supports", "Media screens", "Artwork", "Counters"):
+for title in ("Place", "Additional modules", "Accessories", "Base supports", "Media screens", "Artwork", "Counters"):
     check(f"<h2>{title}</h2>" in fabric, f"Fabric has a {title} box")
-check(fabric.index("Place fabric walls") < fabric.index("Join…") < fabric.index("Additional modules")
+check(fabric.index("Place") < fabric.index("Join…") < fabric.index("Additional modules")
       < fabric.index("Accessories") < fabric.index("Base supports") < fabric.index("Media screens")
       < fabric.index("<h2>Artwork</h2>") < fabric.index("<h2>Counters</h2>"),
       "Fabric boxes follow the requested order")

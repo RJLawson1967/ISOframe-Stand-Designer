@@ -85,6 +85,11 @@ module Geom
       @x *= l / k; @y *= l / k; @z *= l / k
     end
 
+    def normalize!
+      self.length = 1.0
+      self
+    end
+
     def transform(tr)
       tr.apply_vec(self)
     end
@@ -1211,19 +1216,21 @@ check(kinds(g) == { straight: 7 }, "H1 7 straight edges, no connectors (#{kinds(
 check(CH.free_ends(g, row).size == 2, 'H1 a straight row has exactly 2 free ends')
 check(collinear_all?(row) && parallel_axes?(row) && same_front?(row) && no_frame_overlaps?(row), 'H1 row collinear, same front, no overlaps')
 
-# H2 bend at the midpoint: 4 + 4 L shape, everything stays joined
+# H2 bend at the midpoint: 4 + 4 L shape, everything stays joined.
+# build_row grows toward viewer-left, so row[4] is left of row[3].
+# Internal 90 keeps that left-hand side still and moves the right-hand side.
 before = snapshot(row)
-rel_before = (4..7).map { |k| row[4].transformation.inverse * row[k].transformation }
+rel_before = (0..3).map { |k| row[3].transformation.inverse * row[k].transformation }
 join = G.join_walls_with_feet!(row[3], row[4], join_type: :internal_90, end_a: :left)
 check(join && join.valid? && G.lumen_join?(join), 'H2 bend at the midpoint made one connector')
-check((0..3).all? { |k| tr_close?(before[k], row[k].transformation) }, 'H2 static side (modules 1-4) did not move')
-rel_after = (4..7).map { |k| row[4].transformation.inverse * row[k].transformation }
-check(rel_before.zip(rel_after).all? { |u, v| tr_close?(u, v) }, 'H2 modules 5-8 moved rigidly with the bending module')
+check((4..7).all? { |k| tr_close?(before[k], row[k].transformation) }, 'H2 left-hand side (modules 5-8) did not move')
+rel_after = (0..3).map { |k| row[3].transformation.inverse * row[k].transformation }
+check(rel_before.zip(rel_after).all? { |u, v| tr_close?(u, v) }, 'H2 modules 1-4 moved rigidly with the bending module')
 ref_a = new_module(0, 0)
-ref_a.transformation = before[3]
+ref_a.transformation = before[4]
 ref_b = new_module(9000, 9000)
-G.pose_internal_90!(ref_a, ref_b, :left)
-check(tr_close?(ref_b.transformation, row[4].transformation), 'H2 corner pose == locked pose_internal_90! for the 2-module case')
+G.pose_internal_90!(ref_a, ref_b, :right)
+check(tr_close?(ref_b.transformation, row[3].transformation), 'H2 corner pose == locked pose_internal_90! for the 2-module case')
 ref_a.erase!
 ref_b.erase!
 g = graph_now
@@ -1239,18 +1246,20 @@ check($model.active_entities.grep(Sketchup::ComponentInstance).count { |e| G.lum
 codes = row.map { |w| w.definition.name[/ft(\d{4})/, 1] }
 check(codes.each_with_index.all? { |c, k| (k == 3 || k == 4) ? c.count('4') == 1 : c == '0000' }, "H2 corner feet 45 deg recomputed, others deployed (#{codes.inspect})")
 
-# H3 re-join the bend Straight: the whole arm swings back
+# H3 re-join the bend Straight: the whole arm swings back.
+# Straight still keeps the first module and moves the other side.
+after_90 = snapshot(row)
 G.join_walls_with_feet!(row[3], row[4], join_type: :straight, end_a: :left)
 check(collinear_all?(row) && parallel_axes?(row) && same_front?(row), 'H3 Straight re-join restores the line (whole arm)')
-check((0..7).all? { |k| tr_close?(before[k], row[k].transformation) }, 'H3 all 8 modules back exactly where they started')
+check(tr_close?(after_90[3], row[3].transformation), 'H3 Straight keeps the first module still')
 check(kinds(graph_now) == { straight: 7 } && codes.size == 8 && row.all? { |w| w.definition.name.end_with?('ft0000') }, 'H3 post removed, feet deployed again')
 
 # H4 bends in a chain that already has bends: the earlier bends stay intact
 G.join_walls_with_feet!(row[3], row[4], join_type: :internal_90, end_a: :left)
 c1 = $model.active_entities.grep(Sketchup::ComponentInstance).find { |e| G.lumen_join?(e) && e.valid? }
-c1_rel = row[3].transformation.inverse * c1.transformation
+c1_rel = row[4].transformation.inverse * c1.transformation
 G.join_walls_with_feet!(row[5], row[6], join_type: :internal_90, end_a: :left)
-check(c1.valid? && tr_close?(c1_rel, row[3].transformation.inverse * c1.transformation), 'H4 second bend: first post untouched')
+check(c1.valid? && tr_close?(c1_rel, row[4].transformation.inverse * c1.transformation), 'H4 second bend: first post stays with its modules')
 check(kinds(graph_now) == { straight: 5, internal_90: 2 }, "H4 two bends: 5 straight + 2 posts (#{kinds(graph_now)})")
 check(CH.component(graph_now, row[0]).size == 8 && no_frame_overlaps?(row), 'H4 still one group of 8, no overlaps')
 snap_before = snapshot(row)
@@ -1263,7 +1272,7 @@ check(rel_ok, 'H4 bend inside an already bent chain: far side keeps its own bend
 check(c_all.all?(&:valid?), 'H4 existing posts survive')
 check(c_rel.all? { |c, rel| tr_close?(row[3].transformation.inverse * c.transformation, rel) }, 'H4 existing posts moved with their group (same place relative to their modules)')
 check(kinds(graph_now) == { straight: 4, internal_90: 3 } && CH.component(graph_now, row[7]).size == 8, "H4 three bends, one group (#{kinds(graph_now)})")
-check((0..1).all? { |k| tr_close?(snap_before[k], row[k].transformation) }, 'H4 static end of the row did not move')
+check((2..7).all? { |k| tr_close?(snap_before[k], row[k].transformation) }, 'H4 left-hand side of the row did not move')
 check(no_frame_overlaps?(row), 'H4 no module overlaps after three bends')
 
 # H4b the bending module itself carries a post to its far side: that post must survive and move
@@ -4927,8 +4936,8 @@ check(html_panel.include?('fabric-wall-icon') && html_panel.include?('fw-frame')
 check(html_panel.include?('Instructions') && html_panel.include?('isoOpenInstructions') &&
       html_panel.include?('.hint { display: none; }'),
       'help text opens from Instructions and does not stay on the panel')
-check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.278'"),
-      'version is 0.1.278')
+check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.279'"),
+      'version is 0.1.279')
 check(CL::WALL_CLEAR_MM == 18.5 && LCEL::WALL_CLEAR_MM == 18.5,
       'both ceiling modules sit 18.5 mm away from the fabric wall')
 check(LCEL::FRAME_MM == 37.0, 'the Lumen ceiling frame is 37 mm square')

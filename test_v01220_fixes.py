@@ -27,8 +27,8 @@ const = (BASE / "products/fabric/constants.rb").read_text()
 geo = (BASE / "products/fabric/geometry.rb").read_text()
 pack = (ROOT / "pack_release_zip.py").read_text()
 
-check("EXTENSION_VERSION = '0.1.278'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0278" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.279'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0279" in dialog, "dialog key keeps v0201")
 check("keep_artwork_colour!" in ripple and "colorize_deltas" in ripple,
       "Ripple artwork stays full colour")
 check("mat.color = Sketchup::Color.new(*sheet_rgb)" not in ripple.split("def ripple_slice_material!")[1].split("def keep_artwork_colour!")[0],
@@ -50,14 +50,14 @@ check("flatten_sheet!" in door and "edge.smooth = false" in door,
       "the door face is flattened, including around the porthole")
 check("PORTHOLE_DIAMETER_MM = 250.0" in door, "the hole stays 250 mm")
 check("ISOframe Universal Door v222" in door, "the door definition is rebuilt for this version")
-check(">Place single sided module</button>" in html and "Place double-sided module" in html,
+check(">Single sided module</button>" in html and "Double sided module" in html,
       "the double-sided Ripple buttons stay")
 check("DOUBLE_SKP = 'RIPPLE-DOUBLE-SIDED-MODULE.skp'" in ripple,
       "the double-sided module file stays")
 check("DROP_MM = 65.9" in flood, "fabric floodlight placement stays locked")
 check("GRAPHIC_THICKNESS_MM = 2.0" in const, "fabric graphic thickness stays 2 mm")
 check("18.5 mm left" in geo, "the external-corner overlay stays")
-check('version = "0.1.278"' in pack, "the zip is version 0.1.226")
+check('version = "0.1.279"' in pack, "the zip is version 0.1.226")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")

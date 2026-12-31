@@ -16,7 +16,7 @@ def check(cond, msg):
 
 
 reg = (ROOT / "isoframe_stand_designer.rb").read_text()
-check("EXTENSION_VERSION = '0.1.278'" in reg, "version")
+check("EXTENSION_VERSION = '0.1.279'" in reg, "version")
 
 ceil = (BASE / "products/fabric/ceiling.rb").read_text()
 lumen_ceil = (BASE / "products/fabric/lumen_ceiling.rb").read_text()
@@ -51,8 +51,8 @@ check("LOCKED" not in feet or True, "feet.rb stays the locked fold source")
 check("LumenCeiling.sync_wall!" in frame, "Lumen ceiling follows the back wall")
 check("fabric_ceiling" in scanner and "lumen_ceiling" in scanner, "parts scan counts both ceilings")
 check("fabric_ceiling_screen" in scanner, "ceiling media screen is priced on its own line")
-check("run_fabric_place" in html and "Fabric frame" in html, "the Place Fabric text button stays")
-check("Fabric frame" in html, "existing fabric place button stays")
+check("run_fabric_place" in html and "Fabric wall" in html, "the Place Fabric text button stays")
+check("Fabric wall" in html, "existing fabric place button stays")
 check('width: 228px' in html and "width: 168px" not in html, "button rows match the tab-row width")
 check(".tabs {" in html and "width: 100%" in html, "tab row stays the full panel width")
 check("Instructions" in html and "isoOpenInstructions" in html and "isoCloseInstructions" in html,

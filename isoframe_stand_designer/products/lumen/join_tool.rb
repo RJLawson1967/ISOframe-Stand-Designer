@@ -152,9 +152,17 @@ module ISOframe
           def update_status
             label = type_label
             if @wall_a && @wall_a.valid?
-              side = @end_a == :left ? 'LEFT' : 'RIGHT'
+              if @join_type == Lumen::Constants::JOIN_TYPE_INTERNAL_90
+                Sketchup.status_text =
+                  "Lumen Join (#{label}): click the other module. The left-hand side stays, the right-hand side moves. Esc cancels."
+              else
+                side = @end_a == :left ? 'LEFT' : 'RIGHT'
+                Sketchup.status_text =
+                  "Lumen Join (#{label}): Static #{side} end chosen — click the Dynamic module (it moves). Esc cancels."
+              end
+            elsif @join_type == Lumen::Constants::JOIN_TYPE_INTERNAL_90
               Sketchup.status_text =
-                "Lumen Join (#{label}): Static #{side} end chosen — click the Dynamic module (it moves). Esc cancels."
+                "Lumen Join (#{label}): click near the join. The left-hand side stays, the right-hand side moves. Esc cancels."
             else
               Sketchup.status_text =
                 "Lumen Join (#{label}): click near the LEFT/RIGHT end of the Static module (stays put)."
@@ -192,8 +200,11 @@ module ISOframe
               model.selection.clear
               model.selection.add(@wall_a) if @wall_a.valid?
               model.selection.add(@wall_b) if @wall_b.valid?
-              Sketchup.status_text =
-                "Lumen Join: #{type_label} done (Static fixed, Dynamic moved; no mirror)."
+              Sketchup.status_text = if @join_type == Lumen::Constants::JOIN_TYPE_INTERNAL_90
+                                       "Lumen Join: #{type_label} done (left-hand side stayed, right-hand side moved; no mirror)."
+                                     else
+                                       "Lumen Join: #{type_label} done (Static fixed, Dynamic moved; no mirror)."
+                                     end
               model.commit_operation
               @wall_a = nil
               @end_a = nil

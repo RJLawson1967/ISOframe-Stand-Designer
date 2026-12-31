@@ -33,9 +33,9 @@ sheet = (BASE / "products/sheet_artwork.rb").read_text()
 constraints = (BASE / "constraints.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.278'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0278" in dialog, "dialog key keeps v0201")
-check('version = "0.1.278"' in pack, "the zip is version 0.1.263")
+check("EXTENSION_VERSION = '0.1.279'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0279" in dialog, "dialog key keeps v0201")
+check('version = "0.1.279"' in pack, "the zip is version 0.1.263")
 
 check(md5((models / "RIPPLE-SINGLE-SIDED-MODULE.skp").read_bytes()).hexdigest()
       == "41aacebb448dc85f86feb68075ffe0c2",
@@ -90,9 +90,9 @@ check("face.normal.z.to_f.abs > 0.55" in rotate,
       "an upright ceiling face keeps V up the face")
 
 fabric = html.split('id="panel-fabric"')[1].split('id="panel-lumen"')[0]
-check(">Fabric frame</button>" in fabric, "Place fabric wall is Fabric frame")
-check(fabric.index("Fabric frame") < fabric.index("Left-hand return")
-      < fabric.index("Right-hand return") < fabric.index("Left and right hand return")
+check(">Fabric wall</button>" in fabric, "Place fabric wall is Fabric frame")
+check(fabric.index("Fabric wall") < fabric.index("LH return module")
+      < fabric.index("RH return module") < fabric.index("L and RH return module")
       < fabric.index("Fixed frame module")
       < fabric.index("Join…") < fabric.index("Height / Width…")
       < fabric.index("Left-hand storage room") < fabric.index("Floating shelf")
@@ -102,7 +102,7 @@ check(fabric.index("Fabric frame") < fabric.index("Left-hand return")
       < fabric.index("Rear Graphic"),
       "returns stay in order, Join sits under the wall buttons, and Rear Graphic sits with Rear artwork")
 check("<h2>Counters</h2>" in fabric, "Counter is renamed Counters")
-check("Fabric frame" in menu and "Left-hand return" in menu and "<h2>Counters</h2>" not in menu,
+check("Fabric wall" in menu and "LH return module" in menu and "<h2>Counters</h2>" not in menu,
       "the Fabric menu uses the new starter and return names")
 check("add_submenu('Counters')" in menu, "the Fabric menu names Counters")
 

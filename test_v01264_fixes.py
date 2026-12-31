@@ -35,9 +35,9 @@ sheet = (BASE / "products/sheet_artwork.rb").read_text()
 constraints = (BASE / "constraints.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.278'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0278" in dialog, "dialog key keeps v0201")
-check('version = "0.1.278"' in pack, "the zip is version 0.1.264")
+check("EXTENSION_VERSION = '0.1.279'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0279" in dialog, "dialog key keeps v0201")
+check('version = "0.1.279"' in pack, "the zip is version 0.1.264")
 
 check(md5((models / "RIPPLE-SINGLE-SIDED-MODULE.skp").read_bytes()).hexdigest()
       == "41aacebb448dc85f86feb68075ffe0c2",
@@ -103,7 +103,7 @@ check("decompose_width_mm" in frame, "Height / Width names the starter and the e
 check("STARTER_WIDTH_MM" in (BASE / "products/fabric/place_tool.rb").read_text(),
       "Fabric frame still starts at 900 mm")
 
-check(">Fabric frame</button>" in html and "Fabric frame" in menu,
+check(">Fabric wall</button>" in html and "Fabric wall" in menu,
       "Fabric frame stays")
 check(">Place Extension</button>" in html and "Place Extension" in menu,
       "Place Extension stays")

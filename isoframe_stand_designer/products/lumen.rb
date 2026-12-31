@@ -55,7 +55,8 @@ module ISOframe
         end
 
         # Join every selected group onto the others. Existing joins stay.
-        # Straight or Internal 90 only. The largest group stays put.
+        # Straight or Internal 90 only. Straight keeps the largest group still.
+        # Internal 90 keeps the left-hand side still and moves the right.
         def join_selected_groups!(walls, join_type)
           type = join_type == Constants::JOIN_TYPE_INTERNAL_90 ? Constants::JOIN_TYPE_INTERNAL_90 : Constants::JOIN_TYPE_STRAIGHT
           model = Sketchup.active_model

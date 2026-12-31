@@ -27,17 +27,17 @@ ceil = (BASE / "products/fabric/ceiling.rb").read_text()
 lumen_ceil = (BASE / "products/fabric/lumen_ceiling.rb").read_text()
 wave = (BASE / "geometry.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.278'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0278" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.279'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0279" in dialog, "dialog key keeps v0201")
 check("GRAPHIC_THICKNESS_MM = 2.0" in const, "fabric graphic thickness is 2 mm")
 check("GRAPHIC_THICKNESS_MM = 3.0" in wave, "Wave graphic thickness stays 3 mm")
-check(">Left-hand return</button>" in html and ">Right-hand return</button>" in html and ">Left and right hand return</button>" in html,
+check(">LH return module</button>" in html and ">RH return module</button>" in html and ">L and RH return module</button>" in html,
       "the three return buttons are on the panel")
-check(html.index(">Left-hand return</button>") < html.index(">Right-hand return</button>") < html.index(">Left and right hand return</button>"),
+check(html.index(">LH return module</button>") < html.index(">RH return module</button>") < html.index(">L and RH return module</button>"),
       "Left-hand return, Right-hand return, and Left and right hand return sit in that order")
 check("run_fabric_right_return" in dialog and "run_fabric_both_return" in dialog,
       "RH and both-return controls are wired")
-check("Right-hand return" in menu and "Left and right hand return" in menu, "the Fabric menu has the three returns")
+check("RH return module" in menu and "L and RH return module" in menu, "the Fabric menu has the three returns")
 check("snap_width_mm" in ret and "snap_return_width_mm" in ret, "return widths use nearest-standard snap")
 check("Keep" in ret and "special" in ret, "a special size can be kept")
 check("Front width (mm)" in ret, "width entry matches fabric Midi typed millimetres")

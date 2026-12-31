@@ -165,6 +165,35 @@ module ISOframe
             group_a.size < group_b.size
           end
 
+          # End of `wall` that meets `partner`, from the join graph.
+          def joined_end(graph, wall, partner)
+            graph[:adj][wall.entityID].each do |e|
+              next unless edges_between?(e, wall, partner)
+              return same?(e[:a], wall) ? e[:ea] : e[:eb]
+            end
+            nil
+          end
+
+          # Internal 90: assembly is left to right, so the left-hand module stays
+          # and the modules on the right of the join move. The left-hand module
+          # is the one whose mating end is its viewer-right end.
+          def left_static_pair(graph, wall_a, wall_b, end_a, adjacent)
+            if adjacent
+              ea = joined_end(graph, wall_a, wall_b) || end_a
+              eb = joined_end(graph, wall_b, wall_a) || OPP[ea]
+            else
+              # The caller already chose the mating end. Two modules that are
+              # still apart can have closer tips that are not that join.
+              ea = end_a
+              eb = OPP[ea]
+            end
+            ea = ea.to_sym == :left ? :left : :right
+            eb = eb.to_sym == :left ? :left : :right
+            return [wall_a, wall_b, :right] if ea == :right
+            return [wall_b, wall_a, :right] if eb == :right
+            [wall_a, wall_b, ea]
+          end
+
           # v0.1.132 (Richard): attach to the FREE end of an end module. The clicked
           # end wins when it is free; when it is already joined (the click landed on
           # the joined side) the other, free, mating pair is used instead.
@@ -179,11 +208,14 @@ module ISOframe
 
           # ------------------------------------------------------------------
           # Join: static A + end, dynamic B. Moves B's WHOLE group rigidly.
-          #   - A and B already adjacent (e.g. bend a straight row): B's side
-          #     moves, A's side stays; refuses if it would break a loop.
-          #   - Otherwise the group with the FEWEST modules moves and the bigger one
-          #     stays (single module vs chain: the single moves); a tie keeps the
-          #     clicked order. Attaches to the free end of an end module.
+          #   - Internal 90: the left-hand side stays and the right-hand side
+          #     moves, whichever module was clicked first. Corner geometry is
+          #     still the locked pose_internal_90!.
+          #   - Straight, A and B already adjacent: B's side moves, A's side
+          #     stays; refuses if it would break a loop.
+          #   - Straight, otherwise: the group with the FEWEST modules moves and
+          #     the bigger one stays; a tie keeps the clicked order. Attaches to
+          #     the free end of an end module.
           # Always poses through the locked join_walls! (same corner geometry).
           # ------------------------------------------------------------------
           def join!(wall_a, wall_b, join_type: C::JOIN_TYPE_STRAIGHT, end_a: :right,
@@ -208,10 +240,14 @@ module ISOframe
                 return fail_with('Those two modules are already in the same connected group. ' \
                                  'Pick two modules that sit next to each other to change their join.')
               end
-              if allow_swap && swap_roles?(model, ga, gb)
+              if type != C::JOIN_TYPE_INTERNAL_90 && allow_swap && swap_roles?(model, ga, gb)
                 a, b = b, a
                 end_a = OPP[end_a]
               end
+            end
+
+            if type == C::JOIN_TYPE_INTERNAL_90 && G.lumen_module?(a) && G.lumen_module?(b)
+              a, b, end_a = left_static_pair(graph, a, b, end_a, adjacent)
             end
 
             moving = component(graph, b, [a, b])
@@ -220,6 +256,14 @@ module ISOframe
               return fail_with(Docking::MOVE_REFUSAL)
             end
             end_a = free_mating_end(graph, a, b, end_a) unless adjacent
+            if type == C::JOIN_TYPE_INTERNAL_90 && G.lumen_module?(a) && G.lumen_module?(b)
+              a, b, end_a = left_static_pair(graph, a, b, end_a, adjacent)
+              moving = component(graph, b, [a, b])
+              return fail_with('That would break a closed loop of modules.') if includes?(moving, a)
+              if defined?(Docking) && Docking.docked?(model, moving)
+                return fail_with(Docking::MOVE_REFUSAL)
+              end
+            end
             end_b = OPP[end_a]
             if end_taken?(graph, a, end_a, b) || end_taken?(graph, b, end_b, a)
               return fail_with('That end is already joined to another module. ' \
