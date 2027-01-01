@@ -45,7 +45,6 @@ module ISOframe
         wave = menu.add_submenu(Products.label_for('wave'))
         wave.add_item('Place Starter') { Products::Wave.run_starter! }
         wave.add_item('Place Extension') { Products::Wave.run_extension! }
-        wave.add_item('Oval Shelving') { Products::Wave.run_oval_shelving! }
         wave.add_item('External 90°') { Products::Wave.run_external! }
         wave.add_item('Join to Lumen / Fabric') { Products::Wave.run_product_join! }
         wave.add_item('Flex…') { Products::Wave.run_flex! }

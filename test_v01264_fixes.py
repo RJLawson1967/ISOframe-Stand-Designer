@@ -35,9 +35,9 @@ sheet = (BASE / "products/sheet_artwork.rb").read_text()
 constraints = (BASE / "constraints.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.282'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0282" in dialog, "dialog key keeps v0201")
-check('version = "0.1.282"' in pack, "the zip is version 0.1.264")
+check("EXTENSION_VERSION = '0.1.283'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0283" in dialog, "dialog key keeps v0201")
+check('version = "0.1.283"' in pack, "the zip is version 0.1.264")
 
 check(md5((models / "RIPPLE-SINGLE-SIDED-MODULE.skp").read_bytes()).hexdigest()
       == "41aacebb448dc85f86feb68075ffe0c2",
@@ -105,7 +105,7 @@ check("STARTER_WIDTH_MM" in (BASE / "products/fabric/place_tool.rb").read_text()
 
 check(">Fabric wall</button>" in html and "Fabric wall" in menu,
       "Fabric frame stays")
-check(">Place Extension</button>" in html and "Place Extension" in menu,
+check(">Extension</button>" in html.split('id="panel-wave"')[1].split('id="panel-fabric"')[0] and "Place Extension" in menu,
       "Place Extension stays")
 check("OUTLINE_PROUD_MM = 1.0" in drawing and "def show_outline!" in drawing,
       "locked door and header outlines stay")

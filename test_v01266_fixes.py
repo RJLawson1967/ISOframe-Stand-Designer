@@ -32,9 +32,9 @@ kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 sheet = (BASE / "products/sheet_artwork.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.282'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0282" in dialog, "dialog key keeps v0201")
-check('version = "0.1.282"' in pack, "the zip is version 0.1.266")
+check("EXTENSION_VERSION = '0.1.283'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0283" in dialog, "dialog key keeps v0201")
+check('version = "0.1.283"' in pack, "the zip is version 0.1.266")
 
 check(md5((models / "RIPPLE-SINGLE-SIDED-MODULE.skp").read_bytes()).hexdigest()
       == "41aacebb448dc85f86feb68075ffe0c2",
@@ -72,7 +72,7 @@ check("v278" in ripple, "FlexiLink definitions rebuild for this arc")
 check(abs((1600.0 / math.pi) - 509.2958) < 0.001, "180 degree graphic faces are 509.29 mm apart")
 
 check("GRAPHIC_THICKNESS_MM = 2.0" in constants, "fabric graphics stay 2 mm")
-check(">Place Extension</button>" in html and "Place Extension" in menu, "Place Extension stays")
+check(">Extension</button>" in html.split('id="panel-wave"')[1].split('id="panel-fabric"')[0] and "Place Extension" in menu, "Place Extension stays")
 check("def rotate_ceiling!" in rotate, "locked ceiling panel rotate stays")
 check(bridge == kit_bridge, "the plugin bridge matches the drop-in kit bridge")
 check("paint_drawing_roll!" in sheet and "def paint_ceiling!" in sheet, "locked storage artwork stays")

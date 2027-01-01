@@ -546,12 +546,19 @@
   </div>
 
   <div id="panel-wave" class="panel active" role="tabpanel">
-    <button type="button" class="action" onclick="isoRun('run_starter')">Place Starter</button>
-    <button type="button" class="action" onclick="isoRun('run_extension')">Place Extension</button>
-    <button type="button" class="action" onclick="isoRun('run_oval_shelving')">Oval Shelving</button>
-    <button type="button" class="action" onclick="isoRun('run_wave_external')">External 90 degree corner</button>
-    <button type="button" class="action" onclick="isoRun('run_wave_product_join')">Join to Lumen / Fabric</button>
+    <div class="counter">
+      <h2>Place</h2>
+      <div class="row">
+        <button type="button" class="action" onclick="isoRun('run_starter')">Starter</button>
+        <button type="button" class="action" onclick="isoRun('run_extension')">Extension</button>
+      </div>
+    </div>
     <button type="button" class="action" onclick="isoRun('run_flex')">Flex…</button>
+    <div class="counter">
+      <h2>Join</h2>
+      <button type="button" class="action" onclick="isoRun('run_wave_external')">External 90 degree corner</button>
+      <button type="button" class="action" onclick="isoRun('run_wave_product_join')">Join to Lumen and Fabric</button>
+    </div>
     <button type="button" class="action" onclick="isoRun('run_height')">Height…</button>
     <div class="counter">
       <h2>Artwork</h2>
