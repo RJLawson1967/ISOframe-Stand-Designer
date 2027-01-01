@@ -32,9 +32,9 @@ feet = (BASE / "products/lumen/feet.rb").read_text()
 lumen_c = (BASE / "products/lumen/constants.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.280'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0280" in dialog, "dialog key keeps v0201")
-check('version = "0.1.280"' in pack, "the zip is version 0.1.280")
+check("EXTENSION_VERSION = '0.1.281'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0281" in dialog, "dialog key keeps v0201")
+check('version = "0.1.281"' in pack, "the zip is version 0.1.280")
 check(not (BASE / "ripple_uv_artwork.rb").exists() and "ripple_uv_artwork" not in main,
       "ripple_uv_artwork.rb stays removed")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
@@ -67,7 +67,7 @@ check("<h2>Flexi link</h2>" in ripple_html and "Insert FlexiLink" in ripple_html
 check("run_ripple_rear" not in ripple_html and ">Rear Graphic</button>" not in ripple_html,
       "the Ripple tab has no rear graphic button")
 check("Apply rear artwork" in ripple_html and "Reflect front artwork" in ripple_html
-      and "Rotate artwork" in ripple_html and "Clear Artwork" in ripple_html,
+      and "Rotate front artwork" in ripple_html and "Clear Artwork" in ripple_html,
       "Ripple artwork, Reflect, Rotate, and Clear stay")
 
 check("<h2>Place</h2>" in fabric and ">Fabric wall</button>" in fabric,
