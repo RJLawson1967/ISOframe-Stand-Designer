@@ -28,8 +28,8 @@ art = (BASE / "products/sheet_artwork.rb").read_text()
 wave = (BASE / "geometry.rb").read_text()
 side = (BASE / "products/fabric/side_feet.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.282'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0282" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.283'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0283" in dialog, "dialog key keeps v0201")
 
 check("STEM_MM = 50.0" in flood and "remove_bottom_stem!" in flood,
       "fabric floodlight removes the 50 mm bottom post")

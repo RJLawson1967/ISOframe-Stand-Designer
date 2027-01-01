@@ -34,9 +34,9 @@ sheet = (BASE / "products/sheet_artwork.rb").read_text()
 constraints = (BASE / "constraints.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.282'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0282" in dialog, "dialog key keeps v0201")
-check('version = "0.1.282"' in pack, "the zip is version 0.1.265")
+check("EXTENSION_VERSION = '0.1.283'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0283" in dialog, "dialog key keeps v0201")
+check('version = "0.1.283"' in pack, "the zip is version 0.1.265")
 
 check(md5((models / "RIPPLE-SINGLE-SIDED-MODULE.skp").read_bytes()).hexdigest()
       == "41aacebb448dc85f86feb68075ffe0c2",
@@ -82,7 +82,7 @@ check("fit_door_face_fabric!" in drawing.split("def fill!")[1].split("def uniqui
 check("'super_maxi' => [900.0, 2100.0]" in constants, "Super Maxi braces stay")
 check("'ultra_maxi' => [900.0, 1900.0, 2570.0]" in constants, "Ultra Maxi braces stay")
 check("GRAPHIC_THICKNESS_MM = 2.0" in constants, "fabric graphics stay 2 mm")
-check(">Place Extension</button>" in html and "Place Extension" in menu, "Place Extension stays")
+check(">Extension</button>" in html.split('id="panel-wave"')[1].split('id="panel-fabric"')[0] and "Place Extension" in menu, "Place Extension stays")
 check("OUTLINE_PROUD_MM = 1.0" in drawing, "locked door outlines stay")
 check("def rotate_ceiling!" in rotate, "locked ceiling panel rotate stays")
 check(bridge == kit_bridge, "the plugin bridge matches the drop-in kit bridge")

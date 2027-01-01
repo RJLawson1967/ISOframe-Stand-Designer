@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.282 splits Lumen and Ripple Rotate by side. Oval shelving has no GraphicHint."""
+"""v0.1.283 splits Lumen and Ripple Rotate by side. Oval shelving has no GraphicHint."""
 from hashlib import md5
 from pathlib import Path
 
@@ -35,9 +35,9 @@ bridge_path = BASE / "uv_artwork_bridge.rb"
 wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 oval = (BASE / "products/wave/oval_shelving.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.282'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0282" in dialog, "dialog key keeps v0201")
-check('version = "0.1.282"' in pack, "the zip is version 0.1.282")
+check("EXTENSION_VERSION = '0.1.283'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0283" in dialog, "dialog key keeps v0201")
+check('version = "0.1.283"' in pack, "the zip is version 0.1.283")
 check(not (BASE / "ripple_uv_artwork.rb").exists() and "ripple_uv_artwork" not in main,
       "ripple_uv_artwork.rb stays removed")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
