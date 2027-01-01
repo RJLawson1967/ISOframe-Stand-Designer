@@ -299,9 +299,12 @@ module ISOframe
           def definition_for!(model, height_key)
             height_key = height_key.to_s.downcase
             height_key = SD::DEFAULT_HEIGHT unless SD::HEIGHTS_MM.key?(height_key)
-            name = "#{DEFN_PREFIX} #{height_key} v167"
+            name = "#{DEFN_PREFIX} #{height_key} v282"
             existing = model.definitions[name]
-            return existing if existing && !existing.image? && existing.entities.size > 0
+            if existing && !existing.image? && existing.entities.size > 0
+              ensure_graphics!(existing)
+              return existing
+            end
 
             src = source_definition!(model)
             ensure_upright!(src)
@@ -311,10 +314,187 @@ module ISOframe
             shift_pelmet!(copy, pelmet_shift_mm(height_key))
             paint_shelves!(copy)
             soften_placed!(defn)
+            ensure_graphics!(defn)
             Attributes.set(defn, SD::KEY_OVAL_SHELVING, '1')
             Attributes.set(defn, SD::KEY_HEIGHT, height_key)
             defn.name = name if defn.respond_to?(:name=)
             defn
+          end
+
+          GRAPHIC_NAMES = [
+            'GraphicHint Oval Base',
+            'GraphicHint Oval Shelf 1',
+            'GraphicHint Oval Shelf 2',
+            'GraphicHint Oval Shelf 3',
+            'GraphicHint Oval Pelmet'
+          ].freeze
+          GRAPHIC_FORWARD_MM = 2.0
+          GRAPHIC_BEHIND_MM = 3.0
+          GRAPHIC_X0_MM = 70.0
+          GRAPHIC_X1_MM = 790.0
+          GRAPHIC_STEP_MM = 30.0
+
+          # Five paintable faces on the placed oval. The shelf mesh is only read.
+          # Base and pelmet follow the front oval and sit forward. The three
+          # shelf sections follow the shelf rear edge and sit behind the shelves.
+          def ensure_graphics!(defn)
+            return defn unless defn
+            return defn if graphic_groups(defn).size == GRAPHIC_NAMES.size
+            graphic_groups(defn).each { |group| group.erase! if group.valid? }
+            plan = graphic_plan(defn)
+            raise plan[:error] if plan[:error]
+            plain = graphic_plain_material(defn.model)
+            plan[:sections].each do |section|
+              group = defn.entities.add_group
+              group.name = section[:name]
+              add_graphic_strip!(group, section[:curve], section[:z0], section[:z1], plain)
+            end
+            defn
+          end
+
+          def graphic_groups(defn)
+            return [] unless defn
+            defn.entities.select do |ent|
+              ent.is_a?(Sketchup::Group) && GRAPHIC_NAMES.include?(ent.name.to_s)
+            end
+          rescue StandardError
+            []
+          end
+
+          def graphic_plan(defn)
+            points = placed_points_mm(defn)
+            return { error: 'Oval shelving graphic faces need the placed shelf drawing.' } if points.size < 8
+            bands = shelf_z_bands(defn)
+            if bands.size < 3
+              return { error: 'The three shelf sections cannot be placed: the drawing does not show three shelves.' }
+            end
+            shelves = bands.first(3)
+            rail = bands[3]
+            zmax = points.map { |p| p[2] }.max
+            zmin = points.map { |p| p[2] }.min
+            pelmet_z0 = zmax - PELMET_BAND_MM
+            pelmet_z0 = [pelmet_z0, rail[:z1]].max if rail
+            if pelmet_z0 >= zmax - 5.0
+              return { error: 'The pelmet section cannot be placed: the top band is too short.' }
+            end
+            if shelves[0][:z0] <= zmin + 5.0
+              return { error: 'The base section cannot be placed: the first shelf meets the floor.' }
+            end
+            front_base = front_curve(points, zmin, [shelves[0][:z0], zmin + 60.0].min)
+            front_pelmet = front_curve(points, zmax - 8.0, zmax)
+            rear = rear_line(points, shelves[0][:z0] - 2.0, shelves[0][:z1] + 2.0)
+            if front_base.size < 2
+              return { error: 'The base section cannot be placed: the base front curve was not found.' }
+            end
+            if front_pelmet.size < 2
+              return { error: 'The pelmet section cannot be placed: the pelmet front curve was not found.' }
+            end
+            if rear.size < 2
+              return { error: 'The shelf sections cannot be placed: the shelf rear edge was not found.' }
+            end
+            shelf_bounds = [
+              [shelves[0][:z0], shelves[1][:z0]],
+              [shelves[1][:z0], shelves[2][:z0]],
+              [shelves[2][:z0], pelmet_z0]
+            ]
+            shelf_bounds.each_with_index do |(z0, z1), index|
+              if z1 <= z0 + 5.0
+                return { error: "Shelf section #{index + 1} cannot be placed: its height is empty." }
+              end
+            end
+            {
+              sections: [
+                { name: GRAPHIC_NAMES[0], curve: offset_curve(front_base, GRAPHIC_FORWARD_MM), z0: zmin, z1: shelves[0][:z0] },
+                { name: GRAPHIC_NAMES[1], curve: offset_curve(rear, -GRAPHIC_BEHIND_MM), z0: shelf_bounds[0][0], z1: shelf_bounds[0][1] },
+                { name: GRAPHIC_NAMES[2], curve: offset_curve(rear, -GRAPHIC_BEHIND_MM), z0: shelf_bounds[1][0], z1: shelf_bounds[1][1] },
+                { name: GRAPHIC_NAMES[3], curve: offset_curve(rear, -GRAPHIC_BEHIND_MM), z0: shelf_bounds[2][0], z1: shelf_bounds[2][1] },
+                { name: GRAPHIC_NAMES[4], curve: offset_curve(front_pelmet, GRAPHIC_FORWARD_MM), z0: pelmet_z0, z1: zmax }
+              ]
+            }
+          end
+
+          def placed_points_mm(defn)
+            out = []
+            walk_points(defn.entities) do |point|
+              out << [point.x.to_f * 25.4, point.y.to_f * 25.4, point.z.to_f * 25.4]
+            end
+            out
+          end
+
+          def shelf_z_bands(defn)
+            samples = []
+            collect_shelf_faces(defn.entities, Geom::Transformation.new, false, samples, 0)
+            bands = shelf_bands(samples.select { |sample| shelf_top?(sample) })
+            bands.map do |band|
+              {
+                z0: band.map { |sample| sample[:z0].to_f * 25.4 }.min,
+                z1: band.map { |sample| sample[:z1].to_f * 25.4 }.max,
+                z: band.map { |sample| sample[:center].z.to_f * 25.4 }.sum / band.size.to_f
+              }
+            end.sort_by { |band| band[:z] }
+          rescue StandardError
+            []
+          end
+
+          def front_curve(points, z0, z1)
+            curve = []
+            x = GRAPHIC_X0_MM
+            while x <= GRAPHIC_X1_MM + 0.1
+              band = points.select { |p| p[2] >= z0 && p[2] <= z1 && (p[0] - x).abs <= GRAPHIC_STEP_MM }
+              curve << [x, band.map { |p| p[1] }.max] unless band.empty?
+              x += GRAPHIC_STEP_MM
+            end
+            curve
+          end
+
+          # Shelf rear vertices sit at the two ends. The rear edge is the line between them.
+          def rear_line(points, z0, z1)
+            band = points.select { |p| p[2] >= z0 && p[2] <= z1 }
+            return [] if band.size < 4
+            ymin = band.map { |p| p[1] }.min
+            # The rear edge slopes about 17 mm. Stay inside that edge and off the posts.
+            rear = band.select { |p| p[1] <= ymin + 20.0 }
+            return [] if rear.size < 2
+            left = rear.min_by { |p| p[0] }
+            right = rear.max_by { |p| p[0] }
+            return [] if (right[0] - left[0]).abs < 100.0
+            curve = []
+            x = GRAPHIC_X0_MM
+            while x <= GRAPHIC_X1_MM + 0.1
+              t = (x - left[0]) / (right[0] - left[0])
+              curve << [x, left[1] + (right[1] - left[1]) * t]
+              x += GRAPHIC_STEP_MM
+            end
+            curve
+          end
+
+          def offset_curve(curve, dy_mm)
+            curve.map { |x, y| [x, y + dy_mm] }
+          end
+
+          def add_graphic_strip!(group, curve, z0_mm, z1_mm, material)
+            curve.each_cons(2) do |a, b|
+              pts = [
+                Geom::Point3d.new(a[0].mm, a[1].mm, z0_mm.mm),
+                Geom::Point3d.new(b[0].mm, b[1].mm, z0_mm.mm),
+                Geom::Point3d.new(b[0].mm, b[1].mm, z1_mm.mm),
+                Geom::Point3d.new(a[0].mm, a[1].mm, z1_mm.mm)
+              ]
+              face = group.entities.add_face(pts)
+              next unless face
+              face.material = material if material
+              face.back_material = material if material
+            end
+          end
+
+          def graphic_plain_material(model)
+            return nil unless model && model.respond_to?(:materials)
+            mat = model.materials['ISOframe Oval Graphic'] || model.materials.add('ISOframe Oval Graphic')
+            mat.color = Sketchup::Color.new(*GEO::GRAPHIC_PLAIN_RGB)
+            mat.alpha = 1.0 if mat.respond_to?(:alpha=)
+            mat
+          rescue StandardError
+            nil
           end
 
           def soften_placed!(defn)
