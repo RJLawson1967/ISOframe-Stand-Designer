@@ -118,7 +118,8 @@ module ISOframe
         lumen.add_item('Apply artwork front') { Products::Lumen.run_artwork_front! }
         lumen.add_item('Apply artwork rear') { Products::Lumen.run_artwork_rear! }
         lumen.add_item('Clear Artwork') { Products::Lumen.run_clear_artwork! }
-        lumen.add_item('Rotate artwork') { ArtworkRotate.rotate_selected! }
+        lumen.add_item('Rotate front artwork') { ArtworkRotate.rotate_selected!(:front) }
+        lumen.add_item('Rotate rear artwork') { ArtworkRotate.rotate_selected!(:rear) }
         lumen.add_item('Reflect front artwork') { ArtworkRotate.reflect_selected!(:front) }
         lumen.add_item('Reflect rear artwork') { ArtworkRotate.reflect_selected!(:rear) }
       end
@@ -154,7 +155,8 @@ module ISOframe
         ripple.add_item('Apply artwork') { Products::Ripple.run_artwork! }
         ripple.add_item('Apply rear artwork') { Products::Ripple.run_artwork_rear! }
         ripple.add_item('Clear Artwork') { Products::Ripple.run_clear_artwork! }
-        ripple.add_item('Rotate artwork') { ArtworkRotate.rotate_selected! }
+        ripple.add_item('Rotate front artwork') { ArtworkRotate.rotate_selected!(:front) }
+        ripple.add_item('Rotate rear artwork') { ArtworkRotate.rotate_selected!(:rear) }
         ripple.add_item('Reflect front artwork') { ArtworkRotate.reflect_selected!(:front) }
         ripple.add_item('Reflect rear artwork') { ArtworkRotate.reflect_selected!(:rear) }
       end

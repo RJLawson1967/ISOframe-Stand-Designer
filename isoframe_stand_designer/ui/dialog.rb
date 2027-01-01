@@ -79,7 +79,7 @@ module ISOframe
       def build_dialog
         dlg = UI::HtmlDialog.new(
           dialog_title: 'ISOframe Stand Designer',
-          preferences_key: 'ISOframeStandDesignerDialog_v0201_v0280',
+          preferences_key: 'ISOframeStandDesignerDialog_v0201_v0281',
           scrollable: true,
           resizable: true,
           width: 248,
@@ -216,6 +216,8 @@ module ISOframe
         bind.call('run_ripple_screen_rear') { Products::Ripple.run_screen_rear! }
         bind.call('run_ripple_reflect_front') { ArtworkRotate.reflect_selected!(:front) }
         bind.call('run_ripple_reflect_rear') { ArtworkRotate.reflect_selected!(:rear) }
+        bind.call('run_ripple_rotate_front') { ArtworkRotate.rotate_selected!(:front) }
+        bind.call('run_ripple_rotate_rear') { ArtworkRotate.rotate_selected!(:rear) }
         # Fabric counter accessory (v0.1.125): options come from the panel.
         bind.call('run_fabric_counter') { |_ctx, payload| Products::Fabric.run_counter!(payload) }
         bind.call('run_fabric_counter_art') { Products::Fabric.run_counter_artwork! }
@@ -246,6 +248,8 @@ module ISOframe
         bind.call('run_lumen_art_clear') { Products::Lumen.run_clear_artwork! }
         bind.call('run_lumen_reflect_front') { ArtworkRotate.reflect_selected!(:front) }
         bind.call('run_lumen_reflect_rear') { ArtworkRotate.reflect_selected!(:rear) }
+        bind.call('run_lumen_rotate_front') { ArtworkRotate.rotate_selected!(:front) }
+        bind.call('run_lumen_rotate_rear') { ArtworkRotate.rotate_selected!(:rear) }
 
         bind.call('run_isobar_30_starter') { Products::ISObar.run_place!('starter', '30') }
         bind.call('run_isobar_30_extension') { Products::ISObar.run_place!('extension', '30') }

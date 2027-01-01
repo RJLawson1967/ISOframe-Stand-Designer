@@ -11,6 +11,8 @@ module ISOframe
       module_function
 
       KEY_TURNS = 'artwork_quarter_turns'
+      KEY_TURNS_FRONT = 'artwork_quarter_turns_front'
+      KEY_TURNS_REAR = 'artwork_quarter_turns_rear'
       KEY_UV_FRONT = 'artwork_rotate_uv_front'
       KEY_UV_BACK = 'artwork_rotate_uv_back'
 
@@ -202,7 +204,7 @@ module ISOframe
         nil
       end
 
-      def rotate_selected!
+      def rotate_selected!(forced_side = nil)
         return false unless License.require_active!
         model = Sketchup.active_model
         targets = highlighted_graphics(model)
@@ -210,27 +212,34 @@ module ISOframe
           UI.messagebox('Highlight a graphic, then Rotate artwork.')
           return false
         end
-        model.start_operation('Rotate artwork', true)
+        title = rotate_title(forced_side)
+        model.start_operation(title, true)
         begin
           turned = 0
           seen = {}
           targets.each do |inst|
             hosts = expand_joined(inst).select { |host| host && host.valid? && !seen[host.entityID] }
             hosts.each { |host| seen[host.entityID] = true }
-            turned += rotate_run!(hosts)
+            turned += rotate_run!(hosts, forced_side)
           end
           model.commit_operation
           if turned <= 0
             UI.messagebox('That graphic has no artwork to rotate.')
             return false
           end
-          Sketchup.status_text = "Rotate artwork: turned #{turned} #{turned == 1 ? 'graphic' : 'graphics'} 90 degrees clockwise."
+          Sketchup.status_text = "#{title}: turned #{turned} #{turned == 1 ? 'graphic' : 'graphics'} 90 degrees clockwise."
           true
         rescue StandardError => e
           model.abort_operation
-          UI.messagebox("Rotate artwork failed:\n#{e.message}")
+          UI.messagebox("#{rotate_title(forced_side)} failed:\n#{e.message}")
           false
         end
+      end
+
+      def rotate_title(side)
+        return 'Rotate rear artwork' if side == :rear
+        return 'Rotate front artwork' if side == :front
+        'Rotate artwork'
       end
 
       def highlighted_graphics(model)
@@ -402,7 +411,7 @@ module ISOframe
 
       # One click turns the whole joined run. Each face is not turned on its own.
       # The next click starts from the picture that is showing now.
-      def rotate_run!(hosts)
+      def rotate_run!(hosts, side = nil)
         hosts = Array(hosts).select { |host| host && host.valid? }
         return 0 if hosts.empty?
         hosts.each { |host| Artwork.unique_artwork_tree!(host) }
@@ -414,7 +423,9 @@ module ISOframe
         end
         rows = run_rows(hosts)
         return 0 if rows.empty?
-        painted = current_paint(rows)
+        painted_all = current_paint(rows)
+        return 0 if painted_all.empty?
+        painted = side ? painted_all.select { |row| row_graphic_side(row) == side } : painted_all
         return 0 if painted.empty?
         bounds = bounds_from_paint(painted)
         return 0 unless bounds
@@ -422,11 +433,28 @@ module ISOframe
         painted.each { |row| turned += 1 if rotate_painted!(row, bounds) }
         return 0 if turned <= 0
         hosts.each do |host|
-          turns = Attributes.get(host, KEY_TURNS, '0').to_i
-          Attributes.set(host, KEY_TURNS, ((turns + 1) % 4).to_s)
+          if side
+            turns = side_turns(host, side)
+            Attributes.set(host, side_turns_key(side), ((turns + 1) % 4).to_s)
+          else
+            turns = Attributes.get(host, KEY_TURNS, '0').to_i
+            Attributes.set(host, KEY_TURNS, ((turns + 1) % 4).to_s)
+          end
         end
-        save_host_paint!(hosts, painted)
+        save_host_paint!(hosts, painted_all)
         hosts.size
+      end
+
+      def side_turns_key(side)
+        side == :rear ? KEY_TURNS_REAR : KEY_TURNS_FRONT
+      end
+
+      def side_turns(host, side)
+        stored = Attributes.get(host, side_turns_key(side), nil)
+        return stored.to_i % 4 unless stored.nil? || stored.to_s.empty?
+        Attributes.get(host, KEY_TURNS, '0').to_i % 4
+      rescue StandardError
+        0
       end
 
       def run_rows(hosts)
@@ -481,7 +509,7 @@ module ISOframe
       # Read the picture that is on the faces now. A joined run stays one
       # picture: a failed UV read is rebuilt across the run, not as a full
       # image on every face.
-      def current_paint(rows)
+      def current_paint(rows, side = nil)
         painted = rows.map do |row|
           face = row[:face]
           front = textured?(side_material(face, true))
@@ -493,7 +521,7 @@ module ISOframe
 
         # A later click must start from the turn already showing. The placed
         # slice is the unturned picture, so it is not used again here.
-        turned = painted.any? { |row| Attributes.get(row[:host], KEY_TURNS, '0').to_i % 4 > 0 }
+        turned = painted.any? { |row| paint_turned?(row[:host]) }
         reflected = painted.any? { |row| Attributes.get(row[:host], KEY_REFLECT, '0').to_s == '1' }
         if (turned || reflected) && host_paint_ready?(painted)
           attach_host_samples!(painted)
@@ -525,6 +553,17 @@ module ISOframe
 
         assign_continuous_samples!(painted)
         painted
+      end
+
+      def paint_turned?(host, side = nil)
+        if side
+          return true if side_turns(host, side) > 0
+          return Attributes.get(host, KEY_TURNS, '0').to_i % 4 > 0
+        end
+        return true if Attributes.get(host, KEY_TURNS, '0').to_i % 4 > 0
+        side_turns(host, :front) > 0 || side_turns(host, :rear) > 0
+      rescue StandardError
+        false
       end
 
       def side_ready?(row, front)
@@ -1259,16 +1298,25 @@ module ISOframe
       # each module in the run puts its own share back once.
       def reapply_turns!(inst)
         return unless inst && inst.valid?
-        turns = Attributes.get(inst, KEY_TURNS, '0').to_i % 4
-        return if turns <= 0
         hosts = expand_joined(inst).select { |host| host && host.valid? }
         hosts = [inst] if hosts.empty?
         hosts.each { |host| Artwork.unique_artwork_tree!(host) }
         if hosts.size == 1 && ceiling_host?(hosts.first)
+          turns = Attributes.get(inst, KEY_TURNS, '0').to_i % 4
+          return if turns <= 0
           turns.times { break if rotate_ceiling!(hosts.first, false) <= 0 }
           Attributes.set(hosts.first, KEY_TURNS, turns.to_s)
           return
         end
+        front_turns = side_turns_stored?(inst, :front) ? side_turns(inst, :front) : 0
+        rear_turns = side_turns_stored?(inst, :rear) ? side_turns(inst, :rear) : 0
+        if front_turns > 0 || rear_turns > 0
+          reapply_side_turns!(inst, hosts, :front, front_turns) if front_turns > 0
+          reapply_side_turns!(inst, hosts, :rear, rear_turns) if rear_turns > 0
+          return
+        end
+        turns = Attributes.get(inst, KEY_TURNS, '0').to_i % 4
+        return if turns <= 0
         rows = run_rows(hosts)
         painted = current_paint(rows)
         return if painted.empty?
@@ -1285,6 +1333,32 @@ module ISOframe
         save_host_paint!(hosts, painted) unless painted.empty?
       rescue StandardError
         nil
+      end
+
+      def side_turns_stored?(host, side)
+        stored = Attributes.get(host, side_turns_key(side), nil)
+        !stored.nil? && !stored.to_s.empty?
+      rescue StandardError
+        false
+      end
+
+      def reapply_side_turns!(inst, hosts, side, turns)
+        rows = run_rows(hosts)
+        painted_all = current_paint(rows)
+        return if painted_all.empty?
+        turns.times do
+          painted = painted_all.select { |row| row_graphic_side(row) == side }
+          bounds = bounds_from_paint(painted)
+          break unless bounds
+          painted.each do |row|
+            next unless row[:host].equal?(inst) || row[:host] == inst
+            rotate_painted!(row, bounds)
+          end
+          painted_all = current_paint(run_rows(hosts))
+          break if painted_all.empty?
+        end
+        save_host_paint!(hosts, painted_all) unless painted_all.empty?
+        Attributes.set(inst, side_turns_key(side), turns.to_s)
       end
 
       def artwork_faces(inst)
