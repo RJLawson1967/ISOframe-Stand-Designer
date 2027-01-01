@@ -27,9 +27,9 @@ rotate = (BASE / "artwork_rotate.rb").read_text()
 door = (BASE / "products/fabric/universal_door.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.283'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0283" in dialog, "dialog key keeps v0201")
-check('version = "0.1.283"' in pack, "the zip is version 0.1.278")
+check("EXTENSION_VERSION = '0.1.284'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0284" in dialog, "dialog key keeps v0201")
+check('version = "0.1.284"' in pack, "the zip is version 0.1.278")
 check(not (BASE / "ripple_uv_artwork.rb").exists() and "ripple_uv_artwork" not in main,
       "ripple_uv_artwork.rb stays removed")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
@@ -63,7 +63,7 @@ check("<h2>Artwork</h2>" in lumen and lumen.index("Apply artwork front") < lumen
 ripple_html = html.split('id="panel-ripple"')[1]
 check("<h2>Counters</h2>" in ripple_html and "Case to Counter" in ripple_html and "Tube to Counter" in ripple_html,
       "Ripple counters sit in a Counters box")
-check("<h2>Artwork</h2>" in ripple_html and ripple_html.index("Apply artwork") < ripple_html.index("Rotate front artwork"),
+check("<h2>Artwork</h2>" in ripple_html and ripple_html.index("Apply front artwork") < ripple_html.index("Rotate front artwork"),
       "Ripple artwork sits in a box on two lines")
 
 check("showing_reflected" in rotate and "attach_host_samples!" in rotate.split("def reflect_run!")[1].split("def reflect_painted!")[0],
