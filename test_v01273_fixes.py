@@ -27,9 +27,9 @@ wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 rotate = (BASE / "artwork_rotate.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.281'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0281" in dialog, "dialog key keeps v0201")
-check('version = "0.1.281"' in pack, "the zip is version 0.1.278")
+check("EXTENSION_VERSION = '0.1.282'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0282" in dialog, "dialog key keeps v0201")
+check('version = "0.1.282"' in pack, "the zip is version 0.1.278")
 check(not (BASE / "ripple_uv_artwork.rb").exists(), "ripple_uv_artwork.rb is removed")
 check("ripple_uv_artwork" not in main and "ripple_uv_artwork" not in pack,
       "nothing loads or packs ripple_uv_artwork.rb")

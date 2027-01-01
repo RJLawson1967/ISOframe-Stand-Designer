@@ -96,6 +96,7 @@ module ISOframe
       require File.join(EXTENSION_DIR, 'wave_uv_bridge.rb')
       require File.join(EXTENSION_DIR, 'counter_artwork_join.rb')
       require File.join(EXTENSION_DIR, 'artwork_rotate.rb')
+      require File.join(EXTENSION_DIR, 'oval_artwork.rb')
       AppMenu.install!
       Constraints.install!
       file_loaded(__FILE__)
