@@ -29,9 +29,9 @@ artwork = (BASE / "artwork.rb").read_text()
 constants = (BASE / "products/fabric/constants.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.283'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0283" in dialog, "dialog key keeps v0201")
-check('version = "0.1.283"' in pack, "the zip is version 0.1.278")
+check("EXTENSION_VERSION = '0.1.284'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0284" in dialog, "dialog key keeps v0201")
+check('version = "0.1.284"' in pack, "the zip is version 0.1.278")
 check(not (BASE / "ripple_uv_artwork.rb").exists() and "ripple_uv_artwork" not in main,
       "ripple_uv_artwork.rb stays removed")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
@@ -59,10 +59,10 @@ check(">Apply artwork</button>" in fabric and ">Apply rear artwork</button>" in 
       "Fabric says Apply artwork and Apply rear artwork")
 check(">Apply artwork front</button>" in lumen and ">Apply artwork rear</button>" in lumen,
       "Lumen says Apply artwork front and Apply artwork rear")
-check(">Apply artwork</button>" in ripple_html and ">Apply rear artwork</button>" in ripple_html,
-      "Ripple says Apply artwork and Apply rear artwork")
+check(">Apply front artwork</button>" in ripple_html and ">Apply rear artwork</button>" in ripple_html,
+      "Ripple says Apply front artwork and Apply rear artwork")
 check("wave.add_item('Apply artwork')" in menu and "fabric.add_item('Apply artwork')" in menu
-      and "lumen.add_item('Apply artwork front')" in menu and "ripple.add_item('Apply artwork')" in menu,
+      and "lumen.add_item('Apply artwork front')" in menu and "ripple.add_item('Apply front artwork')" in menu,
       "the matching menu items use Apply artwork")
 check("Clear artwork" in wave and "Rotate artwork" in wave and "Reflect artwork" in wave,
       "Clear, Rotate, and Reflect artwork names stay")

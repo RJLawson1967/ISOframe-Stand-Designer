@@ -27,9 +27,9 @@ wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 rotate = (BASE / "artwork_rotate.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.283'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0283" in dialog, "dialog key keeps v0201")
-check('version = "0.1.283"' in pack, "the zip is version 0.1.278")
+check("EXTENSION_VERSION = '0.1.284'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0284" in dialog, "dialog key keeps v0201")
+check('version = "0.1.284"' in pack, "the zip is version 0.1.278")
 check(not (BASE / "ripple_uv_artwork.rb").exists(), "ripple_uv_artwork.rb is removed")
 check("ripple_uv_artwork" not in main and "ripple_uv_artwork" not in pack,
       "nothing loads or packs ripple_uv_artwork.rb")
@@ -101,7 +101,7 @@ ripple_html = html.split('id="panel-ripple"')[1]
 check("<h2>Artwork</h2>" in wave and "Apply artwork" in wave and "Reflect artwork" in wave,
       "Wave artwork buttons sit in the Artwork box")
 check("Apply artwork front" in lumen, "Lumen artwork buttons stay")
-check("Apply artwork" in ripple_html, "Ripple artwork buttons stay")
+check("Apply front artwork" in ripple_html, "Ripple artwork buttons stay")
 check("fabric-rule" not in wave and "fabric-rule" not in lumen and "fabric-rule" not in ripple_html,
       "Wave, Lumen, and Ripple layouts stay")
 

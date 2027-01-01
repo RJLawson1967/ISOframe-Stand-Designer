@@ -70,7 +70,8 @@ module ISOframe
         painted = current_paint(rows)
         return 0 if painted.empty?
         # A second press starts from the picture already showing, so the
-        # mirror flips back. The first press builds one picture, then mirrors it.
+        # mirror flips back. The first press keeps the joined picture as one
+        # image. It is rebuilt only when a read shows the full image on each module.
         showing_reflected = if side
                               hosts.all? { |host| side_reflected?(host, side) }
                             else
@@ -82,11 +83,9 @@ module ISOframe
           else
             attach_host_samples!(painted) if host_paint_ready?(painted)
           end
-        elsif wrap_hosts?(hosts)
-          keep_wrap_picture!(painted)
         else
-          world_reflect_rows!(hosts, painted)
-          assign_reflect_picture!(hosts, painted, side)
+          world_reflect_rows!(hosts, painted) unless wrap_hosts?(hosts)
+          joined_picture!(hosts, painted, side)
         end
         bounds = bounds_from_paint(painted)
         return 0 unless bounds
@@ -427,6 +426,8 @@ module ISOframe
         return 0 if painted_all.empty?
         painted = side ? painted_all.select { |row| row_graphic_side(row) == side } : painted_all
         return 0 if painted.empty?
+        # One picture across the joined run. Do not turn each module on its own.
+        joined_picture!(hosts, painted, side)
         bounds = bounds_from_paint(painted)
         return 0 unless bounds
         turned = 0
@@ -553,6 +554,78 @@ module ISOframe
 
         assign_continuous_samples!(painted)
         painted
+      end
+
+      # The picture already on a joined run stays one image. Rotate and
+      # Reflect use that picture. A rebuild happens only when the read shows
+      # the full image on each module, which would split the picture.
+      def joined_picture!(hosts, painted, side = nil)
+        return if painted.nil? || painted.empty?
+        hosts = Array(hosts).select { |host| host && host.valid? }
+        if picture_already_changed?(hosts, side) && showing_paint_ready?(painted, side)
+          attach_showing_paint!(painted, side)
+          return
+        end
+        if wrap_hosts?(hosts)
+          keep_wrap_picture!(painted)
+          return
+        end
+        return if joined_picture_intact?(hosts, painted)
+        assign_reflect_picture!(hosts, painted, side)
+        return if joined_picture_intact?(hosts, painted)
+        assign_run_span!(painted) if painted.size >= 2 && !wrap_hosts?(hosts)
+      rescue StandardError
+        nil
+      end
+
+      def picture_already_changed?(hosts, side = nil)
+        Array(hosts).any? do |host|
+          next false unless host && host.valid?
+          if side
+            side_turns(host, side) > 0 || side_reflected?(host, side)
+          else
+            paint_turned?(host) ||
+              Attributes.get(host, KEY_REFLECT, '0').to_s == '1' ||
+              side_reflected?(host, :front) || side_reflected?(host, :rear)
+          end
+        end
+      rescue StandardError
+        false
+      end
+
+      def showing_paint_ready?(painted, side = nil)
+        return side_paint_ready?(painted, side) if side
+        host_paint_ready?(painted)
+      rescue StandardError
+        false
+      end
+
+      def attach_showing_paint!(painted, side = nil)
+        if side
+          attach_side_samples!(painted, side)
+        else
+          attach_host_samples!(painted)
+        end
+      end
+
+      def joined_picture_intact?(hosts, painted)
+        return false if painted.nil? || painted.empty?
+        return false unless painted.all? { |row| usable_samples?(row[:front_samples] || row[:back_samples]) }
+        return false if repeated_picture?(painted)
+        return true if Array(hosts).size < 2
+        painted.group_by { |row| row[:host] }.each do |host, rows|
+          window = slice_window(host)
+          next unless window
+          slice = (window[1] - window[0]).abs
+          next if slice > 0.98
+          rows.each do |row|
+            span = sample_u_span(row[:front_samples] || row[:back_samples])
+            return false if span && span > slice + 0.08 && span > 0.85
+          end
+        end
+        true
+      rescue StandardError
+        false
       end
 
       def paint_turned?(host, side = nil)
@@ -1096,6 +1169,14 @@ module ISOframe
         if hosts.all? { |host| wave_host?(host) } && assign_wave_samples!(painted)
           return
         end
+        if hosts.all? { |host| lumen_host?(host) }
+          assign_lumen_slices!(hosts, painted)
+          return
+        end
+        if hosts.all? { |host| ripple_host?(host) }
+          assign_ripple_slices!(hosts, painted)
+          return
+        end
         sliced = hosts.all? { |host| slice_window(host) }
         if sliced
           hosts.each do |host|
@@ -1320,6 +1401,7 @@ module ISOframe
         rows = run_rows(hosts)
         painted = current_paint(rows)
         return if painted.empty?
+        joined_picture!(hosts, painted)
         turns.times do
           bounds = bounds_from_paint(painted)
           break unless bounds
@@ -1346,6 +1428,8 @@ module ISOframe
         rows = run_rows(hosts)
         painted_all = current_paint(rows)
         return if painted_all.empty?
+        painted = painted_all.select { |row| row_graphic_side(row) == side }
+        joined_picture!(hosts, painted, side)
         turns.times do
           painted = painted_all.select { |row| row_graphic_side(row) == side }
           bounds = bounds_from_paint(painted)

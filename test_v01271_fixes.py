@@ -32,9 +32,9 @@ starter = (BASE / "tools/place_starter.rb").read_text()
 fabric = (BASE / "products/fabric/place_tool.rb").read_text()
 sheet = (BASE / "products/sheet_artwork.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.283'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0283" in dialog, "dialog key keeps v0201")
-check('version = "0.1.283"' in pack, "the zip is version 0.1.278")
+check("EXTENSION_VERSION = '0.1.284'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0284" in dialog, "dialog key keeps v0201")
+check('version = "0.1.284"' in pack, "the zip is version 0.1.278")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
       "the plugin still ships Richard's uploaded UV bridge")
 startup = main.split("unless file_loaded?")[1]

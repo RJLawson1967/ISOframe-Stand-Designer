@@ -519,8 +519,18 @@ module ISOframe
           with_authored_graphic_scale(base, height_mm)
         end
 
+        # Ask 2.0 m or 2.2 m before the click, the way Lumen asks for size.
+        # Cancel does not start the place tool.
+        def prompt_place_height!
+          picked = prompt_height(chosen_height || AUTHORED_MM)
+          return nil unless picked
+          remember_height!(picked)
+          picked
+        end
+
         def run_place!(_height_mm = nil)
           return false unless License.require_active!
+          return false unless prompt_place_height!
           Sketchup.active_model.select_tool(PlaceTool.new)
           true
         rescue StandardError => e
@@ -530,6 +540,7 @@ module ISOframe
 
         def run_double!
           return false unless License.require_active!
+          return false unless prompt_place_height!
           Sketchup.active_model.select_tool(DoublePlaceTool.new)
           true
         rescue StandardError => e
@@ -4106,17 +4117,10 @@ module ISOframe
                 panels = Ripple.ripple_panels(model)
                 anchor = panels.max_by { |panel| Ripple.pid_of(panel).to_i } unless panels.empty?
               end
-              remembered = Ripple.remembered_height(model)
-              if remembered
-                height = remembered
-                ask = false
-              elsif anchor && anchor.valid?
-                height = Ripple.accept_height(Attributes.get(anchor, Constants::KEY_HEIGHT)) || Ripple::AUTHORED_MM
+              height = Ripple.chosen_height || Ripple::AUTHORED_MM
+              if anchor && anchor.valid? && !Ripple.remembered_height(model)
+                height = Ripple.accept_height(Attributes.get(anchor, Constants::KEY_HEIGHT)) || height
                 Ripple.remember_height!(height, model)
-                ask = false
-              else
-                height = Ripple::AUTHORED_MM
-                ask = true
               end
               defn = Ripple.panel_definition(model, height)
               raise 'Could not prepare the Ripple panel.' unless Ripple.live?(defn)
@@ -4136,7 +4140,6 @@ module ISOframe
               model.selection.clear
               model.selection.add(inst)
               model.commit_operation
-              schedule_height_ask(inst) if ask
               Sketchup.status_text = place_status
             rescue StandardError => e
               model.abort_operation
@@ -4227,17 +4230,10 @@ module ISOframe
                 panels = Ripple.double_panels(model)
                 anchor = panels.max_by { |panel| Ripple.pid_of(panel).to_i } unless panels.empty?
               end
-              remembered = Ripple.remembered_height(model)
-              if remembered
-                height = remembered
-                ask = false
-              elsif anchor && anchor.valid?
-                height = Ripple.accept_height(Attributes.get(anchor, Constants::KEY_HEIGHT)) || Ripple::AUTHORED_MM
+              height = Ripple.chosen_height || Ripple::AUTHORED_MM
+              if anchor && anchor.valid? && !Ripple.remembered_height(model)
+                height = Ripple.accept_height(Attributes.get(anchor, Constants::KEY_HEIGHT)) || height
                 Ripple.remember_height!(height, model)
-                ask = false
-              else
-                height = Ripple::AUTHORED_MM
-                ask = true
               end
               defn = Ripple.double_definition(model, height)
               raise 'Could not prepare the double-sided Ripple module.' unless Ripple.live?(defn)
@@ -4257,7 +4253,6 @@ module ISOframe
               model.selection.clear
               model.selection.add(inst)
               model.commit_operation
-              schedule_height_ask(inst) if ask
               Sketchup.status_text = place_status
             rescue StandardError => e
               model.abort_operation

@@ -31,9 +31,9 @@ feet = (BASE / "products/lumen/feet.rb").read_text()
 lumen_c = (BASE / "products/lumen/constants.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.283'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0283" in dialog, "dialog key keeps v0201")
-check('version = "0.1.283"' in pack, "the zip is version 0.1.278")
+check("EXTENSION_VERSION = '0.1.284'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0284" in dialog, "dialog key keeps v0201")
+check('version = "0.1.284"' in pack, "the zip is version 0.1.278")
 check(not (BASE / "ripple_uv_artwork.rb").exists() and "ripple_uv_artwork" not in main,
       "ripple_uv_artwork.rb stays removed")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
@@ -42,7 +42,8 @@ check("v278" in ripple, "Ripple definitions rebuild for this finish")
 check("GRAPHIC_THICKNESS_MM = 2.0" in constants, "fabric graphics stay 2 mm")
 
 double = ripple.split("class DoublePlaceTool")[1].split("class CounterTool")[0]
-check("prompt_height" in double and "apply_double_height!" in double,
+check("prompt_place_height!" in ripple.split("def run_double!")[1].split("def install_erase_observer!")[0]
+      and "apply_double_height!" in ripple,
       "placing a double-sided module asks the same height dialog")
 check("erase_orphan_fittings!" in ripple and "install_erase_observer!" in ripple,
       "deleting a Ripple module deletes its screens and spotlights")

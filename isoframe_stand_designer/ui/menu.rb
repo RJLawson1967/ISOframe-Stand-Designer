@@ -151,7 +151,7 @@ module ISOframe
         ripple.add_item('Media screen rear') { Products::Ripple.run_screen_rear! }
         ripple.add_item('Case to Counter') { Products::Ripple.run_case! }
         ripple.add_item('Tube to Counter') { Products::Ripple.run_tube! }
-        ripple.add_item('Apply artwork') { Products::Ripple.run_artwork! }
+        ripple.add_item('Apply front artwork') { Products::Ripple.run_artwork! }
         ripple.add_item('Apply rear artwork') { Products::Ripple.run_artwork_rear! }
         ripple.add_item('Clear Artwork') { Products::Ripple.run_clear_artwork! }
         ripple.add_item('Rotate front artwork') { ArtworkRotate.rotate_selected!(:front) }

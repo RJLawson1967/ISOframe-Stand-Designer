@@ -34,9 +34,9 @@ wave = (BASE / "products/wave.rb").read_text()
 tables = (BASE / "tables.rb").read_text()
 main = (BASE / "main.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.283'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0283" in dialog, "dialog key keeps v0201")
-check('version = "0.1.283"' in pack, "the zip is version 0.1.232")
+check("EXTENSION_VERSION = '0.1.284'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0284" in dialog, "dialog key keeps v0201")
+check('version = "0.1.284"' in pack, "the zip is version 0.1.232")
 
 check("uv_colour_material" not in wave_bridge, "Lumen and Ripple no longer paint the textured material white")
 check("mat.color" not in wave_bridge, "the artwork wave_bridge leaves the material colour alone after the texture loads")

@@ -657,18 +657,18 @@ module ISOframe::StandDesigner
       strip.reverse.map { |seg| reverse_segment(seg) }
     end
 
-    # Front keeps the Wave print side. The rear paints the face away from the module.
+    # Front paints the viewer side of the module. Rear paints the outward rear.
+    # A FlexiLink keeps the print side its own strip already chose.
     def ripple_paint_side!(strip, inst, side)
-      return strip unless side.to_s == 'rear' && inst && inst.valid?
-      centre = inst.bounds.center
+      return strip unless inst && inst.valid? && strip
+      return strip if Products::Ripple.link_instance?(inst)
+      axis = inst.transformation.yaxis
+      want = side.to_s == 'rear' ? axis : axis.reverse
       strip.each do |seg|
         face = seg.face
         next unless face && face.valid?
         normal = face.normal.transform(seg.transform)
-        mid = seg.start_point
-        outward = Geom::Vector3d.new(mid.x - centre.x, mid.y - centre.y, mid.z - centre.z)
-        facing = normal.dot(outward) >= 0.0
-        seg.front = facing
+        seg.front = normal.dot(want) >= 0.0
       end
       strip
     end
