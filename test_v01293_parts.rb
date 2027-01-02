@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# v0.1.293: two Fabric join square Midi parts count as two. No SketchUp.
+# v0.1.294: two Fabric join square Midi parts count as two. No SketchUp.
 
 ROOT = File.expand_path(__dir__)
 PARTS = File.join(ROOT, 'isoframe_stand_designer', 'parts')

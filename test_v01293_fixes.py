@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.293: window rename, floor snap, currency, join follow, copied join count."""
+"""v0.1.294: window rename, floor snap, currency, join follow, copied join count."""
 from hashlib import md5
 from pathlib import Path
 import csv
@@ -12,7 +12,7 @@ BASE = ROOT / "isoframe_stand_designer"
 STORE = Path("/cursor/stores/bc-3ae81b15-724f-450e-96bc-6cb720e54955")
 DOCS_XLSX = STORE / "docs/isoframe-parts-template.xlsx"
 DOCS_CSV = STORE / "docs/isoframe-parts-template.csv"
-ZIP = STORE / "docs/isoframe-sketchup-plugins-v0.1.293.zip"
+ZIP = STORE / "docs/isoframe-sketchup-plugins-v0.1.294.zip"
 fails = []
 
 
@@ -36,9 +36,9 @@ geometry = (BASE / "products/fabric/geometry.rb").read_text()
 follow = (BASE / "products/fabric/follow.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.293'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0293" in dialog, "dialog key keeps v0201")
-check('version = "0.1.293"' in pack, "the zip is version 0.1.293")
+check("EXTENSION_VERSION = '0.1.294'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0294" in dialog, "dialog key keeps v0201")
+check('version = "0.1.294"' in pack, "the zip is version 0.1.294")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
       "the uploaded UV bridge is unchanged")
 check(not (BASE / "ripple_uv_artwork.rb").exists() and "ripple_uv_artwork" not in main,
@@ -94,7 +94,7 @@ if ZIP.exists():
     check("count_every_matching_component!" in scan_zip, "zip counts every matching component")
     check("carry_join_posts!" in follow_zip, "zip carries joining corner posts")
 else:
-    check(False, "the v0.1.293 zip is present")
+    check(False, "the v0.1.294 zip is present")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")

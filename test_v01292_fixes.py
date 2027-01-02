@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.293: Richard's storage room prices and one door-window line."""
+"""v0.1.294: Richard's storage room prices and one door-window line."""
 from hashlib import md5
 from pathlib import Path
 import csv
@@ -13,7 +13,7 @@ STORE = Path("/cursor/stores/bc-3ae81b15-724f-450e-96bc-6cb720e54955")
 UPLOAD = Path("/cursor/stores/self/uploads/parts_table (2).csv")
 DOCS_XLSX = STORE / "docs/isoframe-parts-template.xlsx"
 DOCS_CSV = STORE / "docs/isoframe-parts-template.csv"
-ZIP = STORE / "docs/isoframe-sketchup-plugins-v0.1.293.zip"
+ZIP = STORE / "docs/isoframe-sketchup-plugins-v0.1.294.zip"
 fails = []
 
 STORAGE = {
@@ -53,9 +53,9 @@ pack = (ROOT / "pack_release_zip.py").read_text()
 scanner = (BASE / "parts/scanner.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.293'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0293" in dialog, "dialog key keeps v0201")
-check('version = "0.1.293"' in pack, "the zip is version 0.1.293")
+check("EXTENSION_VERSION = '0.1.294'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0294" in dialog, "dialog key keeps v0201")
+check('version = "0.1.294"' in pack, "the zip is version 0.1.294")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
       "the uploaded UV bridge is unchanged")
 check("FABRIC-UNIVERSAL-DOOR-WINDOW" in scanner, "the scanner uses the one door-window line")
@@ -148,7 +148,7 @@ if ZIP.exists():
     check(zip_by["FABRIC-UNIVERSAL-DOOR-WINDOW"]["price_gbp"] == "268",
           "zip keeps the door-window price 268")
 else:
-    check(False, "the v0.1.293 zip is present")
+    check(False, "the v0.1.294 zip is present")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")
