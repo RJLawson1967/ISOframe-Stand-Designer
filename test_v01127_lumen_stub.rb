@@ -4938,7 +4938,7 @@ check(html_panel.include?('fabric-wall-icon') && html_panel.include?('fw-frame')
 check(html_panel.include?('Instructions') && html_panel.include?('isoOpenInstructions') &&
       html_panel.include?('.hint { display: none; }'),
       'help text opens from Instructions and does not stay on the panel')
-check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.291'"),
+check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.292'"),
       'version is 0.1.287')
 check(CL::WALL_CLEAR_MM == 18.5 && LCEL::WALL_CLEAR_MM == 18.5,
       'both ceiling modules sit 18.5 mm away from the fabric wall')

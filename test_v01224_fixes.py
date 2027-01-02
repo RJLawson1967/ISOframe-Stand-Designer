@@ -35,9 +35,9 @@ bridge = (BASE / "uv_artwork_bridge.rb").read_text()
 wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.291'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0291" in dialog, "dialog key keeps v0201")
-check('version = "0.1.291"' in pack, "the zip is version 0.1.226")
+check("EXTENSION_VERSION = '0.1.292'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0292" in dialog, "dialog key keeps v0201")
+check('version = "0.1.292"' in pack, "the zip is version 0.1.226")
 
 check((BASE / "uv_artwork_bridge.rb").is_file(), "uv_artwork_bridge.rb sits beside artwork.rb")
 check((BASE / "artwork.rb").is_file(), "artwork.rb stays")
