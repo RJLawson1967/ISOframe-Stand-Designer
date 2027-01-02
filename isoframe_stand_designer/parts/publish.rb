@@ -1,10 +1,14 @@
 # frozen_string_literal: true
 # Publish writes one PDF of the current stand.
 # Sizes come from the placed instances. The price uses the dealer's currency
-# (GBP as entered, EUR and SEK from the yearly rate). Views are drawn here
-# from those sizes. No SketchUp screenshot and no outside image service.
+# (GBP as entered, EUR and SEK from the yearly rate). Front, Side, and
+# Isometric are SketchUp pictures of the stand: PNG, white background,
+# shadows off, anti-alias on, large enough for print. The plan stays a
+# line drawing.
 
 require 'zlib'
+require 'tmpdir'
+require 'fileutils'
 
 module ISOframe
   module StandDesigner
@@ -15,8 +19,12 @@ module ISOframe
         BAG_TYPES = %w[starter extension fabric_wall lumen_module ripple_panel].freeze
         PACK_FILE = 'packing.csv'
         PACK_OVERRIDE = 'isoframe_packing.csv'
-        VIEW_W = 300
-        VIEW_H = 190
+        VIEW_W = 3000
+        VIEW_H = 2000
+        RENDER_KEYS = %w[
+          BackgroundColor DrawGround DrawHorizon DisplayFog DisplaySketchAxes
+          DisplayInstanceAxes DisplayWatermarks Texture SkyColor GroundColor
+        ].freeze
 
         def run!
           return unless defined?(License) && License.require_active!
@@ -28,14 +36,16 @@ module ISOframe
           rescue StandardError
             nil
           end
-          pdf = document(boxes, summary_for(boxes, types, rep))
           dir = model.path.to_s.empty? ? '' : File.dirname(model.path.to_s)
           base = model.path.to_s.empty? ? 'ISOframe-stand' : File.basename(model.path.to_s, '.*')
           path = UI.savepanel('Publish stand (PDF)', dir, "#{base}.pdf")
           return unless path
           path = "#{path}.pdf" unless File.extname(path).casecmp('.pdf').zero?
+          pictures = capture_views!(model)
+          pdf = document(boxes, summary_for(boxes, types, rep), pictures)
           File.binwrite(path, pdf)
-          UI.messagebox("Published:\n#{path}")
+          pngs = save_pngs!(path, pictures)
+          UI.messagebox("Published:\n#{path}\n\nPictures:\n#{pngs.join("\n")}")
           true
         rescue StandardError => e
           UI.messagebox("Publish failed:\n#{e.message}")
@@ -111,7 +121,7 @@ module ISOframe
           }
         end
 
-        def document(boxes, summary = {})
+        def document(boxes, summary = {}, views = nil)
           boxes = Array(boxes)
           ext = extents(boxes)
           summary = {
@@ -128,11 +138,7 @@ module ISOframe
             depth_mm: ext[:depth_mm],
             height_mm: ext[:height_mm]
           }.merge(summary || {})
-          views = [
-            ['Front', render(boxes, 'front')],
-            ['Side', render(boxes, 'side')],
-            ['Isometric', render(boxes, 'iso')]
-          ]
+          views = fallback_views if views.nil? || views.empty?
           build_pdf(page_plan(boxes, summary), page_views(views), views.map { |(_, img)| img }, parts_page(summary))
         end
 
@@ -250,161 +256,386 @@ module ISOframe
         end
 
         # ------------------------------------------------------------------
-        # Raster views. Each box is its eight corners. No network call.
+        # SketchUp pictures. Front, Side, and Isometric of the real stand.
         # ------------------------------------------------------------------
-        def render(boxes, mode)
-          w = VIEW_W
-          h = VIEW_H
-          rgb = Array.new(w * h) { [236, 236, 234] }
-          return { w: w, h: h, rgb: rgb } if boxes.empty?
-          pts = boxes.flat_map { |box| corners(box) }
-          center = [
-            pts.map { |p| p[0] }.sum / pts.size,
-            pts.map { |p| p[1] }.sum / pts.size,
-            pts.map { |p| p[2] }.sum / pts.size
-          ]
-          radius = pts.map { |p| vlen(vsub(p, center)) }.max.to_f
-          radius = 400.0 if radius < 1
-          cam = look(mode, center, radius)
-          projected = []
-          boxes.each do |box|
-            cs = corners(box)
-            faces_of.each do |idxs|
-              tri = idxs.map { |i| project(cs[i], cam) }
-              projected << tri
-            end
-          end
-          zs = projected.flatten(1).map { |p| p[2] }
-          return { w: w, h: h, rgb: rgb } if zs.empty? || zs.max <= 1
-          xs = projected.flatten(1).map { |p| p[0] / p[2] }
-          ys = projected.flatten(1).map { |p| p[1] / p[2] }
-          span = [xs.max - xs.min, ys.max - ys.min, 1e-6].max
-          scale = [w, h].min * 0.72 / span
-          ox = (xs.min + xs.max) / 2.0
-          oy = (ys.min + ys.max) / 2.0
-          faces = []
-          boxes.each do |box|
-            cs = corners(box)
-            faces_of.each_with_index do |idxs, n|
-              screen = idxs.map do |i|
-                p = project(cs[i], cam)
-                [
-                  w / 2.0 + (p[0] / p[2] - ox) * scale,
-                  h / 2.0 - (p[1] / p[2] - oy) * scale,
-                  p[2]
-                ]
-              end
-              faces << [screen, shade(box, n, cam)]
-            end
-          end
-          faces.sort_by! { |screen, _| -screen.map { |p| p[2] }.sum }
-          zbuf = Array.new(w * h, 1.0e12)
-          faces.each { |screen, col| paint_tri(rgb, zbuf, w, h, screen[0], screen[1], screen[2], col) }
-          { w: w, h: h, rgb: rgb }
-        end
-
-        def faces_of
+        def fallback_views
           [
-            [0, 1, 3], [0, 3, 2],
-            [4, 6, 7], [4, 7, 5],
-            [0, 4, 5], [0, 5, 1],
-            [2, 3, 7], [2, 7, 6],
-            [0, 2, 6], [0, 6, 4],
-            [1, 5, 7], [1, 7, 3]
+            ['Front', blank_view],
+            ['Side', blank_view],
+            ['Isometric', blank_view]
           ]
         end
 
-        def look(mode, center, radius)
-          dist = radius * 2.8
-          eye = case mode.to_s
-                when 'side' then vadd(center, [dist, dist * 0.05, dist * 0.35])
-                when 'iso' then vadd(center, [dist * 0.85, -dist * 0.85, dist * 0.62])
-                else vadd(center, [0.0, -dist, dist * 0.28])
-                end
-          forward = vnorm(vsub(center, eye))
-          up = [0.0, 0.0, 1.0]
-          right = vnorm(vcross(forward, up))
-          right = [1.0, 0.0, 0.0] if vlen(right) < 1e-6
-          up2 = vnorm(vcross(right, forward))
-          { eye: eye, forward: forward, right: right, up: up2 }
+        def blank_view
+          w = 8
+          h = 6
+          { w: w, h: h, raw: ("\xFF".b * (w * h * 3)) }
         end
 
-        def project(pt, cam)
-          d = vsub(pt, cam[:eye])
-          [vdot(d, cam[:right]), vdot(d, cam[:up]), vdot(d, cam[:forward])]
-        end
-
-        def shade(box, face_index, cam)
-          base = box[:rgb] || [150, 150, 154]
-          # Alternate the two triangles of a face slightly so edges read.
-          lift = (face_index / 2).even? ? 1.0 : 0.82
-          light = vnorm([-0.3, -0.5, 0.8])
-          n = face_normal(box, faces_of[face_index])
-          facing = n ? vdot(n, light).abs : 0.6
-          k = (0.42 + 0.58 * facing) * lift
-          base.map { |c| [(c * k).round, 0].max.clamp(0, 255) }
-        end
-
-        def face_normal(box, idxs)
-          cs = corners(box)
-          a = cs[idxs[0]]
-          b = cs[idxs[1]]
-          c = cs[idxs[2]]
-          vnorm(vcross(vsub(b, a), vsub(c, a)))
-        end
-
-        def paint_tri(buf, zbuf, w, h, a, b, c, col)
-          area = edge(a, b, c)
-          return if area.abs < 0.01
-          minx = [[a[0], b[0], c[0]].min.floor, 0].max
-          maxx = [[a[0], b[0], c[0]].max.ceil, w - 1].min
-          miny = [[a[1], b[1], c[1]].min.floor, 0].max
-          maxy = [[a[1], b[1], c[1]].max.ceil, h - 1].min
-          return if minx > maxx || miny > maxy
-          (miny..maxy).each do |y|
-            (minx..maxx).each do |x|
-              p = [x + 0.5, y + 0.5]
-              w0 = edge(b, c, p)
-              w1 = edge(c, a, p)
-              w2 = edge(a, b, p)
-              next unless w0 * area >= 0 && w1 * area >= 0 && w2 * area >= 0
-              z = (a[2] * w0 + b[2] * w1 + c[2] * w2) / area
-              i = y * w + x
-              next unless z < zbuf[i]
-              zbuf[i] = z
-              buf[i] = col
+        def capture_views!(model)
+          view = model && model.respond_to?(:active_view) ? model.active_view : nil
+          raise 'SketchUp view is not available' unless view
+          box = stand_box(model)
+          raise 'Place the stand first, then Publish.' unless box
+          saved = save_view_state(model, view)
+          dir = Dir.mktmpdir('isoframe-publish')
+          begin
+            apply_publish_look!(model)
+            hide_helpers!(model, saved)
+            shots = []
+            [
+              ['Front', 'front', 'front.png'],
+              ['Side', 'side', 'side.png'],
+              ['Isometric', 'iso', 'isometric.png']
+            ].each do |label, mode, name|
+              aim_camera!(view, box, mode)
+              view.invalidate if view.respond_to?(:invalidate)
+              view.refresh if view.respond_to?(:refresh)
+              path = File.join(dir, name)
+              ok = view.write_image(
+                filename: path,
+                width: VIEW_W,
+                height: VIEW_H,
+                antialias: true,
+                compression: 1.0,
+                transparent: false
+              )
+              raise "Could not save the #{label} picture" unless ok && File.file?(path)
+              png = File.binread(path)
+              img = png_image(png)
+              img[:png] = png
+              img[:file] = name
+              shots << [label, img]
             end
+            shots
+          ensure
+            restore_view_state!(model, view, saved)
+            FileUtils.remove_entry(dir) if dir && File.directory?(dir)
           end
         end
 
-        def edge(a, b, c)
-          (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+        def save_pngs!(pdf_path, pictures)
+          dir = File.dirname(pdf_path)
+          base = File.basename(pdf_path, '.*')
+          Array(pictures).map do |label, img|
+            name = case label.to_s
+                   when 'Front' then "#{base}-front.png"
+                   when 'Side' then "#{base}-side.png"
+                   else "#{base}-isometric.png"
+                   end
+            out = File.join(dir, name)
+            File.binwrite(out, img[:png]) if img[:png]
+            out
+          end
+        end
+
+        def stand_box(model)
+          return nil unless model && model.respond_to?(:active_entities)
+          pts = []
+          model.active_entities.each do |ent|
+            next unless ent && ent.valid?
+            next if helper_entity?(ent)
+            next unless stand_piece?(ent)
+            add_bounds!(pts, ent)
+          end
+          return nil if pts.empty?
+          xs = pts.map { |p| p[0] }
+          ys = pts.map { |p| p[1] }
+          zs = pts.map { |p| p[2] }
+          {
+            minx: xs.min, maxx: xs.max,
+            miny: ys.min, maxy: ys.max,
+            minz: zs.min, maxz: zs.max
+          }
+        rescue StandardError
+          nil
+        end
+
+        def stand_piece?(ent)
+          return false unless ent.respond_to?(:bounds)
+          return true if defined?(Sketchup::ComponentInstance) && ent.is_a?(Sketchup::ComponentInstance)
+          return true if defined?(Sketchup::Group) && ent.is_a?(Sketchup::Group)
+          type = Attributes.get(ent, Constants::KEY_TYPE).to_s
+          range = Attributes.get(ent, Constants::KEY_RANGE).to_s
+          return true unless type.empty? && range.empty?
+          ent.name.to_s.start_with?('ISOframe')
+        rescue StandardError
+          false
+        end
+
+        def helper_entity?(ent)
+          return true if floorspace?(ent)
+          named = ent.respond_to?(:name) && ent.name.to_s == 'ISOframe dimension'
+          named || Attributes.get(ent, 'isoframe_dimension', '').to_s == '1'
+        rescue StandardError
+          false
+        end
+
+        def floorspace?(ent)
+          return true if defined?(Floorspace) && Floorspace.respond_to?(:floorspace_group?) && Floorspace.floorspace_group?(ent)
+          Attributes.get(ent, Constants::KEY_TYPE).to_s == Constants::TYPE_FLOORSPACE
+        rescue StandardError
+          false
+        end
+
+        def add_bounds!(pts, ent)
+          bb = ent.bounds
+          return unless bb && !bb.empty?
+          [bb.min.x, bb.max.x].each do |x|
+            [bb.min.y, bb.max.y].each do |y|
+              [bb.min.z, bb.max.z].each { |z| pts << [x, y, z] }
+            end
+          end
+        rescue StandardError
+          nil
+        end
+
+        def save_view_state(model, view)
+          cam = view.camera
+          ro = model.rendering_options
+          saved_ro = {}
+          RENDER_KEYS.each do |key|
+            saved_ro[key] = ro[key]
+          rescue StandardError
+            nil
+          end
+          shadows = begin
+            model.shadow_info['DisplayShadows']
+          rescue StandardError
+            nil
+          end
+          {
+            eye: cam.eye,
+            target: cam.target,
+            up: cam.up,
+            perspective: cam.perspective?,
+            fov: (cam.fov rescue nil),
+            height: (cam.height rescue nil),
+            rendering: saved_ro,
+            shadows: shadows,
+            selection: model.selection.to_a,
+            hidden: []
+          }
+        end
+
+        def apply_publish_look!(model)
+          ro = model.rendering_options
+          white = white_colour
+          set_ro(ro, 'BackgroundColor', white)
+          set_ro(ro, 'SkyColor', white)
+          set_ro(ro, 'GroundColor', white)
+          set_ro(ro, 'DrawGround', false)
+          set_ro(ro, 'DrawHorizon', false)
+          set_ro(ro, 'DisplayFog', false)
+          set_ro(ro, 'DisplaySketchAxes', false)
+          set_ro(ro, 'DisplayInstanceAxes', false)
+          set_ro(ro, 'DisplayWatermarks', false)
+          set_ro(ro, 'Texture', true)
+          model.shadow_info['DisplayShadows'] = false
+        rescue StandardError
+          nil
+        end
+
+        def set_ro(ro, key, value)
+          ro[key] = value
+        rescue StandardError
+          nil
+        end
+
+        def white_colour
+          return Sketchup::Color.new(255, 255, 255) if defined?(Sketchup::Color)
+          [255, 255, 255]
+        end
+
+        def hide_helpers!(model, saved)
+          model.selection.clear if model.selection.respond_to?(:clear)
+          model.active_entities.each do |ent|
+            next unless ent && ent.valid? && helper_entity?(ent)
+            saved[:hidden] << [ent, ent.hidden?]
+            ent.hidden = true
+          end
+        rescue StandardError
+          nil
+        end
+
+        def restore_view_state!(model, view, saved)
+          return unless saved
+          Array(saved[:hidden]).each do |ent, was|
+            next unless ent && ent.valid?
+            ent.hidden = was
+          rescue StandardError
+            nil
+          end
+          if model.selection.respond_to?(:clear)
+            model.selection.clear
+            Array(saved[:selection]).each do |ent|
+              model.selection.add(ent) if ent && ent.valid?
+            rescue StandardError
+              nil
+            end
+          end
+          ro = model.rendering_options
+          (saved[:rendering] || {}).each { |key, value| set_ro(ro, key, value) }
+          unless saved[:shadows].nil?
+            model.shadow_info['DisplayShadows'] = saved[:shadows]
+          end
+          cam = Sketchup::Camera.new(saved[:eye], saved[:target], saved[:up])
+          cam.perspective = saved[:perspective]
+          if saved[:perspective]
+            cam.fov = saved[:fov] if saved[:fov]
+          elsif saved[:height]
+            cam.height = saved[:height]
+          end
+          view.camera = cam
+          view.invalidate if view.respond_to?(:invalidate)
+        rescue StandardError
+          nil
+        end
+
+        def aim_camera!(view, box, mode)
+          cx = (box[:minx] + box[:maxx]) / 2.0
+          cy = (box[:miny] + box[:maxy]) / 2.0
+          cz = (box[:minz] + box[:maxz]) / 2.0
+          span = [box[:maxx] - box[:minx], box[:maxy] - box[:miny], box[:maxz] - box[:minz], 1.m].max
+          dist = span * 2.4
+          target = Geom::Point3d.new(cx, cy, cz)
+          up = Geom::Vector3d.new(0, 0, 1)
+          eye, perspective = case mode.to_s
+                             when 'side'
+                               [Geom::Point3d.new(box[:maxx] + dist, cy, cz), false]
+                             when 'iso'
+                               [Geom::Point3d.new(cx + dist * 0.85, cy - dist * 0.85, cz + dist * 0.62), true]
+                             else
+                               [Geom::Point3d.new(cx, box[:miny] - dist, cz), false]
+                             end
+          camera = Sketchup::Camera.new(eye, target, up)
+          camera.perspective = perspective
+          camera.height = span * 1.25 unless perspective
+          view.camera = camera
+          view.zoom_extents if view.respond_to?(:zoom_extents)
+        end
+
+        def png_image(data)
+          data = data.to_s.b
+          raise 'The SketchUp picture is not a PNG' unless data.start_with?("\x89PNG\r\n\x1A\n".b)
+          pos = 8
+          width = height = bit_depth = color_type = interlace = nil
+          idat = +''.b
+          while pos + 8 <= data.bytesize
+            len = data.byteslice(pos, 4).unpack1('N')
+            type = data.byteslice(pos + 4, 4)
+            chunk = data.byteslice(pos + 8, len)
+            pos += 12 + len
+            case type
+            when 'IHDR'
+              width, height, bit_depth, color_type, _comp, _filt, interlace = chunk.unpack('NNCCCCC')
+            when 'IDAT'
+              idat << chunk
+            when 'IEND'
+              break
+            end
+          end
+          raise 'The SketchUp picture could not be read' unless width && height && !idat.empty?
+          raise 'The SketchUp picture is not 8-bit' unless bit_depth == 8
+          raise 'The SketchUp picture is interlaced' unless interlace.to_i.zero?
+          raw = Zlib::Inflate.inflate(idat)
+          bpp = png_bpp(color_type)
+          rows = png_unfilter(raw, width, height, bpp)
+          { w: width, h: height, raw: png_rgb(rows, width, height, color_type, bpp) }
+        end
+
+        def png_bpp(color_type)
+          case color_type
+          when 0 then 1
+          when 2 then 3
+          when 4 then 2
+          when 6 then 4
+          else
+            raise 'The SketchUp picture uses an unsupported colour type'
+          end
+        end
+
+        def png_unfilter(raw, width, height, bpp)
+          stride = width * bpp
+          out = []
+          prev = Array.new(stride, 0)
+          offset = 0
+          height.times do
+            filter = raw.getbyte(offset)
+            offset += 1
+            row = raw.byteslice(offset, stride).bytes
+            offset += stride
+            recon = Array.new(stride, 0)
+            stride.times do |i|
+              left = i >= bpp ? recon[i - bpp] : 0
+              up = prev[i]
+              up_left = i >= bpp ? prev[i - bpp] : 0
+              x = row[i]
+              recon[i] = case filter
+                         when 0 then x
+                         when 1 then (x + left) & 255
+                         when 2 then (x + up) & 255
+                         when 3 then (x + ((left + up) / 2)) & 255
+                         when 4 then (x + paeth(left, up, up_left)) & 255
+                         else
+                           raise 'The SketchUp picture has an unknown PNG filter'
+                         end
+            end
+            out << recon
+            prev = recon
+          end
+          out
+        end
+
+        def paeth(a, b, c)
+          p = a + b - c
+          pa = (p - a).abs
+          pb = (p - b).abs
+          pc = (p - c).abs
+          return a if pa <= pb && pa <= pc
+          return b if pb <= pc
+          c
+        end
+
+        def png_rgb(rows, width, height, color_type, bpp)
+          raw = +''.b
+          height.times do |y|
+            row = rows[y]
+            width.times do |x|
+              i = x * bpp
+              r, g, b, a = case color_type
+                           when 0
+                             v = row[i]
+                             [v, v, v, 255]
+                           when 2
+                             [row[i], row[i + 1], row[i + 2], 255]
+                           when 4
+                             v = row[i]
+                             [v, v, v, row[i + 1]]
+                           else
+                             [row[i], row[i + 1], row[i + 2], row[i + 3]]
+                           end
+              if a < 255
+                r = ((r * a) + (255 * (255 - a))) / 255
+                g = ((g * a) + (255 * (255 - a))) / 255
+                b = ((b * a) + (255 * (255 - a))) / 255
+              end
+              raw << r.chr << g.chr << b.chr
+            end
+          end
+          raw
         end
 
         def vadd(*vs)
           [vs.sum { |v| v[0] }, vs.sum { |v| v[1] }, vs.sum { |v| v[2] }]
         end
 
-        def vsub(a, b)
-          [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-        end
-
         def vdot(a, b)
           a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
         end
 
-        def vcross(a, b)
-          [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-        end
-
         def vlen(v)
           Math.sqrt(vdot(v, v))
-        end
-
-        def vnorm(v)
-          n = vlen(v)
-          return nil if n < 1e-9
-          [v[0] / n, v[1] / n, v[2] / n]
         end
 
         # ------------------------------------------------------------------
@@ -413,7 +644,7 @@ module ISOframe
         def page_plan(boxes, summary)
           lines = []
           lines << text(40, 800, 16, summary[:title].to_s)
-          lines << text(40, 778, 10, 'Dimensions in millimetres. Views on the next page are drawn from the model sizes.')
+          lines << text(40, 778, 10, 'Dimensions in millimetres. Views on the next page are SketchUp pictures of the stand.')
           price = price_line(summary)
           lines << text(40, 756, 12, price)
           rate = rate_line(summary)
@@ -525,13 +756,18 @@ module ISOframe
         end
 
         def page_views(views)
-          lines = [text(40, 800, 14, 'Views drawn from the model')]
-          lines << text(40, 784, 9, 'Front, side, and isometric. These are not a SketchUp screenshot.')
+          lines = [text(36, 560, 14, 'SketchUp views of the stand')]
+          lines << text(36, 544, 9, 'Front, side, and isometric. White background. Shadows off.')
           views.each_with_index do |(label, img), i|
-            x = 40 + (i % 1) * 0
-            y = 560 - i * 250
-            lines << text(x, y + img[:h] + 8, 11, label)
-            lines << "q #{img[:w]} 0 0 #{img[:h]} #{x} #{y} cm /Im#{i + 1} Do Q"
+            col_w = 250.0
+            max_h = 470.0
+            x = 36 + i * 268
+            scale = [col_w / img[:w].to_f, max_h / img[:h].to_f].min
+            dw = img[:w].to_f * scale
+            dh = img[:h].to_f * scale
+            y = 48
+            lines << text(x, y + dh + 10, 11, label)
+            lines << "q #{fmt_n(dw)} 0 0 #{fmt_n(dh)} #{fmt_n(x)} #{fmt_n(y)} cm /Im#{i + 1} Do Q"
           end
           lines.join("\n")
         end
@@ -693,7 +929,7 @@ module ISOframe
             objects << '<< /Type /Catalog /Pages 2 0 R >>'
             objects << '<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>'
             objects << '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 7 0 R /Resources << /Font << /F1 6 0 R >> >> >>'
-            objects << "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 8 0 R /Resources << /Font << /F1 6 0 R >> /XObject << #{xobjects} >> >> >>"
+            objects << "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents 8 0 R /Resources << /Font << /F1 6 0 R >> /XObject << #{xobjects} >> >> >>"
             objects << '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents 9 0 R /Resources << /Font << /F1 6 0 R >> >> >>'
             objects << '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
             objects << stream_object(plan_stream)
@@ -706,7 +942,7 @@ module ISOframe
             objects << '<< /Type /Catalog /Pages 2 0 R >>'
             objects << '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>'
             objects << '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 6 0 R /Resources << /Font << /F1 5 0 R >> >> >>'
-            objects << "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 7 0 R /Resources << /Font << /F1 5 0 R >> /XObject << #{xobjects} >> >> >>"
+            objects << "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents 7 0 R /Resources << /Font << /F1 5 0 R >> /XObject << #{xobjects} >> >> >>"
             objects << '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
             objects << stream_object(plan_stream)
             objects << stream_object(view_stream)
@@ -716,11 +952,14 @@ module ISOframe
         end
 
         def image_object(img, _index)
-          raw = +''.b
-          img[:rgb].each do |px|
-            raw << (px[0].to_i.clamp(0, 255).chr(Encoding::BINARY))
-            raw << (px[1].to_i.clamp(0, 255).chr(Encoding::BINARY))
-            raw << (px[2].to_i.clamp(0, 255).chr(Encoding::BINARY))
+          raw = img[:raw]
+          if raw.nil?
+            raw = +''.b
+            Array(img[:rgb]).each do |px|
+              raw << (px[0].to_i.clamp(0, 255).chr(Encoding::BINARY))
+              raw << (px[1].to_i.clamp(0, 255).chr(Encoding::BINARY))
+              raw << (px[2].to_i.clamp(0, 255).chr(Encoding::BINARY))
+            end
           end
           packed = Zlib::Deflate.deflate(raw)
           "<< /Type /XObject /Subtype /Image /Width #{img[:w]} /Height #{img[:h]} " \

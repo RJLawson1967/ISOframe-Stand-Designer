@@ -4586,7 +4586,9 @@ check(pdf.include?('EUR 11.70') && pdf.include?('Carry bags: 1') && pdf.include?
 check(pdf.include?('800') && pdf.include?('2200'),
       'P1 the PDF shows the key sizes')
 check(pdf.include?('Front') && pdf.include?('/Im1'),
-      'P1 the PDF includes the views drawn from the model')
+      'P1 the PDF includes the SketchUp views of the stand')
+check(pdf.include?('SketchUp views of the stand') && !pdf.include?('not a SketchUp screenshot'),
+      'P1 the PDF says the views are SketchUp pictures')
 
 # ---- v0.1.200 place stays put; join is chosen afterwards ----------------
 load File.join(base, 'products/fabric/place_tool.rb')
@@ -4936,8 +4938,8 @@ check(html_panel.include?('fabric-wall-icon') && html_panel.include?('fw-frame')
 check(html_panel.include?('Instructions') && html_panel.include?('isoOpenInstructions') &&
       html_panel.include?('.hint { display: none; }'),
       'help text opens from Instructions and does not stay on the panel')
-check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.286'"),
-      'version is 0.1.286')
+check(File.read(File.join(base, '../isoframe_stand_designer.rb')).include?("EXTENSION_VERSION = '0.1.287'"),
+      'version is 0.1.287')
 check(CL::WALL_CLEAR_MM == 18.5 && LCEL::WALL_CLEAR_MM == 18.5,
       'both ceiling modules sit 18.5 mm away from the fabric wall')
 check(LCEL::FRAME_MM == 37.0, 'the Lumen ceiling frame is 37 mm square')
