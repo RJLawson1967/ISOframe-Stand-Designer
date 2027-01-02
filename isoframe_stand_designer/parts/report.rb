@@ -37,6 +37,9 @@ module ISOframe
           lines.each { |l| counts[l[:status]] += 1 }
           unweighted = counts['UNWEIGHTED'] + counts['NOT IN TABLE'] + counts['RULE MISMATCH']
           total_case_fill = totals[:line_case_fill]
+          added_cases = lines.select { |l| CASE_PARTS.value?(l[:part_code].to_s) }
+                             .sum { |l| l[:qty].to_i }
+          carry_cases = added_cases.positive? ? added_cases : nil
           rate = if defined?(Rates) && Rates.respond_to?(:factor)
                    Rates.factor(code, rates)
                  else
@@ -52,7 +55,7 @@ module ISOframe
             total_graphic_price: totals[:graphic_line_price],
             total_graphic_weight_kg: totals[:graphic_total_weight_kg],
             total_case_fill: total_case_fill,
-            carry_cases: carry_cases_from(total_case_fill),
+            carry_cases: carry_cases,
             column_totals: totals,
             lines: lines,
             total_weight_kg: totals[:total_weight_kg],
@@ -99,7 +102,7 @@ module ISOframe
           gbp = row.price_gbp if gbp.nil? && row && row.respond_to?(:price_gbp)
           price = shown_price(gbp, currency, rates)
           unit_case = row && row.respond_to?(:case_fill) ? row.case_fill : nil
-          line_case = unit_case.nil? ? nil : (unit_case.to_f * qty).round(2)
+          line_case = unit_case.nil? ? nil : (unit_case.to_f * qty).round(4)
           graphic = graphic_figures(row, g, currency, rates)
           {
             part_code: g[:part_code],
@@ -168,36 +171,39 @@ module ISOframe
           product == 'Fabric' || product == 'Lumen' || code.start_with?('FABRIC-', 'LUMEN-MODULE')
         end
 
-        # One case_fill is the percent of one carry case used by one item.
-        # Per-metre rows count one item per cut piece. The total rounds up.
+        # One case_fill is the fraction of one carry case used by one item.
+        # 0.4 is four tenths of a case. The Wave and Fabric totals round up.
         def case_pieces(g)
           cuts = g[:cuts]
           return cuts.values.sum if cuts && !cuts.empty?
           g[:qty].to_f
         end
 
-        def carry_cases_from(total_percent)
-          return nil if total_percent.nil?
-          return 0 if total_percent.to_f <= 0
-          (total_percent.to_f / 100.0).ceil
+        def carry_cases_from(total_fill)
+          return nil if total_fill.nil?
+          return 0 if total_fill.to_f <= 0
+          n = ((total_fill.to_f * 10_000).round) / 10_000.0
+          n.ceil
         end
 
-        # Wave hardware packs in the Wave case. Fabric hardware packs in the
-        # Fabric case. Graphics pack in the graphics tube. Case fill stays
-        # blank until Richard types it. A blank fill does not invent a case.
+        # Wave hardware packs in the standard Wave case. Fabric hardware packs
+        # in the extra long Fabric case. Wave graphics pack in tubes of 8.
+        # Lumen and Ripple come in their own cases, so they add no case line.
+        # A blank or zero fill does not invent a case.
         CASE_PARTS = {
           'Wave' => 'WAVE-CASE-STANDARD',
           'Fabric' => 'FABRIC-CASE-EXTRA-LONG',
           'Graphics' => 'GRAPHICS-TUBE'
         }.freeze
+        GRAPHICS_PER_TUBE = 8
 
         def case_part_lines(lines, table, licence, pricing, currency, rates)
-          CASE_PARTS.map do |product, code|
-            fills = Array(lines).select { |l| case_fill_product(l) == product }
-                               .map { |l| l[:line_case_fill] }
-                               .select { |v| v.is_a?(Numeric) }
-            next if fills.empty?
-            qty = carry_cases_from(fills.sum)
+          wanted = [
+            ['Wave', 'WAVE-CASE-STANDARD', carry_cases_from(sum_case_fill(lines, 'Wave'))],
+            ['Fabric', 'FABRIC-CASE-EXTRA-LONG', carry_cases_from(sum_case_fill(lines, 'Fabric'))],
+            ['Graphics', 'GRAPHICS-TUBE', tubes_from(wave_graphic_count(lines))]
+          ]
+          wanted.map do |product, code, qty|
             next if qty.nil? || qty <= 0
             line_for(
               {
@@ -210,13 +216,34 @@ module ISOframe
           end.compact
         end
 
+        def sum_case_fill(lines, product)
+          fills = Array(lines).select { |l| case_fill_product(l) == product }
+                             .map { |l| l[:line_case_fill] }
+                             .select { |v| v.is_a?(Numeric) }
+          return nil if fills.empty?
+          fills.sum
+        end
+
         def case_fill_product(line)
           code = line[:part_code].to_s
           return nil if CASE_PARTS.value?(code)
           product = line[:product].to_s
-          return 'Graphics' if product == 'Graphics'
           return product if product == 'Wave' || product == 'Fabric'
           nil
+        end
+
+        def wave_graphic_count(lines)
+          Array(lines).select { |l|
+            l[:product].to_s == 'Wave' &&
+              l[:graphic_unit].to_s == 'drops' &&
+              l[:graphic_qty].is_a?(Numeric)
+          }.sum { |l| l[:graphic_qty].to_f }
+        end
+
+        def tubes_from(count)
+          n = count.to_f
+          return 0 if n <= 0
+          (n / GRAPHICS_PER_TUBE.to_f).ceil
         end
 
         def shown_price(gbp, currency, rates)
@@ -263,7 +290,7 @@ module ISOframe
             'Graphics', 'Graphics qty',
             'Graphics weight', 'Graphics total weight (kg)',
             "Graphics price (#{code})", "Total graphics price (#{code})",
-            'Case fill (%)', 'Line fill (%)',
+            'Case fill', 'Line fill',
             'Status', 'Notes'
           ]
         end
@@ -296,8 +323,8 @@ module ISOframe
             graphic_total_weight_kg: num.call(:graphic_total_weight_kg, 3),
             graphic_price: num.call(:graphic_price, 2),
             graphic_line_price: num.call(:graphic_line_price, 2),
-            case_fill: num.call(:case_fill, 2),
-            line_case_fill: num.call(:line_case_fill, 2)
+            case_fill: num.call(:case_fill, 4),
+            line_case_fill: num.call(:line_case_fill, 4)
           }
         end
 
@@ -351,7 +378,7 @@ module ISOframe
           rows << ["TOTAL GRAPHICS PRICE (#{cur})", rep[:total_graphic_price].nil? ? '' : format('%.2f', rep[:total_graphic_price])]
           rows << ['Currency', cur]
           rows << ['Rate per 1 GBP', cur == 'GBP' ? '1' : fmt(rep[:rate_per_gbp])]
-          rows << ['CASE FILL TOTAL (%)', rep[:total_case_fill].nil? ? '' : fmt(rep[:total_case_fill])]
+          rows << ['CASE FILL TOTAL', rep[:total_case_fill].nil? ? '' : fmt(rep[:total_case_fill])]
           rows << ['CARRY CASES (rounded up)', rep[:carry_cases].nil? ? '' : rep[:carry_cases].to_s]
           rows << ['Lines weighed', rep[:weighed_count].to_s]
           rows << ['UNWEIGHTED lines (missing weight)', rep[:unweighted_count].to_s]

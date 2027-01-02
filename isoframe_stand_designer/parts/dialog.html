@@ -142,7 +142,7 @@
           '<th>Graphics</th><th class="num">Graphics qty</th>' +
           '<th class="num">Graphics kg</th><th class="num">Graphics total kg</th>' +
           '<th class="num">Graphics price (' + esc(cur) + ')</th><th class="num">Total graphics price (' + esc(cur) + ')</th>' +
-          '<th class="num">Case fill (%)</th><th class="num">Line fill (%)</th>' +
+          '<th class="num">Case fill</th><th class="num">Line fill</th>' +
           '<th>Status</th></tr></thead><tbody>');
         var lastProduct = null;
         var cols = 18;
@@ -168,8 +168,8 @@
             '<td class="num">' + (l.graphic_total_weight_kg === 'n/a' ? 'n/a' : num(l.graphic_total_weight_kg)) + '</td>' +
             '<td class="num">' + moneyCell(l.graphic_price) + '</td>' +
             '<td class="num">' + moneyCell(l.graphic_line_price) + '</td>' +
-            '<td class="num">' + (l.case_fill === null || l.case_fill === undefined || l.case_fill === '' ? '' : num(l.case_fill, 2)) + '</td>' +
-            '<td class="num">' + (l.line_case_fill === null || l.line_case_fill === undefined || l.line_case_fill === '' ? '' : num(l.line_case_fill, 2)) + '</td>' +
+            '<td class="num">' + (l.case_fill === null || l.case_fill === undefined || l.case_fill === '' ? '' : num(l.case_fill, 3)) + '</td>' +
+            '<td class="num">' + (l.line_case_fill === null || l.line_case_fill === undefined || l.line_case_fill === '' ? '' : num(l.line_case_fill, 3)) + '</td>' +
             '<td>' + tag + '</td></tr>');
         });
         var t = rep.column_totals || {};
@@ -188,7 +188,7 @@
         if (t.graphic_m2 !== null && t.graphic_m2 !== undefined && t.graphic_m2 !== '') {
           gfxBits.push(num(t.graphic_m2, 3) + ' m²');
         }
-        var lineFill = tNum(t.line_case_fill, 2);
+        var lineFill = tNum(t.line_case_fill, 3);
         if (lineFill && rep.carry_cases !== null && rep.carry_cases !== undefined && rep.carry_cases !== '') {
           lineFill += ' (' + rep.carry_cases + ' cases)';
         }
@@ -203,7 +203,7 @@
           '<td class="num">' + tNum(t.graphic_total_weight_kg, 3) + '</td>' +
           '<td class="num"></td>' +
           '<td class="num">' + tMoney(t.graphic_line_price) + '</td>' +
-          '<td class="num">' + tNum(t.case_fill, 2) + '</td>' +
+          '<td class="num">' + tNum(t.case_fill, 3) + '</td>' +
           '<td class="num">' + esc(lineFill) + '</td><td></td></tr>');
         out.push('</tbody></table>');
         out.push('<p class="note">Module weight and module price do not include the graphic. ' +
@@ -229,7 +229,7 @@
 
       var rate = (cur === 'GBP') ? '1' : (rep.rate_per_gbp || '');
       out.push('<div class="src">Parts table: ' + esc(rep.table_source) +
-        '<br>Enter module GBP in price_gbp, graphic GBP in graphic_price_gbp, and graphic kg in graphic_weight. Use n/a when the item has no graphic. Type your own part number in supplier_part_no. It shows here, in the exported CSV, and on the Publish PDF. A blank part number stays blank. case_fill is the percent of one carry case used by one item (25 is a quarter). Currency is ' + esc(cur) +
+        '<br>Enter module GBP in price_gbp, graphic GBP in graphic_price_gbp, and graphic kg in graphic_weight. Use n/a when the item has no graphic. Type your own part number in supplier_part_no. It shows here, in the exported CSV, and on the Publish PDF. A blank part number stays blank. case_fill is the fraction of one carry case used by one item (0.25 is a quarter). Wave fill rounds up to standard cases. Fabric fill rounds up to extra long cases. Each graphics tube holds 8 Wave graphics. Lumen and Ripple come in their own cases. Currency is ' + esc(cur) +
         (cur === 'GBP' ? '.' : ' (1 GBP = ' + esc(rate) + ' ' + esc(cur) + ').') +
         ' Change EUR and SEK in exchange_rates.csv, or in isoframe_exchange_rates.csv next to the .skp. Do not put rates on part rows.' +
         '<br>To use your own weights or prices, edit the parts table, or save a copy named isoframe_parts_table.csv next to your .skp file (that copy wins).</div>');

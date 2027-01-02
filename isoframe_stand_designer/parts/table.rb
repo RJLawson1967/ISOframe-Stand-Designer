@@ -11,7 +11,7 @@
 #   graphic_price_from_area  graphics_area times the Wave/Ripple rate or the
 #                          Fabric/Lumen rate. Used only when graphic_price_gbp
 #                          is blank and both the area and the matching rate are filled.
-#   case_fill              percent of one carry case used by one of that item.
+#   case_fill              fraction of one carry case used by one of that item.
 # EUR and SEK are yearly rates in exchange_rates.csv, not columns here.
 
 module ISOframe

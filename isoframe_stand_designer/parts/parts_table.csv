@@ -1,86 +1,86 @@
 part_code,product,count_rule,weight_kg_per_unit,price_gbp,graphic_weight,graphic_price_gbp,graphics_area,case_fill,supplier_part_no,notes
-WAVE-STARTER-MINI,Wave,each,7.5,454,1.5,257,1.656,,,Graphic weight and graphic GBP are per drop. One drop is one graphic panel.
-WAVE-STARTER-MIDI,Wave,each,7.5,454,1.5,257,1.816,,,Graphic weight and graphic GBP are per drop. One drop is one graphic panel.
-WAVE-STARTER-MAXI,Wave,each,7.5,454,1.5,257,1.976,,,Graphic weight and graphic GBP are per drop. One drop is one graphic panel.
-WAVE-EXTENSION-MINI,Wave,each,3.4,300,1.5,257,1.656,,,Graphic weight and graphic GBP are per drop. One drop is one graphic panel.
-WAVE-EXTENSION-MIDI,Wave,each,3.4,300,1.5,257,1.816,,,Graphic weight and graphic GBP are per drop. One drop is one graphic panel.
-WAVE-EXTENSION-MAXI,Wave,each,3.4,300,1.5,257,1.976,,,Graphic weight and graphic GBP are per drop. One drop is one graphic panel.
-WAVE-LIGHT-FLOOD,Wave,each,0.3,129,n/a,n/a,n/a,,,No graphic.
-WAVE-TABLE-KEYBOARD,Wave,each,12.7,785,0.5,118,0.91,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
-WAVE-TABLE-SEMI-CIRCULAR,Wave,each,16.8,817,0.5,118,0.91,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
-WAVE-TABLE-SQUARE,Wave,each,18.9,817,0.5,118,0.91,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
-WAVE-COUNTER-OVAL,Wave,each,17,742,1,138,1.06,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
-WAVE-COUNTER-KIDNEY,Wave,each,15,742,1,138,1.06,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
-WAVE-COUNTER-LARGE-CIRCULAR,Wave,each,13.9,546,1,117,0.9,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
-WAVE-COUNTER-LARGE-RECTANGULAR,Wave,each,23,653,1,142,1.09,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
-WAVE-COUNTER-SMALL-RECTANGULAR,Wave,each,15,601,1,113,0.87,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
-WAVE-SCREEN-SMALL,Wave,each,1.1,243,n/a,n/a,n/a,,,No graphic.
-WAVE-SCREEN-LARGE,Wave,each,5.4,363,n/a,n/a,n/a,,,No graphic.
-OVAL-SHELVING-MINI,Wave,each,14.8,1361,,,,,,No graphic.
-OVAL-SHELVING-MIDI,Wave,each,14.8,1361,,,,,,No graphic.
-OVAL-SHELVING-MAXI,Wave,each,14.8,1361,,,,,,No graphic.
-FABRIC-STARTER-MIDI,Fabric,each,7.9,452,0.67419,245.16,2.043,,,Graphic weight and graphic GBP are per square metre.
-FABRIC-STARTER-MAXI,Fabric,each,8.4,468,0.73359,266.76,2.223,,,Graphic weight and graphic GBP are per square metre.
-FABRIC-STARTER-SUPER-MAXI,Fabric,each,9.6,529,0.891,324,2.7,,,Graphic weight and graphic GBP are per square metre.
-FABRIC-STARTER-ULTRA-MAXI,Fabric,each,10.7,600,1.03059,374.76,3.123,,,Graphic weight and graphic GBP are per square metre.
-FABRIC-EXT-1000-MIDI,Fabric,each,5.4,292,0.7491,272.4,2.27,,,Graphic weight and graphic GBP are per square metre.
-FABRIC-EXT-1000-MAXI,Fabric,each,5.8,299,0.8151,296.4,2.47,,,Graphic weight and graphic GBP are per square metre.
-FABRIC-EXT-1000-SUPER-MAXI,Fabric,each,6.9,341,0.99,360,3,,,Graphic weight and graphic GBP are per square metre.
-FABRIC-EXT-1000-ULTRA-MAXI,Fabric,each,8.2,371,1.1451,416.4,3.47,,,Graphic weight and graphic GBP are per square metre.
-FABRIC-EXT-750-MIDI,Fabric,each,4.8,270.94,0.561825,204.3,1.7025,,,Graphic weight and graphic GBP are per square metre.
-FABRIC-EXT-750-MAXI,Fabric,each,5.5,277.84,0.611325,222.3,1.8525,,,Graphic weight and graphic GBP are per square metre.
-FABRIC-EXT-750-SUPER-MAXI,Fabric,each,6.6,319.11,0.7425,270,2.25,,,Graphic weight and graphic GBP are per square metre.
-FABRIC-EXT-750-ULTRA-MAXI,Fabric,each,7.8,349.28,0.858825,312.3,2.6025,,,Graphic weight and graphic GBP are per square metre.
-FABRIC-EXT-500-MIDI,Fabric,each,4.8,249.38,0.37455,136.2,1.135,,,Graphic weight and graphic GBP are per square metre.
-FABRIC-EXT-500-MAXI,Fabric,each,5.2,271,0.40755,148.2,1.235,,,Graphic weight and graphic GBP are per square metre.
-FABRIC-EXT-500-SUPER-MAXI,Fabric,each,6.3,297.55,0.495,180,1.5,,,Graphic weight and graphic GBP are per square metre.
-FABRIC-EXT-500-ULTRA-MAXI,Fabric,each,7.4,327.73,0.57255,208.2,1.735,,,Graphic weight and graphic GBP are per square metre.
-FABRIC-EXT-250-MIDI,Fabric,each,4.6,227.83,0.187275,68.1,0.5675,,,Graphic weight and graphic GBP are per square metre.
-FABRIC-EXT-250-MAXI,Fabric,each,4.9,256,0.203775,74.1,0.6175,,,Graphic weight and graphic GBP are per square metre.
-FABRIC-EXT-250-SUPER-MAXI,Fabric,each,5.9,276,0.2475,90,0.75,,,Graphic weight and graphic GBP are per square metre.
-FABRIC-EXT-250-ULTRA-MAXI,Fabric,each,6.7,306.17,0.286275,104.1,0.8675,,,Graphic weight and graphic GBP are per square metre.
-FABRIC-JOIN-SQUARE-MIDI,Fabric,each,1.6,168,n/a,n/a,n/a,,,Square join post. Midi. No graphic.
-FABRIC-JOIN-SQUARE-MAXI,Fabric,each,1.97,177.41,n/a,n/a,n/a,,,Square join post. Maxi. No graphic.
-FABRIC-JOIN-SQUARE-SUPER-MAXI,Fabric,each,2.4,197.12,n/a,n/a,n/a,,,Square join post. Super Maxi. No graphic.
-FABRIC-JOIN-SQUARE-ULTRA-MAXI,Fabric,each,2.8,219.03,n/a,n/a,n/a,,,Square join post. Ultra Maxi. No graphic.
-FABRIC-QUADRANT-MIDI,Fabric,each,1.8,168,n/a,n/a,n/a,,,Quadrant corner post. Midi. No graphic.
-FABRIC-QUADRANT-MAXI,Fabric,each,1.8,177.41,n/a,n/a,n/a,,,Quadrant corner post. Maxi. No graphic.
-FABRIC-QUADRANT-SUPER-MAXI,Fabric,each,2.16,197.12,n/a,n/a,n/a,,,Quadrant corner post. Super Maxi. No graphic.
-FABRIC-QUADRANT-ULTRA-MAXI,Fabric,each,2.5,219.03,n/a,n/a,n/a,,,Quadrant corner post. Ultra Maxi. No graphic.
-FABRIC-BASE-SIDE-DOUBLE,Fabric,each,1.25,105.09,n/a,n/a,n/a,,,No graphic. Side base support
-FABRIC-BASE-SIDE-SINGLE-LEFT,Fabric,each,0.9,87.39,n/a,n/a,n/a,,,No graphic. Side base support
-FABRIC-BASE-SIDE-SINGLE-RIGHT,Fabric,each,0.9,87.39,n/a,n/a,n/a,,,No graphic. Side base support
-FABRIC-BASE-MID-DOUBLE,Fabric,each,1.1,65.27,n/a,n/a,n/a,,,No graphic. Mid base support
-FABRIC-BASE-MID-SINGLE,Fabric,each,0.7,65.27,n/a,n/a,n/a,,,No graphic. Mid base support
-FABRIC-COUNTER-SMALL-PLAIN,Fabric,each,9.9,581.25,0.5,180,1.5,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
-FABRIC-COUNTER-SMALL-SHELF,Fabric,each,2.3,119,0.5,180,1.5,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
-FABRIC-COUNTER-SMALL-DOOR,Fabric,each,3,275,0.5,180,1.5,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
-FABRIC-COUNTER-SMALL-ENCLOSED,Fabric,each,9.9,581,0.7,240,2,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
-FABRIC-COUNTER-SMALL-SHELF-DOOR,Fabric,each,15.2,975,0.7,240,2,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
-FABRIC-COUNTER-MEDIUM-PLAIN,Fabric,each,12.6,618.75,0.6,216,1.8,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
-FABRIC-COUNTER-MEDIUM-SHELF,Fabric,each,3.6,124,0.6,216,1.8,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
-FABRIC-COUNTER-MEDIUM-DOOR,Fabric,each,3.4,306,0.6,216,1.8,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
-FABRIC-COUNTER-MEDIUM-ENCLOSED,Fabric,each,12.6,618.75,0.9,312,2.6,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
-FABRIC-COUNTER-MEDIUM-SHELF-DOOR,Fabric,each,19.6,1048.75,0.9,312,2.6,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
-FABRIC-COUNTER-LARGE-PLAIN,Fabric,each,14.4,668.75,0.7,240,2,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
-FABRIC-COUNTER-LARGE-SHELF,Fabric,each,4.5,130,0.7,240,2,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
-FABRIC-COUNTER-LARGE-DOOR,Fabric,each,4.2,331,0.7,240,2,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
-FABRIC-COUNTER-LARGE-ENCLOSED,Fabric,each,14.4,668.75,1,360,3,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
-FABRIC-COUNTER-LARGE-SHELF-DOOR,Fabric,each,23.1,1129.75,1,360,3,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
-LUMEN-MODULE-800-MIDI,Lumen,each,9,795,0.6,200,1.816,,,Graphic weight and graphic GBP are per square metre.
-LUMEN-MODULE-800-MAXI,Lumen,each,9.5,795,0.65,200,1.98,,,Graphic weight and graphic GBP are per square metre.
-LUMEN-MODULE-900-MIDI,Lumen,each,9.5,795,0.67,200,2.04,,,Graphic weight and graphic GBP are per square metre.
-LUMEN-MODULE-900-MAXI,Lumen,each,10,795,0.73,200,2.22,,,Graphic weight and graphic GBP are per square metre.
-LUMEN-MODULE-1000-MIDI,Lumen,each,10,795,0.75,200,2.27,,,Graphic weight and graphic GBP are per square metre.
-LUMEN-MODULE-1000-MAXI,Lumen,each,10.5,795,0.82,200,2.47,,,Graphic weight and graphic GBP are per square metre.
-LUMEN-JOIN-STRAIGHT,Lumen,each,0,0,n/a,n/a,n/a,,,No graphic.
-LUMEN-JOIN-INTERNAL-90,Lumen,each,1.9,185,n/a,n/a,n/a,,,No graphic.
-RIPPLE-MODULE,Ripple,each,3.4,202,1.8,217,1.76,,,Graphic weight and graphic GBP are per drop. One drop is one graphic panel. A rear graphic is a second drop.
-RIPPLE-LINK,Ripple,each,0.7,107,1.8,217,1.76,,,Graphic weight and graphic GBP are per drop. One FlexiLink is one drop.
-RIPPLE-SPOTLIGHT,Ripple,each,0.3,92,n/a,n/a,n/a,,,No graphic.
-RIPPLE-SCREEN,Ripple,each,5.2,82,n/a,n/a,n/a,,,No graphic.
-RIPPLE-CASE-COUNTER,Ripple,each,11.4,2.6,0.7,89,0.69,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
-RIPPLE-TUBE-COUNTER,Ripple,each,4.9,4.9,0.7,89,0.69,,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+WAVE-STARTER-MINI,Wave,each,7.5,454,1.5,257,1.656,0.4,,Graphic weight and graphic GBP are per drop. One drop is one graphic panel.
+WAVE-STARTER-MIDI,Wave,each,7.5,454,1.5,257,1.816,0.4,,Graphic weight and graphic GBP are per drop. One drop is one graphic panel.
+WAVE-STARTER-MAXI,Wave,each,7.5,454,1.5,257,1.976,0.4,,Graphic weight and graphic GBP are per drop. One drop is one graphic panel.
+WAVE-EXTENSION-MINI,Wave,each,3.4,300,1.5,257,1.656,0.2,,Graphic weight and graphic GBP are per drop. One drop is one graphic panel.
+WAVE-EXTENSION-MIDI,Wave,each,3.4,300,1.5,257,1.816,0.2,,Graphic weight and graphic GBP are per drop. One drop is one graphic panel.
+WAVE-EXTENSION-MAXI,Wave,each,3.4,300,1.5,257,1.976,0.2,,Graphic weight and graphic GBP are per drop. One drop is one graphic panel.
+WAVE-LIGHT-FLOOD,Wave,each,0.3,129,n/a,n/a,n/a,0,,No graphic.
+WAVE-TABLE-KEYBOARD,Wave,each,8.9,486,0.5,118,0.91,0.05,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+WAVE-TABLE-SEMI-CIRCULAR,Wave,each,12.6,515,0.5,118,0.91,0.05,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+WAVE-TABLE-SQUARE,Wave,each,16.6,515,0.5,118,0.91,0.05,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+WAVE-COUNTER-OVAL,Wave,each,17,742,1,138,1.06,0.1,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+WAVE-COUNTER-KIDNEY,Wave,each,15,742,1,138,1.06,0.1,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+WAVE-COUNTER-LARGE-CIRCULAR,Wave,each,13.9,546,1,117,0.9,0.1,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+WAVE-COUNTER-LARGE-RECTANGULAR,Wave,each,23,653,1,142,1.09,0.1,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+WAVE-COUNTER-SMALL-RECTANGULAR,Wave,each,15,601,1,113,0.87,0.1,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+WAVE-SCREEN-SMALL,Wave,each,1.1,243,n/a,n/a,n/a,0.1,,No graphic.
+WAVE-SCREEN-LARGE,Wave,each,5.4,363,n/a,n/a,n/a,0.2,,No graphic.
+OVAL-SHELVING-MINI,Wave,each,14.8,1361,,,,0,,No graphic.
+OVAL-SHELVING-MIDI,Wave,each,14.8,1361,,,,0,,No graphic.
+OVAL-SHELVING-MAXI,Wave,each,14.8,1361,,,,0,,No graphic.
+FABRIC-STARTER-MIDI,Fabric,each,7.9,452,0.67419,245.16,2.043,0.23,,Graphic weight and graphic GBP are per square metre.
+FABRIC-STARTER-MAXI,Fabric,each,8.4,468,0.73359,266.76,2.223,0.23,,Graphic weight and graphic GBP are per square metre.
+FABRIC-STARTER-SUPER-MAXI,Fabric,each,9.6,529,0.891,324,2.7,0.23,,Graphic weight and graphic GBP are per square metre.
+FABRIC-STARTER-ULTRA-MAXI,Fabric,each,10.7,600,1.03059,374.76,3.123,0.3,,Graphic weight and graphic GBP are per square metre.
+FABRIC-EXT-1000-MIDI,Fabric,each,5.4,292,0.7491,272.4,2.27,0.15,,Graphic weight and graphic GBP are per square metre.
+FABRIC-EXT-1000-MAXI,Fabric,each,5.8,299,0.8151,296.4,2.47,0.15,,Graphic weight and graphic GBP are per square metre.
+FABRIC-EXT-1000-SUPER-MAXI,Fabric,each,6.9,341,0.99,360,3,0.15,,Graphic weight and graphic GBP are per square metre.
+FABRIC-EXT-1000-ULTRA-MAXI,Fabric,each,8.2,371,1.1451,416.4,3.47,0.18,,Graphic weight and graphic GBP are per square metre.
+FABRIC-EXT-750-MIDI,Fabric,each,4.8,270.94,0.561825,204.3,1.7025,0.15,,Graphic weight and graphic GBP are per square metre.
+FABRIC-EXT-750-MAXI,Fabric,each,5.5,277.84,0.611325,222.3,1.8525,0.15,,Graphic weight and graphic GBP are per square metre.
+FABRIC-EXT-750-SUPER-MAXI,Fabric,each,6.6,319.11,0.7425,270,2.25,0.15,,Graphic weight and graphic GBP are per square metre.
+FABRIC-EXT-750-ULTRA-MAXI,Fabric,each,7.8,349.28,0.858825,312.3,2.6025,0.18,,Graphic weight and graphic GBP are per square metre.
+FABRIC-EXT-500-MIDI,Fabric,each,4.8,249.38,0.37455,136.2,1.135,0.15,,Graphic weight and graphic GBP are per square metre.
+FABRIC-EXT-500-MAXI,Fabric,each,5.2,271,0.40755,148.2,1.235,0.15,,Graphic weight and graphic GBP are per square metre.
+FABRIC-EXT-500-SUPER-MAXI,Fabric,each,6.3,297.55,0.495,180,1.5,0.15,,Graphic weight and graphic GBP are per square metre.
+FABRIC-EXT-500-ULTRA-MAXI,Fabric,each,7.4,327.73,0.57255,208.2,1.735,0.18,,Graphic weight and graphic GBP are per square metre.
+FABRIC-EXT-250-MIDI,Fabric,each,4.6,227.83,0.187275,68.1,0.5675,0.11,,Graphic weight and graphic GBP are per square metre.
+FABRIC-EXT-250-MAXI,Fabric,each,4.9,256,0.203775,74.1,0.6175,0.11,,Graphic weight and graphic GBP are per square metre.
+FABRIC-EXT-250-SUPER-MAXI,Fabric,each,5.9,276,0.2475,90,0.75,0.11,,Graphic weight and graphic GBP are per square metre.
+FABRIC-EXT-250-ULTRA-MAXI,Fabric,each,6.7,306.17,0.286275,104.1,0.8675,0.15,,Graphic weight and graphic GBP are per square metre.
+FABRIC-JOIN-SQUARE-MIDI,Fabric,each,1.6,168,n/a,n/a,n/a,0.09,,Square join post. Midi. No graphic.
+FABRIC-JOIN-SQUARE-MAXI,Fabric,each,1.97,177.41,n/a,n/a,n/a,0.09,,Square join post. Maxi. No graphic.
+FABRIC-JOIN-SQUARE-SUPER-MAXI,Fabric,each,2.4,197.12,n/a,n/a,n/a,0.09,,Square join post. Super Maxi. No graphic.
+FABRIC-JOIN-SQUARE-ULTRA-MAXI,Fabric,each,2.8,219.03,n/a,n/a,n/a,0.18,,Square join post. Ultra Maxi. No graphic.
+FABRIC-QUADRANT-MIDI,Fabric,each,1.8,168,n/a,n/a,n/a,0.09,,Quadrant corner post. Midi. No graphic.
+FABRIC-QUADRANT-MAXI,Fabric,each,1.8,177.41,n/a,n/a,n/a,0.09,,Quadrant corner post. Maxi. No graphic.
+FABRIC-QUADRANT-SUPER-MAXI,Fabric,each,2.16,197.12,n/a,n/a,n/a,0.09,,Quadrant corner post. Super Maxi. No graphic.
+FABRIC-QUADRANT-ULTRA-MAXI,Fabric,each,2.5,219.03,n/a,n/a,n/a,0.18,,Quadrant corner post. Ultra Maxi. No graphic.
+FABRIC-BASE-SIDE-DOUBLE,Fabric,each,1.25,105.09,n/a,n/a,n/a,0.05,,No graphic. Side base support
+FABRIC-BASE-SIDE-SINGLE-LEFT,Fabric,each,0.9,87.39,n/a,n/a,n/a,0.025,,No graphic. Side base support
+FABRIC-BASE-SIDE-SINGLE-RIGHT,Fabric,each,0.9,87.39,n/a,n/a,n/a,0.025,,No graphic. Side base support
+FABRIC-BASE-MID-DOUBLE,Fabric,each,1.1,65.27,n/a,n/a,n/a,0.025,,No graphic. Mid base support
+FABRIC-BASE-MID-SINGLE,Fabric,each,0.7,65.27,n/a,n/a,n/a,0.025,,No graphic. Mid base support
+FABRIC-COUNTER-SMALL-PLAIN,Fabric,each,9.9,581.25,0.5,180,1.5,0.12,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-SMALL-SHELF,Fabric,each,12.2,700.25,0.5,180,1.5,0.12,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-SMALL-DOOR,Fabric,each,12.9,856.25,0.5,180,1.5,0.24,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-SMALL-ENCLOSED,Fabric,each,9.9,581,0.7,240,2,0.12,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-SMALL-SHELF-DOOR,Fabric,each,15.2,975,0.7,240,2,0.24,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-MEDIUM-PLAIN,Fabric,each,12.6,618.75,0.6,216,1.8,0.12,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-MEDIUM-SHELF,Fabric,each,16.2,742.25,0.6,216,1.8,0.12,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-MEDIUM-DOOR,Fabric,each,16,924.75,0.6,216,1.8,0.24,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-MEDIUM-ENCLOSED,Fabric,each,12.6,618.75,0.9,312,2.6,0.12,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-MEDIUM-SHELF-DOOR,Fabric,each,19.6,1048.75,0.9,312,2.6,0.24,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-LARGE-PLAIN,Fabric,each,14.4,668.75,0.7,240,2,0.12,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-LARGE-SHELF,Fabric,each,18.9,798.75,0.7,240,2,0.12,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-LARGE-DOOR,Fabric,each,18.6,999.75,0.7,240,2,0.24,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-LARGE-ENCLOSED,Fabric,each,14.4,668.75,1,360,3,0.12,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+FABRIC-COUNTER-LARGE-SHELF-DOOR,Fabric,each,23.1,1129.75,1,360,3,0.24,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+LUMEN-MODULE-800-MIDI,Lumen,each,9,795,0.6,200,1.816,0,,Graphic weight and graphic GBP are per square metre.
+LUMEN-MODULE-800-MAXI,Lumen,each,9.5,795,0.65,200,1.98,0,,Graphic weight and graphic GBP are per square metre.
+LUMEN-MODULE-900-MIDI,Lumen,each,9.5,795,0.67,200,2.04,0,,Graphic weight and graphic GBP are per square metre.
+LUMEN-MODULE-900-MAXI,Lumen,each,10,795,0.73,200,2.22,0,,Graphic weight and graphic GBP are per square metre.
+LUMEN-MODULE-1000-MIDI,Lumen,each,10,795,0.75,200,2.27,0,,Graphic weight and graphic GBP are per square metre.
+LUMEN-MODULE-1000-MAXI,Lumen,each,10.5,795,0.82,200,2.47,0,,Graphic weight and graphic GBP are per square metre.
+LUMEN-JOIN-STRAIGHT,Lumen,each,0,0,n/a,n/a,n/a,0,,No graphic.
+LUMEN-JOIN-INTERNAL-90,Lumen,each,1.9,185,n/a,n/a,n/a,0.09,,No graphic.
+RIPPLE-MODULE,Ripple,each,3.4,202,1.8,217,1.76,0,,Graphic weight and graphic GBP are per drop. One drop is one graphic panel. A rear graphic is a second drop.
+RIPPLE-LINK,Ripple,each,0.7,107,1.8,217,1.76,0,,Graphic weight and graphic GBP are per drop. One FlexiLink is one drop.
+RIPPLE-SPOTLIGHT,Ripple,each,0.3,92,n/a,n/a,n/a,0,,No graphic.
+RIPPLE-SCREEN,Ripple,each,5.2,82,n/a,n/a,n/a,0,,No graphic.
+RIPPLE-CASE-COUNTER,Ripple,each,11.4,2.6,0.7,89,0.69,0,,One graphic wrap. Graphic weight and graphic GBP are per drop.
+RIPPLE-TUBE-COUNTER,Ripple,each,4.9,4.9,0.7,89,0.69,0,,One graphic wrap. Graphic weight and graphic GBP are per drop.
 ISOBAR-MODULE,ISObar,each,,,,,,,,Graphic weight and graphic GBP are per drop. One drop is one graphic panel.
 ISOBAR-30-STARTER,ISObar,each,,,,,,,,One graphic. Graphic weight and graphic GBP are per drop.
 ISOBAR-30-EXTENSION,ISObar,each,,,,,,,,One graphic. Graphic weight and graphic GBP are per drop.
@@ -88,11 +88,11 @@ ISOBAR-30-END,ISObar,each,,,,,,,,One graphic. Graphic weight and graphic GBP are
 ISOBAR-STRAIGHT-STARTER,ISObar,each,,,,,,,,One graphic. Graphic weight and graphic GBP are per drop.
 ISOBAR-STRAIGHT-EXTENSION,ISObar,each,,,,,,,,One graphic. Graphic weight and graphic GBP are per drop.
 ISOBAR-STRAIGHT-END,ISObar,each,,,,,,,,One graphic. Graphic weight and graphic GBP are per drop.
-WAVE-COUNTER-OVAL-SHELF,Wave,each,4.1,106,n/a,n/a,n/a,,,Not drawn yet. Not placeable. No graphic. Weight
-WAVE-COUNTER-KIDNEY-SHELF,Wave,each,4.5,106,n/a,n/a,n/a,,,Not drawn yet. Not placeable. No graphic. Weight
-WAVE-COUNTER-LARGE-CIRCULAR-SHELF,Wave,each,3.6,106,n/a,n/a,n/a,,,Not drawn yet. Not placeable. No graphic. Weight
-WAVE-COUNTER-LARGE-RECTANGULAR-SHELF,Wave,each,4,106,n/a,n/a,n/a,,,Not drawn yet. Not placeable. No graphic. Weight
-WAVE-COUNTER-SMALL-RECTANGULAR-SHELF,Wave,each,4.3,106,n/a,n/a,n/a,,,Not drawn yet. Not placeable. No graphic. Weight
+WAVE-COUNTER-OVAL-SHELF,Wave,each,4.1,106,n/a,n/a,n/a,0,,Not drawn yet. Not placeable. No graphic. Weight
+WAVE-COUNTER-KIDNEY-SHELF,Wave,each,4.5,106,n/a,n/a,n/a,0,,Not drawn yet. Not placeable. No graphic. Weight
+WAVE-COUNTER-LARGE-CIRCULAR-SHELF,Wave,each,3.6,106,n/a,n/a,n/a,0,,Not drawn yet. Not placeable. No graphic. Weight
+WAVE-COUNTER-LARGE-RECTANGULAR-SHELF,Wave,each,4,106,n/a,n/a,n/a,0,,Not drawn yet. Not placeable. No graphic. Weight
+WAVE-COUNTER-SMALL-RECTANGULAR-SHELF,Wave,each,4.3,106,n/a,n/a,n/a,0,,Not drawn yet. Not placeable. No graphic. Weight
 FABRIC-STORAGE-ROOM-MODULE-LEFT-MIDI,Fabric,each,29.6,2380,1.72293,626.52,5.221,,,Left-hand storage room. Midi. Return plus door. Graphic weight and graphic GBP are per square metre.
 FABRIC-STORAGE-ROOM-MODULE-LEFT-MAXI,Fabric,each,30.8,2450,1.87473,681.72,5.681,,,Left-hand storage room. Maxi. Return plus door. Graphic weight and graphic GBP are per square metre.
 FABRIC-STORAGE-ROOM-MODULE-LEFT-SUPER-MAXI,Fabric,each,33.7,2636,2.277,828,6.9,,,Left-hand storage room. Super Maxi. Return plus door. Graphic weight and graphic GBP are per square metre.
@@ -122,51 +122,51 @@ FABRIC-MEDIA-SCREEN-HOLDER-SINGLE-MAXI,Fabric,each,6,415.6,n/a,n/a,n/a,,,"Media 
 FABRIC-MEDIA-SCREEN-HOLDER-SINGLE-SUPER-MAXI,Fabric,each,6.4,432.61,n/a,n/a,n/a,,,"Media screen holder, single. Super Maxi. No graphic. Holder posts follow the wall height."
 FABRIC-MEDIA-SCREEN-HOLDER-SINGLE-ULTRA-MAXI,Fabric,each,6.8,448.55,n/a,n/a,n/a,,,"Media screen holder, single. Ultra Maxi. No graphic. Holder posts follow the wall height."
 FABRIC-MEDIA-SCREEN-HOLDER-POSTMOUNT,Fabric,each,0.8,209,n/a,n/a,n/a,,,No graphic. Media screen holder
-RIPPLE-MODULE-DOUBLE-SIDED-GRAPHIC,Ripple,each,4.3,282,3.6,434,3.34,,,Not drawn yet. Not placeable. One graphic. Weight
-FABRIC-RETURN-LEFT-MIDI,Fabric,each,11.93,725,0.97383,354.12,2.951,,,Left-hand return module. Midi. Graphic weight and graphic GBP are per square metre.
-FABRIC-RETURN-LEFT-MAXI,Fabric,each,12.58,745,1.05963,385.32,3.211,,,Left-hand return module. Maxi. Graphic weight and graphic GBP are per square metre.
-FABRIC-RETURN-LEFT-SUPER-MAXI,Fabric,each,14.52,825,1.287,468,3.9,,,Left-hand return module. Super Maxi. Graphic weight and graphic GBP are per square metre.
-FABRIC-RETURN-LEFT-ULTRA-MAXI,Fabric,each,16.67,925,1.48863,541.32,4.511,,,Left-hand return module. Ultra Maxi. Graphic weight and graphic GBP are per square metre.
-FABRIC-RETURN-RIGHT-MIDI,Fabric,each,11.93,725,0.97383,354.12,2.951,,,Right-hand return module. Midi. Graphic weight and graphic GBP are per square metre.
-FABRIC-RETURN-RIGHT-MAXI,Fabric,each,12.58,745,1.05963,385.32,3.211,,,Right-hand return module. Maxi. Graphic weight and graphic GBP are per square metre.
-FABRIC-RETURN-RIGHT-SUPER-MAXI,Fabric,each,14.52,825,1.287,468,3.9,,,Right-hand return module. Super Maxi. Graphic weight and graphic GBP are per square metre.
-FABRIC-RETURN-RIGHT-ULTRA-MAXI,Fabric,each,16.67,925,1.48863,541.32,4.511,,,Right-hand return module. Ultra Maxi. Graphic weight and graphic GBP are per square metre.
-FABRIC-RETURN-BOTH-MIDI,Fabric,each,16.19,950,1.27347,463.08,3.859,,,Left and right return module. Midi. Graphic weight and graphic GBP are per square metre.
-FABRIC-RETURN-BOTH-MAXI,Fabric,each,17.04,980,1.38567,503.88,4.199,,,Left and right return module. Maxi. Graphic weight and graphic GBP are per square metre.
-FABRIC-RETURN-BOTH-SUPER-MAXI,Fabric,each,19.56,1100,1.683,612,5.1,,,Left and right return module. Super Maxi. Graphic weight and graphic GBP are per square metre.
-FABRIC-RETURN-BOTH-ULTRA-MAXI,Fabric,each,22.93,1225,1.94667,707.88,5.899,,,Left and right return module. Ultra Maxi. Graphic weight and graphic GBP are per square metre.
-FABRIC-FIXED-250-MIDI,Fabric,each,5,590,0.187275,68.1,0.5675,,,"Fixed frame module, 250 mm. Midi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
-FABRIC-FIXED-250-MAXI,Fabric,each,5.2,413,0.203775,74.1,0.6175,,,"Fixed frame module, 250 mm. Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
-FABRIC-FIXED-250-SUPER-MAXI,Fabric,each,6.7,474,0.2475,90,0.75,,,"Fixed frame module, 250 mm. Super Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
-FABRIC-FIXED-250-ULTRA-MAXI,Fabric,each,7.3,545,0.286275,104.1,0.8675,,,"Fixed frame module, 250 mm. Ultra Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
-FABRIC-FIXED-400-MIDI,Fabric,each,5.5,412,0.29964,108.96,0.908,,,"Fixed frame module, 400 mm. Midi. Width stays as placed. Graphic weight and graphic GBP are per square metre. Price and weight left blank."
-FABRIC-FIXED-400-MAXI,Fabric,each,5.7,428,0.32604,118.56,0.988,,,"Fixed frame module, 400 mm. Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre. Price and weight left blank."
-FABRIC-FIXED-400-SUPER-MAXI,Fabric,each,7.3,489,0.396,144,1.2,,,"Fixed frame module, 400 mm. Super Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre. Price and weight left blank."
-FABRIC-FIXED-400-ULTRA-MAXI,Fabric,each,8,560,0.45804,166.56,1.388,,,"Fixed frame module, 400 mm. Ultra Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre. Price and weight left blank."
-FABRIC-FIXED-500-MIDI,Fabric,each,5.7,412,0.37455,136.2,1.135,,,"Fixed frame module, 500 mm. Midi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
-FABRIC-FIXED-500-MAXI,Fabric,each,5.9,428,0.40755,148.2,1.235,,,"Fixed frame module, 500 mm. Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
-FABRIC-FIXED-500-SUPER-MAXI,Fabric,each,7.5,489,0.495,180,1.5,,,"Fixed frame module, 500 mm. Super Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
-FABRIC-FIXED-500-ULTRA-MAXI,Fabric,each,8.2,560,0.57255,208.2,1.735,,,"Fixed frame module, 500 mm. Ultra Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
-FABRIC-FIXED-750-MIDI,Fabric,each,6.4,427,0.561825,204.3,1.7025,,,"Fixed frame module, 750 mm. Midi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
-FABRIC-FIXED-750-MAXI,Fabric,each,6.6,443,0.611325,222.3,1.8525,,,"Fixed frame module, 750 mm. Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
-FABRIC-FIXED-750-SUPER-MAXI,Fabric,each,8.3,504,0.7425,270,2.25,,,"Fixed frame module, 750 mm. Super Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
-FABRIC-FIXED-750-ULTRA-MAXI,Fabric,each,9,575,0.858825,312.3,2.6025,,,"Fixed frame module, 750 mm. Ultra Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
-FABRIC-FIXED-1000-MIDI,Fabric,each,7.1,442,0.7491,272.4,2.27,,,"Fixed frame module, 1000 mm. Midi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
-FABRIC-FIXED-1000-MAXI,Fabric,each,7.4,458,0.8151,296.4,2.47,,,"Fixed frame module, 1000 mm. Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
-FABRIC-FIXED-1000-SUPER-MAXI,Fabric,each,9,519,0.99,360,3,,,"Fixed frame module, 1000 mm. Super Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
-FABRIC-FIXED-1000-ULTRA-MAXI,Fabric,each,9.7,590,1.1451,416.4,3.47,,,"Fixed frame module, 1000 mm. Ultra Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
-FABRIC-FIXED-SPECIAL-MIDI,Fabric,each,7.1,462,0.7491,272.4,2.27,,,"Fixed frame module, typed special width 250 mm to 1000 mm. Midi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
-FABRIC-FIXED-SPECIAL-MAXI,Fabric,each,7.4,478,0.8151,296.4,2.47,,,"Fixed frame module, typed special width 250 mm to 1000 mm. Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
-FABRIC-FIXED-SPECIAL-SUPER-MAXI,Fabric,each,9,539,0.99,360,3,,,"Fixed frame module, typed special width 250 mm to 1000 mm. Super Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
-FABRIC-FIXED-SPECIAL-ULTRA-MAXI,Fabric,each,9.7,610,1.1451,416.4,3.47,,,"Fixed frame module, typed special width 250 mm to 1000 mm. Ultra Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
-FABRIC-UNIVERSAL-DOOR-MIDI,Fabric,each,17.7,1068.75,0.7491,272.4,2.27,,,"Universal door, no window. Midi. 1000 mm wide. Graphic weight and graphic GBP are per square metre."
-FABRIC-UNIVERSAL-DOOR-MAXI,Fabric,each,18.2,1093.75,0.8151,296.4,2.47,,,"Universal door, no window. Maxi. 1000 mm wide. Graphic weight and graphic GBP are per square metre."
-FABRIC-UNIVERSAL-DOOR-SUPER-MAXI,Fabric,each,19.2,1118.75,0.99,360,3,,,"Universal door, no window. Super Maxi. 1000 mm wide. Graphic weight and graphic GBP are per square metre."
-FABRIC-UNIVERSAL-DOOR-ULTRA-MAXI,Fabric,each,20.2,1231.25,1.1451,416.4,3.47,,,"Universal door, no window. Ultra Maxi. 1000 mm wide. Graphic weight and graphic GBP are per square metre."
-FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI,Fabric,each,1.3,268,n/a,n/a,n/a,,,Universal door with window. Midi. 1000 mm wide. Graphic weight and graphic GBP are per square metre. Price and weight left blank.
-FABRIC-UNIVERSAL-DOOR-WINDOW-MAXI,Fabric,each,1.3,268,n/a,n/a,n/a,,,Universal door with window. Maxi. 1000 mm wide. Graphic weight and graphic GBP are per square metre. Price and weight left blank.
-FABRIC-UNIVERSAL-DOOR-WINDOW-SUPER-MAXI,Fabric,each,1.3,268,n/a,n/a,n/a,,,Universal door with window. Super Maxi. 1000 mm wide. Graphic weight and graphic GBP are per square metre. Price and weight left blank.
-FABRIC-UNIVERSAL-DOOR-WINDOW-ULTRA-MAXI,Fabric,each,1.3,268,n/a,n/a,n/a,,,Universal door with window. Ultra Maxi. 1000 mm wide. Graphic weight and graphic GBP are per square metre. Price and weight left blank.
-WAVE-CASE-STANDARD,Wave,each,,,n/a,n/a,n/a,,,"Wave standard semi-rigid wheeled case. Price, weight, and case fill left blank."
-GRAPHICS-TUBE,Graphics,each,,,n/a,n/a,n/a,,,"Graphics tube. Price, weight, and case fill left blank."
-FABRIC-CASE-EXTRA-LONG,Fabric,each,,,n/a,n/a,n/a,,,"Fabric extra long semi-rigid wheeled case. Price, weight, and case fill left blank."
+RIPPLE-MODULE-DOUBLE-SIDED-GRAPHIC,Ripple,each,4.3,282,3.6,434,3.34,0,,Not drawn yet. Not placeable. One graphic. Weight
+FABRIC-RETURN-LEFT-MIDI,Fabric,each,11.93,725,0.97383,354.12,2.951,0.38,,Left-hand return module. Midi. Graphic weight and graphic GBP are per square metre.
+FABRIC-RETURN-LEFT-MAXI,Fabric,each,12.58,745,1.05963,385.32,3.211,0.38,,Left-hand return module. Maxi. Graphic weight and graphic GBP are per square metre.
+FABRIC-RETURN-LEFT-SUPER-MAXI,Fabric,each,14.52,825,1.287,468,3.9,0.38,,Left-hand return module. Super Maxi. Graphic weight and graphic GBP are per square metre.
+FABRIC-RETURN-LEFT-ULTRA-MAXI,Fabric,each,16.67,925,1.48863,541.32,4.511,0.47,,Left-hand return module. Ultra Maxi. Graphic weight and graphic GBP are per square metre.
+FABRIC-RETURN-RIGHT-MIDI,Fabric,each,11.93,725,0.97383,354.12,2.951,0.38,,Right-hand return module. Midi. Graphic weight and graphic GBP are per square metre.
+FABRIC-RETURN-RIGHT-MAXI,Fabric,each,12.58,745,1.05963,385.32,3.211,0.38,,Right-hand return module. Maxi. Graphic weight and graphic GBP are per square metre.
+FABRIC-RETURN-RIGHT-SUPER-MAXI,Fabric,each,14.52,825,1.287,468,3.9,0.38,,Right-hand return module. Super Maxi. Graphic weight and graphic GBP are per square metre.
+FABRIC-RETURN-RIGHT-ULTRA-MAXI,Fabric,each,16.67,925,1.48863,541.32,4.511,0.47,,Right-hand return module. Ultra Maxi. Graphic weight and graphic GBP are per square metre.
+FABRIC-RETURN-BOTH-MIDI,Fabric,each,16.19,950,1.27347,463.08,3.859,0.5,,Left and right return module. Midi. Graphic weight and graphic GBP are per square metre.
+FABRIC-RETURN-BOTH-MAXI,Fabric,each,17.04,980,1.38567,503.88,4.199,0.5,,Left and right return module. Maxi. Graphic weight and graphic GBP are per square metre.
+FABRIC-RETURN-BOTH-SUPER-MAXI,Fabric,each,19.56,1100,1.683,612,5.1,0.5,,Left and right return module. Super Maxi. Graphic weight and graphic GBP are per square metre.
+FABRIC-RETURN-BOTH-ULTRA-MAXI,Fabric,each,22.93,1225,1.94667,707.88,5.899,0.53,,Left and right return module. Ultra Maxi. Graphic weight and graphic GBP are per square metre.
+FABRIC-FIXED-250-MIDI,Fabric,each,5,590,0.187275,68.1,0.5675,0.2,,"Fixed frame module, 250 mm. Midi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
+FABRIC-FIXED-250-MAXI,Fabric,each,5.2,413,0.203775,74.1,0.6175,0.2,,"Fixed frame module, 250 mm. Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
+FABRIC-FIXED-250-SUPER-MAXI,Fabric,each,6.7,474,0.2475,90,0.75,0.2,,"Fixed frame module, 250 mm. Super Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
+FABRIC-FIXED-250-ULTRA-MAXI,Fabric,each,7.3,545,0.286275,104.1,0.8675,0.26,,"Fixed frame module, 250 mm. Ultra Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
+FABRIC-FIXED-400-MIDI,Fabric,each,5.5,412,0.29964,108.96,0.908,0.2,,"Fixed frame module, 400 mm. Midi. Width stays as placed. Graphic weight and graphic GBP are per square metre. Price and weight left blank."
+FABRIC-FIXED-400-MAXI,Fabric,each,5.7,428,0.32604,118.56,0.988,0.2,,"Fixed frame module, 400 mm. Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre. Price and weight left blank."
+FABRIC-FIXED-400-SUPER-MAXI,Fabric,each,7.3,489,0.396,144,1.2,0.2,,"Fixed frame module, 400 mm. Super Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre. Price and weight left blank."
+FABRIC-FIXED-400-ULTRA-MAXI,Fabric,each,8,560,0.45804,166.56,1.388,0.26,,"Fixed frame module, 400 mm. Ultra Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre. Price and weight left blank."
+FABRIC-FIXED-500-MIDI,Fabric,each,5.7,412,0.37455,136.2,1.135,0.24,,"Fixed frame module, 500 mm. Midi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
+FABRIC-FIXED-500-MAXI,Fabric,each,5.9,428,0.40755,148.2,1.235,0.24,,"Fixed frame module, 500 mm. Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
+FABRIC-FIXED-500-SUPER-MAXI,Fabric,each,7.5,489,0.495,180,1.5,0.24,,"Fixed frame module, 500 mm. Super Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
+FABRIC-FIXED-500-ULTRA-MAXI,Fabric,each,8.2,560,0.57255,208.2,1.735,0.29,,"Fixed frame module, 500 mm. Ultra Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
+FABRIC-FIXED-750-MIDI,Fabric,each,6.4,427,0.561825,204.3,1.7025,0.24,,"Fixed frame module, 750 mm. Midi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
+FABRIC-FIXED-750-MAXI,Fabric,each,6.6,443,0.611325,222.3,1.8525,0.24,,"Fixed frame module, 750 mm. Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
+FABRIC-FIXED-750-SUPER-MAXI,Fabric,each,8.3,504,0.7425,270,2.25,0.24,,"Fixed frame module, 750 mm. Super Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
+FABRIC-FIXED-750-ULTRA-MAXI,Fabric,each,9,575,0.858825,312.3,2.6025,0.29,,"Fixed frame module, 750 mm. Ultra Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
+FABRIC-FIXED-1000-MIDI,Fabric,each,7.1,442,0.7491,272.4,2.27,0.24,,"Fixed frame module, 1000 mm. Midi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
+FABRIC-FIXED-1000-MAXI,Fabric,each,7.4,458,0.8151,296.4,2.47,0.24,,"Fixed frame module, 1000 mm. Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
+FABRIC-FIXED-1000-SUPER-MAXI,Fabric,each,9,519,0.99,360,3,0.24,,"Fixed frame module, 1000 mm. Super Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
+FABRIC-FIXED-1000-ULTRA-MAXI,Fabric,each,9.7,590,1.1451,416.4,3.47,0.29,,"Fixed frame module, 1000 mm. Ultra Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
+FABRIC-FIXED-SPECIAL-MIDI,Fabric,each,7.1,462,0.7491,272.4,2.27,0.24,,"Fixed frame module, typed special width 250 mm to 1000 mm. Midi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
+FABRIC-FIXED-SPECIAL-MAXI,Fabric,each,7.4,478,0.8151,296.4,2.47,0.24,,"Fixed frame module, typed special width 250 mm to 1000 mm. Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
+FABRIC-FIXED-SPECIAL-SUPER-MAXI,Fabric,each,9,539,0.99,360,3,0.24,,"Fixed frame module, typed special width 250 mm to 1000 mm. Super Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
+FABRIC-FIXED-SPECIAL-ULTRA-MAXI,Fabric,each,9.7,610,1.1451,416.4,3.47,0.29,,"Fixed frame module, typed special width 250 mm to 1000 mm. Ultra Maxi. Width stays as placed. Graphic weight and graphic GBP are per square metre."
+FABRIC-UNIVERSAL-DOOR-MIDI,Fabric,each,17.7,1068.75,0.7491,272.4,2.27,0.75,,"Universal door, no window. Midi. 1000 mm wide. Graphic weight and graphic GBP are per square metre."
+FABRIC-UNIVERSAL-DOOR-MAXI,Fabric,each,18.2,1093.75,0.8151,296.4,2.47,0.75,,"Universal door, no window. Maxi. 1000 mm wide. Graphic weight and graphic GBP are per square metre."
+FABRIC-UNIVERSAL-DOOR-SUPER-MAXI,Fabric,each,19.2,1118.75,0.99,360,3,0.8,,"Universal door, no window. Super Maxi. 1000 mm wide. Graphic weight and graphic GBP are per square metre."
+FABRIC-UNIVERSAL-DOOR-ULTRA-MAXI,Fabric,each,20.2,1231.25,1.1451,416.4,3.47,0.85,,"Universal door, no window. Ultra Maxi. 1000 mm wide. Graphic weight and graphic GBP are per square metre."
+FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI,Fabric,each,1.3,268,n/a,n/a,n/a,1,,Universal door with window. Midi. 1000 mm wide. Graphic weight and graphic GBP are per square metre. Price and weight left blank.
+FABRIC-UNIVERSAL-DOOR-WINDOW-MAXI,Fabric,each,1.3,268,n/a,n/a,n/a,1,,Universal door with window. Maxi. 1000 mm wide. Graphic weight and graphic GBP are per square metre. Price and weight left blank.
+FABRIC-UNIVERSAL-DOOR-WINDOW-SUPER-MAXI,Fabric,each,1.3,268,n/a,n/a,n/a,1,,Universal door with window. Super Maxi. 1000 mm wide. Graphic weight and graphic GBP are per square metre. Price and weight left blank.
+FABRIC-UNIVERSAL-DOOR-WINDOW-ULTRA-MAXI,Fabric,each,1.3,268,n/a,n/a,n/a,1,,Universal door with window. Ultra Maxi. 1000 mm wide. Graphic weight and graphic GBP are per square metre. Price and weight left blank.
+WAVE-CASE-STANDARD,Wave,each,6,213,n/a,n/a,n/a,0,,"Wave standard semi-rigid wheeled case. Price, weight, and case fill left blank."
+GRAPHICS-TUBE,Graphics,each,4.5,175,n/a,n/a,n/a,0,,"Graphics tube. Price, weight, and case fill left blank."
+FABRIC-CASE-EXTRA-LONG,Fabric,each,6.5,228,n/a,n/a,n/a,0,,"Fabric extra long semi-rigid wheeled case. Price, weight, and case fill left blank."

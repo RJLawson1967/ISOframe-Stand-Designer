@@ -9,7 +9,7 @@ from openpyxl import load_workbook
 ROOT = Path(__file__).resolve().parent
 BASE = ROOT / "isoframe_stand_designer"
 STORE = Path("/cursor/stores/bc-3ae81b15-724f-450e-96bc-6cb720e54955")
-UPLOAD = Path("/cursor/stores/self/uploads/isoframe-parts-template (3).xlsx")
+UPLOAD = Path("/cursor/stores/self/uploads/parts_table.xlsx")
 DOCS_XLSX = STORE / "docs/isoframe-parts-template.xlsx"
 DOCS_CSV = STORE / "docs/isoframe-parts-template.csv"
 fails = []
@@ -36,9 +36,9 @@ shelf = (BASE / "products/fabric/shelf.rb").read_text()
 scanner = (BASE / "parts/scanner.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.287'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0287" in dialog, "dialog key keeps v0201")
-check('version = "0.1.287"' in pack, "the zip is version 0.1.287")
+check("EXTENSION_VERSION = '0.1.288'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0288" in dialog, "dialog key keeps v0201")
+check('version = "0.1.288"' in pack, "the zip is version 0.1.287")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
       "the uploaded UV bridge is unchanged")
 check(not (BASE / "ripple_uv_artwork.rb").exists() and "ripple_uv_artwork" not in main,
@@ -83,28 +83,34 @@ check("WAVE-CASE-STANDARD" in report and "FABRIC-CASE-EXTRA-LONG" in report and 
 check("carry_cases_from" in report, "case fill still rounds up to whole cases")
 
 wb = load_workbook(DOCS_XLSX, data_only=False)
-ws = wb["Parts"]
-upload = load_workbook(UPLOAD, data_only=False)["Parts"]
-check(ws["E3"].value == 454 and ws["D3"].value == 7.5 and ws["G3"].value == 257,
+ws = wb[wb.sheetnames[0]]
+upload = load_workbook(UPLOAD, data_only=False)
+upload_ws = upload[upload.sheetnames[0]]
+check(ws["E4"].value == 454 and ws["D4"].value == 7.5 and ws["G4"].value == 257,
       "Wave Midi starter keeps the typed price, weight, and graphic price")
-check(upload["E3"].value == ws["E3"].value and upload["D3"].value == ws["D3"].value,
+check(upload_ws["E4"].value == ws["E4"].value and upload_ws["D4"].value == ws["D4"].value,
       "the updated sheet still starts from Richard's typed Wave values")
-codes = {ws.cell(r, 1).value: r for r in range(2, ws.max_row + 1) if ws.cell(r, 1).value}
-for code in ("WAVE-CASE-STANDARD", "GRAPHICS-TUBE", "FABRIC-CASE-EXTRA-LONG"):
+check(ws["I4"].value == 0.4, "Wave Midi starter keeps the typed case fill")
+codes = {ws.cell(r, 1).value: r for r in range(1, ws.max_row + 1) if ws.cell(r, 1).value}
+for code, weight, price in (
+    ("WAVE-CASE-STANDARD", 6, 213),
+    ("GRAPHICS-TUBE", 4.5, 175),
+    ("FABRIC-CASE-EXTRA-LONG", 6.5, 228),
+):
     r = codes.get(code)
     check(r is not None, f"{code} is on the parts sheet")
     if r:
-        check(ws.cell(r, 4).value is None and ws.cell(r, 5).value is None and ws.cell(r, 10).value is None,
-              f"{code} leaves weight, price, and case fill blank")
+        check(ws.cell(r, 4).value == weight and ws.cell(r, 5).value == price,
+              f"{code} keeps the typed weight and price")
 
 plugin_rows = list(csv.DictReader((BASE / "parts/parts_table.csv").open(encoding="utf-8")))
 by_code = {r["part_code"]: r for r in plugin_rows}
 check(by_code["WAVE-STARTER-MIDI"]["price_gbp"] == "454", "plugin table keeps the typed Wave Midi price")
 check(by_code["FABRIC-STARTER-MIDI"]["graphic_price_gbp"] == "245.16", "plugin table keeps the typed Fabric graphic price")
-for code in ("WAVE-CASE-STANDARD", "GRAPHICS-TUBE", "FABRIC-CASE-EXTRA-LONG"):
-    row = by_code.get(code)
-    check(row is not None and row["price_gbp"] == "" and row["weight_kg_per_unit"] == "" and row["case_fill"] == "",
-          f"plugin table has {code} with blank price, weight, and case fill")
+check(by_code["WAVE-STARTER-MIDI"]["case_fill"] == "0.4", "plugin table keeps the typed Wave Midi case fill")
+check(by_code["WAVE-CASE-STANDARD"]["price_gbp"] == "213", "plugin table keeps the typed Wave case price")
+check(by_code["GRAPHICS-TUBE"]["price_gbp"] == "175", "plugin table keeps the typed graphics tube price")
+check(by_code["FABRIC-CASE-EXTRA-LONG"]["price_gbp"] == "228", "plugin table keeps the typed Fabric case price")
 
 docs_rows = list(csv.DictReader(DOCS_CSV.open(encoding="utf-8")))
 check(any(r["part_code"] == "WAVE-CASE-STANDARD" for r in docs_rows), "docs CSV includes the Wave case")

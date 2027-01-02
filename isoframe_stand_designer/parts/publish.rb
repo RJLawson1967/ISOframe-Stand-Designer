@@ -114,7 +114,7 @@ module ISOframe
             total_graphic_weight_kg: rep ? rep[:total_graphic_weight_kg] : nil,
             lines: rep ? rep[:lines] : nil,
             column_totals: rep ? rep[:column_totals] : nil,
-            bag_note: 'Case fill is the percent of one carry case used by one item. Publish adds those percentages and rounds up.',
+            bag_note: 'Wave case fill rounds up to standard cases. Fabric case fill rounds up to extra long cases. Each graphics tube holds 8 Wave graphics.',
             width_mm: ext[:width_mm],
             depth_mm: ext[:depth_mm],
             height_mm: ext[:height_mm]
@@ -686,7 +686,7 @@ module ISOframe
             n = summary[:carry_cases]
             shown = n.nil? ? 'not entered' : n.to_i.to_s
             pct = summary[:case_fill_percent]
-            extra = pct.nil? ? '' : " (#{num(pct)}% added, rounded up)"
+            extra = pct.nil? ? '' : " (fill #{num(pct)}, rounded up)"
             "Carry cases: #{shown}#{extra}"
           else
             "Carry bags: #{summary[:bags].to_i}"

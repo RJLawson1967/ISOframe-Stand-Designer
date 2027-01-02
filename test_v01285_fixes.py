@@ -10,7 +10,7 @@ from openpyxl import load_workbook
 ROOT = Path(__file__).resolve().parent
 BASE = ROOT / "isoframe_stand_designer"
 STORE = Path("/cursor/stores/bc-3ae81b15-724f-450e-96bc-6cb720e54955")
-UPLOAD = Path("/cursor/stores/self/uploads/isoframe-parts-template (3).xlsx")
+UPLOAD = Path("/cursor/stores/self/uploads/parts_table.xlsx")
 DOCS_XLSX = STORE / "docs/isoframe-parts-template.xlsx"
 DOCS_CSV = STORE / "docs/isoframe-parts-template.csv"
 fails = []
@@ -44,9 +44,9 @@ scanner = (BASE / "parts/scanner.rb").read_text()
 html = (BASE / "parts/dialog.html").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.287'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0287" in dialog, "dialog key keeps v0201")
-check('version = "0.1.287"' in pack, "the zip is version 0.1.285")
+check("EXTENSION_VERSION = '0.1.288'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0288" in dialog, "dialog key keeps v0201")
+check('version = "0.1.288"' in pack, "the zip is version 0.1.285")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
       "the uploaded UV bridge is unchanged")
 check(not (BASE / "ripple_uv_artwork.rb").exists() and "ripple_uv_artwork" not in main,
@@ -55,14 +55,14 @@ check(not (BASE / "ripple_uv_artwork.rb").exists() and "ripple_uv_artwork" not i
 check(UPLOAD.is_file() and DOCS_XLSX.is_file(), "the uploaded workbook and the docs copy exist")
 
 wb = load_workbook(DOCS_XLSX, data_only=False)
-ws = wb["Parts"]
+ws = wb[wb.sheetnames[0]]
 upload_wb = load_workbook(UPLOAD, data_only=False)
-upload_ws = upload_wb["Parts"]
-check(ws["A1"].value == "part_code" and ws["N2"].value == 130 and ws["N3"].value == 120,
-      "Wave/Ripple rate is 130 and Fabric/Lumen rate is 120")
-check(ws["E3"].value == 454 and ws["D3"].value == 7.5 and ws["G3"].value == 257,
+upload_ws = upload_wb[upload_wb.sheetnames[0]]
+check(ws["A2"].value == "part_code" and ws["I2"].value == "case_fill",
+      "the uploaded parts header is kept")
+check(ws["E4"].value == 454 and ws["D4"].value == 7.5 and ws["G4"].value == 257,
       "Wave Midi starter keeps the typed price, weight, and graphic price")
-check(ws["E84"].value is None and ws["D84"].value is None, "ISObar prices stay blank")
+check(ws["E85"].value is None and ws["D85"].value is None, "ISObar prices stay blank")
 
 docs_rows = list(csv.DictReader(DOCS_CSV.open(encoding="utf-8")))
 check(docs_rows[1]["part_code"] == "WAVE-STARTER-MIDI" and docs_rows[1]["price_gbp"] == "454",
@@ -73,7 +73,7 @@ plugin_rows = list(csv.DictReader((BASE / "parts/parts_table.csv").open(encoding
 by_code = {r["part_code"]: r for r in plugin_rows}
 check(len(plugin_rows) >= 168, "plugin table has every workbook row")
 mismatch = []
-for r in range(2, upload_ws.max_row + 1):
+for r in range(3, upload_ws.max_row + 1):
     code = upload_ws.cell(r, 1).value
     if not code:
         continue
@@ -87,7 +87,8 @@ for r in range(2, upload_ws.max_row + 1):
         ("graphic_weight", 6),
         ("graphic_price_gbp", 7),
         ("graphics_area", 8),
-        ("notes", 12),
+        ("case_fill", 9),
+        ("notes", 11),
     ]
     for col, idx in pairs:
         if got[col] != cell_text(upload_ws.cell(r, idx).value):
