@@ -471,7 +471,7 @@ module ISOframe
           c.use("FABRIC-STORAGE-ROOM-MODULE-#{side}-#{ht}", 'Fabric', 'each',
                 assembly: true, source: 'Storage room', graphic_qty: 1, graphic_unit: 'm2')
           c.item('Fabric', "#{nice(side)} storage room #{nice(ht)}")
-          add_window_line!(ht, c) if storage_has_window?(ent)
+          add_window_line!(c) if storage_has_window?(ent)
         end
 
         def fabric_return(ent, c)
@@ -503,15 +503,16 @@ module ISOframe
           c.use("FABRIC-UNIVERSAL-DOOR-#{ht}", 'Fabric', 'each', assembly: true, source: 'Universal door',
                 graphic_qty: 1, graphic_unit: 'm2')
           c.item('Fabric', window ? "Universal door with window #{nice(ht)}" : "Universal door #{nice(ht)}")
-          add_window_line!(ht, c) if window
+          add_window_line!(c) if window
         end
 
         # The window is its own price line. The door or storage room stays.
-        # Price and weight come from FABRIC-UNIVERSAL-DOOR-WINDOW on the sheet.
-        def add_window_line!(ht, c)
-          c.use("FABRIC-UNIVERSAL-DOOR-WINDOW-#{ht}", 'Fabric', 'each',
+        # One sheet line covers Midi, Maxi, Super Maxi, and Ultra Maxi.
+        # Price and weight come from FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI.
+        def add_window_line!(c)
+          c.use('FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI', 'Fabric', 'each',
                 source: 'Door window', graphic_qty: nil, graphic_unit: nil)
-          c.item('Fabric', "Door window #{nice(ht)}")
+          c.item('Fabric', 'Door window')
         end
 
         def storage_has_window?(ent)

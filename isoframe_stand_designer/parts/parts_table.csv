@@ -93,14 +93,14 @@ WAVE-COUNTER-KIDNEY-SHELF,Wave,each,4.5,106,n/a,n/a,n/a,0,,Not drawn yet. Not pl
 WAVE-COUNTER-LARGE-CIRCULAR-SHELF,Wave,each,3.6,106,n/a,n/a,n/a,0,,Not drawn yet. Not placeable. No graphic. Weight
 WAVE-COUNTER-LARGE-RECTANGULAR-SHELF,Wave,each,4,106,n/a,n/a,n/a,0,,Not drawn yet. Not placeable. No graphic. Weight
 WAVE-COUNTER-SMALL-RECTANGULAR-SHELF,Wave,each,4.3,106,n/a,n/a,n/a,0,,Not drawn yet. Not placeable. No graphic. Weight
-FABRIC-STORAGE-ROOM-MODULE-LEFT-MIDI,Fabric,each,29.6,2380,1.72293,626.52,5.221,,,Left-hand storage room. Midi. Return plus door. Graphic weight and graphic GBP are per square metre.
-FABRIC-STORAGE-ROOM-MODULE-LEFT-MAXI,Fabric,each,30.8,2450,1.87473,681.72,5.681,,,Left-hand storage room. Maxi. Return plus door. Graphic weight and graphic GBP are per square metre.
-FABRIC-STORAGE-ROOM-MODULE-LEFT-SUPER-MAXI,Fabric,each,33.7,2636,2.277,828,6.9,,,Left-hand storage room. Super Maxi. Return plus door. Graphic weight and graphic GBP are per square metre.
-FABRIC-STORAGE-ROOM-MODULE-LEFT-ULTRA-MAXI,Fabric,each,36.9,2922,2.63373,957.72,7.981,,,Left-hand storage room. Ultra Maxi. Return plus door. Graphic weight and graphic GBP are per square metre.
-FABRIC-STORAGE-ROOM-MODULE-RIGHT-MIDI,Fabric,each,29.6,2380,1.72293,626.52,5.221,,,Right-hand storage room. Midi. Return plus door. Graphic weight and graphic GBP are per square metre.
-FABRIC-STORAGE-ROOM-MODULE-RIGHT-MAXI,Fabric,each,30.8,2450,1.87473,681.72,5.681,,,Right-hand storage room. Maxi. Return plus door. Graphic weight and graphic GBP are per square metre.
-FABRIC-STORAGE-ROOM-MODULE-RIGHT-SUPER-MAXI,Fabric,each,33.7,2636,2.277,828,6.9,,,Right-hand storage room. Super Maxi. Return plus door. Graphic weight and graphic GBP are per square metre.
-FABRIC-STORAGE-ROOM-MODULE-RIGHT-ULTRA-MAXI,Fabric,each,36.9,2922,2.63373,957.72,7.981,,,Right-hand storage room. Ultra Maxi. Return plus door. Graphic weight and graphic GBP are per square metre.
+FABRIC-STORAGE-ROOM-MODULE-LEFT-MIDI,Fabric,each,29.6,1793.75,1.72293,626.52,5.221,,,Left-hand storage room. Midi. Return plus door. Graphic weight and graphic GBP are per square metre.
+FABRIC-STORAGE-ROOM-MODULE-LEFT-MAXI,Fabric,each,30.8,1838.75,1.87473,681.72,5.681,,,Left-hand storage room. Maxi. Return plus door. Graphic weight and graphic GBP are per square metre.
+FABRIC-STORAGE-ROOM-MODULE-LEFT-SUPER-MAXI,Fabric,each,33.7,1943.75,2.277,828,6.9,,,Left-hand storage room. Super Maxi. Return plus door. Graphic weight and graphic GBP are per square metre.
+FABRIC-STORAGE-ROOM-MODULE-LEFT-ULTRA-MAXI,Fabric,each,36.9,2156.25,2.63373,957.72,7.981,,,Left-hand storage room. Ultra Maxi. Return plus door. Graphic weight and graphic GBP are per square metre.
+FABRIC-STORAGE-ROOM-MODULE-RIGHT-MIDI,Fabric,each,29.6,1793.75,1.72293,626.52,5.221,,,Right-hand storage room. Midi. Return plus door. Graphic weight and graphic GBP are per square metre.
+FABRIC-STORAGE-ROOM-MODULE-RIGHT-MAXI,Fabric,each,30.8,1838.75,1.87473,681.72,5.681,,,Right-hand storage room. Maxi. Return plus door. Graphic weight and graphic GBP are per square metre.
+FABRIC-STORAGE-ROOM-MODULE-RIGHT-SUPER-MAXI,Fabric,each,33.7,1943.75,2.277,828,6.9,,,Right-hand storage room. Super Maxi. Return plus door. Graphic weight and graphic GBP are per square metre.
+FABRIC-STORAGE-ROOM-MODULE-RIGHT-ULTRA-MAXI,Fabric,each,36.9,2156.25,2.63373,957.72,7.981,,,Right-hand storage room. Ultra Maxi. Return plus door. Graphic weight and graphic GBP are per square metre.
 FABRIC-CEILING-MODULE-MIDI-2470,Fabric,each,17,1449,2.3133,841.2,7.01,,,"Fabric ceiling module, Midi, 2470 mm wide"
 FABRIC-CEILING-MODULE-MIDI-3000,Fabric,each,18.6,1499,2.49,904.8,7.54,,,"Fabric ceiling module, Midi, 3000 mm wide. Price and weight left blank."
 FABRIC-CEILING-MODULE-MAXI-2470,Fabric,each,17.3,1469,2.4453,889.2,7.41,,,"Fabric ceiling module, Maxi, 2470 mm wide"
@@ -164,9 +164,6 @@ FABRIC-UNIVERSAL-DOOR-MAXI,Fabric,each,18.2,1093.75,0.8151,296.4,2.47,0.75,,"Uni
 FABRIC-UNIVERSAL-DOOR-SUPER-MAXI,Fabric,each,19.2,1118.75,0.99,360,3,0.8,,"Universal door, no window. Super Maxi. 1000 mm wide. Graphic weight and graphic GBP are per square metre."
 FABRIC-UNIVERSAL-DOOR-ULTRA-MAXI,Fabric,each,20.2,1231.25,1.1451,416.4,3.47,0.85,,"Universal door, no window. Ultra Maxi. 1000 mm wide. Graphic weight and graphic GBP are per square metre."
 FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI,Fabric,each,1.3,268,n/a,n/a,n/a,1,,Universal door with window. Midi. 1000 mm wide. Graphic weight and graphic GBP are per square metre. Price and weight left blank.
-FABRIC-UNIVERSAL-DOOR-WINDOW-MAXI,Fabric,each,1.3,268,n/a,n/a,n/a,1,,Universal door with window. Maxi. 1000 mm wide. Graphic weight and graphic GBP are per square metre. Price and weight left blank.
-FABRIC-UNIVERSAL-DOOR-WINDOW-SUPER-MAXI,Fabric,each,1.3,268,n/a,n/a,n/a,1,,Universal door with window. Super Maxi. 1000 mm wide. Graphic weight and graphic GBP are per square metre. Price and weight left blank.
-FABRIC-UNIVERSAL-DOOR-WINDOW-ULTRA-MAXI,Fabric,each,1.3,268,n/a,n/a,n/a,1,,Universal door with window. Ultra Maxi. 1000 mm wide. Graphic weight and graphic GBP are per square metre. Price and weight left blank.
 WAVE-CASE-STANDARD,Wave,each,6,213,n/a,n/a,n/a,0,,"Wave standard semi-rigid wheeled case. Price, weight, and case fill left blank."
 GRAPHICS-TUBE,Graphics,each,4.5,175,n/a,n/a,n/a,0,,"Graphics tube. Price, weight, and case fill left blank."
 FABRIC-CASE-EXTRA-LONG,Fabric,each,6.5,228,n/a,n/a,n/a,0,,"Fabric extra long semi-rigid wheeled case. Price, weight, and case fill left blank."

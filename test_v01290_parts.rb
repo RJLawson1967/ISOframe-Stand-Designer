@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Graphics area, line fill total, and typed graphic prices for v0.1.291.
+# Graphics area, line fill total, and typed graphic prices for v0.1.292.
 
 ROOT = File.expand_path(__dir__)
 PARTS = File.join(ROOT, 'isoframe_stand_designer', 'parts')

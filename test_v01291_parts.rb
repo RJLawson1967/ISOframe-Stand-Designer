@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Line graphics area, Case fill rename, and typed graphic prices for v0.1.291.
+# Line graphics area, Case fill rename, and typed graphic prices for v0.1.292.
 
 ROOT = File.expand_path(__dir__)
 PARTS = File.join(ROOT, 'isoframe_stand_designer', 'parts')
@@ -95,9 +95,15 @@ check(shipped.by_code['WAVE-STARTER-MIDI'].graphic_price == 257, 'shipped Wave g
 check(shipped.by_code['WAVE-EXTENSION-MIDI'].graphics_area == 1.816, 'shipped Wave extension graphics area stays 1.816')
 check(shipped.by_code['FABRIC-STORAGE-ROOM-MODULE-RIGHT-MIDI'].graphics_area == 5.221,
       'shipped storage room Midi graphics area is 5.221')
+check(shipped.by_code['FABRIC-STORAGE-ROOM-MODULE-RIGHT-MIDI'].price_gbp == 1793.75,
+      'shipped storage room Midi keeps Richard\'s price 1793.75')
 window_row = shipped.by_code['FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI']
 check(window_row && window_row.weight == 1.3 && window_row.price_gbp == 268,
       'shipped Midi window keeps the sheet weight 1.3 and price 268')
+check(shipped.by_code['FABRIC-UNIVERSAL-DOOR-WINDOW-MAXI'].nil? &&
+      shipped.by_code['FABRIC-UNIVERSAL-DOOR-WINDOW-SUPER-MAXI'].nil? &&
+      shipped.by_code['FABRIC-UNIVERSAL-DOOR-WINDOW-ULTRA-MAXI'].nil?,
+      'only one door-window line stays on the sheet')
 
 window_table = P::PartsTable.from_text(<<~CSV, '(memory)', { 'wave_ripple' => 100, 'fabric_lumen' => 50 })
   part_code,product,count_rule,weight_kg_per_unit,price_gbp,graphic_weight,graphic_price_gbp,graphics_area,case_fill,supplier_part_no,notes
@@ -128,8 +134,10 @@ check(window_rep[:total_price] && (window_rep[:total_price] - (1068.75 + 2380 + 
       "window prices add to the module total (got #{window_rep[:total_price]})")
 
 scanner = File.read(File.join(PARTS, 'scanner.rb'))
-check(scanner.include?('add_window_line!') && scanner.include?('FABRIC-UNIVERSAL-DOOR-WINDOW-'),
+check(scanner.include?('add_window_line!') && scanner.include?("FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI"),
       'the scanner adds a window line for a door or storage room')
+check(!scanner.include?('FABRIC-UNIVERSAL-DOOR-WINDOW-#{ht}'),
+      'every height uses the one door-window line')
 check(scanner.include?('FABRIC-UNIVERSAL-DOOR-#{ht}'),
       'a door with a window still counts as the door')
 check(!scanner.include?('code = window ? "FABRIC-UNIVERSAL-DOOR-WINDOW-#{ht}"'),
