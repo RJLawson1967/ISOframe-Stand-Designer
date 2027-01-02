@@ -31,9 +31,9 @@ feet = (BASE / "products/lumen/feet.rb").read_text()
 lumen_c = (BASE / "products/lumen/constants.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.286'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0286" in dialog, "dialog key keeps v0201")
-check('version = "0.1.286"' in pack, "the zip is version 0.1.278")
+check("EXTENSION_VERSION = '0.1.287'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0287" in dialog, "dialog key keeps v0201")
+check('version = "0.1.287"' in pack, "the zip is version 0.1.278")
 check(not (BASE / "ripple_uv_artwork.rb").exists() and "ripple_uv_artwork" not in main,
       "ripple_uv_artwork.rb stays removed")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",

@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Case rounding and Parts List totals for v0.1.286. No SketchUp.
+# Case rounding and Parts List totals for v0.1.287. No SketchUp.
 
 ROOT = File.expand_path(__dir__)
 PARTS = File.join(ROOT, 'isoframe_stand_designer', 'parts')
