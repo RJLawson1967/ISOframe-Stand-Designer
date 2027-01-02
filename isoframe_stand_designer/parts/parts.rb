@@ -4,6 +4,9 @@
 # READ-ONLY scan of the model. It never mutates Wave, Fabric, Lumen, or Ripple.
 # Richard enters price_gbp in parts_table.csv. Dealers choose GBP, EUR, or SEK.
 # EUR and SEK come from exchange_rates.csv. Publish writes one PDF.
+# graphic_price_gbp is the typed graphic price. graphic_price_from_area is used
+# only when graphic_price_gbp is blank and graphics_area and the matching rate
+# are both filled. Wave and Ripple share one rate. Fabric and Lumen share the other.
 
 module ISOframe
   module StandDesigner

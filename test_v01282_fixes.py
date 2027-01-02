@@ -22,8 +22,8 @@ main = (BASE / "main.rb").read_text()
 oval = (BASE / "products/wave/oval_shelving.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.284'" in reg, "version")
-check('version = "0.1.284"' in pack, "the zip is version 0.1.283")
+check("EXTENSION_VERSION = '0.1.285'" in reg, "version")
+check('version = "0.1.285"' in pack, "the zip is version 0.1.283")
 check(not (BASE / "oval_artwork.rb").exists() and "oval_artwork" not in main,
       "the v0.1.282 oval artwork path is removed")
 check("ensure_graphics!" not in oval and "GraphicHint Oval" not in oval,

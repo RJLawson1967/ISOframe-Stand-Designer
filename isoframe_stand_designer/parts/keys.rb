@@ -38,8 +38,22 @@ module ISOframe
         KEY_FABRIC_JOIN_KIND = 'fabric_join_kind'
         KEY_LUMEN_WIDTH_MM = 'lumen_width_mm'
         KEY_OVAL_SHELVING = 'oval_shelving'
+        KEY_COUNTER_SHELF = 'counter_shelf'
         RANGE_ISOBAR = 'isobar'
         RIPPLE_REAR_GRAPHIC = 'Ripple Rear Graphic'
+        KEY_FABRIC_FIXED = 'fabric_fixed_frame'
+        KEY_FABRIC_DOOR = 'fabric_universal_door'
+        KEY_FABRIC_DOOR_WINDOW = 'fabric_universal_door_porthole'
+        KEY_FABRIC_RETURN = 'fabric_left_return'
+        KEY_FABRIC_RETURN_KIND = 'fabric_return_kind'
+        KEY_FABRIC_STORAGE_HOST = 'fabric_storage_host'
+        KEY_FABRIC_STORAGE_ROOM = 'fabric_storage_room'
+        KEY_FABRIC_STORAGE_PARENT = 'fabric_storage_parent_pid'
+        KEY_FABRIC_CEILING_DEPTH = 'fabric_ceiling_depth_mm'
+        KEY_LUMEN_CEILING_DEPTH = 'lumen_ceiling_depth_mm'
+        KEY_FABRIC_WIDTH_MM = 'fabric_width_mm'
+        KEY_SCREEN_HOLDER_HEIGHT = 'fabric_screen_holder_height'
+        KEY_SCREEN_FOOT = 'fabric_screen_foot'
 
         # Group / instance names inside the product definitions.
         # Wave (Geometry::GROUP_*)
