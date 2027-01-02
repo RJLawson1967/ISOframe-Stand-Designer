@@ -6,8 +6,8 @@
 #
 # Each line is one sellable item. Its weight and price exclude the graphic.
 # Graphics weight and graphics price are separate columns on that same line.
-# Wave, Ripple, and ISObar multiply those by the drop count. Lumen and Fabric
-# multiply them by the graphic area in square metres. n/a adds nothing.
+# Wave, Ripple, and ISObar multiply those by the drop count. Fabric and Lumen
+# use the typed graphic price and graphic weight on that module row. n/a adds nothing.
 #   UNWEIGHTED     module weight blank or 0
 #   NOT IN TABLE   the scanner found a part_code the table does not have
 #   RULE MISMATCH  table count_rule differs from how the scanner counts it
@@ -123,6 +123,9 @@ module ISOframe
         # Graphic price and weight stay off the module price and module weight.
         # n/a in one graphic column adds nothing for that column. A number in the
         # other column still counts. Blank is not entered, so it is not zero.
+        # Wave, Ripple, and ISObar multiply the typed graphic figures by drops.
+        # Fabric and Lumen keep the typed graphic figures on the module row.
+        # Those typed Fabric graphic prices already match the sheet totals.
         def graphic_figures(row, g, currency, rates)
           unit_name = g[:graphic_unit]
           qty = g[:graphic_qty]
@@ -141,14 +144,27 @@ module ISOframe
             }
           end
           measure = unit_name ? qty.to_f : nil
+          per_module = fabric_or_lumen_graphic?(row, g)
+          factor = if per_module
+                     g[:qty].to_f
+                   else
+                     measure
+                   end
           {
             graphic_unit: unit_name || '',
             graphic_qty: measure.nil? ? nil : (unit_name == 'drops' ? measure.round : measure.round(3)),
             graphic_weight: gw == :na ? 'n/a' : weight,
-            graphic_total_weight_kg: weight && measure ? (weight * measure).round(3) : nil,
+            graphic_total_weight_kg: weight && factor ? (weight * factor).round(3) : nil,
             graphic_price: gp == :na ? 'n/a' : unit_price,
-            graphic_line_price: unit_price && measure ? (unit_price * measure).round(2) : nil
+            graphic_line_price: unit_price && factor ? (unit_price * factor).round(2) : nil
           }
+        end
+
+        def fabric_or_lumen_graphic?(row, g)
+          product = (row && row.product.to_s) || g[:product].to_s
+          code = g[:part_code].to_s
+          return false if code.include?('COUNTER')
+          product == 'Fabric' || product == 'Lumen' || code.start_with?('FABRIC-', 'LUMEN-MODULE')
         end
 
         # One case_fill is the percent of one carry case used by one item.

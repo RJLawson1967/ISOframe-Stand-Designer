@@ -32,9 +32,9 @@ wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 models = BASE / "models"
 uploaded = Path("/cursor/stores/bc-3ae81b15-724f-450e-96bc-6cb720e54955/internal/uv_artwork_bridge.rb")
 
-check("EXTENSION_VERSION = '0.1.284'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0284" in dialog, "dialog key keeps v0201")
-check('version = "0.1.284"' in pack, "the zip is version 0.1.278")
+check("EXTENSION_VERSION = '0.1.285'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0285" in dialog, "dialog key keeps v0201")
+check('version = "0.1.285"' in pack, "the zip is version 0.1.278")
 check(main.count("require File.join(EXTENSION_DIR, 'uv_artwork_bridge.rb')") == 1,
       "the UV bridge loads once")
 startup = main.split("unless file_loaded?")[1]

@@ -208,8 +208,9 @@
         out.push('</tbody></table>');
         out.push('<p class="note">Module weight and module price do not include the graphic. ' +
           'Wave, Ripple, and ISObar graphics are priced and weighed per drop (one panel). ' +
-          'Lumen and Fabric graphics are priced and weighed per square metre. n/a and blank cells add nothing to the totals. ' +
-          'Drops and square metres are totalled separately.</p>');
+          'Fabric and Lumen use the typed graphic price and graphic weight on that row. ' +
+          'The area price is used only when the typed graphic price is blank and both the area and the matching rate are filled. ' +
+          'n/a and blank cells add nothing to the totals. Drops and square metres are totalled separately.</p>');
       }
 
       if ((rep.items || []).length) {

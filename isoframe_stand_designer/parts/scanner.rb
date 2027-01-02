@@ -117,6 +117,12 @@ module ISOframe
         def classify(ent)
           type = attr_s(ent, Keys::KEY_TYPE)
           return :ignore if type == Keys::TYPE_FLOORSPACE
+          return :ignore if flag?(ent, Keys::KEY_SCREEN_FOOT)
+          return :fabric_storage if flag?(ent, Keys::KEY_FABRIC_STORAGE_HOST)
+          return :ignore unless attr_s(ent, Keys::KEY_FABRIC_STORAGE_PARENT).empty?
+          return :fabric_return if flag?(ent, Keys::KEY_FABRIC_RETURN)
+          return :fabric_fixed if flag?(ent, Keys::KEY_FABRIC_FIXED)
+          return :fabric_door if flag?(ent, Keys::KEY_FABRIC_DOOR)
           return :fabric_side_foot if flag?(ent, 'fabric_side_foot')
           return :fabric_mid_foot if flag?(ent, 'fabric_mid_foot')
           return :fabric_screen_holder if flag?(ent, 'fabric_screen_holder')
@@ -167,10 +173,14 @@ module ISOframe
           when :fabric_floodlight then fabric_floodlight(ent, c)
           when :fabric_ceiling then fabric_ceiling(ent, c)
           when :lumen_ceiling then lumen_ceiling(ent, c)
+          when :fabric_storage then fabric_storage(ent, c)
+          when :fabric_return then fabric_return(ent, c)
+          when :fabric_fixed then fabric_fixed(ent, c)
+          when :fabric_door then fabric_door(ent, c)
           when :lumen_module then lumen_module(ent, world, c)
           when :lumen_join then lumen_join(ent, c)
           when :ripple_panel then ripple_piece(ent, c, 'RIPPLE-MODULE', 'Module', :module)
-          when :ripple_double then ripple_piece(ent, c, 'RIPPLE-DOUBLE', 'Double-sided module', :double)
+          when :ripple_double then ripple_piece(ent, c, 'RIPPLE-MODULE-DOUBLE-SIDED-GRAPHIC', 'Double-sided module', :double)
           when :ripple_link then ripple_piece(ent, c, 'RIPPLE-LINK', 'Flex link', :drop)
           when :ripple_spot then ripple_piece(ent, c, 'RIPPLE-SPOTLIGHT', 'Spotlight', nil)
           when :ripple_screen then ripple_piece(ent, c, 'RIPPLE-SCREEN', 'Media screen', :none)
@@ -292,6 +302,12 @@ module ISOframe
             graphic_unit: 'drops'
           )
           c.item('Wave', "#{label_prefix}: #{nice(kind)}")
+          if code_prefix == 'WAVE-COUNTER' && flag?(ent, Keys::KEY_COUNTER_SHELF)
+            shelf = "WAVE-COUNTER-#{code_token(kind)}-SHELF"
+            c.use(shelf, 'Wave', 'each', source: "#{label_prefix} #{kind} shelf",
+                  graphic_qty: 0, graphic_unit: 'drops')
+            c.item('Wave', "#{label_prefix} shelf: #{nice(kind)}")
+          end
         end
 
         # ------------------------------------------------------------------
@@ -350,14 +366,26 @@ module ISOframe
           end
         end
 
+        def fabric_height_token(ent, default = 'midi')
+          hkey = attr_s(ent, Keys::KEY_HEIGHT).downcase
+          hkey = default if hkey.empty?
+          code_token(hkey)
+        end
+
+        def fabric_depth_token(ent, key)
+          d = attr(ent, key).to_f
+          (d - 3000.0).abs < 1.0 ? '3000' : '2470'
+        end
+
         def fabric_join(ent, c)
           kind = attr_s(ent, Keys::KEY_FABRIC_JOIN_KIND)
+          ht = fabric_height_token(ent)
           if kind == 'quadrant_profile'
-            c.use('FABRIC-QUADRANT', 'Fabric', 'each', source: 'Fabric join quadrant')
-            c.item('Fabric', 'Join: quadrant profile')
+            c.use("FABRIC-QUADRANT-#{ht}", 'Fabric', 'each', source: 'Fabric join quadrant')
+            c.item('Fabric', "Join: quadrant profile #{nice(ht)}")
           else
-            c.use('FABRIC-JOIN-SQUARE', 'Fabric', 'each', assembly: true, source: 'Fabric join')
-            c.item('Fabric', 'Join: square')
+            c.use("FABRIC-JOIN-SQUARE-#{ht}", 'Fabric', 'each', assembly: true, source: 'Fabric join')
+            c.item('Fabric', "Join: square #{nice(ht)}")
           end
         end
 
@@ -392,9 +420,11 @@ module ISOframe
 
         # Screen holders have no graphic. The count stays 0.
         def fabric_ceiling(ent, c)
-          c.use('FABRIC-CEILING-MODULE', 'Fabric', 'each', source: 'Ceiling module',
-                graphic_qty: 1, graphic_unit: 'drops')
-          c.item('Fabric', 'Ceiling module')
+          ht = fabric_height_token(ent)
+          depth = fabric_depth_token(ent, Keys::KEY_FABRIC_CEILING_DEPTH)
+          c.use("FABRIC-CEILING-MODULE-#{ht}-#{depth}", 'Fabric', 'each', source: 'Ceiling module',
+                graphic_qty: 1, graphic_unit: 'm2')
+          c.item('Fabric', "Ceiling module #{nice(ht)} #{depth}")
           return unless flag?(ent, 'fabric_ceiling_screen')
           c.use('FABRIC-MEDIA-SCREEN-HOLDER-POSTMOUNT', 'Fabric', 'each',
                 source: 'Ceiling media screen', graphic_qty: 0, graphic_unit: 'drops')
@@ -402,9 +432,11 @@ module ISOframe
         end
 
         def lumen_ceiling(ent, c)
-          c.use('FABRIC-CEILING-MODULE-LUMEN', 'Fabric', 'each', source: 'Lumen ceiling module',
-                graphic_qty: 1, graphic_unit: 'drops')
-          c.item('Fabric', 'Lumen ceiling module')
+          ht = fabric_height_token(ent)
+          depth = fabric_depth_token(ent, Keys::KEY_LUMEN_CEILING_DEPTH)
+          c.use("FABRIC-CEILING-MODULE-LUMEN-#{ht}-#{depth}", 'Fabric', 'each', source: 'Lumen ceiling module',
+                graphic_qty: 1, graphic_unit: 'm2')
+          c.item('Fabric', "Lumen ceiling module #{nice(ht)} #{depth}")
         end
 
         def fabric_floodlight(_ent, c)
@@ -414,16 +446,64 @@ module ISOframe
 
         def fabric_screen_holder(ent, c)
           kind = attr_s(ent, 'fabric_screen_holder_kind')
+          ht = attr_s(ent, Keys::KEY_SCREEN_HOLDER_HEIGHT).downcase
+          ht = attr_s(ent, Keys::KEY_HEIGHT).downcase if ht.empty?
+          ht = 'midi' if ht.empty?
+          tok = code_token(ht)
           code, label = case kind
                         when 'single'
-                          ['FABRIC-MEDIA-SCREEN-HOLDER-SINGLE', 'Media screen holder, single']
+                          ["FABRIC-MEDIA-SCREEN-HOLDER-SINGLE-#{tok}", 'Media screen holder, single']
                         when 'postmount'
                           ['FABRIC-MEDIA-SCREEN-HOLDER-POSTMOUNT', 'Media screen holder, post mount']
                         else
-                          ['FABRIC-MEDIA-SCREEN-HOLDER-DOUBLE', 'Media screen holder, double']
+                          ["FABRIC-MEDIA-SCREEN-HOLDER-DOUBLE-#{tok}", 'Media screen holder, double']
                         end
           c.use(code, 'Fabric', 'each', source: label, graphic_qty: 0, graphic_unit: 'drops')
           c.item('Fabric', label)
+        end
+
+        def fabric_storage(ent, c)
+          kind = attr_s(ent, Keys::KEY_FABRIC_STORAGE_ROOM).downcase
+          kind = 'left' if kind.empty?
+          ht = fabric_height_token(ent)
+          side = kind.include?('right') ? 'RIGHT' : 'LEFT'
+          c.use("FABRIC-STORAGE-ROOM-MODULE-#{side}-#{ht}", 'Fabric', 'each',
+                assembly: true, source: 'Storage room', graphic_qty: 1, graphic_unit: 'm2')
+          c.item('Fabric', "#{nice(side)} storage room #{nice(ht)}")
+        end
+
+        def fabric_return(ent, c)
+          kind = attr_s(ent, Keys::KEY_FABRIC_RETURN_KIND).downcase
+          kind = 'left' if kind.empty?
+          ht = fabric_height_token(ent)
+          token = case kind
+                  when 'right' then 'RIGHT'
+                  when 'both' then 'BOTH'
+                  else 'LEFT'
+                  end
+          c.use("FABRIC-RETURN-#{token}-#{ht}", 'Fabric', 'each',
+                assembly: true, source: 'Return module', graphic_qty: 1, graphic_unit: 'm2')
+          c.item('Fabric', "Return #{nice(token)} #{nice(ht)}")
+        end
+
+        def fabric_fixed(ent, c)
+          ht = fabric_height_token(ent)
+          width = attr(ent, Keys::KEY_FABRIC_WIDTH_MM).to_f.round
+          token = [250, 400, 500, 750, 1000].include?(width) ? width.to_s : 'SPECIAL'
+          c.use("FABRIC-FIXED-#{token}-#{ht}", 'Fabric', 'each',
+                assembly: true, source: 'Fixed frame', graphic_qty: 1, graphic_unit: 'm2')
+          c.item('Fabric', "Fixed frame #{token} #{nice(ht)}")
+        end
+
+        def fabric_door(ent, c)
+          ht = fabric_height_token(ent)
+          window = flag?(ent, Keys::KEY_FABRIC_DOOR_WINDOW)
+          code = window ? "FABRIC-UNIVERSAL-DOOR-WINDOW-#{ht}" : "FABRIC-UNIVERSAL-DOOR-#{ht}"
+          unit = window ? 'drops' : 'm2'
+          qty = window ? 0 : 1
+          c.use(code, 'Fabric', 'each', assembly: true, source: 'Universal door',
+                graphic_qty: qty, graphic_unit: unit)
+          c.item('Fabric', window ? "Universal door with window #{nice(ht)}" : "Universal door #{nice(ht)}")
         end
 
         def fabric_counter(ent, c)
