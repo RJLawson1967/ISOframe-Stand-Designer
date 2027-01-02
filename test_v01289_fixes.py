@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.289: graphics rates, no case-fill total, Publish top view and PDF fix."""
+"""v0.1.290: graphics rates, no case-fill total, Publish top view and PDF fix."""
 from hashlib import md5
 from pathlib import Path
 import csv
@@ -32,17 +32,17 @@ publish = (BASE / "parts/publish.rb").read_text()
 table = (BASE / "parts/table.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.289'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0289" in dialog, "dialog key keeps v0201")
-check('version = "0.1.289"' in pack, "the zip is version 0.1.289")
+check("EXTENSION_VERSION = '0.1.290'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0290" in dialog, "dialog key keeps v0201")
+check('version = "0.1.290"' in pack, "the zip is version 0.1.290")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
       "the uploaded UV bridge is unchanged")
 check(not (BASE / "ripple_uv_artwork.rb").exists() and "ripple_uv_artwork" not in main,
       "ripple_uv_artwork.rb stays removed")
 
 check("UNWEIGHTED lines (no weight yet)" in html, "the Parts List still says no weight yet")
-check("tNum(t.case_fill" not in html and "tNum(t.line_case_fill" not in html,
-      "the Parts List does not total case fill")
+check("tNum(t.case_fill" not in html and "tNum(t.line_case_fill" in html,
+      "the Parts List adds up line fill and does not total case fill")
 check("CASE FILL TOTAL" not in report, "the CSV does not show a case fill total")
 check("WAVE-CASE-STANDARD" in report and "GRAPHICS-TUBE" in report and "FABRIC-CASE-EXTRA-LONG" in report,
       "Wave cases, graphics tubes, and Fabric cases stay")
@@ -53,7 +53,7 @@ check("total_graphic_price_from_area" in report, "the report keeps a second grap
 check("Typed graphic_price_gbp stays" in table, "typed graphic prices stay")
 
 check("VIEW_W = 3000" in publish and "VIEW_H = 2000" in publish, "Publish pictures stay 3000 by 2000")
-check("['Top', 'top', 'top.png']" in publish, "Publish adds a top view")
+check("['Plan', 'top', 'plan.png']" in publish, "Publish adds a plan view")
 check("GREY_RGB = [214, 214, 214]" in publish, "Publish uses a slightly grey background")
 check("floorspace?(ent)" in publish and "add_publish_dimensions!" in publish,
       "Publish keeps the floor and adds dimensions")

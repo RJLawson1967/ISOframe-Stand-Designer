@@ -64,6 +64,10 @@ module ISOframe
           view.invalidate
         end
 
+        def enableVCB?
+          true
+        end
+
         def onKeyDown(key, _repeat, _flags, view)
           return if @pivoting
           # SketchUp key codes: L=76, R=82 (also accept lowercase).
@@ -119,7 +123,7 @@ module ISOframe
             @op_open = false
             @base_angle = @drag_angle
             Sketchup.status_text =
-              "Flex angle: #{@drag_angle.round}° — hinge #{hinge_label}" \
+              "Flex angle: #{format_angle(@drag_angle)}° — hinge #{hinge_label}" \
               "#{@chain.empty? ? '' : " (moved #{@chain.size} linked)"}"
           end
           clear_session_snapshots!
@@ -137,7 +141,8 @@ module ISOframe
           end
           abort_open_operation
           @pivoting = false
-          angle = quantize_and_snap(val)
+          # A typed angle is used exactly. Mouse drag still snaps.
+          angle = typed_angle(val)
           @base_angle = Attributes.get(@inst, Constants::KEY_FLEX, 0.0).to_f
           @drag_angle = angle
           snapshot_session!
@@ -149,7 +154,7 @@ module ISOframe
             @base_angle = angle
             @drag_angle = angle
             Sketchup.status_text =
-              "Flex angle: #{angle.round}° — hinge #{hinge_label}" \
+              "Flex angle: #{format_angle(angle)}° — hinge #{hinge_label}" \
               "#{@chain.empty? ? '' : " (moved #{@chain.size} linked)"}"
           rescue StandardError => e
             model.abort_operation
@@ -172,7 +177,7 @@ module ISOframe
           view.drawing_color = 'orange'
           view.draw_text(
             view.screen_coords(hinge),
-            " HINGE #{hinge_label}  #{@drag_angle.round}°",
+            " HINGE #{hinge_label}  #{format_angle(@drag_angle)}°",
             size: 12,
             bold: true,
             color: 'orange'
@@ -381,6 +386,16 @@ module ISOframe
           a.to_f
         end
 
+        # Typed angles stay as typed. 33 stays 33. 34 stays 34. No snap.
+        def typed_angle(degrees)
+          [[degrees.to_f, Constants::FLEX_MIN_DEG].max, Constants::FLEX_MAX_DEG].min
+        end
+
+        def format_angle(degrees)
+          n = degrees.to_f
+          (n - n.round).abs < 1e-9 ? n.round.to_s : format('%.2f', n).sub(/0+\z/, '').sub(/\.\z/, '')
+        end
+
         def abort_open_operation
           return unless @op_open
           Sketchup.active_model.abort_operation
@@ -394,9 +409,9 @@ module ISOframe
           chain_n = (@chain && !@chain.empty?) ? " | chain #{@chain.size}" : ''
           Sketchup.status_text =
             "ISOframe Flex: hinge #{hinge_label} (L/R or click near post). " \
-            "Drag or type ° (−180…180). Current #{@drag_angle.round}°#{snapped}#{chain_n}"
+            "Drag or type ° (−180…180). Current #{format_angle(@drag_angle)}°#{snapped}#{chain_n}"
           Sketchup.vcb_label = "Angle [#{hinge_label[0]}]"
-          Sketchup.vcb_value = @drag_angle.round.to_s
+          Sketchup.vcb_value = format_angle(@drag_angle)
         end
       end
     end

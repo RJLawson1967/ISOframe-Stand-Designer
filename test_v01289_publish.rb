@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Publish PDF structure for v0.1.289. No SketchUp.
+# Publish PDF structure for v0.1.290. No SketchUp.
 
 require 'zlib'
 require 'tmpdir'
@@ -62,7 +62,7 @@ Dir.mktmpdir('isoframe-publish-test') do |dir|
     ['Front', img.merge(png: png)],
     ['Side', img.merge(png: png)],
     ['Isometric', img.merge(png: png)],
-    ['Top', img.merge(png: png)]
+    ['Plan', img.merge(png: png)]
   ]
   box = {
     name: 'Wave', type: 'starter', rgb: [70, 110, 160],

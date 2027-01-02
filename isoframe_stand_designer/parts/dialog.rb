@@ -40,6 +40,7 @@ module ISOframe
           dlg.add_action_callback('parts_export_csv') { |*_| guarded { export_csv! } }
           dlg.add_action_callback('parts_set_currency') { |_, code| guarded { Parts.currency = code; push! } }
           dlg.add_action_callback('parts_set_graphics_rate') { |_, payload| guarded { set_graphics_rate!(payload); push! } }
+          dlg.add_action_callback('parts_set_graphics_rate_currency') { |_, code| guarded { Parts.graphics_rate_currency = code; write_graphics_rates_file!; push! } }
           dlg.add_action_callback('parts_close') { |*_| guarded { dlg.close } }
           dlg.set_file(File.join(File.dirname(__FILE__), 'dialog.html'))
           dlg
@@ -76,12 +77,13 @@ module ISOframe
           shipped = PartsTable.load_graphics_rates(nil)
           rollable = shipped['wave_ripple'] if rollable.nil?
           fabric = shipped['fabric_lumen'] if fabric.nil?
+          cur = Parts.graphics_rate_currency
           path = File.join(dir, PartsTable::RATES_OVERRIDE)
           File.write(
             path,
-            "kind,gbp_per_m2,notes\n" \
-            "wave_ripple,#{rollable},Wave and Ripple rollable graphics GBP per square metre\n" \
-            "fabric_lumen,#{fabric},Fabric and Lumen graphics GBP per square metre\n"
+            "kind,rate_per_m2,currency,notes\n" \
+            "wave_ripple,#{rollable},#{cur},Wave and Ripple rollable graphics per square metre\n" \
+            "fabric_lumen,#{fabric},#{cur},Fabric and Lumen graphics per square metre\n"
           )
         rescue StandardError
           nil

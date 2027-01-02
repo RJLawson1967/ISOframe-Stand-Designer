@@ -145,13 +145,13 @@
           '<th>Product</th><th class="num">Qty</th><th>Unit</th>' +
           '<th class="num">Module kg</th><th class="num">Module total kg</th>' +
           '<th class="num">Module price (' + esc(cur) + ')</th><th class="num">Module total price (' + esc(cur) + ')</th>' +
-          '<th>Graphics</th><th class="num">Graphics qty</th>' +
+          '<th>Graphics</th><th class="num">Graphics qty</th><th class="num">Graphics area</th>' +
           '<th class="num">Graphics kg</th><th class="num">Graphics total kg</th>' +
           '<th class="num">Graphics price (' + esc(cur) + ')</th><th class="num">Total graphics price (' + esc(cur) + ')</th>' +
           '<th class="num">Case fill</th><th class="num">Line fill</th>' +
           '<th>Status</th></tr></thead><tbody>');
         var lastProduct = null;
-        var cols = 18;
+        var cols = 19;
         rep.lines.forEach(function (l) {
           if (l.product !== lastProduct) {
             out.push('<tr class="product"><td colspan="' + cols + '">' + esc(l.product) + '</td></tr>');
@@ -170,6 +170,7 @@
             '<td class="num">' + moneyCell(l.unit_price) + '</td>' +
             '<td class="num">' + moneyCell(l.line_price) + '</td>' +
             '<td>' + esc(gunit) + '</td><td class="num">' + qtyCell(l) + '</td>' +
+            '<td class="num">' + (l.graphics_area === 'n/a' ? 'n/a' : num(l.graphics_area, 3)) + '</td>' +
             '<td class="num">' + (l.graphic_weight === 'n/a' ? 'n/a' : num(l.graphic_weight)) + '</td>' +
             '<td class="num">' + (l.graphic_total_weight_kg === 'n/a' ? 'n/a' : num(l.graphic_total_weight_kg)) + '</td>' +
             '<td class="num">' + moneyCell(l.graphic_price) + '</td>' +
@@ -202,18 +203,21 @@
           '<td class="num">' + tMoney(t.line_price) + '</td>' +
           '<td></td><td class="num">' + esc(gfxBits.join('; ')) + '</td>' +
           '<td class="num"></td>' +
+          '<td class="num"></td>' +
           '<td class="num">' + tNum(t.graphic_total_weight_kg, 3) + '</td>' +
           '<td class="num"></td>' +
           '<td class="num">' + tMoney(t.graphic_line_price) + '</td>' +
           '<td class="num"></td>' +
-          '<td class="num"></td><td></td></tr>');
+          '<td class="num">' + tNum(t.line_case_fill, 3) + '</td><td></td></tr>');
         out.push('</tbody></table>');
         out.push('<p class="note">Module weight and module price do not include the graphic. ' +
           'Wave, Ripple, and ISObar graphics are priced and weighed per drop (one panel). ' +
           'Fabric and Lumen use the typed graphic price and graphic weight on that row. ' +
           'The typed graphic prices stay. A second graphics price is the square metreage times the two rates above. ' +
           'n/a and blank cells add nothing to the totals. Drops and square metres are totalled separately. ' +
-          'Case fill is not added up. Wave cases, graphics tubes, and Fabric cases stay on the list.</p>');
+          'Graphics area is the graphics_area value from the parts sheet. ' +
+          'Line fill is added up. Case fill is not added up. Wave cases, graphics tubes, and Fabric cases stay on the list. ' +
+          'Prices are exclusive of VAT and delivery. Weights are indicative only.</p>');
       }
 
       if ((rep.items || []).length) {
@@ -241,6 +245,10 @@
       if (sel && cur && sel.value !== cur) sel.value = cur;
       var roll = document.getElementById('rate-rollable');
       var fab = document.getElementById('rate-fabric');
+      var rateCur = document.getElementById('rate-cur');
+      if (rateCur && rep.graphics_rate_currency && rateCur.value !== rep.graphics_rate_currency) {
+        rateCur.value = rep.graphics_rate_currency;
+      }
       if (roll && document.activeElement !== roll) {
         roll.value = (rep.graphics_rate_wave_ripple === null || rep.graphics_rate_wave_ripple === undefined) ? '' : String(rep.graphics_rate_wave_ripple);
       }
@@ -274,10 +282,17 @@
     <span class="msg" id="msg"></span>
   </div>
   <div class="rates">
-    <label>Rollable graphics GBP per m² (Wave and Ripple)
+    <label>Rate currency
+      <select id="rate-cur" onchange="callArg('parts_set_graphics_rate_currency', this.value)">
+        <option value="GBP">GBP</option>
+        <option value="EUR">euro</option>
+        <option value="SEK">SEK</option>
+      </select>
+    </label>
+    <label>Rollable graphics per m² (Wave and Ripple)
       <input id="rate-rollable" type="text" inputmode="decimal" onchange="isoSetRate('wave_ripple', this.value)" />
     </label>
-    <label>Fabric graphics GBP per m² (Fabric and Lumen)
+    <label>Fabric graphics per m² (Fabric and Lumen)
       <input id="rate-fabric" type="text" inputmode="decimal" onchange="isoSetRate('fabric_lumen', this.value)" />
     </label>
   </div>

@@ -613,7 +613,8 @@ module ISOframe
           model,
           DEFN_FOOT,
           OBJ_FOOT,
-          color: color
+          color: color,
+          soften: true
         )
         return false unless foot_defn && foot_defn.entities.size > 0
         # Force Z thickness to FOOT_THICKNESS_MM even if a cached/older OBJ differs.

@@ -2,9 +2,10 @@
 # Publish writes one PDF of the current stand.
 # Sizes come from the placed instances. The price uses the dealer's currency
 # (GBP as entered, EUR and SEK from the yearly rate). Front, Side, and
-# Isometric, and Top are SketchUp pictures of the stand: PNG, slightly grey
+# Isometric, and Plan are SketchUp pictures of the stand: PNG, slightly grey
 # background, shadows off, anti-alias on, large enough for print. The floor
-# stays visible and is dimensioned. The plan stays a line drawing.
+# stays visible and is dimensioned. Plan, Front, Side, and Isometric each
+# sit on their own page.
 
 require 'zlib'
 require 'tmpdir'
@@ -120,6 +121,8 @@ module ISOframe
             total_graphic_price: rep ? rep[:total_graphic_price] : nil,
             total_graphic_price_from_area: rep ? rep[:total_graphic_price_from_area] : nil,
             total_graphic_weight_kg: rep ? rep[:total_graphic_weight_kg] : nil,
+            graphic_drops: rep && rep[:column_totals] ? rep[:column_totals][:graphic_drops] : nil,
+            graphic_m2: rep && rep[:column_totals] ? rep[:column_totals][:graphic_m2] : nil,
             lines: rep ? rep[:lines] : nil,
             column_totals: rep ? rep[:column_totals] : nil,
             bag_note: 'Wave case fill rounds up to standard cases. Fabric case fill rounds up to extra long cases. Each graphics tube holds 8 Wave graphics.',
@@ -147,7 +150,7 @@ module ISOframe
             height_mm: ext[:height_mm]
           }.merge(summary || {})
           views = fallback_views if views.nil? || views.empty?
-          build_pdf(page_plan(boxes, summary), page_views(views), views.map { |(_, img)| img }, parts_page(summary))
+          build_pdf(page_plan(boxes, summary), views, parts_page(summary))
         end
 
         def extents(boxes)
@@ -264,14 +267,14 @@ module ISOframe
         end
 
         # ------------------------------------------------------------------
-        # SketchUp pictures. Front, Side, Isometric, and Top of the real stand.
+        # SketchUp pictures. Plan, Front, Side, and Isometric of the real stand.
         # ------------------------------------------------------------------
         def fallback_views
           [
+            ['Plan', blank_view],
             ['Front', blank_view],
             ['Side', blank_view],
-            ['Isometric', blank_view],
-            ['Top', blank_view]
+            ['Isometric', blank_view]
           ]
         end
 
@@ -295,10 +298,10 @@ module ISOframe
             add_publish_dimensions!(model, box, saved)
             shots = []
             [
+              ['Plan', 'top', 'plan.png'],
               ['Front', 'front', 'front.png'],
               ['Side', 'side', 'side.png'],
-              ['Isometric', 'iso', 'isometric.png'],
-              ['Top', 'top', 'top.png']
+              ['Isometric', 'iso', 'isometric.png']
             ].each do |label, mode, name|
               aim_camera!(view, box, mode)
               view.invalidate if view.respond_to?(:invalidate)
@@ -333,7 +336,7 @@ module ISOframe
             name = case label.to_s
                    when 'Front' then "#{base}-front.png"
                    when 'Side' then "#{base}-side.png"
-                   when 'Top' then "#{base}-top.png"
+                   when 'Plan' then "#{base}-plan.png"
                    else "#{base}-isometric.png"
                    end
             out = File.join(dir, name)
@@ -739,7 +742,7 @@ module ISOframe
         def page_plan(boxes, summary)
           lines = []
           lines << text(36, 560, 16, summary[:title].to_s)
-          lines << text(36, 542, 10, 'Dimensions in millimetres. Views on the next page are SketchUp pictures of the stand.')
+          lines << text(36, 542, 10, 'Dimensions in millimetres. Plan, front, side, and isometric views follow on separate pages.')
           price = price_line(summary)
           lines << text(36, 522, 12, price)
           rate = rate_line(summary)
@@ -767,6 +770,13 @@ module ISOframe
           end
           lines << text(36, y, 12, cases_line(summary))
           y -= 16
+          gfx_drops = gfx_drops_line(summary)
+          unless gfx_drops.empty?
+            lines << text(36, y, 12, gfx_drops)
+            y -= 16
+          end
+          lines << text(36, y, 9, 'Prices are exclusive of VAT and delivery. Weights are indicative only.')
+          y -= 14
           lines << text(36, y, 9, summary[:bag_note].to_s[0, 140])
           y -= 18
           lines << text(36, y, 12, "Overall #{num(summary[:width_mm])} wide, #{num(summary[:depth_mm])} deep, #{num(summary[:height_mm])} high")
@@ -784,6 +794,27 @@ module ISOframe
           end
           lines << plan_commands(boxes, 430, 36, 390, [y + 8, 520].min, summary)
           lines.join("\n")
+        end
+
+        def gfx_drops_line(summary)
+          totals = summary[:column_totals] || {}
+          drops = summary[:graphic_drops]
+          drops = totals[:graphic_drops] if drops.nil?
+          m2 = summary[:graphic_m2]
+          m2 = totals[:graphic_m2] if m2.nil?
+          if drops.nil?
+            drop_lines = Array(summary[:lines]).select { |l| l[:graphic_unit].to_s == 'drops' && l[:graphic_qty].is_a?(Numeric) }
+            drops = drop_lines.empty? ? nil : drop_lines.sum { |l| l[:graphic_qty].to_f }
+          end
+          if m2.nil?
+            area_lines = Array(summary[:lines]).select { |l| l[:graphic_unit].to_s == 'm2' && l[:graphic_qty].is_a?(Numeric) }
+            m2 = area_lines.empty? ? nil : area_lines.sum { |l| l[:graphic_qty].to_f }
+          end
+          bits = []
+          bits << "#{fmt_plain(drops)} drops" unless drops.nil?
+          bits << "#{fmt_plain(m2)} m2" unless m2.nil?
+          return '' if bits.empty?
+          "GFX: #{bits.join('; ')}"
         end
 
         def cases_line(summary)
@@ -876,22 +907,17 @@ module ISOframe
           cmd
         end
 
-        def page_views(views)
-          lines = [text(28, 568, 14, 'SketchUp views of the stand')]
-          lines << text(28, 552, 9, 'Front, side, isometric, and top. Grey background. Floor and dimensions shown. Shadows off.')
-          views.each_with_index do |(label, img), i|
-            col = i % 2
-            row = i / 2
-            col_w = 380.0
-            max_h = 230.0
-            x = 28 + col * 404
-            scale = [col_w / img[:w].to_f, max_h / img[:h].to_f].min
-            dw = img[:w].to_f * scale
-            dh = img[:h].to_f * scale
-            y = row.zero? ? 292 : 36
-            lines << text(x, y + dh + 8, 11, label)
-            lines << "q #{fmt_n(dw)} 0 0 #{fmt_n(dh)} #{fmt_n(x)} #{fmt_n(y)} cm /Im#{i + 1} Do Q"
-          end
+        def page_one_view(label, img, image_index)
+          lines = [text(28, 568, 14, "#{label} view")]
+          lines << text(28, 552, 9, 'SketchUp views of the stand. SketchUp picture. Grey background. Floor and dimensions shown. Shadows off.')
+          max_w = 786.0
+          max_h = 500.0
+          scale = [max_w / img[:w].to_f, max_h / img[:h].to_f].min
+          dw = img[:w].to_f * scale
+          dh = img[:h].to_f * scale
+          x = 28 + (max_w - dw) / 2.0
+          y = 36 + (max_h - dh) / 2.0
+          lines << "q #{fmt_n(dw)} 0 0 #{fmt_n(dh)} #{fmt_n(x)} #{fmt_n(y)} cm /Im#{image_index} Do Q"
           lines.join("\n")
         end
 
@@ -924,8 +950,9 @@ module ISOframe
           lines = []
           lines << text(24, 560, 14, 'Parts')
           lines << text(24, 544, 8, 'Totals sit under each column. Blank and n/a add nothing. Drops and m2 are not added together.')
-          cols.each { |col| lines << text(col[0], 526, 6, col[1]) }
-          y = 512
+          lines << text(24, 534, 8, 'Prices are exclusive of VAT and delivery. Weights are indicative only.')
+          cols.each { |col| lines << text(col[0], 518, 6, col[1]) }
+          y = 504
           shown = rows.first(42)
           shown.each do |row|
             parts_cells(row, cur).each_with_index do |value, i|
@@ -1024,7 +1051,7 @@ module ISOframe
             '',
             money_cell(totals[:graphic_line_price]),
             '',
-            ''
+            fmt_plain(totals[:line_case_fill])
           ]
         end
 
@@ -1044,35 +1071,36 @@ module ISOframe
           format('%.2f', v.to_f)
         end
 
-        def build_pdf(plan_stream, view_stream, images, parts_stream = nil)
+        def build_pdf(plan_stream, views, parts_stream = nil)
+          views = Array(views)
+          images = views.map { |(_, img)| img }
           imgs = images.each_with_index.map { |img, i| image_object(img, i) }
+          view_streams = views.each_with_index.map { |(label, img), i| page_one_view(label, img, i + 1) }
           parts = parts_stream && !parts_stream.to_s.empty?
-          if parts
-            # 1 catalog, 2 pages, 3 plan page, 4 views page, 5 parts page, 6 font,
-            # 7 plan, 8 views, 9 parts, then images.
-            xobjects = (1..imgs.size).map { |i| "/Im#{i} #{9 + i} 0 R" }.join(' ')
-            objects = []
-            objects << '<< /Type /Catalog /Pages 2 0 R >>'
-            objects << '<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>'
-            objects << '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents 7 0 R /Resources << /Font << /F1 6 0 R >> >> >>'
-            objects << "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents 8 0 R /Resources << /Font << /F1 6 0 R >> /XObject << #{xobjects} >> >> >>"
-            objects << '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents 9 0 R /Resources << /Font << /F1 6 0 R >> >> >>'
-            objects << '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
-            objects << stream_object(plan_stream)
-            objects << stream_object(view_stream)
-            objects << stream_object(parts_stream)
-          else
-            # 1 catalog, 2 pages, 3 page1, 4 page2, 5 font, 6 plan, 7 views, then images
-            xobjects = (1..imgs.size).map { |i| "/Im#{i} #{7 + i} 0 R" }.join(' ')
-            objects = []
-            objects << '<< /Type /Catalog /Pages 2 0 R >>'
-            objects << '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>'
-            objects << '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents 6 0 R /Resources << /Font << /F1 5 0 R >> >> >>'
-            objects << "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents 7 0 R /Resources << /Font << /F1 5 0 R >> /XObject << #{xobjects} >> >> >>"
-            objects << '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
-            objects << stream_object(plan_stream)
-            objects << stream_object(view_stream)
+          # 1 catalog, 2 pages, then one page object per sheet, then font,
+          # then content streams, then images.
+          page_count = 1 + view_streams.size + (parts ? 1 : 0)
+          first_page = 3
+          font_id = first_page + page_count
+          first_content = font_id + 1
+          first_image = first_content + 1 + view_streams.size + (parts ? 1 : 0)
+          kids = (0...page_count).map { |i| "#{first_page + i} 0 R" }.join(' ')
+          objects = []
+          objects << '<< /Type /Catalog /Pages 2 0 R >>'
+          objects << "<< /Type /Pages /Kids [#{kids}] /Count #{page_count} >>"
+          # Summary page has no pictures.
+          objects << "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents #{first_content} 0 R /Resources << /Font << /F1 #{font_id} 0 R >> >> >>"
+          view_streams.each_with_index do |_, i|
+            objects << "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents #{first_content + 1 + i} 0 R /Resources << /Font << /F1 #{font_id} 0 R >> /XObject << /Im#{i + 1} #{first_image + i} 0 R >> >> >>"
           end
+          if parts
+            parts_content = first_content + 1 + view_streams.size
+            objects << "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents #{parts_content} 0 R /Resources << /Font << /F1 #{font_id} 0 R >> >> >>"
+          end
+          objects << '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
+          objects << stream_object(plan_stream)
+          view_streams.each { |stream| objects << stream_object(stream) }
+          objects << stream_object(parts_stream) if parts
           imgs.each { |body| objects << body }
           assemble(objects)
         end

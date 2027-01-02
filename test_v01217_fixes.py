@@ -26,8 +26,8 @@ door = (BASE / "products/fabric/universal_door.rb").read_text()
 flood = (BASE / "products/fabric/floodlight.rb").read_text()
 const = (BASE / "products/fabric/constants.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.289'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0289" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.290'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0290" in dialog, "dialog key keeps v0201")
 check("Rear graphic artwork" in html and "run_fabric_art_rear" in html,
       "Rear graphic artwork is back on the panel")
 check("Clear artwork" in html, "Clear artwork stays")

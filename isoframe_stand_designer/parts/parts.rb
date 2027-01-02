@@ -17,6 +17,7 @@ module ISOframe
       PREF_CURRENCY = 'parts_currency'
       PREF_RATE_ROLLABLE = 'graphics_rate_wave_ripple'
       PREF_RATE_FABRIC = 'graphics_rate_fabric_lumen'
+      PREF_RATE_CURRENCY = 'graphics_rate_currency'
 
       def self.load_files!
         FILES.each do |rel|
@@ -46,13 +47,21 @@ module ISOframe
       def self.report_for_model(model)
         scan = Scanner.scan(model)
         table = PartsTable.load_for_model(model)
+        typed_rollable = typed_graphics_rate('wave_ripple', table)
+        typed_fabric = typed_graphics_rate('fabric_lumen', table)
         apply_saved_graphics_rates!(table)
         name = model.path.to_s.empty? ? '' : File.basename(model.path, '.*')
-        Report.build(
+        rep = Report.build(
           scan, table,
           licence: current_licence, model_name: name,
           currency: currency, rates: Rates.load_for(model)
         )
+        # The boxes show the typed rate in the chosen rate currency.
+        # The second graphics total still uses the GBP equivalent.
+        rep[:graphics_rate_wave_ripple] = typed_rollable
+        rep[:graphics_rate_fabric_lumen] = typed_fabric
+        rep[:graphics_rate_currency] = graphics_rate_currency
+        rep
       end
 
       def self.saved_graphics_rate(kind)
@@ -79,12 +88,46 @@ module ISOframe
         nil
       end
 
+      def self.graphics_rate_currency
+        raw = Sketchup.read_default(Constants::PREFS_SECTION, PREF_RATE_CURRENCY, 'GBP')
+        Rates.normalize(raw)
+      rescue StandardError
+        'GBP'
+      end
+
+      def self.graphics_rate_currency=(code)
+        Sketchup.write_default(Constants::PREFS_SECTION, PREF_RATE_CURRENCY, Rates.normalize(code))
+      rescue StandardError
+        nil
+      end
+
+      def self.typed_graphics_rate(kind, table = nil)
+        saved = saved_graphics_rate(kind)
+        return saved if saved
+        shipped = table && table.respond_to?(:graphics_rates) ? (table.graphics_rates || {}) : {}
+        n = shipped[kind.to_s]
+        n.is_a?(Numeric) ? n : nil
+      end
+
+      # Rates are typed in GBP, EUR, or SEK. The second graphics total uses GBP.
+      def self.rate_as_gbp(amount, code = nil, book = nil)
+        return nil unless amount.is_a?(Numeric)
+        cur = Rates.normalize(code || graphics_rate_currency)
+        return amount.to_f if cur == 'GBP'
+        factor = Rates.factor(cur, book)
+        return nil unless factor.to_f.positive?
+        amount.to_f / factor.to_f
+      end
+
       def self.apply_saved_graphics_rates!(table)
         return table unless table && table.respond_to?(:graphics_rates)
+        book = Rates.load_for(nil)
+        cur = graphics_rate_currency
         rates = (table.graphics_rates || {}).dup
         %w[wave_ripple fabric_lumen].each do |kind|
-          saved = saved_graphics_rate(kind)
-          rates[kind] = saved if saved
+          typed = typed_graphics_rate(kind, table)
+          gbp = rate_as_gbp(typed, cur, book)
+          rates[kind] = gbp if gbp
         end
         table.graphics_rates = rates
         table

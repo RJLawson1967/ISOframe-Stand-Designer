@@ -79,9 +79,7 @@ module ISOframe
             Attributes.set(inst, Constants::KEY_TYPE, Constants::TYPE_COUNTER)
             Attributes.set(inst, Constants::KEY_COUNTER_KIND, @kind)
             Attributes.set(inst, 'counter_shelf', @shelf ? '1' : '0')
-            if @kind.to_s == 'large_circular' && defined?(Geometry)
-              Geometry.soften_placed!(inst)
-            end
+            Geometry.soften_placed!(inst) if defined?(Geometry)
             Constraints.ensure_freestanding_on_floor!(inst)
             model.selection.clear
             model.selection.add(inst)
