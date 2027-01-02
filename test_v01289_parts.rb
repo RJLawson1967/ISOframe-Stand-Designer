@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Graphics area rates, typed graphic prices, and case counts for v0.1.289.
+# Graphics area rates, typed graphic prices, and case counts for v0.1.290.
 
 ROOT = File.expand_path(__dir__)
 PARTS = File.join(ROOT, 'isoframe_stand_designer', 'parts')
@@ -53,13 +53,13 @@ check(wave && wave[:graphic_price] == 257, 'typed Wave graphic price stays 257')
 check(fabric && fabric[:graphic_price] == 245, 'typed Fabric graphic price stays 245')
 check(wave && wave[:graphic_line_price] == 257, 'typed Wave graphics still make the first graphics total')
 # Wave 1.816 + Ripple 1.76 = 3.576 m2 * 100 = 357.60
-# Fabric 2.0 + Lumen 1.8 = 3.8 m2 * 50 = 190.00
-# second total 547.60
+# Fabric 2.0 + Lumen 1.816 = 3.816 m2 * 50 = 190.80
+# second total 548.40
 check(rep[:rollable_graphic_m2] && (rep[:rollable_graphic_m2] - 3.576).abs < 0.001,
       "rollable area is Wave plus Ripple (got #{rep[:rollable_graphic_m2]})")
-check(rep[:fabric_graphic_m2] && (rep[:fabric_graphic_m2] - 3.8).abs < 0.001,
+check(rep[:fabric_graphic_m2] && (rep[:fabric_graphic_m2] - 3.816).abs < 0.001,
       "fabric area is Fabric plus Lumen (got #{rep[:fabric_graphic_m2]})")
-check(rep[:total_graphic_price_from_area] == 547.6,
+check(rep[:total_graphic_price_from_area] == 548.4,
       "second graphics total is area times the two rates (got #{rep[:total_graphic_price_from_area]})")
 check(rep[:total_graphic_price] == (257 + 245 + 200 + 217),
       "typed graphics total stays the sum of typed prices (got #{rep[:total_graphic_price]})")
@@ -69,7 +69,7 @@ check(!csv.include?('CASE FILL TOTAL'), 'CSV does not show a case fill total')
 check(csv.include?('GRAPHICS PRICE FROM AREA'), 'CSV shows the second graphics price')
 total = csv.lines.find { |line| line.start_with?('Total,') }.to_s
 cells = total.strip.split(',', -1)
-check(cells[15].to_s.empty? && cells[16].to_s.empty?, 'CSV total leaves case fill blank')
+check(cells[16].to_s.empty?, 'CSV total leaves case fill blank')
 
 wave_case = rep[:lines].find { |l| l[:part_code] == 'WAVE-CASE-STANDARD' }
 check(wave_case && wave_case[:qty] == 1, 'Wave case count stays on the list')

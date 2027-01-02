@@ -61,6 +61,7 @@ module ISOframe
             fabric_graphic_m2: area_totals[:fabric_m2],
             graphics_rate_wave_ripple: gfx_rates['wave_ripple'],
             graphics_rate_fabric_lumen: gfx_rates['fabric_lumen'],
+            graphics_rate_currency: (defined?(Parts) && Parts.respond_to?(:graphics_rate_currency) ? Parts.graphics_rate_currency : 'GBP'),
             total_graphic_weight_kg: totals[:graphic_total_weight_kg],
             total_case_fill: total_case_fill,
             carry_cases: carry_cases,
@@ -154,7 +155,8 @@ module ISOframe
               graphic_price: gp == :na ? 'n/a' : nil,
               graphic_line_price: nil,
               graphic_area_m2: nil,
-              graphic_area_kind: nil
+              graphic_area_kind: nil,
+              graphics_area: sheet_graphics_area(row)
             }
           end
           measure = unit_name ? qty.to_f : nil
@@ -173,25 +175,37 @@ module ISOframe
             graphic_price: gp == :na ? 'n/a' : unit_price,
             graphic_line_price: unit_price && factor ? (unit_price * factor).round(2) : nil,
             graphic_area_m2: area,
-            graphic_area_kind: area_rate_kind(row, g)
+            graphic_area_kind: area_rate_kind(row, g),
+            graphics_area: sheet_graphics_area(row)
           }
         end
 
+        # The Parts List graphics area column is the sheet graphics_area.
+        # Blank and n/a stay as they are. No area is invented.
+        def sheet_graphics_area(row)
+          return nil unless row && row.respond_to?(:graphics_area)
+          area = row.graphics_area
+          return 'n/a' if area == :na
+          area.is_a?(Numeric) ? area : nil
+        end
+
         # Square metres for the second graphics total. Typed graphic prices stay.
-        # Fabric and Lumen use the measured area. Wave and Ripple use the sheet
-        # area times the drop count. Double-sided Ripple already stores both faces.
+        # The area comes from the sheet graphics_area. Wave and Ripple multiply
+        # by the drop count. Fabric and Lumen multiply by the module quantity.
+        # A blank sheet area is not replaced with a measured or invented area.
         def graphic_area_m2(row, g, unit_name, measure)
           return nil if unit_name.nil? || unit_name.to_s == 'n/a'
-          if unit_name.to_s == 'm2'
-            return measure.nil? ? nil : measure.to_f.round(3)
-          end
           area = row && row.respond_to?(:graphics_area) ? row.graphics_area : nil
           return nil unless area.is_a?(Numeric)
           code = g[:part_code].to_s
-          if code.include?('DOUBLE-SIDED')
-            (area.to_f * g[:qty].to_f).round(3)
-          elsif measure
-            (area.to_f * measure.to_f).round(3)
+          if unit_name.to_s == 'drops'
+            if code.include?('DOUBLE-SIDED')
+              (area.to_f * g[:qty].to_f).round(3)
+            elsif measure
+              (area.to_f * measure.to_f).round(3)
+            else
+              (area.to_f * g[:qty].to_f).round(3)
+            end
           else
             (area.to_f * g[:qty].to_f).round(3)
           end
@@ -367,7 +381,7 @@ module ISOframe
             'Part code', 'Part number', 'Product', 'Quantity', 'Unit',
             'Module weight (kg)', 'Module total weight (kg)',
             "Module price (#{code})", "Module total price (#{code})",
-            'Graphics', 'Graphics qty',
+            'Graphics', 'Graphics qty', 'Graphics area',
             'Graphics weight', 'Graphics total weight (kg)',
             "Graphics price (#{code})", "Total graphics price (#{code})",
             'Case fill', 'Line fill',
@@ -403,8 +417,9 @@ module ISOframe
             graphic_total_weight_kg: num.call(:graphic_total_weight_kg, 3),
             graphic_price: num.call(:graphic_price, 2),
             graphic_line_price: num.call(:graphic_line_price, 2),
+            graphics_area: nil,
             case_fill: nil,
-            line_case_fill: nil
+            line_case_fill: num.call(:line_case_fill, 4)
           }
         end
 
@@ -421,7 +436,7 @@ module ISOframe
               l[:part_code], l[:part_no], l[:product], fmt(l[:qty]), l[:unit],
               fmt(l[:unit_weight_kg]), fmt(l[:total_weight_kg]),
               money(l[:unit_price]), money(l[:line_price]),
-              l[:graphic_unit].to_s, fmt(l[:graphic_qty]),
+              l[:graphic_unit].to_s, fmt(l[:graphic_qty]), cell(l[:graphics_area]),
               cell(l[:graphic_weight]), cell(l[:graphic_total_weight_kg]),
               cell(l[:graphic_price], money: true), cell(l[:graphic_line_price], money: true),
               fmt(l[:case_fill]), fmt(l[:line_case_fill]),
@@ -438,10 +453,10 @@ module ISOframe
             'Total', '', '', fmt(t[:qty]), '',
             '', fmt(t[:total_weight_kg]),
             '', money(t[:line_price]),
-            '', graphic_qty_total(t),
+            '', graphic_qty_total(t), '',
             '', fmt(t[:graphic_total_weight_kg]),
             '', money(t[:graphic_line_price]),
-            '', '',
+            '', fmt(t[:line_case_fill]),
             '', ''
           ]
         end

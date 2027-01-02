@@ -239,6 +239,7 @@ module ISOframe
         defn_name = entry[:defn_name]
         existing = model.definitions[defn_name]
         if existing && !existing.image? && existing.entities.size > 0
+          Geometry.soften_definition_edges!(existing) if defined?(Geometry)
           return existing
         end
 
@@ -272,6 +273,7 @@ module ISOframe
         local = metres_correct_transform(src, local)
         inst = defn.entities.add_instance(src, local)
         inst.name = entry[:instance_name] if inst.respond_to?(:name=)
+        Geometry.soften_definition_edges!(defn) if defined?(Geometry)
         dims = oriented_extent_mm(src, local)
         puts "[ISOframe] Media screen bake kind=#{entry[:kind]} skp=#{skp_name} " \
              "src=#{src.name.inspect} landscape_y=#{LANDSCAPE_ROT_Y_DEG}° " \
