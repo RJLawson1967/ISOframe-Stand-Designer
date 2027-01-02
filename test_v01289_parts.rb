@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Graphics area rates, typed graphic prices, and case counts for v0.1.293.
+# Graphics area rates, typed graphic prices, and case counts for v0.1.294.
 
 ROOT = File.expand_path(__dir__)
 PARTS = File.join(ROOT, 'isoframe_stand_designer', 'parts')

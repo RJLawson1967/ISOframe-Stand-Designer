@@ -349,6 +349,18 @@ module ISOframe
           part.bounds.public_send(dim).to_f * MM_PER_INCH
         end
 
+        # A fabric or Lumen graphic is a thin sheet. SketchUp bounds.height is
+        # the Y extent, which is the 2 mm thickness, not the wall height.
+        # The face area is the two largest bound sizes.
+        def face_area_m2(part)
+          dims = [
+            bound_mm(part, :width),
+            bound_mm(part, :height),
+            bound_mm(part, :depth)
+          ].map(&:to_f).sort
+          (dims[1] / 1000.0) * (dims[2] / 1000.0)
+        end
+
         def code_token(text)
           text.to_s.upcase.gsub(/[^A-Z0-9]+/, '-').gsub(/\A-|-\z/, '')
         end
@@ -467,14 +479,10 @@ module ISOframe
             if n == Keys::FABRIC_RAIL_BOT || n == Keys::FABRIC_RAIL_TOP
               width = bound_mm(p, :width) if n == Keys::FABRIC_RAIL_BOT || width.nil?
             elsif n == Keys::FABRIC_GRAPHIC
-              w = bound_mm(p, :width)
-              h = bound_mm(p, :height)
-              width ||= w
-              front += (w / 1000.0) * (h / 1000.0)
+              width ||= bound_mm(p, :width)
+              front += face_area_m2(p)
             elsif n == Keys::FABRIC_GRAPHIC_REAR
-              w = bound_mm(p, :width)
-              h = bound_mm(p, :height)
-              rear += (w / 1000.0) * (h / 1000.0)
+              rear += face_area_m2(p)
             end
           end
           if width.nil? || width <= 0
@@ -695,7 +703,7 @@ module ISOframe
           named_parts(ent).each do |p|
             n = part_name(p)
             next unless n == Keys::LUMEN_GRAPHIC_FRONT || n == Keys::LUMEN_GRAPHIC_REAR
-            area += (bound_mm(p, :width) / 1000.0) * (bound_mm(p, :height) / 1000.0)
+            area += face_area_m2(p)
           end
           c.use(asm, 'Lumen', 'each', assembly: true, source: src, graphic_qty: area, graphic_unit: 'm2')
           c.item('Lumen', "Module #{w.round} x #{h.round} mm #{nice(hkey)}")

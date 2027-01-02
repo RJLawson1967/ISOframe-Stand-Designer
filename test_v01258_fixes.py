@@ -27,9 +27,9 @@ geometry = (BASE / "geometry.rb").read_text()
 sheet = (BASE / "products/sheet_artwork.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.293'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0293" in dialog, "dialog key keeps v0201")
-check('version = "0.1.293"' in pack, "the zip is version 0.1.259")
+check("EXTENSION_VERSION = '0.1.294'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0294" in dialog, "dialog key keeps v0201")
+check('version = "0.1.294"' in pack, "the zip is version 0.1.259")
 
 single = models / "RIPPLE-SINGLE-SIDED-MODULE.skp"
 double = models / "RIPPLE-DOUBLE-SIDED-MODULE.skp"

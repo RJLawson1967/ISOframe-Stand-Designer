@@ -32,9 +32,9 @@ kit_main = (BASE / "uv_artwork_kit/main.rb").read_text()
 main = (BASE / "main.rb").read_text()
 wave_ext = (BASE / "tools/place_extension.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.293'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0293" in dialog, "dialog key keeps v0201")
-check('version = "0.1.293"' in pack, "the zip is version 0.1.243")
+check("EXTENSION_VERSION = '0.1.294'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0294" in dialog, "dialog key keeps v0201")
+check('version = "0.1.294"' in pack, "the zip is version 0.1.243")
 
 check("copy_module_sheet!" not in ripple and "link_graphic_path" in ripple.split("def rebuild_link!")[1].split("def orient_sheet_faces!")[0],
       "a FlexiLink rebuild follows the Wave bend path")

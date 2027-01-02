@@ -160,6 +160,12 @@ module ISOframe
             }
           end
           measure = unit_name ? qty.to_f : nil
+          # Graphics qty for Fabric and Lumen is the agreed sheet area when
+          # the sheet has one. A measured 0.002 m2 thickness is not used.
+          if unit_name.to_s == 'm2'
+            sheet = sheet_graphics_area(row)
+            measure = sheet.to_f * g[:qty].to_f if sheet.is_a?(Numeric)
+          end
           per_module = fabric_or_lumen_graphic?(row, g)
           factor = if per_module
                      g[:qty].to_f
