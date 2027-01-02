@@ -1,7 +1,8 @@
 # frozen_string_literal: true
-# Dimensioned views. Saves Plan, Front, and Side with parallel projection,
-# measures the placed stand, and writes a PDF sheet. The 10 mm floorspace
-# is left out of the measurement. LayOut is not used.
+# Dimensioned views. Saves Plan, Front, Side, and Isometric,
+# measures the placed stand, and writes a PDF sheet. Floor area is the
+# actual floorspace. If the stand goes past the floor, that extra size is
+# not added as a floor dimension. LayOut is not used.
 
 module ISOframe
   module StandDesigner
@@ -11,6 +12,7 @@ module ISOframe
       SCENE_PLAN = 'ISOframe Plan'
       SCENE_FRONT = 'ISOframe Front'
       SCENE_SIDE = 'ISOframe Side'
+      SCENE_ISO = 'ISOframe Isometric'
 
       def run!
         return false unless License.require_active!
@@ -20,20 +22,23 @@ module ISOframe
           UI.messagebox('Place the stand first, then Dimensioned views.')
           return false
         end
-        add_dimensions!(model, box)
+        floor = floor_box(model)
+        add_dimensions!(model, box, floor)
         save_scenes!(model, box)
         dir = model.path.to_s.empty? ? '' : File.dirname(model.path.to_s)
         base = model.path.to_s.empty? ? 'ISOframe-stand' : File.basename(model.path.to_s, '.*')
         path = UI.savepanel('Dimensioned views (PDF)', dir, "#{base}-dimensioned-views.pdf")
         return false unless path
         path = "#{path}.pdf" unless File.extname(path).casecmp('.pdf').zero?
-        File.binwrite(path, pdf_for(box))
+        File.binwrite(path, pdf_for(box, floor))
+        floor_w = floor ? floor[:width] : box[:width]
+        floor_d = floor ? floor[:depth] : box[:depth]
         UI.messagebox(
           "Dimensioned views saved.\n" \
           "Width #{fmt(box[:width])} mm\n" \
           "Depth #{fmt(box[:depth])} mm\n" \
           "Height #{fmt(box[:height])} mm\n" \
-          "Floor area #{fmt(box[:width] * box[:depth])} mm²\n\n#{path}"
+          "Floor area #{fmt(floor_w * floor_d)} mm²\n\n#{path}"
         )
         true
       rescue StandardError => e
@@ -83,6 +88,29 @@ module ISOframe
         false
       end
 
+      def floor_box(model)
+        group = nil
+        if defined?(Floorspace) && Floorspace.respond_to?(:find_group)
+          group = Floorspace.find_group(model)
+        end
+        if group && group.valid? && group.respond_to?(:bounds) && !group.bounds.empty?
+          bb = group.bounds
+          return {
+            minx: bb.min.x, maxx: bb.max.x,
+            miny: bb.min.y, maxy: bb.max.y,
+            minz: bb.min.z, maxz: bb.max.z,
+            width: (bb.max.x - bb.min.x).to_mm,
+            depth: (bb.max.y - bb.min.y).to_mm
+          }
+        end
+        w = Attributes.get(model, Constants::KEY_FLOOR_W)
+        d = Attributes.get(model, Constants::KEY_FLOOR_D)
+        return nil unless w && d && w.to_f.positive? && d.to_f.positive?
+        { width: w.to_f, depth: d.to_f }
+      rescue StandardError
+        nil
+      end
+
       def add_bounds!(pts, ent)
         bb = ent.bounds
         return unless bb && !bb.empty?
@@ -96,33 +124,42 @@ module ISOframe
       end
 
       # SketchUp dimensions on the stand, so Plan, Front, and Side show the sizes.
-      def add_dimensions!(model, box)
+      def add_dimensions!(model, box, floor = nil)
         return unless model && model.respond_to?(:active_entities)
         clear_dimensions!(model)
         ents = model.active_entities
         gap = 200.mm
         z = box[:minz]
         mark_dimension!(ents.add_dimension_linear(
-          Geom::Point3d.new(box[:minx], box[:miny], z),
-          Geom::Point3d.new(box[:maxx], box[:miny], z),
-          Geom::Vector3d.new(0, -gap, 0)
-        ))
-        mark_dimension!(ents.add_dimension_linear(
-          Geom::Point3d.new(box[:maxx], box[:miny], z),
-          Geom::Point3d.new(box[:maxx], box[:maxy], z),
-          Geom::Vector3d.new(gap, 0, 0)
-        ))
-        mark_dimension!(ents.add_dimension_linear(
           Geom::Point3d.new(box[:minx], box[:miny], box[:minz]),
           Geom::Point3d.new(box[:minx], box[:miny], box[:maxz]),
           Geom::Vector3d.new(-gap, 0, 0)
         ))
-        area = box[:width].to_f * box[:depth].to_f
-        text = ents.add_text(
-          "Floor area #{fmt(area)} mm²",
-          Geom::Point3d.new((box[:minx] + box[:maxx]) / 2.0, (box[:miny] + box[:maxy]) / 2.0, z)
-        )
-        mark_dimension!(text)
+        if floor && floor[:minx]
+          mark_dimension!(ents.add_dimension_linear(
+            Geom::Point3d.new(floor[:minx], floor[:miny], floor[:minz] || z),
+            Geom::Point3d.new(floor[:maxx], floor[:miny], floor[:minz] || z),
+            Geom::Vector3d.new(0, -gap, 0)
+          ))
+          mark_dimension!(ents.add_dimension_linear(
+            Geom::Point3d.new(floor[:maxx], floor[:miny], floor[:minz] || z),
+            Geom::Point3d.new(floor[:maxx], floor[:maxy], floor[:minz] || z),
+            Geom::Vector3d.new(gap, 0, 0)
+          ))
+          area = floor[:width].to_f * floor[:depth].to_f
+          text = ents.add_text(
+            "Floor area #{fmt(area)} mm²",
+            Geom::Point3d.new((floor[:minx] + floor[:maxx]) / 2.0, (floor[:miny] + floor[:maxy]) / 2.0, z)
+          )
+          mark_dimension!(text)
+        elsif floor
+          area = floor[:width].to_f * floor[:depth].to_f
+          text = ents.add_text(
+            "Floor area #{fmt(area)} mm²",
+            Geom::Point3d.new((box[:minx] + box[:maxx]) / 2.0, (box[:miny] + box[:maxy]) / 2.0, z)
+          )
+          mark_dimension!(text)
+        end
       rescue StandardError
         nil
       end
@@ -157,11 +194,16 @@ module ISOframe
         save_scene!(model, view, SCENE_PLAN, Geom::Point3d.new(cx, cy, box[:maxz] + span), target, Geom::Vector3d.new(0, 1, 0))
         save_scene!(model, view, SCENE_FRONT, Geom::Point3d.new(cx, box[:miny] - span, cz), target, Geom::Vector3d.new(0, 0, 1))
         save_scene!(model, view, SCENE_SIDE, Geom::Point3d.new(box[:maxx] + span, cy, cz), target, Geom::Vector3d.new(0, 0, 1))
+        save_scene!(
+          model, view, SCENE_ISO,
+          Geom::Point3d.new(cx + span * 0.85, cy - span * 0.85, cz + span * 0.62),
+          target, Geom::Vector3d.new(0, 0, 1), true
+        )
       end
 
-      def save_scene!(model, view, name, eye, target, up)
+      def save_scene!(model, view, name, eye, target, up, perspective = false)
         camera = Sketchup::Camera.new(eye, target, up)
-        camera.perspective = false
+        camera.perspective = perspective
         view.camera = camera
         page = model.pages[name]
         page ||= model.pages.add(name)
@@ -171,17 +213,20 @@ module ISOframe
         nil
       end
 
-      def pdf_for(box)
+      def pdf_for(box, floor = nil)
+        floor_w = floor ? floor[:width] : box[:width]
+        floor_d = floor ? floor[:depth] : box[:depth]
         lines = []
         lines << 'BT /F1 16 Tf 40 800 Td (ISOframe dimensioned views) Tj ET'
         lines << "BT /F1 11 Tf 40 778 Td (Overall width #{fmt(box[:width])} mm) Tj ET"
         lines << "BT /F1 11 Tf 40 762 Td (Overall depth #{fmt(box[:depth])} mm) Tj ET"
         lines << "BT /F1 11 Tf 40 746 Td (Overall height #{fmt(box[:height])} mm) Tj ET"
-        lines << "BT /F1 11 Tf 40 730 Td (Floor area #{fmt(box[:width] * box[:depth])} mm2) Tj ET"
-        lines << 'BT /F1 9 Tf 40 712 Td (The 10 mm floorspace is not included.) Tj ET'
-        lines << view_block('Plan', 40, 520, box[:width], box[:depth], "#{fmt(box[:width])} mm", "#{fmt(box[:depth])} mm")
-        lines << view_block('Front', 40, 300, box[:width], box[:height], "#{fmt(box[:width])} mm", "#{fmt(box[:height])} mm")
-        lines << view_block('Side', 40, 80, box[:depth], box[:height], "#{fmt(box[:depth])} mm", "#{fmt(box[:height])} mm")
+        lines << "BT /F1 11 Tf 40 730 Td (Floor area #{fmt(floor_w * floor_d)} mm2) Tj ET"
+        lines << 'BT /F1 9 Tf 40 712 Td (Floor area is the actual floorspace. Stand past the floor is not a floor dimension.) Tj ET'
+        lines << view_block('Plan', 40, 560, floor_w, floor_d, "#{fmt(floor_w)} mm", "#{fmt(floor_d)} mm")
+        lines << view_block('Front', 40, 360, box[:width], box[:height], "#{fmt(box[:width])} mm", "#{fmt(box[:height])} mm")
+        lines << view_block('Side', 40, 180, box[:depth], box[:height], "#{fmt(box[:depth])} mm", "#{fmt(box[:height])} mm")
+        lines << view_block('Isometric', 320, 180, box[:width], box[:height], "#{fmt(box[:width])} mm", "#{fmt(box[:height])} mm")
         stream = lines.join("\n")
         objects = []
         objects << '<< /Type /Catalog /Pages 2 0 R >>'

@@ -471,6 +471,7 @@ module ISOframe
           c.use("FABRIC-STORAGE-ROOM-MODULE-#{side}-#{ht}", 'Fabric', 'each',
                 assembly: true, source: 'Storage room', graphic_qty: 1, graphic_unit: 'm2')
           c.item('Fabric', "#{nice(side)} storage room #{nice(ht)}")
+          add_window_line!(ht, c) if storage_has_window?(ent)
         end
 
         def fabric_return(ent, c)
@@ -499,12 +500,29 @@ module ISOframe
         def fabric_door(ent, c)
           ht = fabric_height_token(ent)
           window = flag?(ent, Keys::KEY_FABRIC_DOOR_WINDOW)
-          code = window ? "FABRIC-UNIVERSAL-DOOR-WINDOW-#{ht}" : "FABRIC-UNIVERSAL-DOOR-#{ht}"
-          unit = window ? 'drops' : 'm2'
-          qty = window ? 0 : 1
-          c.use(code, 'Fabric', 'each', assembly: true, source: 'Universal door',
-                graphic_qty: qty, graphic_unit: unit)
+          c.use("FABRIC-UNIVERSAL-DOOR-#{ht}", 'Fabric', 'each', assembly: true, source: 'Universal door',
+                graphic_qty: 1, graphic_unit: 'm2')
           c.item('Fabric', window ? "Universal door with window #{nice(ht)}" : "Universal door #{nice(ht)}")
+          add_window_line!(ht, c) if window
+        end
+
+        # The window is its own price line. The door or storage room stays.
+        # Price and weight come from FABRIC-UNIVERSAL-DOOR-WINDOW on the sheet.
+        def add_window_line!(ht, c)
+          c.use("FABRIC-UNIVERSAL-DOOR-WINDOW-#{ht}", 'Fabric', 'each',
+                source: 'Door window', graphic_qty: nil, graphic_unit: nil)
+          c.item('Fabric', "Door window #{nice(ht)}")
+        end
+
+        def storage_has_window?(ent)
+          return true if flag?(ent, Keys::KEY_FABRIC_DOOR_WINDOW)
+          definition_entities(ent).each do |child|
+            next unless container?(child) && child.valid?
+            return true if flag?(child, Keys::KEY_FABRIC_DOOR_WINDOW)
+          end
+          false
+        rescue StandardError
+          false
         end
 
         def fabric_counter(ent, c)

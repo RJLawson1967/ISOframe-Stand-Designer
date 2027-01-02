@@ -56,6 +56,7 @@
       try {
         if (window.sketchup && typeof window.sketchup[name] === 'function') { window.sketchup[name](arg); return; }
       } catch (e) {}
+      try { window.location = 'sketchup:' + name + '@' + encodeURIComponent(String(arg)); } catch (e2) {}
     }
 
     function esc(s) {
@@ -148,10 +149,10 @@
           '<th>Graphics</th><th class="num">Graphics qty</th><th class="num">Graphics area</th>' +
           '<th class="num">Graphics kg</th><th class="num">Graphics total kg</th>' +
           '<th class="num">Graphics price (' + esc(cur) + ')</th><th class="num">Total graphics price (' + esc(cur) + ')</th>' +
-          '<th class="num">Case fill</th><th class="num">Line fill</th>' +
+          '<th class="num">Case fill</th>' +
           '<th>Status</th></tr></thead><tbody>');
         var lastProduct = null;
-        var cols = 19;
+        var cols = 18;
         rep.lines.forEach(function (l) {
           if (l.product !== lastProduct) {
             out.push('<tr class="product"><td colspan="' + cols + '">' + esc(l.product) + '</td></tr>');
@@ -175,7 +176,6 @@
             '<td class="num">' + (l.graphic_total_weight_kg === 'n/a' ? 'n/a' : num(l.graphic_total_weight_kg)) + '</td>' +
             '<td class="num">' + moneyCell(l.graphic_price) + '</td>' +
             '<td class="num">' + moneyCell(l.graphic_line_price) + '</td>' +
-            '<td class="num">' + (l.case_fill === null || l.case_fill === undefined || l.case_fill === '' ? '' : num(l.case_fill, 3)) + '</td>' +
             '<td class="num">' + (l.line_case_fill === null || l.line_case_fill === undefined || l.line_case_fill === '' ? '' : num(l.line_case_fill, 3)) + '</td>' +
             '<td>' + tag + '</td></tr>');
         });
@@ -202,12 +202,11 @@
           '<td class="num"></td>' +
           '<td class="num">' + tMoney(t.line_price) + '</td>' +
           '<td></td><td class="num">' + esc(gfxBits.join('; ')) + '</td>' +
-          '<td class="num"></td>' +
+          '<td class="num">' + tNum(t.graphics_area, 3) + '</td>' +
           '<td class="num"></td>' +
           '<td class="num">' + tNum(t.graphic_total_weight_kg, 3) + '</td>' +
           '<td class="num"></td>' +
           '<td class="num">' + tMoney(t.graphic_line_price) + '</td>' +
-          '<td class="num"></td>' +
           '<td class="num">' + tNum(t.line_case_fill, 3) + '</td><td></td></tr>');
         out.push('</tbody></table>');
         out.push('<p class="note">Module weight and module price do not include the graphic. ' +
@@ -215,8 +214,8 @@
           'Fabric and Lumen use the typed graphic price and graphic weight on that row. ' +
           'The typed graphic prices stay. A second graphics price is the square metreage times the two rates above. ' +
           'n/a and blank cells add nothing to the totals. Drops and square metres are totalled separately. ' +
-          'Graphics area is the graphics_area value from the parts sheet. ' +
-          'Line fill is added up. Case fill is not added up. Wave cases, graphics tubes, and Fabric cases stay on the list. ' +
+          'Graphics area is the total for that line: the sheet graphics_area times the quantity. ' +
+          'Case fill is added up. Wave cases, graphics tubes, and Fabric cases stay on the list. ' +
           'Prices are exclusive of VAT and delivery. Weights are indicative only.</p>');
       }
 
@@ -258,7 +257,15 @@
       document.getElementById('body').innerHTML = out.join('');
     }
 
+    var isoRateTimer = null;
     function isoSetRate(kind, value) {
+      if (isoRateTimer) clearTimeout(isoRateTimer);
+      isoRateTimer = setTimeout(function () {
+        isoSetRateNow(kind, value);
+      }, 60);
+    }
+    function isoSetRateNow(kind, value) {
+      if (isoRateTimer) { clearTimeout(isoRateTimer); isoRateTimer = null; }
       callArg('parts_set_graphics_rate', JSON.stringify({ kind: kind, value: value }));
     }
 
@@ -290,10 +297,10 @@
       </select>
     </label>
     <label>Rollable graphics per m² (Wave and Ripple)
-      <input id="rate-rollable" type="text" inputmode="decimal" onchange="isoSetRate('wave_ripple', this.value)" />
+      <input id="rate-rollable" type="text" inputmode="decimal" oninput="isoSetRate('wave_ripple', this.value)" onchange="isoSetRateNow('wave_ripple', this.value)" onkeydown="if(event.key==='Enter'){isoSetRateNow('wave_ripple', this.value);}" />
     </label>
     <label>Fabric graphics per m² (Fabric and Lumen)
-      <input id="rate-fabric" type="text" inputmode="decimal" onchange="isoSetRate('fabric_lumen', this.value)" />
+      <input id="rate-fabric" type="text" inputmode="decimal" oninput="isoSetRate('fabric_lumen', this.value)" onchange="isoSetRateNow('fabric_lumen', this.value)" onkeydown="if(event.key==='Enter'){isoSetRateNow('fabric_lumen', this.value);}" />
     </label>
   </div>
   <div id="body"><div class="empty">Scanning the model&hellip;</div></div>

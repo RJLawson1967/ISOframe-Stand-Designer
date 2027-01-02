@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Graphics area rates, typed graphic prices, and case counts for v0.1.290.
+# Graphics area rates, typed graphic prices, and case counts for v0.1.291.
 
 ROOT = File.expand_path(__dir__)
 PARTS = File.join(ROOT, 'isoframe_stand_designer', 'parts')
@@ -69,7 +69,7 @@ check(!csv.include?('CASE FILL TOTAL'), 'CSV does not show a case fill total')
 check(csv.include?('GRAPHICS PRICE FROM AREA'), 'CSV shows the second graphics price')
 total = csv.lines.find { |line| line.start_with?('Total,') }.to_s
 cells = total.strip.split(',', -1)
-check(cells[16].to_s.empty?, 'CSV total leaves case fill blank')
+check(!cells[16].to_s.empty?, 'CSV total adds up case fill')
 
 wave_case = rep[:lines].find { |l| l[:part_code] == 'WAVE-CASE-STANDARD' }
 check(wave_case && wave_case[:qty] == 1, 'Wave case count stays on the list')

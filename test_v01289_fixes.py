@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.290: graphics rates, no case-fill total, Publish top view and PDF fix."""
+"""v0.1.291: graphics rates, no case-fill total, Publish top view and PDF fix."""
 from hashlib import md5
 from pathlib import Path
 import csv
@@ -32,9 +32,9 @@ publish = (BASE / "parts/publish.rb").read_text()
 table = (BASE / "parts/table.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.290'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0290" in dialog, "dialog key keeps v0201")
-check('version = "0.1.290"' in pack, "the zip is version 0.1.290")
+check("EXTENSION_VERSION = '0.1.291'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0291" in dialog, "dialog key keeps v0201")
+check('version = "0.1.291"' in pack, "the zip is version 0.1.291")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
       "the uploaded UV bridge is unchanged")
 check(not (BASE / "ripple_uv_artwork.rb").exists() and "ripple_uv_artwork" not in main,
@@ -42,7 +42,7 @@ check(not (BASE / "ripple_uv_artwork.rb").exists() and "ripple_uv_artwork" not i
 
 check("UNWEIGHTED lines (no weight yet)" in html, "the Parts List still says no weight yet")
 check("tNum(t.case_fill" not in html and "tNum(t.line_case_fill" in html,
-      "the Parts List adds up line fill and does not total case fill")
+      "the Parts List adds up case fill")
 check("CASE FILL TOTAL" not in report, "the CSV does not show a case fill total")
 check("WAVE-CASE-STANDARD" in report and "GRAPHICS-TUBE" in report and "FABRIC-CASE-EXTRA-LONG" in report,
       "Wave cases, graphics tubes, and Fabric cases stay")

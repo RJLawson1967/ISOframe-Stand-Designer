@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Publish PDF structure for v0.1.290. No SketchUp.
+# Publish PDF structure for v0.1.291. No SketchUp.
 
 require 'zlib'
 require 'tmpdir'
@@ -90,7 +90,7 @@ Dir.mktmpdir('isoframe-publish-test') do |dir|
   File.binwrite(path, pdf)
   check(pdf_ok(pdf), 'PDF header, xref, and startxref agree')
   check(!pdf.include?('ETBT'), 'content streams do not glue ET to BT')
-  check(pdf.scan('/MediaBox [0 0 842 595]').size >= 6, 'summary, four views, and parts are each A4 landscape')
+  check(pdf.scan('/MediaBox [0 0 842 595]').size == 5, 'four views and parts are each A4 landscape')
   check(pdf.include?('Plan view'), 'the PDF has a plan view page')
   check(pdf.include?('Front view'), 'the PDF has a front view page')
   check(pdf.include?('Side view'), 'the PDF has a side view page')

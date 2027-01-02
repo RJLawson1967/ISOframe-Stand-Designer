@@ -25,9 +25,9 @@ door = (BASE / "products/fabric/universal_door.rb").read_text()
 ripple = (BASE / "products/ripple.rb").read_text()
 skp = BASE / "models/Right-hand Storage Module.skp"
 
-check("EXTENSION_VERSION = '0.1.290'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0290" in dialog, "dialog key keeps v0201")
-check('version = "0.1.290"' in pack, "the zip is version 0.1.255")
+check("EXTENSION_VERSION = '0.1.291'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0291" in dialog, "dialog key keeps v0201")
+check('version = "0.1.291"' in pack, "the zip is version 0.1.255")
 check(hashlib.md5(skp.read_bytes()).hexdigest() == "b1ebce7a4620ae5b792df787997ed222",
       "the third right-hand storage drawing stays")
 
