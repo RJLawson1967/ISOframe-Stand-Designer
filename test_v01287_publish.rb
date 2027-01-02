@@ -55,7 +55,8 @@ Dir.mktmpdir('isoframe-publish-test') do |dir|
   pictures = [
     ['Front', img.merge(png: png)],
     ['Side', img.merge(png: png)],
-    ['Isometric', img.merge(png: png)]
+    ['Isometric', img.merge(png: png)],
+    ['Top', img.merge(png: png)]
   ]
   box = {
     name: 'Ripple', type: 'ripple_panel', rgb: [72, 140, 120],
@@ -64,24 +65,29 @@ Dir.mktmpdir('isoframe-publish-test') do |dir|
   pdf = Pub.document([box], {
     title: 'Stand', currency: 'GBP', total_price: 10, bags: 1,
     bag_note: 'One carry bag for each module or wall.',
-    width_mm: 800, depth_mm: 40, height_mm: 2200
+    width_mm: 800, depth_mm: 40, height_mm: 2200,
+    floor_width_mm: 5000, floor_depth_mm: 4000
   }, pictures)
   check(pdf.start_with?('%PDF'), 'Publish writes a PDF')
-  check(pdf.include?('Front') && pdf.include?('Side') && pdf.include?('Isometric'),
-        'the PDF names Front, Side, and Isometric')
-  check(pdf.include?('/Im1') && pdf.include?('/Im2') && pdf.include?('/Im3'),
-        'the PDF embeds the three pictures')
+  check(pdf.include?('Front') && pdf.include?('Side') && pdf.include?('Isometric') && pdf.include?('Top'),
+        'the PDF names Front, Side, Isometric, and Top')
+  check(pdf.include?('/Im1') && pdf.include?('/Im2') && pdf.include?('/Im3') && pdf.include?('/Im4'),
+        'the PDF embeds the four pictures')
   check(pdf.include?('/Width 2') && pdf.include?('/Height 2'),
         'the PDF keeps the picture pixel size')
   check(pdf.include?('SketchUp views of the stand'), 'the PDF says the views are SketchUp pictures')
   check(!pdf.include?('not a SketchUp screenshot'), 'the PDF does not call the views drawings')
   check(pdf.include?('800') && pdf.include?('2200'), 'the plan still shows the stand size')
+  check(pdf.include?('Floor 5000') && pdf.include?('Floor 4000'), 'the plan dimensions the floor')
+  check(!pdf.include?('ETBT'), 'page operators are separated')
+  check(pdf.include?('/MediaBox [0 0 842 595]'), 'Publish pages are A4 landscape')
+  check(!pdf.include?('/MediaBox [0 0 595 842]'), 'Publish pages are not portrait')
 
   pdf_path = File.join(dir, 'stand.pdf')
   File.binwrite(pdf_path, pdf)
   saved = Pub.save_pngs!(pdf_path, pictures)
-  check(saved.map { |p| File.basename(p) } == %w[stand-front.png stand-side.png stand-isometric.png],
-        'Publish saves front, side, and isometric PNG files')
+  check(saved.map { |p| File.basename(p) } == %w[stand-front.png stand-side.png stand-isometric.png stand-top.png],
+        'Publish saves front, side, isometric, and top PNG files')
   check(saved.all? { |p| File.binread(p).start_with?("\x89PNG".b) },
         'the saved pictures are PNG files')
 end

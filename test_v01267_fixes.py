@@ -29,9 +29,9 @@ wave_bridge = (BASE / "wave_uv_bridge.rb").read_text()
 kit_bridge = (BASE / "uv_artwork_kit/uv_artwork_bridge.rb").read_text()
 models = BASE / "models"
 
-check("EXTENSION_VERSION = '0.1.288'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0288" in dialog, "dialog key keeps v0201")
-check('version = "0.1.288"' in pack, "the zip is version 0.1.267")
+check("EXTENSION_VERSION = '0.1.289'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0289" in dialog, "dialog key keeps v0201")
+check('version = "0.1.289"' in pack, "the zip is version 0.1.267")
 
 check(md5((models / "ISOFRAME-RIPPLE-FLEXILINK-wave-Style.skp").read_bytes()).hexdigest()
       == "0cbd6cd489042112a6167220045b96b6",

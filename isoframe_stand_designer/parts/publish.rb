@@ -2,9 +2,9 @@
 # Publish writes one PDF of the current stand.
 # Sizes come from the placed instances. The price uses the dealer's currency
 # (GBP as entered, EUR and SEK from the yearly rate). Front, Side, and
-# Isometric are SketchUp pictures of the stand: PNG, white background,
-# shadows off, anti-alias on, large enough for print. The plan stays a
-# line drawing.
+# Isometric, and Top are SketchUp pictures of the stand: PNG, slightly grey
+# background, shadows off, anti-alias on, large enough for print. The floor
+# stays visible and is dimensioned. The plan stays a line drawing.
 
 require 'zlib'
 require 'tmpdir'
@@ -21,6 +21,9 @@ module ISOframe
         PACK_OVERRIDE = 'isoframe_packing.csv'
         VIEW_W = 3000
         VIEW_H = 2000
+        PAGE_W = 842.0
+        PAGE_H = 595.0
+        GREY_RGB = [214, 214, 214].freeze
         RENDER_KEYS = %w[
           BackgroundColor DrawGround DrawHorizon DisplayFog DisplaySketchAxes
           DisplayInstanceAxes DisplayWatermarks Texture SkyColor GroundColor
@@ -42,7 +45,11 @@ module ISOframe
           return unless path
           path = "#{path}.pdf" unless File.extname(path).casecmp('.pdf').zero?
           pictures = capture_views!(model)
-          pdf = document(boxes, summary_for(boxes, types, rep), pictures)
+          floor = floor_size(model)
+          summary = summary_for(boxes, types, rep)
+          summary[:floor_width_mm] = floor[:width_mm] if floor
+          summary[:floor_depth_mm] = floor[:depth_mm] if floor
+          pdf = document(boxes, summary, pictures)
           File.binwrite(path, pdf)
           pngs = save_pngs!(path, pictures)
           UI.messagebox("Published:\n#{path}\n\nPictures:\n#{pngs.join("\n")}")
@@ -109,8 +116,9 @@ module ISOframe
             unweighted_count: rep ? rep[:unweighted_count].to_i : 0,
             bags: bag_count(types, modules_per_bag(model)),
             carry_cases: rep ? rep[:carry_cases] : nil,
-            case_fill_percent: rep ? rep[:total_case_fill] : nil,
+            case_fill_percent: nil,
             total_graphic_price: rep ? rep[:total_graphic_price] : nil,
+            total_graphic_price_from_area: rep ? rep[:total_graphic_price_from_area] : nil,
             total_graphic_weight_kg: rep ? rep[:total_graphic_weight_kg] : nil,
             lines: rep ? rep[:lines] : nil,
             column_totals: rep ? rep[:column_totals] : nil,
@@ -256,20 +264,22 @@ module ISOframe
         end
 
         # ------------------------------------------------------------------
-        # SketchUp pictures. Front, Side, and Isometric of the real stand.
+        # SketchUp pictures. Front, Side, Isometric, and Top of the real stand.
         # ------------------------------------------------------------------
         def fallback_views
           [
             ['Front', blank_view],
             ['Side', blank_view],
-            ['Isometric', blank_view]
+            ['Isometric', blank_view],
+            ['Top', blank_view]
           ]
         end
 
         def blank_view
           w = 8
           h = 6
-          { w: w, h: h, raw: ("\xFF".b * (w * h * 3)) }
+          pixel = GREY_RGB.map(&:chr).join.b
+          { w: w, h: h, raw: (pixel * (w * h)) }
         end
 
         def capture_views!(model)
@@ -282,11 +292,13 @@ module ISOframe
           begin
             apply_publish_look!(model)
             hide_helpers!(model, saved)
+            add_publish_dimensions!(model, box, saved)
             shots = []
             [
               ['Front', 'front', 'front.png'],
               ['Side', 'side', 'side.png'],
-              ['Isometric', 'iso', 'isometric.png']
+              ['Isometric', 'iso', 'isometric.png'],
+              ['Top', 'top', 'top.png']
             ].each do |label, mode, name|
               aim_camera!(view, box, mode)
               view.invalidate if view.respond_to?(:invalidate)
@@ -321,6 +333,7 @@ module ISOframe
             name = case label.to_s
                    when 'Front' then "#{base}-front.png"
                    when 'Side' then "#{base}-side.png"
+                   when 'Top' then "#{base}-top.png"
                    else "#{base}-isometric.png"
                    end
             out = File.join(dir, name)
@@ -334,8 +347,8 @@ module ISOframe
           pts = []
           model.active_entities.each do |ent|
             next unless ent && ent.valid?
-            next if helper_entity?(ent)
-            next unless stand_piece?(ent)
+            next if dimension_entity?(ent)
+            next unless stand_piece?(ent) || floorspace?(ent)
             add_bounds!(pts, ent)
           end
           return nil if pts.empty?
@@ -364,11 +377,83 @@ module ISOframe
         end
 
         def helper_entity?(ent)
-          return true if floorspace?(ent)
+          dimension_entity?(ent)
+        end
+
+        def dimension_entity?(ent)
           named = ent.respond_to?(:name) && ent.name.to_s == 'ISOframe dimension'
           named || Attributes.get(ent, 'isoframe_dimension', '').to_s == '1'
         rescue StandardError
           false
+        end
+
+        def floor_size(model)
+          group = nil
+          if defined?(Floorspace) && Floorspace.respond_to?(:find_group)
+            group = Floorspace.find_group(model)
+          end
+          if group && group.valid? && group.respond_to?(:bounds) && !group.bounds.empty?
+            bb = group.bounds
+            return {
+              minx: bb.min.x, maxx: bb.max.x,
+              miny: bb.min.y, maxy: bb.max.y,
+              minz: bb.min.z, maxz: bb.max.z,
+              width_mm: ((bb.max.x - bb.min.x) * 25.4).round(1),
+              depth_mm: ((bb.max.y - bb.min.y) * 25.4).round(1)
+            }
+          end
+          w = Attributes.get(model, Constants::KEY_FLOOR_W)
+          d = Attributes.get(model, Constants::KEY_FLOOR_D)
+          return nil unless w && d && w.to_f.positive? && d.to_f.positive?
+          { width_mm: w.to_f, depth_mm: d.to_f }
+        rescue StandardError
+          nil
+        end
+
+        def add_publish_dimensions!(model, box, saved)
+          return unless model && model.respond_to?(:active_entities) && box
+          ents = model.active_entities
+          saved[:added] ||= []
+          gap = 200.mm
+          z = box[:minz]
+          mark = lambda do |ent|
+            return unless ent && ent.valid?
+            ent.name = 'ISOframe dimension' if ent.respond_to?(:name=)
+            Attributes.set(ent, 'isoframe_dimension', '1')
+            saved[:added] << ent
+          rescue StandardError
+            nil
+          end
+          mark.call(ents.add_dimension_linear(
+            Geom::Point3d.new(box[:minx], box[:miny], z),
+            Geom::Point3d.new(box[:maxx], box[:miny], z),
+            Geom::Vector3d.new(0, -gap, 0)
+          ))
+          mark.call(ents.add_dimension_linear(
+            Geom::Point3d.new(box[:maxx], box[:miny], z),
+            Geom::Point3d.new(box[:maxx], box[:maxy], z),
+            Geom::Vector3d.new(gap, 0, 0)
+          ))
+          mark.call(ents.add_dimension_linear(
+            Geom::Point3d.new(box[:minx], box[:miny], box[:minz]),
+            Geom::Point3d.new(box[:minx], box[:miny], box[:maxz]),
+            Geom::Vector3d.new(-gap, 0, 0)
+          ))
+          floor = floor_size(model)
+          if floor && floor[:minx]
+            mark.call(ents.add_dimension_linear(
+              Geom::Point3d.new(floor[:minx], floor[:miny], floor[:minz]),
+              Geom::Point3d.new(floor[:maxx], floor[:miny], floor[:minz]),
+              Geom::Vector3d.new(0, -gap * 1.6, 0)
+            ))
+            mark.call(ents.add_dimension_linear(
+              Geom::Point3d.new(floor[:maxx], floor[:miny], floor[:minz]),
+              Geom::Point3d.new(floor[:maxx], floor[:maxy], floor[:minz]),
+              Geom::Vector3d.new(gap * 1.6, 0, 0)
+            ))
+          end
+        rescue StandardError
+          nil
         end
 
         def floorspace?(ent)
@@ -414,16 +499,17 @@ module ISOframe
             rendering: saved_ro,
             shadows: shadows,
             selection: model.selection.to_a,
-            hidden: []
+            hidden: [],
+            added: []
           }
         end
 
         def apply_publish_look!(model)
           ro = model.rendering_options
-          white = white_colour
-          set_ro(ro, 'BackgroundColor', white)
-          set_ro(ro, 'SkyColor', white)
-          set_ro(ro, 'GroundColor', white)
+          grey = grey_colour
+          set_ro(ro, 'BackgroundColor', grey)
+          set_ro(ro, 'SkyColor', grey)
+          set_ro(ro, 'GroundColor', grey)
           set_ro(ro, 'DrawGround', false)
           set_ro(ro, 'DrawHorizon', false)
           set_ro(ro, 'DisplayFog', false)
@@ -442,9 +528,9 @@ module ISOframe
           nil
         end
 
-        def white_colour
-          return Sketchup::Color.new(255, 255, 255) if defined?(Sketchup::Color)
-          [255, 255, 255]
+        def grey_colour
+          return Sketchup::Color.new(*GREY_RGB) if defined?(Sketchup::Color)
+          GREY_RGB
         end
 
         def hide_helpers!(model, saved)
@@ -460,6 +546,12 @@ module ISOframe
 
         def restore_view_state!(model, view, saved)
           return unless saved
+          Array(saved[:added]).each do |ent|
+            next unless ent && ent.valid?
+            ent.erase! if ent.respond_to?(:erase!)
+          rescue StandardError
+            nil
+          end
           Array(saved[:hidden]).each do |ent, was|
             next unless ent && ent.valid?
             ent.hidden = was
@@ -505,6 +597,9 @@ module ISOframe
                                [Geom::Point3d.new(box[:maxx] + dist, cy, cz), false]
                              when 'iso'
                                [Geom::Point3d.new(cx + dist * 0.85, cy - dist * 0.85, cz + dist * 0.62), true]
+                             when 'top'
+                               up = Geom::Vector3d.new(0, 1, 0)
+                               [Geom::Point3d.new(cx, cy, box[:maxz] + dist), false]
                              else
                                [Geom::Point3d.new(cx, box[:miny] - dist, cz), false]
                              end
@@ -616,9 +711,9 @@ module ISOframe
                              [row[i], row[i + 1], row[i + 2], row[i + 3]]
                            end
               if a < 255
-                r = ((r * a) + (255 * (255 - a))) / 255
-                g = ((g * a) + (255 * (255 - a))) / 255
-                b = ((b * a) + (255 * (255 - a))) / 255
+                r = ((r * a) + (GREY_RGB[0] * (255 - a))) / 255
+                g = ((g * a) + (GREY_RGB[1] * (255 - a))) / 255
+                b = ((b * a) + (GREY_RGB[2] * (255 - a))) / 255
               end
               raw << r.chr << g.chr << b.chr
             end
@@ -643,51 +738,59 @@ module ISOframe
         # ------------------------------------------------------------------
         def page_plan(boxes, summary)
           lines = []
-          lines << text(40, 800, 16, summary[:title].to_s)
-          lines << text(40, 778, 10, 'Dimensions in millimetres. Views on the next page are SketchUp pictures of the stand.')
+          lines << text(36, 560, 16, summary[:title].to_s)
+          lines << text(36, 542, 10, 'Dimensions in millimetres. Views on the next page are SketchUp pictures of the stand.')
           price = price_line(summary)
-          lines << text(40, 756, 12, price)
+          lines << text(36, 522, 12, price)
           rate = rate_line(summary)
-          lines << text(40, 740, 10, rate) unless rate.empty?
+          y = 506
+          unless rate.empty?
+            lines << text(36, y, 10, rate)
+            y -= 16
+          end
           weight = summary[:total_weight_kg]
           weight_s = weight.nil? ? 'Total weight: not available' : "Total weight: #{format('%.3f', weight.to_f).sub(/\.?0+\z/, '')} kg"
           weight_s += ' (some parts have no weight yet)' if summary[:unweighted_count].to_i.positive?
-          lines << text(40, 722, 12, weight_s)
-          note_y = 688
-          overall_y = 668
+          lines << text(36, y, 12, weight_s)
+          y -= 18
           if summary.key?(:total_graphic_price)
             gfx = summary[:total_graphic_price]
             cur = summary[:currency].to_s
             cur = 'GBP' if cur.empty?
             gfx_s = gfx.nil? ? "Graphics price: not entered (#{cur})" : "Graphics price: #{cur} #{format('%.2f', gfx.to_f)}"
-            lines << text(40, 704, 12, gfx_s)
-            lines << text(40, 688, 12, cases_line(summary))
-            note_y = 674
-            overall_y = 656
-          else
-            lines << text(40, 704, 12, cases_line(summary))
+            lines << text(36, y, 12, gfx_s)
+            y -= 16
+            area = summary[:total_graphic_price_from_area]
+            area_s = area.nil? ? "Graphics price from area: not entered (#{cur})" : "Graphics price from area: #{cur} #{format('%.2f', area.to_f)}"
+            lines << text(36, y, 12, area_s)
+            y -= 16
           end
-          lines << text(40, note_y, 9, summary[:bag_note].to_s[0, 140])
-          lines << text(40, overall_y, 12, "Overall #{num(summary[:width_mm])} wide, #{num(summary[:depth_mm])} deep, #{num(summary[:height_mm])} high")
-          y = overall_y - 20
-          Array(boxes).first(12).each do |box|
+          lines << text(36, y, 12, cases_line(summary))
+          y -= 16
+          lines << text(36, y, 9, summary[:bag_note].to_s[0, 140])
+          y -= 18
+          lines << text(36, y, 12, "Overall #{num(summary[:width_mm])} wide, #{num(summary[:depth_mm])} deep, #{num(summary[:height_mm])} high")
+          y -= 16
+          if summary[:floor_width_mm] && summary[:floor_depth_mm]
+            lines << text(36, y, 12, "Floor #{num(summary[:floor_width_mm])} wide, #{num(summary[:floor_depth_mm])} deep")
+            y -= 16
+          end
+          Array(boxes).first(8).each do |box|
             sx = vlen(box[:x] || [0, 0, 0]).round(0)
             sy = vlen(box[:y] || [0, 0, 0]).round(0)
             sz = vlen(box[:z] || [0, 0, 0]).round(0)
-            lines << text(40, y, 9, "#{box[:name]}  #{sx.to_i} x #{sy.to_i} x #{sz.to_i}")
+            lines << text(36, y, 9, "#{box[:name]}  #{sx.to_i} x #{sy.to_i} x #{sz.to_i}")
             y -= 12
           end
-          lines << plan_commands(boxes, 40, 70, 515, [y - 24, 360].min)
-          lines.join
+          lines << plan_commands(boxes, 430, 36, 390, [y + 8, 520].min, summary)
+          lines.join("\n")
         end
 
         def cases_line(summary)
           if summary.key?(:carry_cases)
             n = summary[:carry_cases]
             shown = n.nil? ? 'not entered' : n.to_i.to_s
-            pct = summary[:case_fill_percent]
-            extra = pct.nil? ? '' : " (fill #{num(pct)}, rounded up)"
-            "Carry cases: #{shown}#{extra}"
+            "Carry cases: #{shown}"
           else
             "Carry bags: #{summary[:bags].to_i}"
           end
@@ -709,8 +812,13 @@ module ISOframe
           "1 GBP = #{summary[:rate_per_gbp]} #{cur}. Yearly rate, edited apart from the part prices."
         end
 
-        def plan_commands(boxes, left, bottom, width, top)
+        def plan_commands(boxes, left, bottom, width, top, summary = {})
           pts = boxes.flat_map { |box| corners(box) }
+          floor_w = summary[:floor_width_mm].to_f
+          floor_d = summary[:floor_depth_mm].to_f
+          if floor_w.positive? && floor_d.positive?
+            pts += [[0.0, 0.0, 0.0], [floor_w, floor_d, 0.0]]
+          end
           return '' if pts.empty? || top < bottom + 40
           xs = pts.map { |p| p[0] }
           ys = pts.map { |p| p[1] }
@@ -729,6 +837,19 @@ module ISOframe
             [ox + (p[0] - minx) * scale, oy + (p[1] - miny) * scale]
           end
           out = ["0.6 w", "0 0 0 RG", "0.93 0.93 0.93 rg"]
+          if floor_w.positive? && floor_d.positive?
+            floor_quad = [[0.0, 0.0], [floor_w, 0.0], [floor_w, floor_d], [0.0, floor_d]].map { |p| map.call(p) }
+            out << "0.84 0.84 0.84 rg"
+            out << path_poly(floor_quad, true)
+            out << "0 0 0 RG"
+            fx0 = map.call([0.0, 0.0])
+            fx1 = map.call([floor_w, 0.0])
+            fy1 = map.call([0.0, floor_d])
+            out << "#{fmt_n(fx0[0])} #{fmt_n(fx0[1] - 28)} m #{fmt_n(fx1[0])} #{fmt_n(fx0[1] - 28)} l S"
+            out << "#{fmt_n(fx0[0] - 28)} #{fmt_n(fx0[1])} m #{fmt_n(fy1[0] - 28)} #{fmt_n(fy1[1])} l S"
+            out << text(fx0[0], fx0[1] - 40, 8, "Floor #{num(floor_w)} mm")
+            out << text(left, (fx0[1] + fy1[1]) / 2.0, 8, "Floor #{num(floor_d)} mm")
+          end
           boxes.each do |box|
             cs = corners(box)
             quad = [cs[0], cs[1], cs[3], cs[2]].map { |p| map.call(p) }
@@ -756,17 +877,19 @@ module ISOframe
         end
 
         def page_views(views)
-          lines = [text(36, 560, 14, 'SketchUp views of the stand')]
-          lines << text(36, 544, 9, 'Front, side, and isometric. White background. Shadows off.')
+          lines = [text(28, 568, 14, 'SketchUp views of the stand')]
+          lines << text(28, 552, 9, 'Front, side, isometric, and top. Grey background. Floor and dimensions shown. Shadows off.')
           views.each_with_index do |(label, img), i|
-            col_w = 250.0
-            max_h = 470.0
-            x = 36 + i * 268
+            col = i % 2
+            row = i / 2
+            col_w = 380.0
+            max_h = 230.0
+            x = 28 + col * 404
             scale = [col_w / img[:w].to_f, max_h / img[:h].to_f].min
             dw = img[:w].to_f * scale
             dh = img[:h].to_f * scale
-            y = 48
-            lines << text(x, y + dh + 10, 11, label)
+            y = row.zero? ? 292 : 36
+            lines << text(x, y + dh + 8, 11, label)
             lines << "q #{fmt_n(dw)} 0 0 #{fmt_n(dh)} #{fmt_n(x)} #{fmt_n(y)} cm /Im#{i + 1} Do Q"
           end
           lines.join("\n")
@@ -823,7 +946,13 @@ module ISOframe
           y -= 16
           cases = summary[:carry_cases]
           case_note = cases.nil? ? 'Carry cases: not entered' : "Carry cases (rounded up): #{cases.to_i}"
-          lines << text(24, [y, 28].max, 9, case_note)
+          lines << text(24, [y, 40].max, 9, case_note)
+          y -= 14
+          area = summary[:total_graphic_price_from_area]
+          cur = summary[:currency].to_s
+          cur = 'GBP' if cur.empty?
+          area_note = area.nil? ? "Graphics price from area: not entered (#{cur})" : "Graphics price from area: #{cur} #{format('%.2f', area.to_f)}"
+          lines << text(24, [y, 26].max, 9, area_note)
           lines.join("\n")
         end
 
@@ -880,9 +1009,6 @@ module ISOframe
           bits = []
           bits << "#{fmt_plain(totals[:graphic_drops])} drops" if totals[:graphic_drops]
           bits << "#{fmt_plain(totals[:graphic_m2])} m2" if totals[:graphic_m2]
-          fill = totals[:line_case_fill].nil? ? '' : format('%.2f', totals[:line_case_fill].to_f)
-          cases = summary[:carry_cases]
-          fill = "#{fill} (#{cases} cases)" if cases && !fill.empty?
           [
             'Total',
             '',
@@ -897,8 +1023,8 @@ module ISOframe
             fmt_plain(totals[:graphic_total_weight_kg]),
             '',
             money_cell(totals[:graphic_line_price]),
-            fmt_plain(totals[:case_fill]),
-            fill
+            '',
+            ''
           ]
         end
 
@@ -928,7 +1054,7 @@ module ISOframe
             objects = []
             objects << '<< /Type /Catalog /Pages 2 0 R >>'
             objects << '<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>'
-            objects << '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 7 0 R /Resources << /Font << /F1 6 0 R >> >> >>'
+            objects << '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents 7 0 R /Resources << /Font << /F1 6 0 R >> >> >>'
             objects << "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents 8 0 R /Resources << /Font << /F1 6 0 R >> /XObject << #{xobjects} >> >> >>"
             objects << '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents 9 0 R /Resources << /Font << /F1 6 0 R >> >> >>'
             objects << '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
@@ -941,7 +1067,7 @@ module ISOframe
             objects = []
             objects << '<< /Type /Catalog /Pages 2 0 R >>'
             objects << '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>'
-            objects << '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 6 0 R /Resources << /Font << /F1 5 0 R >> >> >>'
+            objects << '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents 6 0 R /Resources << /Font << /F1 5 0 R >> >> >>'
             objects << "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents 7 0 R /Resources << /Font << /F1 5 0 R >> /XObject << #{xobjects} >> >> >>"
             objects << '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
             objects << stream_object(plan_stream)
@@ -973,7 +1099,7 @@ module ISOframe
         end
 
         def assemble(objects)
-          out = "%PDF-1.4\n".b
+          out = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n".b
           offsets = []
           objects.each_with_index do |body, i|
             offsets << out.bytesize

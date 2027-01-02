@@ -7,10 +7,8 @@
 #   weight / price_gbp     the module, without its graphic. Blank is not zero.
 #   graphic_weight         typed kg. n/a when that item has no graphic.
 #   graphic_price_gbp      typed GBP. n/a adds nothing. Blank is not zero.
-#   graphics_area          square metres, used only with a matching graphics rate.
-#   graphic_price_from_area  graphics_area times the Wave/Ripple rate or the
-#                          Fabric/Lumen rate. Used only when graphic_price_gbp
-#                          is blank and both the area and the matching rate are filled.
+#   graphics_area          square metres, used with a matching graphics rate
+#                          for the second graphics total. Typed graphic prices stay.
 #   case_fill              fraction of one carry case used by one of that item.
 # EUR and SEK are yearly rates in exchange_rates.csv, not columns here.
 
@@ -99,10 +97,7 @@ module ISOframe
             g_price = parse_optional(get.call('graphic_price_gbp'), problems, n + 2, code, 'graphic_price_gbp')
             area = parse_optional(get.call('graphics_area'), problems, n + 2, code, 'graphics_area')
             from_area = area_price(code, get.call('product'), area, rates)
-            # Typed graphic_price_gbp wins. The area price is only a fallback.
-            if g_price.nil? && from_area
-              g_price = from_area
-            end
+            # Typed graphic_price_gbp stays. The area price is a second total.
             row = Row.new(
               code, get.call('product'), rule, weight, price,
               g_weight, g_price, fill, get.call('notes'), get.call('supplier_part_no'), rows.size,

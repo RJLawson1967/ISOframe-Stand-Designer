@@ -44,9 +44,9 @@ scanner = (BASE / "parts/scanner.rb").read_text()
 html = (BASE / "parts/dialog.html").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.288'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0288" in dialog, "dialog key keeps v0201")
-check('version = "0.1.288"' in pack, "the zip is version 0.1.285")
+check("EXTENSION_VERSION = '0.1.289'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0289" in dialog, "dialog key keeps v0201")
+check('version = "0.1.289"' in pack, "the zip is version 0.1.285")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
       "the uploaded UV bridge is unchanged")
 check(not (BASE / "ripple_uv_artwork.rb").exists() and "ripple_uv_artwork" not in main,
@@ -105,8 +105,8 @@ check(by_code["LUMEN-MODULE-800-MIDI"]["graphic_price_gbp"] == "200",
 
 rates = (BASE / "parts/graphics_rates.csv").read_text()
 check("wave_ripple,130" in rates and "fabric_lumen,120" in rates, "plugin ships the two graphics rates")
-check("if g_price.nil? && from_area" in table, "area price is only a fallback")
-check("Typed graphic_price_gbp wins" in table, "typed graphic price wins")
+check("if g_price.nil? && from_area" not in table, "area price does not replace a typed graphic price")
+check("Typed graphic_price_gbp stays" in table, "typed graphic price stays")
 check("fabric_or_lumen_graphic?" in report, "Fabric and Lumen use the typed graphic figures")
 check("RIPPLE-MODULE-DOUBLE-SIDED-GRAPHIC" in scanner, "double-sided Ripple uses the workbook code")
 check("FABRIC-JOIN-SQUARE-#{ht}" in scanner and "FABRIC-CEILING-MODULE-#{ht}-#{depth}" in scanner,

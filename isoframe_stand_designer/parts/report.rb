@@ -36,7 +36,8 @@ module ISOframe
           counts = Hash.new(0)
           lines.each { |l| counts[l[:status]] += 1 }
           unweighted = counts['UNWEIGHTED'] + counts['NOT IN TABLE'] + counts['RULE MISMATCH']
-          total_case_fill = totals[:line_case_fill]
+          total_case_fill = Array(lines).map { |l| l[:line_case_fill] }.select { |v| v.is_a?(Numeric) }
+          total_case_fill = total_case_fill.empty? ? nil : total_case_fill.sum
           added_cases = lines.select { |l| CASE_PARTS.value?(l[:part_code].to_s) }
                              .sum { |l| l[:qty].to_i }
           carry_cases = added_cases.positive? ? added_cases : nil
@@ -45,6 +46,8 @@ module ISOframe
                  else
                    1.0
                  end
+          gfx_rates = table.respond_to?(:graphics_rates) ? (table.graphics_rates || {}) : {}
+          area_totals = area_graphic_totals(lines, gfx_rates, code, rates)
 
           {
             title: model_name.to_s.empty? ? 'ISOframe Parts List' : "ISOframe Parts List - #{model_name}",
@@ -53,6 +56,11 @@ module ISOframe
             rates_source: rates && rates[:source] ? rates[:source].to_s : '',
             total_price: totals[:line_price],
             total_graphic_price: totals[:graphic_line_price],
+            total_graphic_price_from_area: area_totals[:price],
+            rollable_graphic_m2: area_totals[:rollable_m2],
+            fabric_graphic_m2: area_totals[:fabric_m2],
+            graphics_rate_wave_ripple: gfx_rates['wave_ripple'],
+            graphics_rate_fabric_lumen: gfx_rates['fabric_lumen'],
             total_graphic_weight_kg: totals[:graphic_total_weight_kg],
             total_case_fill: total_case_fill,
             carry_cases: carry_cases,
@@ -144,7 +152,9 @@ module ISOframe
               graphic_weight: gw == :na ? 'n/a' : nil,
               graphic_total_weight_kg: nil,
               graphic_price: gp == :na ? 'n/a' : nil,
-              graphic_line_price: nil
+              graphic_line_price: nil,
+              graphic_area_m2: nil,
+              graphic_area_kind: nil
             }
           end
           measure = unit_name ? qty.to_f : nil
@@ -154,13 +164,83 @@ module ISOframe
                    else
                      measure
                    end
+          area = graphic_area_m2(row, g, unit_name, measure)
           {
             graphic_unit: unit_name || '',
             graphic_qty: measure.nil? ? nil : (unit_name == 'drops' ? measure.round : measure.round(3)),
             graphic_weight: gw == :na ? 'n/a' : weight,
             graphic_total_weight_kg: weight && factor ? (weight * factor).round(3) : nil,
             graphic_price: gp == :na ? 'n/a' : unit_price,
-            graphic_line_price: unit_price && factor ? (unit_price * factor).round(2) : nil
+            graphic_line_price: unit_price && factor ? (unit_price * factor).round(2) : nil,
+            graphic_area_m2: area,
+            graphic_area_kind: area_rate_kind(row, g)
+          }
+        end
+
+        # Square metres for the second graphics total. Typed graphic prices stay.
+        # Fabric and Lumen use the measured area. Wave and Ripple use the sheet
+        # area times the drop count. Double-sided Ripple already stores both faces.
+        def graphic_area_m2(row, g, unit_name, measure)
+          return nil if unit_name.nil? || unit_name.to_s == 'n/a'
+          if unit_name.to_s == 'm2'
+            return measure.nil? ? nil : measure.to_f.round(3)
+          end
+          area = row && row.respond_to?(:graphics_area) ? row.graphics_area : nil
+          return nil unless area.is_a?(Numeric)
+          code = g[:part_code].to_s
+          if code.include?('DOUBLE-SIDED')
+            (area.to_f * g[:qty].to_f).round(3)
+          elsif measure
+            (area.to_f * measure.to_f).round(3)
+          else
+            (area.to_f * g[:qty].to_f).round(3)
+          end
+        end
+
+        def area_rate_kind(row, g)
+          product = (row && row.product.to_s)
+          product = g[:product].to_s if product.nil? || product.empty?
+          code = g[:part_code].to_s
+          return nil if CASE_PARTS.value?(code)
+          return 'wave_ripple' if product == 'Wave' || product == 'Ripple' ||
+                                  code.start_with?('WAVE-', 'RIPPLE-')
+          return 'fabric_lumen' if product == 'Fabric' || product == 'Lumen' ||
+                                   code.start_with?('FABRIC-', 'LUMEN-')
+          nil
+        end
+
+        def area_graphic_totals(lines, gfx_rates, currency, rates)
+          rollable = 0.0
+          fabric = 0.0
+          rollable_any = false
+          fabric_any = false
+          Array(lines).each do |line|
+            area = line[:graphic_area_m2]
+            next unless area.is_a?(Numeric) && area.positive?
+            kind = line[:graphic_area_kind].to_s
+            if kind == 'wave_ripple'
+              rollable += area.to_f
+              rollable_any = true
+            elsif kind == 'fabric_lumen'
+              fabric += area.to_f
+              fabric_any = true
+            end
+          end
+          rollable_m2 = rollable_any ? rollable.round(3) : nil
+          fabric_m2 = fabric_any ? fabric.round(3) : nil
+          price = nil
+          rr = gfx_rates['wave_ripple']
+          fr = gfx_rates['fabric_lumen']
+          if rollable_m2 && rr.is_a?(Numeric)
+            price = (price || 0.0) + rollable_m2 * rr.to_f
+          end
+          if fabric_m2 && fr.is_a?(Numeric)
+            price = (price || 0.0) + fabric_m2 * fr.to_f
+          end
+          {
+            rollable_m2: rollable_m2,
+            fabric_m2: fabric_m2,
+            price: price.nil? ? nil : shown_price(price, currency, rates)
           }
         end
 
@@ -323,8 +403,8 @@ module ISOframe
             graphic_total_weight_kg: num.call(:graphic_total_weight_kg, 3),
             graphic_price: num.call(:graphic_price, 2),
             graphic_line_price: num.call(:graphic_line_price, 2),
-            case_fill: num.call(:case_fill, 4),
-            line_case_fill: num.call(:line_case_fill, 4)
+            case_fill: nil,
+            line_case_fill: nil
           }
         end
 
@@ -354,9 +434,6 @@ module ISOframe
 
         def totals_row(rep)
           t = rep[:column_totals] || column_totals(rep[:lines])
-          fill = fmt(t[:line_case_fill])
-          cases = rep[:carry_cases]
-          fill = "#{fill} (#{cases} cases)" if cases && !fill.empty?
           [
             'Total', '', '', fmt(t[:qty]), '',
             '', fmt(t[:total_weight_kg]),
@@ -364,7 +441,7 @@ module ISOframe
             '', graphic_qty_total(t),
             '', fmt(t[:graphic_total_weight_kg]),
             '', money(t[:graphic_line_price]),
-            fmt(t[:case_fill]), fill,
+            '', '',
             '', ''
           ]
         end
@@ -376,9 +453,13 @@ module ISOframe
           cur = rep[:currency].to_s.empty? ? 'GBP' : rep[:currency]
           rows << ["MODULE TOTAL PRICE (#{cur})", rep[:total_price].nil? ? '' : format('%.2f', rep[:total_price])]
           rows << ["TOTAL GRAPHICS PRICE (#{cur})", rep[:total_graphic_price].nil? ? '' : format('%.2f', rep[:total_graphic_price])]
+          rows << ["GRAPHICS PRICE FROM AREA (#{cur})", rep[:total_graphic_price_from_area].nil? ? '' : format('%.2f', rep[:total_graphic_price_from_area])]
+          rows << ['ROLLABLE GRAPHICS M2', rep[:rollable_graphic_m2].nil? ? '' : fmt(rep[:rollable_graphic_m2])]
+          rows << ['FABRIC GRAPHICS M2', rep[:fabric_graphic_m2].nil? ? '' : fmt(rep[:fabric_graphic_m2])]
+          rows << ['ROLLABLE GRAPHICS GBP PER M2', rep[:graphics_rate_wave_ripple].nil? ? '' : fmt(rep[:graphics_rate_wave_ripple])]
+          rows << ['FABRIC GRAPHICS GBP PER M2', rep[:graphics_rate_fabric_lumen].nil? ? '' : fmt(rep[:graphics_rate_fabric_lumen])]
           rows << ['Currency', cur]
           rows << ['Rate per 1 GBP', cur == 'GBP' ? '1' : fmt(rep[:rate_per_gbp])]
-          rows << ['CASE FILL TOTAL', rep[:total_case_fill].nil? ? '' : fmt(rep[:total_case_fill])]
           rows << ['CARRY CASES (rounded up)', rep[:carry_cases].nil? ? '' : rep[:carry_cases].to_s]
           rows << ['Lines weighed', rep[:weighed_count].to_s]
           rows << ['UNWEIGHTED lines (missing weight)', rep[:unweighted_count].to_s]
