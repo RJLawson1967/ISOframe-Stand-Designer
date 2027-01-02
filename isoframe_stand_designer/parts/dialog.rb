@@ -39,6 +39,7 @@ module ISOframe
           dlg.add_action_callback('parts_refresh') { |*_| guarded { push! } }
           dlg.add_action_callback('parts_export_csv') { |*_| guarded { export_csv! } }
           dlg.add_action_callback('parts_set_currency') { |_, code| guarded { Parts.currency = code; push! } }
+          dlg.add_action_callback('parts_set_graphics_rate') { |_, payload| guarded { set_graphics_rate!(payload); push! } }
           dlg.add_action_callback('parts_close') { |*_| guarded { dlg.close } }
           dlg.set_file(File.join(File.dirname(__FILE__), 'dialog.html'))
           dlg
@@ -53,6 +54,37 @@ module ISOframe
 
         def report
           Parts.report_for_model(Sketchup.active_model)
+        end
+
+        def set_graphics_rate!(payload)
+          data = payload.is_a?(Hash) ? payload : JSON.parse(payload.to_s)
+          kind = data['kind'].to_s
+          kind = 'fabric_lumen' if kind == 'fabric_lumen' || kind == 'fabric'
+          kind = 'wave_ripple' unless kind == 'fabric_lumen'
+          Parts.save_graphics_rate(kind, data['value'])
+          write_graphics_rates_file!
+        rescue StandardError
+          nil
+        end
+
+        def write_graphics_rates_file!
+          model = Sketchup.active_model
+          dir = Rates.model_dir(model) if defined?(Rates)
+          return if dir.to_s.empty?
+          rollable = Parts.saved_graphics_rate('wave_ripple')
+          fabric = Parts.saved_graphics_rate('fabric_lumen')
+          shipped = PartsTable.load_graphics_rates(nil)
+          rollable = shipped['wave_ripple'] if rollable.nil?
+          fabric = shipped['fabric_lumen'] if fabric.nil?
+          path = File.join(dir, PartsTable::RATES_OVERRIDE)
+          File.write(
+            path,
+            "kind,gbp_per_m2,notes\n" \
+            "wave_ripple,#{rollable},Wave and Ripple rollable graphics GBP per square metre\n" \
+            "fabric_lumen,#{fabric},Fabric and Lumen graphics GBP per square metre\n"
+          )
+        rescue StandardError
+          nil
         end
 
         def push!
