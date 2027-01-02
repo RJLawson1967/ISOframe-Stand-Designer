@@ -19,7 +19,7 @@ module ISOframe
       module Report
         module_function
 
-        PRODUCT_ORDER = %w[Wave Fabric Lumen Ripple ISObar].freeze
+        PRODUCT_ORDER = %w[Wave Fabric Lumen Ripple ISObar Graphics].freeze
         UNITS = { 'each' => 'ea', 'per_metre' => 'm', 'per_m2' => 'm2' }.freeze
 
         def build(scan, table, licence: nil, pricing: Pricing, model_name: '', currency: 'GBP', rates: nil)
@@ -27,6 +27,7 @@ module ISOframe
           code = 'GBP' unless %w[GBP EUR SEK].include?(code)
           usages = scan.usages
           lines = aggregate(usages, table, licence, pricing, code, rates)
+          lines.concat(case_part_lines(lines, table, licence, pricing, code, rates))
           lines.sort_by! do |l|
             [PRODUCT_ORDER.index(l[:product]) || 99, l[:table_index] || 1_000_000, l[:part_code]]
           end
@@ -181,6 +182,43 @@ module ISOframe
           (total_percent.to_f / 100.0).ceil
         end
 
+        # Wave hardware packs in the Wave case. Fabric hardware packs in the
+        # Fabric case. Graphics pack in the graphics tube. Case fill stays
+        # blank until Richard types it. A blank fill does not invent a case.
+        CASE_PARTS = {
+          'Wave' => 'WAVE-CASE-STANDARD',
+          'Fabric' => 'FABRIC-CASE-EXTRA-LONG',
+          'Graphics' => 'GRAPHICS-TUBE'
+        }.freeze
+
+        def case_part_lines(lines, table, licence, pricing, currency, rates)
+          CASE_PARTS.map do |product, code|
+            fills = Array(lines).select { |l| case_fill_product(l) == product }
+                               .map { |l| l[:line_case_fill] }
+                               .select { |v| v.is_a?(Numeric) }
+            next if fills.empty?
+            qty = carry_cases_from(fills.sum)
+            next if qty.nil? || qty <= 0
+            line_for(
+              {
+                part_code: code, product: product,
+                rule: 'each', assembly: false, qty: qty.to_f,
+                graphic_qty: nil, graphic_unit: nil
+              },
+              table, licence, pricing, currency, rates
+            )
+          end.compact
+        end
+
+        def case_fill_product(line)
+          code = line[:part_code].to_s
+          return nil if CASE_PARTS.value?(code)
+          product = line[:product].to_s
+          return 'Graphics' if product == 'Graphics'
+          return product if product == 'Wave' || product == 'Fabric'
+          nil
+        end
+
         def shown_price(gbp, currency, rates)
           return nil if gbp.nil?
           if defined?(Rates) && Rates.respond_to?(:convert)
@@ -221,7 +259,7 @@ module ISOframe
           [
             'Part code', 'Part number', 'Product', 'Quantity', 'Unit',
             'Module weight (kg)', 'Module total weight (kg)',
-            "Module price (#{code})", "Module line price (#{code})",
+            "Module price (#{code})", "Module total price (#{code})",
             'Graphics', 'Graphics qty',
             'Graphics weight', 'Graphics total weight (kg)',
             "Graphics price (#{code})", "Total graphics price (#{code})",
@@ -294,11 +332,11 @@ module ISOframe
           fill = "#{fill} (#{cases} cases)" if cases && !fill.empty?
           [
             'Total', '', '', fmt(t[:qty]), '',
-            fmt(t[:unit_weight_kg]), fmt(t[:total_weight_kg]),
-            money(t[:unit_price]), money(t[:line_price]),
+            '', fmt(t[:total_weight_kg]),
+            '', money(t[:line_price]),
             '', graphic_qty_total(t),
-            fmt(t[:graphic_weight]), fmt(t[:graphic_total_weight_kg]),
-            money(t[:graphic_price]), money(t[:graphic_line_price]),
+            '', fmt(t[:graphic_total_weight_kg]),
+            '', money(t[:graphic_line_price]),
             fmt(t[:case_fill]), fill,
             '', ''
           ]
@@ -306,10 +344,10 @@ module ISOframe
 
         def summary_rows(rep)
           rows = []
-          rows << ['TOTAL MODULE WEIGHT (kg)', fmt(rep[:total_weight_kg])]
-          rows << ['TOTAL GRAPHICS WEIGHT (kg)', rep[:total_graphic_weight_kg].nil? ? '' : fmt(rep[:total_graphic_weight_kg])]
+          rows << ['MODULE TOTAL KG', fmt(rep[:total_weight_kg])]
+          rows << ['GRAPHICS TOTAL KG', rep[:total_graphic_weight_kg].nil? ? '' : fmt(rep[:total_graphic_weight_kg])]
           cur = rep[:currency].to_s.empty? ? 'GBP' : rep[:currency]
-          rows << ["TOTAL MODULE PRICE (#{cur})", rep[:total_price].nil? ? '' : format('%.2f', rep[:total_price])]
+          rows << ["MODULE TOTAL PRICE (#{cur})", rep[:total_price].nil? ? '' : format('%.2f', rep[:total_price])]
           rows << ["TOTAL GRAPHICS PRICE (#{cur})", rep[:total_graphic_price].nil? ? '' : format('%.2f', rep[:total_graphic_price])]
           rows << ['Currency', cur]
           rows << ['Rate per 1 GBP', cur == 'GBP' ? '1' : fmt(rep[:rate_per_gbp])]

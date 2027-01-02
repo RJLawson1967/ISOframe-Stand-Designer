@@ -657,6 +657,7 @@ module ISOframe
             MidFeet.sync_wall!(inst) if defined?(MidFeet) && MidFeet.respond_to?(:sync_wall!)
             ScreenHolders.sync_wall!(inst) if defined?(ScreenHolders) && ScreenHolders.respond_to?(:sync_wall!)
             Floodlight.sync_wall!(inst) if defined?(Floodlight) && Floodlight.respond_to?(:sync_wall!)
+            Shelf.sync_wall!(inst) if defined?(Shelf) && Shelf.respond_to?(:sync_wall!)
             Ceiling.sync_wall!(inst) if defined?(Ceiling) && Ceiling.respond_to?(:sync_wall!)
             LumenCeiling.sync_wall!(inst) if defined?(LumenCeiling) && LumenCeiling.respond_to?(:sync_wall!)
           rescue StandardError => e
