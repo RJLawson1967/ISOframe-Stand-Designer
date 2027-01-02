@@ -49,6 +49,14 @@ module ISOframe
       # LOCKED v0.1.77 — SKPs arrive portrait; +90° about +Y → landscape
       # (width along X, height along Z). Thin axis stays Y (faces room).
       LANDSCAPE_ROT_Y_DEG = 90.0
+      # Screen beams sit in the Wave post plane at the back of the module.
+      # Length is the bay minus one 37 mm post: 800 − 37 = 763 mm.
+      BEAM_LENGTH_MM = Constants::GRAPHIC_BAY_MM - Constants::POST_MM
+      BEAM_SECTION_MM = Constants::POST_MM
+      BEAM_GAP_MM = 200.0
+      BEAM_DEFN = 'ISOframe Wave Screen Beam v286'
+      BEAM_NAME = 'ISOframe Wave Screen Beam'
+      KEY_SCREEN_BEAM = 'wave_screen_beam'
 
       def label_for(kind)
         entry = REGISTRY[kind.to_s]
@@ -146,9 +154,11 @@ module ISOframe
         raise 'Media screens only attach to straight modules' unless straight?(inst)
 
         erase_screen_instances_for_host!(inst)
+        erase_screen_beams_for_host!(inst)
         Attributes.set(inst, Constants::KEY_SCREEN_TYPE, kind)
         # Do NOT erase flexilink. Do NOT rebuild host definition.
         place_screen_instance!(inst, entry)
+        place_screen_beams!(inst, kind)
         Constraints.ensure_module_on_floor!(inst)
         inst
       end
@@ -156,6 +166,7 @@ module ISOframe
       def remove!(inst)
         return unless inst && inst.valid?
         erase_screen_instances_for_host!(inst)
+        erase_screen_beams_for_host!(inst)
         Attributes.set(inst, Constants::KEY_SCREEN_TYPE, '')
         Constraints.ensure_module_on_floor!(inst)
         inst
@@ -190,6 +201,7 @@ module ISOframe
         screen = find_screen_instance_for_host(host)
         return unless screen && screen.valid?
         screen.transformation = host.transformation * attach_local_transform
+        reposition_beams_for_host!(host)
         screen
       rescue StandardError => e
         puts "[ISOframe] reposition_screen_for_host! failed: #{e.message}"
@@ -414,6 +426,91 @@ module ISOframe
         nil
       end
 
+      def beam_centres_z_mm(kind)
+        if kind.to_s == 'large'
+          half = BEAM_GAP_MM / 2.0
+          [SCREEN_CENTER_Z_MM - half, SCREEN_CENTER_Z_MM + half]
+        else
+          [SCREEN_CENTER_Z_MM]
+        end
+      end
+
+      def beam_local_transform(z_mm)
+        hinge = Geometry.hinge_center_local
+        free = Geometry.end_post_center_local(0.0)
+        cx = (hinge.x + free.x) * 0.5
+        Geom::Transformation.new(Geom::Point3d.new(cx, 0, z_mm.to_f.mm))
+      end
+
+      def beam_definition!(model)
+        existing = model.definitions[BEAM_DEFN]
+        return existing if existing && !existing.image? && existing.entities.size > 0
+
+        defn = existing || model.definitions.add(BEAM_DEFN)
+        defn.entities.clear! if defn.entities.size > 0
+        half_len = (BEAM_LENGTH_MM / 2.0).mm
+        half = (BEAM_SECTION_MM / 2.0).mm
+        Geometry.add_axis_aligned_box!(
+          defn.entities,
+          Geom::Point3d.new(-half_len, -half, -half),
+          Geom::Point3d.new(half_len, half, half),
+          Sketchup::Color.new(*Geometry::POST_COLOR)
+        )
+        defn
+      end
+
+      def place_screen_beams!(host, kind)
+        model = host.model
+        mid = Attributes.get(host, Constants::KEY_MODULE_ID).to_s
+        defn = beam_definition!(model)
+        beam_centres_z_mm(kind).each_with_index do |z_mm, i|
+          inst = model.active_entities.add_instance(defn, host.transformation * beam_local_transform(z_mm))
+          inst.name = "#{BEAM_NAME} #{i + 1}"
+          Geometry.soften_placed!(inst) if defined?(Geometry)
+          Attributes.set(inst, KEY_SCREEN_BEAM, '1')
+          Attributes.set(inst, Constants::KEY_SCREEN_HOST, mid.to_s)
+          Attributes.set(inst, Constants::KEY_SCREEN_KIND, kind.to_s)
+        end
+      end
+
+      def beam_instance?(ent)
+        return false unless ent && ent.valid? && ent.is_a?(Sketchup::ComponentInstance)
+        Attributes.get(ent, KEY_SCREEN_BEAM, '').to_s == '1'
+      end
+
+      def reposition_beams_for_host!(host)
+        return unless host && host.valid?
+        kind = screen_type(host)
+        return if kind.empty?
+        mid = Attributes.get(host, Constants::KEY_MODULE_ID).to_s
+        beams = host.model.active_entities.grep(Sketchup::ComponentInstance).select do |e|
+          beam_instance?(e) && Attributes.get(e, Constants::KEY_SCREEN_HOST).to_s == mid
+        end
+        zs = beam_centres_z_mm(kind)
+        if beams.size != zs.size
+          erase_screen_beams_for_host!(host)
+          place_screen_beams!(host, kind)
+          return
+        end
+        beams.sort_by { |e| e.transformation.origin.z }.each_with_index do |beam, i|
+          beam.transformation = host.transformation * beam_local_transform(zs[i])
+        end
+      rescue StandardError => e
+        puts "[ISOframe] reposition_beams_for_host! failed: #{e.message}"
+        nil
+      end
+
+      def erase_screen_beams_for_host!(host)
+        mid = Attributes.get(host, Constants::KEY_MODULE_ID).to_s
+        host.model.active_entities.grep(Sketchup::ComponentInstance).each do |e|
+          next unless beam_instance?(e)
+          next unless mid.empty? || Attributes.get(e, Constants::KEY_SCREEN_HOST).to_s == mid
+          e.erase! if e.valid?
+        end
+      rescue StandardError
+        nil
+      end
+
       def host_for_screen(screen_inst)
         mid = Attributes.get(screen_inst, Constants::KEY_SCREEN_HOST).to_s
         return nil if mid.empty?
@@ -431,6 +528,7 @@ module ISOframe
         end
         return unless host && host.valid?
         return if screen_type(host).empty?
+        erase_screen_beams_for_host!(host)
         Attributes.set(host, Constants::KEY_SCREEN_TYPE, '')
       rescue StandardError => e
         puts "[ISOframe] handle_screen_erased! failed: #{e.message}"

@@ -64,6 +64,9 @@ module ISOframe
         Tables.install_erase_observer!(model) if defined?(Tables)
         Screens.install_erase_observer!(model) if defined?(Screens)
         Products::Ripple.install_erase_observer!(model) if defined?(Products::Ripple) && Products::Ripple.respond_to?(:install_erase_observer!)
+        if defined?(Products::Fabric::Follow) && Products::Fabric::Follow.respond_to?(:install!)
+          Products::Fabric::Follow.install!(model)
+        end
       rescue StandardError => e
         puts "[ISOframe] Constraints.attach! failed: #{e.message}"
       end

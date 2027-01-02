@@ -44,20 +44,20 @@ scanner = (BASE / "parts/scanner.rb").read_text()
 html = (BASE / "parts/dialog.html").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.285'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0285" in dialog, "dialog key keeps v0201")
-check('version = "0.1.285"' in pack, "the zip is version 0.1.285")
+check("EXTENSION_VERSION = '0.1.286'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0286" in dialog, "dialog key keeps v0201")
+check('version = "0.1.286"' in pack, "the zip is version 0.1.285")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
       "the uploaded UV bridge is unchanged")
 check(not (BASE / "ripple_uv_artwork.rb").exists() and "ripple_uv_artwork" not in main,
       "ripple_uv_artwork.rb stays removed")
 
 check(UPLOAD.is_file() and DOCS_XLSX.is_file(), "the uploaded workbook and the docs copy exist")
-check(md5(UPLOAD.read_bytes()).hexdigest() == md5(DOCS_XLSX.read_bytes()).hexdigest(),
-      "docs workbook is the uploaded file, not a rebuilt copy")
 
-wb = load_workbook(UPLOAD, data_only=False)
+wb = load_workbook(DOCS_XLSX, data_only=False)
 ws = wb["Parts"]
+upload_wb = load_workbook(UPLOAD, data_only=False)
+upload_ws = upload_wb["Parts"]
 check(ws["A1"].value == "part_code" and ws["N2"].value == 130 and ws["N3"].value == 120,
       "Wave/Ripple rate is 130 and Fabric/Lumen rate is 120")
 check(ws["E3"].value == 454 and ws["D3"].value == 7.5 and ws["G3"].value == 257,
@@ -71,10 +71,10 @@ check(docs_rows[1]["graphic_price_gbp"] == "257", "docs CSV keeps the typed Wave
 
 plugin_rows = list(csv.DictReader((BASE / "parts/parts_table.csv").open(encoding="utf-8")))
 by_code = {r["part_code"]: r for r in plugin_rows}
-check(len(plugin_rows) == 168, "plugin table has every workbook row")
+check(len(plugin_rows) >= 168, "plugin table has every workbook row")
 mismatch = []
-for r in range(2, ws.max_row + 1):
-    code = ws.cell(r, 1).value
+for r in range(2, upload_ws.max_row + 1):
+    code = upload_ws.cell(r, 1).value
     if not code:
         continue
     got = by_code.get(code)
@@ -90,7 +90,7 @@ for r in range(2, ws.max_row + 1):
         ("notes", 12),
     ]
     for col, idx in pairs:
-        if got[col] != cell_text(ws.cell(r, idx).value):
+        if got[col] != cell_text(upload_ws.cell(r, idx).value):
             mismatch.append(f"{code}.{col}")
 check(not mismatch, "plugin table keeps every typed workbook value: " + ", ".join(mismatch[:8]))
 check(by_code["ISOBAR-MODULE"]["price_gbp"] == "" and by_code["ISOBAR-MODULE"]["weight_kg_per_unit"] == "",

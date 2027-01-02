@@ -118,6 +118,7 @@ module ISOframe
           type = attr_s(ent, Keys::KEY_TYPE)
           return :ignore if type == Keys::TYPE_FLOORSPACE
           return :ignore if flag?(ent, Keys::KEY_SCREEN_FOOT)
+          return :ignore if flag?(ent, 'wave_screen_beam')
           return :fabric_storage if flag?(ent, Keys::KEY_FABRIC_STORAGE_HOST)
           return :ignore unless attr_s(ent, Keys::KEY_FABRIC_STORAGE_PARENT).empty?
           return :fabric_return if flag?(ent, Keys::KEY_FABRIC_RETURN)

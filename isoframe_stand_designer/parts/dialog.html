@@ -111,10 +111,10 @@
       var gfxKg = rep.total_graphic_weight_kg === null || rep.total_graphic_weight_kg === undefined || rep.total_graphic_weight_kg === ''
         ? '—' : (num(rep.total_graphic_weight_kg, 3) + ' kg');
       out.push('<div class="stat"><b>' + esc(casesLabel) + '</b>Carry cases (rounded up)</div>');
-      out.push('<div class="stat"><b>' + esc(priceLabel) + '</b>Module price (' + esc(cur) + ')</div>');
-      out.push('<div class="stat"><b>' + esc(gfxLabel) + '</b>Graphics price (' + esc(cur) + ')</div>');
-      out.push('<div class="stat"><b>' + num(rep.total_weight_kg, 3) + ' kg</b>Module weight</div>');
-      out.push('<div class="stat"><b>' + esc(gfxKg) + '</b>Graphics weight</div>');
+      out.push('<div class="stat"><b>' + esc(priceLabel) + '</b>Module total price (' + esc(cur) + ')</div>');
+      out.push('<div class="stat"><b>' + esc(gfxLabel) + '</b>Total graphics price (' + esc(cur) + ')</div>');
+      out.push('<div class="stat"><b>' + num(rep.total_weight_kg, 3) + ' kg</b>Module total kg</div>');
+      out.push('<div class="stat"><b>' + esc(gfxKg) + '</b>Graphics total kg</div>');
       var warn = rep.unweighted_count > 0 ? ' warn' : '';
       out.push('<div class="stat' + warn + '"><b>' + rep.unweighted_count + '</b>UNWEIGHTED lines (no weight yet)</div>');
       if (rep.not_in_table_count > 0) {
@@ -138,7 +138,7 @@
         out.push('<h2>Parts</h2><table><thead><tr><th>Part code</th><th>Part number</th>' +
           '<th>Product</th><th class="num">Qty</th><th>Unit</th>' +
           '<th class="num">Module kg</th><th class="num">Module total kg</th>' +
-          '<th class="num">Module price (' + esc(cur) + ')</th><th class="num">Module total (' + esc(cur) + ')</th>' +
+          '<th class="num">Module price (' + esc(cur) + ')</th><th class="num">Module total price (' + esc(cur) + ')</th>' +
           '<th>Graphics</th><th class="num">Graphics qty</th>' +
           '<th class="num">Graphics kg</th><th class="num">Graphics total kg</th>' +
           '<th class="num">Graphics price (' + esc(cur) + ')</th><th class="num">Total graphics price (' + esc(cur) + ')</th>' +
@@ -194,14 +194,14 @@
         }
         out.push('<tr class="totals"><td>Total</td><td></td>' +
           '<td></td><td class="num">' + tNum(t.qty, 3) + '</td><td></td>' +
-          '<td class="num">' + tNum(t.unit_weight_kg, 3) + '</td>' +
+          '<td class="num"></td>' +
           '<td class="num">' + tNum(t.total_weight_kg, 3) + '</td>' +
-          '<td class="num">' + tMoney(t.unit_price) + '</td>' +
+          '<td class="num"></td>' +
           '<td class="num">' + tMoney(t.line_price) + '</td>' +
           '<td></td><td class="num">' + esc(gfxBits.join('; ')) + '</td>' +
-          '<td class="num">' + tNum(t.graphic_weight, 3) + '</td>' +
+          '<td class="num"></td>' +
           '<td class="num">' + tNum(t.graphic_total_weight_kg, 3) + '</td>' +
-          '<td class="num">' + tMoney(t.graphic_price) + '</td>' +
+          '<td class="num"></td>' +
           '<td class="num">' + tMoney(t.graphic_line_price) + '</td>' +
           '<td class="num">' + tNum(t.case_fill, 2) + '</td>' +
           '<td class="num">' + esc(lineFill) + '</td><td></td></tr>');

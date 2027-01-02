@@ -276,6 +276,33 @@ module ISOframe
             host * local
           end
 
+          def pid_of(ent)
+            return '' unless ent
+            ent.respond_to?(:persistent_id) ? ent.persistent_id.to_s : ent.entityID.to_s
+          rescue StandardError
+            ''
+          end
+
+          def sync_wall!(wall)
+            return if @syncing
+            return unless wall && wall.valid?
+            @syncing = true
+            want = pid_of(wall)
+            wall.model.active_entities.grep(Sketchup::ComponentInstance).each do |ent|
+              next unless ent.valid?
+              next unless Attributes.get(ent, KEY_FLAG).to_s == '1'
+              next unless Attributes.get(ent, KEY_WALL).to_s == want
+              run = defined?(LeftReturn) ? LeftReturn.stored_run(ent) : 'front'
+              x = Attributes.get(ent, KEY_X).to_f
+              height = Attributes.get(ent, KEY_HEIGHT).to_f
+              ent.transformation = world_transform(wall, run, x, height)
+            end
+          rescue StandardError => e
+            puts "[ISOframe][Fabric] shelf follow failed: #{e.message}"
+          ensure
+            @syncing = false
+          end
+
           class PlaceTool
             def initialize(wall, width_mm, colour, height_mm)
               @wall = wall
@@ -376,6 +403,7 @@ module ISOframe
                 Shelf::KEY_COLOUR => @colour.to_s,
                 Shelf::KEY_HEIGHT => @height_mm.to_s,
                 Shelf::KEY_X => @x.to_s,
+                'fabric_return_run' => @run.to_s,
                 ::ISOframe::StandDesigner::Constants::KEY_RANGE => Fabric::PRODUCT_ID
               })
               model.commit_operation

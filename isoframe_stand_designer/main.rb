@@ -51,6 +51,7 @@ module ISOframe
         products/fabric/join_tool
         products/fabric/counter
         products/fabric/shelf
+        products/fabric/follow
         products/fabric
         products/lumen/constants
         products/lumen/geometry
