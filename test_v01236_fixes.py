@@ -29,9 +29,9 @@ main = (BASE / "main.rb").read_text()
 geometry = (BASE / "products/lumen/geometry.rb").read_text()
 chains = (BASE / "products/lumen/chains.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.290'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0290" in dialog, "dialog key keeps v0201")
-check('version = "0.1.290"' in pack, "the zip is version 0.1.243")
+check("EXTENSION_VERSION = '0.1.291'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0291" in dialog, "dialog key keeps v0201")
+check('version = "0.1.291"' in pack, "the zip is version 0.1.243")
 
 check("::ISOframe::StandDesigner::Constants::KEY_RANGE" in shelf,
       "placing a shelf writes the plugin range key")

@@ -156,7 +156,7 @@ module ISOframe
               graphic_line_price: nil,
               graphic_area_m2: nil,
               graphic_area_kind: nil,
-              graphics_area: sheet_graphics_area(row)
+              graphics_area: line_graphics_area(row, g[:qty])
             }
           end
           measure = unit_name ? qty.to_f : nil
@@ -176,7 +176,7 @@ module ISOframe
             graphic_line_price: unit_price && factor ? (unit_price * factor).round(2) : nil,
             graphic_area_m2: area,
             graphic_area_kind: area_rate_kind(row, g),
-            graphics_area: sheet_graphics_area(row)
+            graphics_area: line_graphics_area(row, g[:qty])
           }
         end
 
@@ -187,6 +187,14 @@ module ISOframe
           area = row.graphics_area
           return 'n/a' if area == :na
           area.is_a?(Numeric) ? area : nil
+        end
+
+        # One line shows the total graphics area for that quantity.
+        # One starter at 1.816 stays 1.816. Six extensions at 1.816 show 10.896.
+        def line_graphics_area(row, qty)
+          area = sheet_graphics_area(row)
+          return area unless area.is_a?(Numeric)
+          (area.to_f * qty.to_f).round(3)
         end
 
         # Square metres for the second graphics total. Typed graphic prices stay.
@@ -384,7 +392,7 @@ module ISOframe
             'Graphics', 'Graphics qty', 'Graphics area',
             'Graphics weight', 'Graphics total weight (kg)',
             "Graphics price (#{code})", "Total graphics price (#{code})",
-            'Case fill', 'Line fill',
+            'Case fill',
             'Status', 'Notes'
           ]
         end
@@ -417,7 +425,7 @@ module ISOframe
             graphic_total_weight_kg: num.call(:graphic_total_weight_kg, 3),
             graphic_price: num.call(:graphic_price, 2),
             graphic_line_price: num.call(:graphic_line_price, 2),
-            graphics_area: nil,
+            graphics_area: num.call(:graphics_area, 3),
             case_fill: nil,
             line_case_fill: num.call(:line_case_fill, 4)
           }
@@ -439,7 +447,7 @@ module ISOframe
               l[:graphic_unit].to_s, fmt(l[:graphic_qty]), cell(l[:graphics_area]),
               cell(l[:graphic_weight]), cell(l[:graphic_total_weight_kg]),
               cell(l[:graphic_price], money: true), cell(l[:graphic_line_price], money: true),
-              fmt(l[:case_fill]), fmt(l[:line_case_fill]),
+              fmt(l[:line_case_fill]),
               l[:status], l[:notes]
             ]
           end
@@ -453,10 +461,10 @@ module ISOframe
             'Total', '', '', fmt(t[:qty]), '',
             '', fmt(t[:total_weight_kg]),
             '', money(t[:line_price]),
-            '', graphic_qty_total(t), '',
+            '', graphic_qty_total(t), fmt(t[:graphics_area]),
             '', fmt(t[:graphic_total_weight_kg]),
             '', money(t[:graphic_line_price]),
-            '', fmt(t[:line_case_fill]),
+            fmt(t[:line_case_fill]),
             '', ''
           ]
         end

@@ -121,7 +121,7 @@ module ISOframe
 
       def self.apply_saved_graphics_rates!(table)
         return table unless table && table.respond_to?(:graphics_rates)
-        book = Rates.load_for(nil)
+        book = Rates.load_for(defined?(Sketchup) && Sketchup.respond_to?(:active_model) ? Sketchup.active_model : nil)
         cur = graphics_rate_currency
         rates = (table.graphics_rates || {}).dup
         %w[wave_ripple fabric_lumen].each do |kind|

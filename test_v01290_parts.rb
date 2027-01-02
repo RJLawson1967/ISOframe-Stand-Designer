@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Graphics area, line fill total, and typed graphic prices for v0.1.290.
+# Graphics area, line fill total, and typed graphic prices for v0.1.291.
 
 ROOT = File.expand_path(__dir__)
 PARTS = File.join(ROOT, 'isoframe_stand_designer', 'parts')
@@ -65,17 +65,15 @@ check(rep[:total_graphic_price] == (257 + 245 + 626.52 + 200 + 217),
       "typed graphics total stays the sum of typed prices (got #{rep[:total_graphic_price]})")
 
 totals = rep[:column_totals]
-check(totals[:case_fill].nil?, 'case fill is not added up')
 check(totals[:line_case_fill] && (totals[:line_case_fill] - 0.63).abs < 0.0001,
-      "line fill is added up (got #{totals[:line_case_fill]})")
+      "case fill is added up (got #{totals[:line_case_fill]})")
 
 csv = P::Report.to_csv(rep)
 check(csv.include?('Graphics area'), 'CSV has a graphics area column')
 check(csv.include?('5.221'), 'CSV shows the storage room graphics area')
 total = csv.lines.find { |line| line.start_with?('Total,') }.to_s
 cells = total.strip.split(',', -1)
-check(cells[16].to_s.empty?, 'CSV total leaves case fill blank')
-check(!cells[17].to_s.empty?, 'CSV total adds up line fill')
+check(!cells[16].to_s.empty?, 'CSV total adds up case fill')
 
 wave_case = rep[:lines].find { |l| l[:part_code] == 'WAVE-CASE-STANDARD' }
 check(wave_case && wave_case[:qty] == 1, 'Wave case count stays on the list')

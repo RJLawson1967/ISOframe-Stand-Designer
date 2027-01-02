@@ -27,8 +27,8 @@ geo = (BASE / "products/fabric/geometry.rb").read_text()
 ceil = (BASE / "products/fabric/ceiling.rb").read_text()
 lumen_ceil = (BASE / "products/fabric/lumen_ceiling.rb").read_text()
 
-check("EXTENSION_VERSION = '0.1.290'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0290" in dialog, "dialog key keeps v0201")
+check("EXTENSION_VERSION = '0.1.291'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0291" in dialog, "dialog key keeps v0201")
 check("LH return module" in html, "Fabric tab has Left-hand return")
 check("run_fabric_left_return" in html and "run_fabric_left_return" in dialog,
       "the Left-hand return control is wired")

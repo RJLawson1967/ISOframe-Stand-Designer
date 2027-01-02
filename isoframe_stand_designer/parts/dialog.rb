@@ -39,7 +39,7 @@ module ISOframe
           dlg.add_action_callback('parts_refresh') { |*_| guarded { push! } }
           dlg.add_action_callback('parts_export_csv') { |*_| guarded { export_csv! } }
           dlg.add_action_callback('parts_set_currency') { |_, code| guarded { Parts.currency = code; push! } }
-          dlg.add_action_callback('parts_set_graphics_rate') { |_, payload| guarded { set_graphics_rate!(payload); push! } }
+          dlg.add_action_callback('parts_set_graphics_rate') { |*args| guarded { set_graphics_rate!(args[1], args[2]); push! } }
           dlg.add_action_callback('parts_set_graphics_rate_currency') { |_, code| guarded { Parts.graphics_rate_currency = code; write_graphics_rates_file!; push! } }
           dlg.add_action_callback('parts_close') { |*_| guarded { dlg.close } }
           dlg.set_file(File.join(File.dirname(__FILE__), 'dialog.html'))
@@ -57,12 +57,21 @@ module ISOframe
           Parts.report_for_model(Sketchup.active_model)
         end
 
-        def set_graphics_rate!(payload)
-          data = payload.is_a?(Hash) ? payload : JSON.parse(payload.to_s)
-          kind = data['kind'].to_s
+        def set_graphics_rate!(payload, value = nil)
+          data = if payload.is_a?(Hash)
+                   payload
+                 elsif !value.nil?
+                   { 'kind' => payload.to_s, 'value' => value }
+                 else
+                   text = payload.to_s
+                   text = text.sub(/\A[^\{]*/, '') if text.include?('{')
+                   JSON.parse(text)
+                 end
+          kind = (data['kind'] || data[:kind]).to_s
           kind = 'fabric_lumen' if kind == 'fabric_lumen' || kind == 'fabric'
           kind = 'wave_ripple' unless kind == 'fabric_lumen'
-          Parts.save_graphics_rate(kind, data['value'])
+          raw = data.key?('value') ? data['value'] : data[:value]
+          Parts.save_graphics_rate(kind, raw)
           write_graphics_rates_file!
         rescue StandardError
           nil
