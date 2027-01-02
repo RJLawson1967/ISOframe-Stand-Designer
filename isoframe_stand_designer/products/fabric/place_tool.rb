@@ -85,7 +85,9 @@ module ISOframe
             height = Fabric::Constants::DEFAULT_HEIGHT
             Fabric::Geometry.purge_unused_fabric_defs!(model)
             defn = Fabric::Geometry.definition_for!(model, width, height)
-            origin = Geom::Point3d.new(point.x, point.y, Floorspace.module_base_z(model))
+            origin = Fabric::Geometry.snap_back_to_floor_edge!(
+              model, Geom::Point3d.new(point.x, point.y, Floorspace.module_base_z(model))
+            )
             tr = Fabric::Geometry.placement_transform(origin)
             inst = model.active_entities.add_instance(defn, tr)
             inst.name = Fabric::Constants::INSTANCE_NAME

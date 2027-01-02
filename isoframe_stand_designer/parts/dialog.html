@@ -237,17 +237,13 @@
       out.push('<div class="src">Parts table: ' + esc(rep.table_source) +
         '<br>Enter module GBP in price_gbp, graphic GBP in graphic_price_gbp, and graphic kg in graphic_weight. Use n/a when the item has no graphic. Type your own part number in supplier_part_no. It shows here, in the exported CSV, and on the Publish PDF. A blank part number stays blank. case_fill is the fraction of one carry case used by one item (0.25 is a quarter). Wave fill rounds up to standard cases. Fabric fill rounds up to extra long cases. Each graphics tube holds 8 Wave graphics. Lumen and Ripple come in their own cases. Currency is ' + esc(cur) +
         (cur === 'GBP' ? '.' : ' (1 GBP = ' + esc(rate) + ' ' + esc(cur) + ').') +
-        ' Type the two graphics prices per square metre above. Wave and Ripple use the rollable rate. Fabric and Lumen use the fabric rate.' +
+        ' Type the two graphics prices per square metre above, in the currency chosen at the top left. Wave and Ripple use the rollable rate. Fabric and Lumen use the fabric rate.' +
         ' Change EUR and SEK in exchange_rates.csv, or in isoframe_exchange_rates.csv next to the .skp. Do not put rates on part rows.' +
         '<br>To use your own weights or prices, edit the parts table, or save a copy named isoframe_parts_table.csv next to your .skp file (that copy wins).</div>');
       var sel = document.getElementById('cur');
       if (sel && cur && sel.value !== cur) sel.value = cur;
       var roll = document.getElementById('rate-rollable');
       var fab = document.getElementById('rate-fabric');
-      var rateCur = document.getElementById('rate-cur');
-      if (rateCur && rep.graphics_rate_currency && rateCur.value !== rep.graphics_rate_currency) {
-        rateCur.value = rep.graphics_rate_currency;
-      }
       if (roll && document.activeElement !== roll) {
         roll.value = (rep.graphics_rate_wave_ripple === null || rep.graphics_rate_wave_ripple === undefined) ? '' : String(rep.graphics_rate_wave_ripple);
       }
@@ -278,7 +274,7 @@
     <label>Currency
       <select id="cur" onchange="callArg('parts_set_currency', this.value)">
         <option value="GBP">GBP</option>
-        <option value="EUR">EUR</option>
+        <option value="EUR">euro</option>
         <option value="SEK">SEK</option>
       </select>
     </label>
@@ -289,13 +285,6 @@
     <span class="msg" id="msg"></span>
   </div>
   <div class="rates">
-    <label>Rate currency
-      <select id="rate-cur" onchange="callArg('parts_set_graphics_rate_currency', this.value)">
-        <option value="GBP">GBP</option>
-        <option value="EUR">euro</option>
-        <option value="SEK">SEK</option>
-      </select>
-    </label>
     <label>Rollable graphics per m² (Wave and Ripple)
       <input id="rate-rollable" type="text" inputmode="decimal" oninput="isoSetRate('wave_ripple', this.value)" onchange="isoSetRateNow('wave_ripple', this.value)" onkeydown="if(event.key==='Enter'){isoSetRateNow('wave_ripple', this.value);}" />
     </label>

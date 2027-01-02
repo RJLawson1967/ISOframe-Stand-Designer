@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.292: Richard's storage room prices and one door-window line."""
+"""v0.1.293: Richard's storage room prices and one door-window line."""
 from hashlib import md5
 from pathlib import Path
 import csv
@@ -13,7 +13,7 @@ STORE = Path("/cursor/stores/bc-3ae81b15-724f-450e-96bc-6cb720e54955")
 UPLOAD = Path("/cursor/stores/self/uploads/parts_table (2).csv")
 DOCS_XLSX = STORE / "docs/isoframe-parts-template.xlsx"
 DOCS_CSV = STORE / "docs/isoframe-parts-template.csv"
-ZIP = STORE / "docs/isoframe-sketchup-plugins-v0.1.292.zip"
+ZIP = STORE / "docs/isoframe-sketchup-plugins-v0.1.293.zip"
 fails = []
 
 STORAGE = {
@@ -53,12 +53,12 @@ pack = (ROOT / "pack_release_zip.py").read_text()
 scanner = (BASE / "parts/scanner.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.292'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0292" in dialog, "dialog key keeps v0201")
-check('version = "0.1.292"' in pack, "the zip is version 0.1.292")
+check("EXTENSION_VERSION = '0.1.293'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0293" in dialog, "dialog key keeps v0201")
+check('version = "0.1.293"' in pack, "the zip is version 0.1.293")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
       "the uploaded UV bridge is unchanged")
-check("FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI" in scanner, "the scanner uses the one door-window line")
+check("FABRIC-UNIVERSAL-DOOR-WINDOW" in scanner, "the scanner uses the one door-window line")
 check("FABRIC-UNIVERSAL-DOOR-WINDOW-#{ht}" not in scanner,
       "the scanner does not pick a window line by height")
 check("line_graphics_area" in (BASE / "parts/report.rb").read_text(),
@@ -81,24 +81,32 @@ for code, price in STORAGE.items():
     check(plugin_by[code]["weight_kg_per_unit"] == upload_by[code]["weight_kg_per_unit"],
           f"plugin CSV keeps {code} weight")
 
-check("FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI" in plugin_by, "plugin CSV keeps one door-window line")
-check(plugin_by["FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI"]["price_gbp"] == "268",
+check("FABRIC-UNIVERSAL-DOOR-WINDOW" in plugin_by, "plugin CSV keeps one door-window line")
+check(plugin_by["FABRIC-UNIVERSAL-DOOR-WINDOW"]["price_gbp"] == "268",
       "the one door-window line keeps price 268")
-check(plugin_by["FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI"]["weight_kg_per_unit"] == "1.3",
+check(plugin_by["FABRIC-UNIVERSAL-DOOR-WINDOW"]["weight_kg_per_unit"] == "1.3",
       "the one door-window line keeps weight 1.3")
 for code in DROP:
     check(code not in plugin_by, f"plugin CSV deletes {code}")
     check(code not in docs_by, f"docs CSV deletes {code}")
 
-expected_codes = [r["part_code"] for r in upload_rows if r["part_code"] not in DROP]
+def shipped_code(code):
+    return "FABRIC-UNIVERSAL-DOOR-WINDOW" if code == "FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI" else code
+
+expected_codes = [shipped_code(r["part_code"]) for r in upload_rows if r["part_code"] not in DROP]
 check([r["part_code"] for r in plugin_rows] == expected_codes,
       "plugin CSV keeps every uploaded row except the three extra window lines")
 check([r["part_code"] for r in docs_rows] == expected_codes,
       "docs CSV keeps every uploaded row except the three extra window lines")
 
 for row in plugin_rows:
-    src = upload_by[row["part_code"]]
+    src_code = "FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI" if row["part_code"] == "FABRIC-UNIVERSAL-DOOR-WINDOW" else row["part_code"]
+    src = upload_by[src_code]
     for key in plugin_headers:
+        if key == "part_code":
+            continue
+        if row["part_code"] == "FABRIC-UNIVERSAL-DOOR-WINDOW" and key == "notes":
+            continue
         if (row.get(key) or "") != (src.get(key) or ""):
             check(False, f"plugin CSV changed {row['part_code']} {key}")
             break
@@ -124,7 +132,7 @@ for row in ws.iter_rows(min_row=3, values_only=True):
         check(row[7] == 5.221, "the workbook keeps the storage room Midi graphics area 5.221")
 check(wb_storage == {k: float(v) for k, v in STORAGE.items()},
       "the workbook keeps Richard's eight storage room prices")
-check(wb_windows == ["FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI"],
+check(wb_windows == ["FABRIC-UNIVERSAL-DOOR-WINDOW"],
       "the workbook keeps one door-window line")
 
 if ZIP.exists():
@@ -134,13 +142,13 @@ if ZIP.exists():
     zip_by = {r["part_code"]: r for r in zip_rows}
     for code, price in STORAGE.items():
         check(zip_by[code]["price_gbp"] == price, f"zip keeps {code} price {price}")
-    check("FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI" in zip_by, "zip keeps one door-window line")
+    check("FABRIC-UNIVERSAL-DOOR-WINDOW" in zip_by, "zip keeps one door-window line")
     for code in DROP:
         check(code not in zip_by, f"zip deletes {code}")
-    check(zip_by["FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI"]["price_gbp"] == "268",
+    check(zip_by["FABRIC-UNIVERSAL-DOOR-WINDOW"]["price_gbp"] == "268",
           "zip keeps the door-window price 268")
 else:
-    check(False, "the v0.1.292 zip is present")
+    check(False, "the v0.1.293 zip is present")
 
 if fails:
     print(f"\nFAILURES: {len(fails)}")

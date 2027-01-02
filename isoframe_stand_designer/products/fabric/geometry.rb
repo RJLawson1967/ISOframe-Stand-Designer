@@ -89,6 +89,29 @@ module ISOframe
             )
           end
 
+          # Place used to put the wall origin on the click. A click on the floor
+          # edge left the back of the 37 mm frame hanging past the floor.
+          # The back face (local −Y, 18.5 mm from the origin; world +Y after
+          # the default 180° place) now sits on that floor edge.
+          def snap_back_to_floor_edge!(model, point)
+            return point unless model && point
+            return point unless defined?(Floorspace) && Floorspace.defined?(model)
+            depth_mm = Attributes.get(model, ::ISOframe::StandDesigner::Constants::KEY_FLOOR_D).to_f
+            width_mm = Attributes.get(model, ::ISOframe::StandDesigner::Constants::KEY_FLOOR_W).to_f
+            return point if depth_mm <= 0 || width_mm <= 0
+            depth = depth_mm.mm
+            back = C::HALF_POST_MM.mm
+            y = point.y.to_f
+            # Default place faces −Y, so the back of the wall is toward +Y.
+            back_y = y + back
+            if back_y > depth || (y - depth).abs <= 2.mm
+              y = depth - back
+            end
+            Geom::Point3d.new(point.x, y, point.z)
+          rescue StandardError
+            point
+          end
+
           # World point of local (x_mm, 0, 0) on the wall instance (plan Z ignored).
           def world_point_on_wall(wall, x_mm)
             tr = wall.transformation

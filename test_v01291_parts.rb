@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Line graphics area, Case fill rename, and typed graphic prices for v0.1.292.
+# Line graphics area, Case fill rename, and typed graphic prices for v0.1.293.
 
 ROOT = File.expand_path(__dir__)
 PARTS = File.join(ROOT, 'isoframe_stand_designer', 'parts')
@@ -97,7 +97,7 @@ check(shipped.by_code['FABRIC-STORAGE-ROOM-MODULE-RIGHT-MIDI'].graphics_area == 
       'shipped storage room Midi graphics area is 5.221')
 check(shipped.by_code['FABRIC-STORAGE-ROOM-MODULE-RIGHT-MIDI'].price_gbp == 1793.75,
       'shipped storage room Midi keeps Richard\'s price 1793.75')
-window_row = shipped.by_code['FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI']
+window_row = shipped.by_code['FABRIC-UNIVERSAL-DOOR-WINDOW']
 check(window_row && window_row.weight == 1.3 && window_row.price_gbp == 268,
       'shipped Midi window keeps the sheet weight 1.3 and price 268')
 check(shipped.by_code['FABRIC-UNIVERSAL-DOOR-WINDOW-MAXI'].nil? &&
@@ -108,22 +108,22 @@ check(shipped.by_code['FABRIC-UNIVERSAL-DOOR-WINDOW-MAXI'].nil? &&
 window_table = P::PartsTable.from_text(<<~CSV, '(memory)', { 'wave_ripple' => 100, 'fabric_lumen' => 50 })
   part_code,product,count_rule,weight_kg_per_unit,price_gbp,graphic_weight,graphic_price_gbp,graphics_area,case_fill,supplier_part_no,notes
   FABRIC-UNIVERSAL-DOOR-MIDI,Fabric,each,17.7,1068.75,0.7491,272.4,2.27,0.75,,
-  FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI,Fabric,each,1.3,268,n/a,n/a,n/a,1,,
+  FABRIC-UNIVERSAL-DOOR-WINDOW,Fabric,each,1.3,268,n/a,n/a,n/a,1,,
   FABRIC-STORAGE-ROOM-MODULE-RIGHT-MIDI,Fabric,each,29.6,2380,1.72293,626.52,5.221,,,
 CSV
 window_scan = Struct.new(:usages, :items, :warnings).new(
   [
     usage.new(part_code: 'FABRIC-UNIVERSAL-DOOR-MIDI', product: 'Fabric', qty: 1.0, rule: 'each', graphic_qty: 1.0, graphic_unit: 'm2'),
-    usage.new(part_code: 'FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI', product: 'Fabric', qty: 1.0, rule: 'each', graphic_qty: nil, graphic_unit: nil),
+    usage.new(part_code: 'FABRIC-UNIVERSAL-DOOR-WINDOW', product: 'Fabric', qty: 1.0, rule: 'each', graphic_qty: nil, graphic_unit: nil),
     usage.new(part_code: 'FABRIC-STORAGE-ROOM-MODULE-RIGHT-MIDI', product: 'Fabric', qty: 1.0, rule: 'each', graphic_qty: 1.0, graphic_unit: 'm2'),
-    usage.new(part_code: 'FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI', product: 'Fabric', qty: 1.0, rule: 'each', graphic_qty: nil, graphic_unit: nil)
+    usage.new(part_code: 'FABRIC-UNIVERSAL-DOOR-WINDOW', product: 'Fabric', qty: 1.0, rule: 'each', graphic_qty: nil, graphic_unit: nil)
   ],
   {},
   []
 )
 window_rep = P::Report.build(window_scan, window_table)
 door_line = window_rep[:lines].find { |l| l[:part_code] == 'FABRIC-UNIVERSAL-DOOR-MIDI' }
-window_line = window_rep[:lines].find { |l| l[:part_code] == 'FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI' }
+window_line = window_rep[:lines].find { |l| l[:part_code] == 'FABRIC-UNIVERSAL-DOOR-WINDOW' }
 room_line = window_rep[:lines].find { |l| l[:part_code] == 'FABRIC-STORAGE-ROOM-MODULE-RIGHT-MIDI' }
 check(door_line && door_line[:qty] == 1 && door_line[:unit_price] == 1068.75,
       'a door with a window still lists the door')
@@ -134,7 +134,7 @@ check(window_rep[:total_price] && (window_rep[:total_price] - (1068.75 + 2380 + 
       "window prices add to the module total (got #{window_rep[:total_price]})")
 
 scanner = File.read(File.join(PARTS, 'scanner.rb'))
-check(scanner.include?('add_window_line!') && scanner.include?("FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI"),
+check(scanner.include?('add_window_line!') && scanner.include?("FABRIC-UNIVERSAL-DOOR-WINDOW"),
       'the scanner adds a window line for a door or storage room')
 check(!scanner.include?('FABRIC-UNIVERSAL-DOOR-WINDOW-#{ht}'),
       'every height uses the one door-window line')

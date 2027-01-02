@@ -67,7 +67,9 @@ module ISOframe
 
         def scan(model)
           c = Collector.new
+          @counted_ids = {}
           walk(model.entities, nil, 0, c)
+          count_every_matching_component!(model, c)
           add_lumen_straight_joins(c)
           Scan.new(c.usages, c.items, c.warnings, Time.now)
         end
@@ -105,13 +107,138 @@ module ISOframe
             next unless container?(e) && e.valid?
             tr = e.transformation
             world = parent_tr ? parent_tr * tr : tr
-            kind = classify(e)
+            kind = matching_kind(e)
             if kind.nil?
               walk(definition_entities(e), world, depth + 1, c) if depth < MAX_DEPTH
             elsif kind != :ignore
-              handle(kind, e, world, c)
+              count_match!(kind, e, world, c)
             end
           end
+        end
+
+        def matching_kind(ent)
+          kind = classify(ent)
+          return kind if kind && kind != :unknown
+          unmarked = classify_unmarked_join(ent)
+          unmarked || kind
+        rescue StandardError
+          classify(ent)
+        end
+
+        def countable_kind?(kind)
+          kind && kind != :ignore && kind != :unknown
+        end
+
+        def count_match!(kind, ent, world, c)
+          return if already_counted?(ent)
+          remember_counted!(ent)
+          handle(kind, ent, world, c)
+        end
+
+        # A copied join can lose its instance attributes. The definition name
+        # or the instance name still marks it as a Fabric join, so the copy
+        # is counted.
+        def classify_unmarked_join(ent)
+          name = definition_name(ent)
+          iname = ent.respond_to?(:name) ? ent.name.to_s : ''
+          return :fabric_join if name.start_with?('ISOframe Fabric Join Post')
+          return :fabric_join if iname == 'ISOframe Fabric Join' || iname.start_with?('ISOframe Fabric Join')
+          nil
+        rescue StandardError
+          nil
+        end
+
+        def definition_name(ent)
+          return '' unless ent.respond_to?(:definition) && ent.definition
+          ent.definition.name.to_s
+        rescue StandardError
+          ''
+        end
+
+        def entity_count_key(ent)
+          return '' unless ent
+          if ent.respond_to?(:persistent_id)
+            pid = ent.persistent_id.to_s
+            return pid unless pid.empty? || pid == '0'
+          end
+          ent.respond_to?(:entityID) ? ent.entityID.to_s : ent.object_id.to_s
+        rescue StandardError
+          ent.object_id.to_s
+        end
+
+        def remember_counted!(ent)
+          @counted_ids ||= {}
+          key = entity_count_key(ent)
+          @counted_ids[key] = true unless key.empty?
+        end
+
+        def already_counted?(ent)
+          @counted_ids ||= {}
+          key = entity_count_key(ent)
+          !key.empty? && @counted_ids[key]
+        end
+
+        ASSEMBLY_KINDS = %i[
+          wave_module oval_shelf isobar table counter screen
+          fabric_wall fabric_storage fabric_return fabric_fixed fabric_door
+          fabric_counter lumen_module ripple_panel ripple_double
+        ].freeze
+
+        # Count every matching component in the whole drawing, including a
+        # copy that sits in a group or lost its attributes. Two Fabric join
+        # square Midi parts show as quantity 2. Nested pieces inside a module
+        # stay uncounted. A join stays counted even if it sits inside a group.
+        def count_every_matching_component!(model, c)
+          return unless model
+          if model.respond_to?(:definitions)
+            model.definitions.each do |defn|
+              next unless defn
+              instances = defn.respond_to?(:instances) ? defn.instances : []
+              Array(instances).each do |inst|
+                next unless inst && inst.valid?
+                next if already_counted?(inst)
+                kind = matching_kind(inst)
+                next unless countable_kind?(kind)
+                next if kind != :fabric_join && nested_in_counted_assembly?(inst)
+                count_match!(kind, inst, inst.transformation, c)
+              end
+            end
+          end
+          walk_remaining_matches!(model.entities, 0, c) if model.respond_to?(:entities)
+        rescue StandardError => e
+          puts "[ISOframe] Parts List full count failed: #{e.class}: #{e.message}"
+        end
+
+        def walk_remaining_matches!(entities, depth, c)
+          entities.each do |e|
+            next unless container?(e) && e.valid?
+            kind = matching_kind(e)
+            if countable_kind?(kind)
+              unless already_counted?(e)
+                next if kind != :fabric_join && nested_in_counted_assembly?(e)
+                count_match!(kind, e, e.transformation, c)
+              end
+              walk_remaining_matches!(definition_entities(e), depth + 1, c) if kind == :fabric_join
+            elsif kind.nil? || kind == :unknown || kind == :ignore
+              walk_remaining_matches!(definition_entities(e), depth + 1, c)
+            end
+          end
+        rescue StandardError
+          nil
+        end
+
+        def nested_in_counted_assembly?(ent)
+          return false unless ent.respond_to?(:parent)
+          parent = ent.parent
+          owner = parent.respond_to?(:parent) ? parent.parent : nil
+          return false unless owner
+          return false if defined?(Sketchup::Model) && owner.is_a?(Sketchup::Model)
+          return false unless owner.respond_to?(:instances)
+          Array(owner.instances).any? do |host|
+            host && host.valid? && ASSEMBLY_KINDS.include?(matching_kind(host))
+          end
+        rescue StandardError
+          false
         end
 
         def classify(ent)
@@ -380,7 +507,8 @@ module ISOframe
 
         def fabric_join(ent, c)
           kind = attr_s(ent, Keys::KEY_FABRIC_JOIN_KIND)
-          ht = fabric_height_token(ent)
+          kind = 'quadrant_profile' if kind.empty? && definition_name(ent).include?('SoftQuadrant')
+          ht = fabric_join_height_token(ent)
           if kind == 'quadrant_profile'
             c.use("FABRIC-QUADRANT-#{ht}", 'Fabric', 'each', source: 'Fabric join quadrant')
             c.item('Fabric', "Join: quadrant profile #{nice(ht)}")
@@ -388,6 +516,21 @@ module ISOframe
             c.use("FABRIC-JOIN-SQUARE-#{ht}", 'Fabric', 'each', assembly: true, source: 'Fabric join')
             c.item('Fabric', "Join: square #{nice(ht)}")
           end
+        end
+
+        # Midi join posts are named h2265. A copy with no height attribute still
+        # counts as Midi, Maxi, Super Maxi, or Ultra Maxi from that name.
+        def fabric_join_height_token(ent)
+          hkey = attr_s(ent, Keys::KEY_HEIGHT).downcase
+          return code_token(hkey) unless hkey.empty?
+          name = definition_name(ent)
+          tip = name[/h(\d+)\z/, 1].to_i
+          {
+            2265 => 'MIDI',
+            2465 => 'MAXI',
+            2995 => 'SUPER-MAXI',
+            3465 => 'ULTRA-MAXI'
+          }[tip] || 'MIDI'
         end
 
         # Placed Fabric feet. No graphic. Double-sided side feet are one part
@@ -508,9 +651,9 @@ module ISOframe
 
         # The window is its own price line. The door or storage room stays.
         # One sheet line covers Midi, Maxi, Super Maxi, and Ultra Maxi.
-        # Price and weight come from FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI.
+        # Price and weight come from FABRIC-UNIVERSAL-DOOR-WINDOW.
         def add_window_line!(c)
-          c.use('FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI', 'Fabric', 'each',
+          c.use('FABRIC-UNIVERSAL-DOOR-WINDOW', 'Fabric', 'each',
                 source: 'Door window', graphic_qty: nil, graphic_unit: nil)
           c.item('Fabric', 'Door window')
         end

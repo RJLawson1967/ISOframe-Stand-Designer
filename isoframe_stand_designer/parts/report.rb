@@ -61,7 +61,7 @@ module ISOframe
             fabric_graphic_m2: area_totals[:fabric_m2],
             graphics_rate_wave_ripple: gfx_rates['wave_ripple'],
             graphics_rate_fabric_lumen: gfx_rates['fabric_lumen'],
-            graphics_rate_currency: (defined?(Parts) && Parts.respond_to?(:graphics_rate_currency) ? Parts.graphics_rate_currency : 'GBP'),
+            graphics_rate_currency: (defined?(Parts) && Parts.respond_to?(:currency) ? Parts.currency : 'GBP'),
             total_graphic_weight_kg: totals[:graphic_total_weight_kg],
             total_case_fill: total_case_fill,
             carry_cases: carry_cases,

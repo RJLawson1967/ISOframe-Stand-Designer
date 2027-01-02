@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.292: line graphics area, Case fill, live rates, Publish pages."""
+"""v0.1.293: line graphics area, Case fill, live rates, Publish pages."""
 from hashlib import md5
 from pathlib import Path
 import csv
@@ -34,9 +34,9 @@ dims = (BASE / "dimensioned_views.rb").read_text()
 flex = (BASE / "tools/flex_tool.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.292'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0292" in dialog, "dialog key keeps v0201")
-check('version = "0.1.292"' in pack, "the zip is version 0.1.292")
+check("EXTENSION_VERSION = '0.1.293'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0293" in dialog, "dialog key keeps v0201")
+check('version = "0.1.293"' in pack, "the zip is version 0.1.293")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
       "the uploaded UV bridge is unchanged")
 check(not (BASE / "ripple_uv_artwork.rb").exists() and "ripple_uv_artwork" not in main,
@@ -77,10 +77,10 @@ plugin_rows = list(csv.DictReader((BASE / "parts/parts_table.csv").open(encoding
 by_code = {r["part_code"]: r for r in plugin_rows}
 check(by_code["WAVE-STARTER-MIDI"]["graphic_price_gbp"] == "257", "plugin CSV keeps the typed Wave graphic price")
 check(by_code["WAVE-EXTENSION-MIDI"]["graphics_area"] == "1.816", "plugin CSV keeps the Wave extension graphics area")
-check(by_code["FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI"]["price_gbp"] == "268",
-      "plugin CSV keeps the Midi window price 268")
-check(by_code["FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI"]["weight_kg_per_unit"] == "1.3",
-      "plugin CSV keeps the Midi window weight 1.3")
+check(by_code["FABRIC-UNIVERSAL-DOOR-WINDOW"]["price_gbp"] == "268",
+      "plugin CSV keeps the window price 268")
+check(by_code["FABRIC-UNIVERSAL-DOOR-WINDOW"]["weight_kg_per_unit"] == "1.3",
+      "plugin CSV keeps the window weight 1.3")
 scanner = (BASE / "parts/scanner.rb").read_text()
 check("add_window_line!" in scanner and "storage_has_window?" in scanner,
       "a door or storage room window is its own parts line")

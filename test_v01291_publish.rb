@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Publish PDF structure for v0.1.292. No SketchUp.
+# Publish PDF structure for v0.1.293. No SketchUp.
 
 require 'zlib'
 require 'tmpdir'
@@ -90,7 +90,7 @@ Dir.mktmpdir('isoframe-publish-test') do |dir|
       graphic_total_weight_kg: 1.5, graphic_price: 257, graphic_line_price: 257,
       case_fill: 0.4, line_case_fill: 0.4
     }, {
-      part_code: 'FABRIC-UNIVERSAL-DOOR-WINDOW-MIDI', part_no: '', qty: 1,
+      part_code: 'FABRIC-UNIVERSAL-DOOR-WINDOW', part_no: '', qty: 1,
       unit_weight_kg: 1.3, total_weight_kg: 1.3, unit_price: 268, line_price: 268,
       graphic_unit: 'n/a', graphic_qty: nil, graphic_weight: 'n/a',
       graphic_total_weight_kg: nil, graphic_price: 'n/a', graphic_line_price: nil,
@@ -113,7 +113,7 @@ Dir.mktmpdir('isoframe-publish-test') do |dir|
   check(pdf.include?('Floor 5000') && pdf.include?('Floor 4000'), 'the PDF shows the actual floor size')
   check(!pdf.include?('Fill %'), 'the Publish parts list has no fill percentage column')
   check(pdf.include?('Case fill'), 'the Publish parts list shows Case fill')
-  check(pdf.include?('WINDOW-MIDI'), 'the Publish parts table lists a door window')
+  check(pdf.include?('DOOR-WINDOW'), 'the Publish parts table lists a door window')
   check(pdf.include?('268'), 'the Publish parts table uses the sheet window price')
   check(pdf.include?('exclusive of VAT and delivery'), 'the PDF says prices exclude VAT and delivery')
   check(pdf.include?('GFX:') && pdf.include?('drops'), 'the PDF shows GFX drops')
