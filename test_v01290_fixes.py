@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v0.1.292: hidden edges, typed Wave angles, Publish pages, Parts List columns."""
+"""v0.1.293: hidden edges, typed Wave angles, Publish pages, Parts List columns."""
 from hashlib import md5
 from pathlib import Path
 import csv
@@ -38,9 +38,9 @@ door = (BASE / "products/fabric/universal_door.rb").read_text()
 storage = (BASE / "products/fabric/storage_drawing.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.292'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0292" in dialog, "dialog key keeps v0201")
-check('version = "0.1.292"' in pack, "the zip is version 0.1.292")
+check("EXTENSION_VERSION = '0.1.293'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0293" in dialog, "dialog key keeps v0201")
+check('version = "0.1.293"' in pack, "the zip is version 0.1.293")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
       "the uploaded UV bridge is unchanged")
 check(not (BASE / "ripple_uv_artwork.rb").exists() and "ripple_uv_artwork" not in main,
@@ -73,7 +73,8 @@ check("tNum(t.line_case_fill" in html, "the Parts List adds up case fill")
 check("tNum(t.case_fill" not in html, "the Parts List does not show a separate unit case fill total")
 check("Rollable graphics GBP" not in html and "Fabric graphics GBP" not in html,
       "the graphics rate boxes no longer say GBP")
-check('id="rate-cur"' in html and "euro" in html, "the graphics rates have a currency dropdown")
+check('id="rate-cur"' not in html and 'id="cur"' in html and "euro" in html,
+      "graphics rates use the top-left currency button")
 check("graphics_area" in report and "sheet_graphics_area" in report,
       "the graphics area column uses the sheet graphics_area")
 

@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Publish PDF structure for v0.1.292. No SketchUp.
+# Publish PDF structure for v0.1.293. No SketchUp.
 
 require 'zlib'
 require 'tmpdir'

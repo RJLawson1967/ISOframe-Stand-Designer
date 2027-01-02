@@ -26,9 +26,9 @@ ripple = (BASE / "products/ripple.rb").read_text()
 main = (BASE / "main.rb").read_text()
 skp = BASE / "models/Right-hand Storage Module.skp"
 
-check("EXTENSION_VERSION = '0.1.292'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0292" in dialog, "dialog key keeps v0201")
-check('version = "0.1.292"' in pack, "the zip is version 0.1.252")
+check("EXTENSION_VERSION = '0.1.293'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0293" in dialog, "dialog key keeps v0201")
+check('version = "0.1.293"' in pack, "the zip is version 0.1.252")
 check("products/fabric/storage_drawing" in main, "the drawing placer is loaded")
 
 check(skp.is_file(), "the third right-hand storage drawing is in models")

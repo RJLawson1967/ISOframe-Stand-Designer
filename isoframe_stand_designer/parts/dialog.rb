@@ -38,9 +38,8 @@ module ISOframe
           dlg.add_action_callback('parts_ready') { |*_| guarded { push! } }
           dlg.add_action_callback('parts_refresh') { |*_| guarded { push! } }
           dlg.add_action_callback('parts_export_csv') { |*_| guarded { export_csv! } }
-          dlg.add_action_callback('parts_set_currency') { |_, code| guarded { Parts.currency = code; push! } }
+          dlg.add_action_callback('parts_set_currency') { |_, code| guarded { Parts.currency = code; write_graphics_rates_file!; push! } }
           dlg.add_action_callback('parts_set_graphics_rate') { |*args| guarded { set_graphics_rate!(args[1], args[2]); push! } }
-          dlg.add_action_callback('parts_set_graphics_rate_currency') { |_, code| guarded { Parts.graphics_rate_currency = code; write_graphics_rates_file!; push! } }
           dlg.add_action_callback('parts_close') { |*_| guarded { dlg.close } }
           dlg.set_file(File.join(File.dirname(__FILE__), 'dialog.html'))
           dlg
@@ -86,7 +85,7 @@ module ISOframe
           shipped = PartsTable.load_graphics_rates(nil)
           rollable = shipped['wave_ripple'] if rollable.nil?
           fabric = shipped['fabric_lumen'] if fabric.nil?
-          cur = Parts.graphics_rate_currency
+          cur = Parts.currency
           path = File.join(dir, PartsTable::RATES_OVERRIDE)
           File.write(
             path,

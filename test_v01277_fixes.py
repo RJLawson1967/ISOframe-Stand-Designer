@@ -30,9 +30,9 @@ constants = (BASE / "products/fabric/constants.rb").read_text()
 views = (BASE / "dimensioned_views.rb").read_text()
 bridge_path = BASE / "uv_artwork_bridge.rb"
 
-check("EXTENSION_VERSION = '0.1.292'" in reg, "version")
-check("ISOframeStandDesignerDialog_v0201_v0292" in dialog, "dialog key keeps v0201")
-check('version = "0.1.292"' in pack, "the zip is version 0.1.278")
+check("EXTENSION_VERSION = '0.1.293'" in reg, "version")
+check("ISOframeStandDesignerDialog_v0201_v0293" in dialog, "dialog key keeps v0201")
+check('version = "0.1.293"' in pack, "the zip is version 0.1.278")
 check(not (BASE / "ripple_uv_artwork.rb").exists() and "ripple_uv_artwork" not in main,
       "ripple_uv_artwork.rb stays removed")
 check(md5(bridge_path.read_bytes()).hexdigest() == "d5cd6c5f9f05ba9b9583f6f1689da8fa",
